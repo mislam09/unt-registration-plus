@@ -1,0 +1,31 @@
+# Historical grade data
+
+Run `python -m planner_etl grades` from the activated ingestion environment after
+the API has applied migrations. Alternatively, pass `--directory PATH` containing
+both original CSV files. SHA-256 checksums and the release commit are pinned in
+[grades.py](../ingestion/planner_etl/grades.py). The command writes both files in
+one transaction and skips checksums already imported.
+
+The [UNT Grade Distributions team](https://github.com/jeffw16/unt-grade-distributions/tree/83dfcbae8a8fd0810584264149ebf99a22f258a7/static)
+released these data separately from its code. See the
+[license and liability notice](https://github.com/jeffw16/unt-grade-distributions/blob/83dfcbae8a8fd0810584264149ebf99a22f258a7/LICENSE.md).
+The team credits a public information request to the UNT Registrar and disclaims accuracy
+and liability. Only the data are used here.
+
+The 2017–18 CSV reports both a count ID and an actual count. The importer uses the
+latter. The Fall 2018 file uses Count. Both are decoded as Mac Roman. Course, semester,
+session and section define a cohort. Exclude ambiguous instructors, missing or unrecognized
+codes, duplicate grades, discrepancies against total enrollment and groups under five.
+Keep withdrawals and incomplete grades in the denominator. Instructor names are source
+labels and do not establish identity across terms.
+
+| Term | Accepted sections | Recorded outcomes |
+| --- | ---: | ---: |
+| Fall 2017 | 4,048 | 150,598 |
+| Spring 2018 | 4,005 | 138,513 |
+| Fall 2018 | 4,166 | 151,537 |
+
+All 6,702 Spring 2019 entries in the upstream combined JSON match the Fall 2018 entries
+after dropping the term. Both semester CSVs use term code 1188. Spring 2019 is excluded
+pending independent verification. These historical samples have incomplete coverage and
+cannot predict performance or describe a current instructor assignment.

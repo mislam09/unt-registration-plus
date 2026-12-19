@@ -44,3 +44,5 @@ input format, run `python -m planner_etl example`. Check an authorized snapshot 
 to import. A new snapshot replaces the entire term in one transaction. Exact replays
 are ignored. Each option lists the class numbers that must be taken together. Meetings
 use ISO weekdays (Monday is 1) and local minutes from midnight.
+
+See [historical data](docs/data.md) for grade sources, limitations and the optional import.
