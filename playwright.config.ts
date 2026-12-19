@@ -1,13 +1,16 @@
 import { defineConfig } from '@playwright/test'
 
+const port = process.env.PLANNER_TEST_PORT
+const baseURL = 'http://127.0.0.1:' + (port || '5173')
+
 export default defineConfig({
   testDir: './e2e',
   timeout: 25000,
   workers: 2,
   use: {
-    baseURL: 'http://127.0.0.1:5173',
+    baseURL,
     viewport: { width: 1366, height: 844 },
     screenshot: 'only-on-failure',
   },
-  webServer: { command: 'npm run dev', url: 'http://127.0.0.1:5173', reuseExistingServer: true },
+  webServer: port ? undefined : { command: 'npm run dev', url: baseURL, reuseExistingServer: true },
 })

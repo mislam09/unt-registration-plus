@@ -6,6 +6,18 @@ both original CSV files. SHA-256 checksums and the release commit are pinned in
 [grades.py](../ingestion/planner_etl/grades.py). The command writes both files in
 one transaction and skips checksums already imported.
 
+For the Compose setup, run `docker compose run --rm ingest grades`. If downloads from
+the container are unavailable, put the original CSVs in a local `raw` directory and run
+
+```sh
+docker compose run --rm -v "$PWD/raw:/data:ro" ingest grades --directory /data
+```
+
+Use these exact files from the release tree linked below.
+
+- `UNT_Grade_Distribution_Request_2017-2018.csv`
+- `UNT_Grade_Distributions-Fall2018.csv`
+
 The [UNT Grade Distributions team](https://github.com/jeffw16/unt-grade-distributions/tree/83dfcbae8a8fd0810584264149ebf99a22f258a7/static)
 released these data separately from its code. See the
 [license and liability notice](https://github.com/jeffw16/unt-grade-distributions/blob/83dfcbae8a8fd0810584264149ebf99a22f258a7/LICENSE.md).

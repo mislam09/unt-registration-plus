@@ -7,6 +7,26 @@ student login.
 
 This project is unaffiliated with the University of North Texas.
 
+## Run the demo
+
+Start Docker with Compose v2 or later. From the repository root, run
+
+```sh
+docker compose build app ingest
+docker compose up -d --wait app
+docker compose run --rm ingest demo
+```
+
+Open [the planner](http://127.0.0.1:8080). The sample term has 12 courses and 35 fictional
+sections. To add [historical grade distributions](docs/data.md), run
+`docker compose run --rm ingest grades`. This optional import downloads two public CSVs.
+The [extension guide](docs/extension.md) covers saving real course options from myUNT.
+
+The application and PostgreSQL bind to loopback. See [.env.example](.env.example) for
+local port and password settings. Apply any overrides before initializing the volume.
+Use `docker compose --profile app down` to stop the services and keep the database
+volume. Stop the packaged app before running the Java server on the same port.
+
 ## Local development
 
 Use Java 21 and Docker with Compose. On Apple Silicon with Homebrew, `. scripts/env.sh`
@@ -45,8 +65,6 @@ to import. A new snapshot replaces the entire term in one transaction. Exact rep
 are ignored. Each option lists the class numbers that must be taken together. Meetings
 use ISO weekdays (Monday is 1) and local minutes from midnight.
 
-See [historical data](docs/data.md) for grade sources, limitations and the optional import.
-
 See the [API reference](docs/api.md) for filters and examples.
 
 ## Browser planner
@@ -67,7 +85,8 @@ you edit. Compare alternatives and export the registration list from the selecte
 
 Run `npm test` for unit tests, `npm run build` for a type-checked production bundle
 in `dist/web`, and `npm run test:e2e` for the Chromium suite. The latter starts Vite if
-needed and expects the API, a demo term and the original demo data. See
+needed and expects the API and original demo data. Run the production web tests with
+`PLANNER_TEST_PORT=8080 npm run test:e2e -- e2e/planner.spec.ts` against the packaged app. See
 [schedule measurements](benchmarks/README.md) for the solver comparison.
 
 ## Chrome extension
