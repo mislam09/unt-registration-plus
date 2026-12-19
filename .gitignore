@@ -26,3 +26,7 @@ test-results/
 *.tsbuildinfo
 .local/
 raw/
+
+# Deployment settings and CA bundles
+infrastructure/aws/certs/
+infrastructure/aws/.verify.*/

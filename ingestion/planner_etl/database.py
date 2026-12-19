@@ -13,7 +13,7 @@ def connect() -> Connection:
     return psycopg.connect(
         host=os.getenv("DB_HOST", "127.0.0.1"),
         port=int(os.getenv("DB_PORT", "5437")),
-        dbname="planner",
+        dbname=os.getenv("DB_NAME", "planner"),
         user=os.getenv("DB_USER", "planner"),
         password=os.getenv("POSTGRES_PASSWORD", "planner-local"),
         connect_timeout=5,

@@ -89,6 +89,13 @@ needed and expects the API and original demo data. Run the production web tests 
 `PLANNER_TEST_PORT=8080 npm run test:e2e -- e2e/planner.spec.ts` against the packaged app. See
 [benchmarks](benchmarks/README.md) for the solver comparison, import and HTTP workloads.
 
+## Deployment
+
+[docs/deployment.md](docs/deployment.md) describes the production layout: the planner
+container behind Caddy on EC2, PostgreSQL on RDS with certificate-verified TLS, and
+separate owner, read-only and import database roles. `infrastructure/aws/verify-local.sh`
+rehearses that deployment on one machine.
+
 ## Chrome extension
 
 The same build produces `dist/extension`. Load it unpacked in Chrome to save linked

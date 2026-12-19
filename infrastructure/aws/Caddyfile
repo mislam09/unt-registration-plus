@@ -1,0 +1,13 @@
+# TLS termination and compression in front of the planner. Caddy obtains and renews
+# certificates for PLANNER_DOMAIN automatically. Access logging stays off by default.
+{$PLANNER_DOMAIN} {
+	encode zstd gzip
+	request_body {
+		max_size 512KB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	reverse_proxy app:8080
+}
