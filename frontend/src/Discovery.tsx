@@ -10,11 +10,13 @@ import {
   Trash2,
 } from 'lucide-react'
 import { api } from '../../shared/api'
+import { filterLocal } from '../../shared/public'
 import type { Course, Filters, Term } from '../../shared/model'
 import { days, timeValue, toMinutes } from './calendar'
 import { Failure, Modal, useResource } from './ui'
 
 type PanelProps = {
+  local?: Course[]
   term: Term
   codes: string[]
   saved: Course[]
@@ -135,6 +137,7 @@ function FilterDialog({
 }
 
 export function Discovery({
+  local,
   term,
   codes,
   saved,
@@ -151,7 +154,10 @@ export function Discovery({
   const list = useRef<HTMLDivElement>(null)
   const query = useResource(
     JSON.stringify([term.id, filters, offset]),
-    (signal) => api.search(term.id, filters, offset, signal),
+    (signal) =>
+      local
+        ? Promise.resolve(filterLocal(local, filters, offset))
+        : api.search(term.id, filters, offset, signal),
     170,
   )
   const count = Object.entries(filters).filter(([key, v]) => key !== 'q' && v).length
@@ -266,7 +272,7 @@ export function Discovery({
                 </strong>
                 <span>{c.title}</span>
                 <small>
-                  {c.credits ?? '—'} credits <span>·</span>{' '}
+                  {c.credits == null ? 'Credits unconfirmed' : c.credits + ' credits'} <span>·</span>{' '}
                   {openCount
                     ? openCount + ' open ' + (openCount === 1 ? 'section' : 'sections')
                     : 'No open sections'}
@@ -310,6 +316,21 @@ export function Discovery({
         )}
       </div>
       {codes.length >= 10 && <p className="hint">Ten courses saved. Remove one to add another.</p>}
+      {local && (
+        <div className="sample-note">
+          <span>
+            <b>Saved from myUNT</b>
+            <small>Only captured options appear. Recheck seats, times and campuses in myUNT.</small>
+          </span>
+          <a
+            href="https://my.unt.edu/psc/ps/EMPLOYEE/SA/c/NUI_FRAMEWORK.PT_LANDINGPAGE.GBL"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Search
+          </a>
+        </div>
+      )}
       {term.kind === 'synthetic' && (
         <div className="sample-note">
           <span>

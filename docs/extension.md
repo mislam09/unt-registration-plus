@@ -1,0 +1,57 @@
+# Chrome extension
+
+Run `npm ci && npm run build`. In Chrome, open `chrome://extensions`, enable Developer
+mode, choose **Load unpacked** and select `dist/extension`. The development build uses
+`http://127.0.0.1:8080/api/v1`. Start the API before requesting schedules or grades.
+Use `VITE_API_BASE=https://your-host.example/api/v1 npm run build` for an HTTPS host.
+The same setting controls the bundle and its one API host permission.
+
+1. Open [Public Class Search](https://my.unt.edu/psc/ps/EMPLOYEE/SA/c/NUI_FRAMEWORK.PT_LANDINGPAGE.GBL)
+   from the popup. Choose **Search for Classes**, a term, and a course such as CSCE 1030.
+2. Select **Grade history** beside a course for a dated summary. Open the native title link
+   to see the class options. Use **Save options** to copy only the options currently shown.
+3. Choose **Open planner**. The myUNT term contains your captured listings. Repeat for other
+   courses. Add saved listings to the schedule from Explore. Open the popup to delete a
+   capture or save a new copy from myUNT to refresh it. Reload open tabs after changing captures.
+4. Inspect each linked option in myUNT before registering. A snapshot can go stale. The
+   planner never enrolls you or changes your university record.
+
+## Coverage
+
+The adapter targets the public PeopleSoft course results and class-selection grid under
+`my.unt.edu/psc/ps*/EMPLOYEE/SA/c/`. It reads visible option rows only. The university
+can limit broad searches to 50 results. Narrow the query or change filters in myUNT.
+On the grid, a component may be labeled only as a section. The adapter preserves exact
+row membership without guessing the component from its number. It does not infer credit
+hours, requirements, delivery mode or meeting times from section numbers.
+
+Unconfirmed times, including a bare “None”, are excluded from schedules. Only known
+campus codes receive a travel buffer. Meetings are conservatively treated as weekly for
+the entire term. Check short sessions, online requirements, campus changes and seat counts
+in the official listing. Captured schedules export text only because the grid does not
+reliably establish semester bounds. The adapter is not verified on authenticated pages.
+
+## Data handling
+
+The extension uses local storage and host access for one configured API. It requests
+neither browser history nor cookies. Content scripts are limited to the two search paths,
+run in the top frame, and observe page changes without driving native controls. Only an
+explicit save stores visible academic fields. Changing filters and saving again replaces
+that course's snapshot. The extension stores up to 120 options and 150 sections per
+listing. Without the API, you can still save listings and use myUNT.
+
+A history request sends a public course code. For a captured schedule the browser replaces
+course and section identifiers with request-local ordinals. The solver receives meeting
+intervals, anonymous campus groups, open and preference flags, compatibility and user
+constraints. Instructor names, rooms, term, titles and class numbers stay local. The web
+catalog instead uses server-side offering codes. External instructor links open only on
+request. Removing a listing in the popup and clearing its term in the planner are separate
+actions. Uninstalling clears the extension's local data.
+
+## Verification
+
+Run `npm run build && npm run test:e2e` with the API and demo available. Tests load the
+MV3 distribution in a disposable Chromium profile against sanitized public structures.
+Run `LIVE_MYUNT=1 npm run test:e2e -- e2e/extension.spec.ts -g signed-out` for a single
+public smoke test. It uses no login. The test depends on the active term and course
+availability. A change in those conditions may require a different public example.

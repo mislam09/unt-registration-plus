@@ -1,0 +1,36 @@
+{
+  "manifest_version": 3,
+  "name": "UNT Course Planner",
+  "description": "Save visible public myUNT class options, inspect historical grades and compare weekly schedules. Independent of UNT.",
+  "version": "0.1.0",
+  "permissions": ["storage"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "UNT Course Planner",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://my.unt.edu/psc/ps*/EMPLOYEE/SA/c/SSR_STUDENT_FL.SSR_MD_SP_FL.GBL*",
+        "https://my.unt.edu/psc/ps*/EMPLOYEE/SA/c/SSR_STUDENT_FL.SSR_CLSRCH_ES_FL.GBL*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "minimum_chrome_version": "120"
+}

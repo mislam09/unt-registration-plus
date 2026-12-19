@@ -1,0 +1,136 @@
+import { useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import type { Root } from 'react-dom/client'
+import { send, supported } from './messages'
+import { readCourse, searchRows } from './parser'
+import type { Capture } from '../../shared/public'
+
+const css = `
+:host {display:block;position:relative;z-index:1}
+.bar {display:flex;align-items:center;flex-wrap:wrap;gap:6px;font:13px/1.4 system-ui,sans-serif;color:#183b30;padding:5px 0}
+.full {border:1px solid #c8dbd2;border-radius:6px;background:#f5fbf8;padding:10px 12px;margin:8px 0}
+button {display:inline-flex;gap:4px;align-items:center;border-radius:5px;background:white;color:#07583f;border:1px solid #9dbfb0;font:600 12px/1.3 system-ui,sans-serif;padding:6px 10px;cursor:pointer}
+button:hover {background:#ebf5f0}
+button:focus-visible {outline:3px solid #2769ac;outline-offset:2px}
+button:disabled {opacity:.6}
+button.primary {color:white;background:#07583f;border-color:#07583f}
+button.primary:hover {background:#134537}
+b {margin-right:6px} [role=status]:empty{display:none}
+`
+
+function Enrichment({ code, capture }: { code: string; capture?: Capture }) {
+  const [status, show] = useState('')
+  const [saved, save] = useState(false)
+  const [busy, setBusy] = useState(false)
+  async function history() {
+    setBusy(true)
+    const result = await send({ type: 'history', code })
+    show(result.ok ? result.summary || '' : result.error)
+    setBusy(false)
+  }
+  async function store() {
+    if (!capture) return
+    setBusy(true)
+    const result = await send({ type: 'save', capture })
+    save(result.ok)
+    show(result.ok ? 'Saved on this device.' : result.error)
+    setBusy(false)
+  }
+  async function open() {
+    const result = await send({
+      type: 'open',
+      term: saved ? capture?.term : undefined,
+      code: saved ? code : undefined,
+    })
+    if (!result.ok) show(result.error)
+  }
+  return (
+    <>
+      <style>{css}</style>
+      <div
+        className={capture ? 'bar full' : 'bar'}
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
+      >
+        {capture && (
+          <>
+            <b>Course Planner</b>
+            <button className="primary" disabled={busy || saved} onClick={store}>
+              {saved
+                ? 'Saved ✓'
+                : 'Save ' +
+                  capture.course.options.length +
+                  ' ' +
+                  (capture.course.options.length === 1 ? 'option' : 'options')}
+            </button>
+          </>
+        )}
+        <button disabled={busy} onClick={history} aria-label={'Grade history for ' + code}>
+          Grade history
+        </button>
+        <button onClick={open}>Open planner ↗</button>
+        <span role="status">{status}</span>
+      </div>
+    </>
+  )
+}
+
+type Mount = { anchor: HTMLElement; signature: string; host: HTMLElement; root: Root }
+const mounts = new Map<HTMLElement, Mount>()
+
+function refresh() {
+  const active = new Set<HTMLElement>()
+  function mount(anchor: HTMLElement, code: string, capture?: Capture) {
+    active.add(anchor)
+    const signature = JSON.stringify(capture ? [capture.term, capture.course] : code)
+    const existing = mounts.get(anchor)
+    if (existing?.host.isConnected && existing.signature === signature) return
+    existing?.root.unmount()
+    existing?.host.remove()
+    const host = document.createElement('unt-planner')
+    const root = createRoot(host.attachShadow({ mode: 'open' }))
+    if (capture) anchor.before(host)
+    else anchor.append(host)
+    root.render(<Enrichment code={code} capture={capture} />)
+    mounts.set(anchor, { anchor, signature, host, root })
+  }
+  if (supported(location.href)) {
+    for (const row of searchRows(document)) mount(row.anchor, row.code)
+    const capture = readCourse(document)
+    const grid =
+      document.querySelector<HTMLElement>('[id$="divSSR_CLS_DTLS_VW$0"]') ??
+      document.querySelector<HTMLElement>('tr[id^="SSR_CLS_DTLS_VW$"]')?.closest('table')
+    if (capture && grid) mount(grid, capture.course.code, capture)
+  }
+  for (const { anchor, host, root } of mounts.values()) {
+    if (!active.has(anchor)) {
+      root.unmount()
+      host.remove()
+      mounts.delete(anchor)
+    }
+  }
+}
+
+let timer = 0
+function schedule() {
+  clearTimeout(timer)
+  timer = window.setTimeout(refresh, 120)
+}
+const observer = new MutationObserver(schedule)
+function start() {
+  observer.observe(document.body, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+    attributes: true,
+    attributeFilter: ['hidden', 'aria-hidden'],
+  })
+  schedule()
+}
+window.addEventListener('pageshow', start)
+window.addEventListener('popstate', schedule)
+window.addEventListener('pagehide', () => {
+  observer.disconnect()
+  clearTimeout(timer)
+})
+start()

@@ -69,3 +69,9 @@ Run `npm test` for unit tests, `npm run build` for a type-checked production bun
 in `dist/web`, and `npm run test:e2e` for the Chromium suite. The latter starts Vite if
 needed and expects the API, a demo term and the original demo data. See
 [schedule measurements](benchmarks/README.md) for the solver comparison.
+
+## Chrome extension
+
+The same build produces `dist/extension`. Load it unpacked in Chrome to save linked
+options directly from public myUNT class search. See the [extension guide](docs/extension.md)
+for installation, supported pages, storage, privacy and verification.

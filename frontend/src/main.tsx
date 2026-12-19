@@ -13,6 +13,7 @@ import {
   ArrowRight,
 } from 'lucide-react'
 import { api } from '../../shared/api'
+import { captures, collections, preview } from '../../shared/public'
 import type { Course, Term, Results } from '../../shared/model'
 import { choices, duration } from './calendar'
 import { initial, readWorkspace, saveWorkspace, toggleCourse } from './state'
@@ -42,12 +43,30 @@ function Planner({
   term,
   terms,
   selectTerm,
+  local,
 }: {
   term: Term
   terms: Term[]
+  local?: Course[]
   selectTerm: (id: string) => void
 }) {
-  const [ws, update] = useState<Workspace>(() => readWorkspace(term))
+  const [ws, update] = useState<Workspace>(() => {
+    const prior = readWorkspace(term)
+    if (!local) return prior
+    const add = new URLSearchParams(location.search).get('add')
+    const codes = prior.codes.filter((code) => local.some((c) => c.code === code))
+    if (add && !codes.includes(add) && codes.length < 10 && local.some((c) => c.code === add))
+      codes.push(add)
+    const ids = new Set(
+      local.filter((c) => codes.includes(c.code)).flatMap((c) => c.sections.map((s) => s.classNumber)),
+    )
+    const prefs = {
+      ...prior.prefs,
+      pinned: prior.prefs.pinned.filter((id) => ids.has(id)),
+      excluded: prior.prefs.excluded.filter((id) => ids.has(id)),
+    }
+    return { ...prior, codes, prefs, option: codes.length === prior.codes.length ? prior.option : 0 }
+  })
   const [persisted, setPersisted] = useState(true)
   const [dialog, setDialog] = useState<Dialog>(null)
   const [detail, setDetail] = useState<Course>()
@@ -56,15 +75,22 @@ function Planner({
   const [mobileBrowse, browse] = useState(false)
   const { codes, prefs } = ws
   const key = JSON.stringify([term.id, codes])
+  const selectedLocal = local ? codes.flatMap((code) => local.filter((c) => c.code === code)) : []
   const saved = useResource(key, (signal) =>
-    codes.length ? api.batch(term.id, codes, signal) : Promise.resolve([]),
+    local
+      ? Promise.resolve(selectedLocal)
+      : codes.length
+        ? api.batch(term.id, codes, signal)
+        : Promise.resolve([]),
   )
   const courses = codes.flatMap((code) => saved.data?.filter((c) => c.code === code) ?? [])
   const result = useResource<Results>(
     JSON.stringify([key, prefs]),
     (signal) =>
       codes.length
-        ? api.solve(term.id, codes, prefs, signal)
+        ? local
+          ? preview(selectedLocal, prefs, signal)
+          : api.solve(term.id, codes, prefs, signal)
         : Promise.resolve({ plans: [], reasons: [], truncated: false }),
     80,
   )
@@ -87,6 +113,7 @@ function Planner({
   }
   useEffect(() => {
     setPersisted(saveWorkspace(term, ws))
+    if (local && location.search) history.replaceState(null, '', location.pathname)
   }, [term, ws])
   return (
     <div className="app">
@@ -141,6 +168,7 @@ function Planner({
       </nav>
       <main className={'workspace ' + (mobileBrowse ? 'browsing' : 'planning')}>
         <Discovery
+          local={local}
           term={term}
           codes={codes}
           saved={courses}
@@ -336,8 +364,10 @@ function Planner({
                 : ''}
             </p>
             <p>
-              Selections stay in this browser. The planner sends course selections and preferences to the
-              scheduling service to calculate options.
+              Selections stay in this browser.{' '}
+              {local
+                ? 'The scheduler receives temporary references, timing constraints, and preferences. Grade history requests use the course code.'
+                : 'The planner sends course selections and preferences to the scheduling service to calculate options.'}
             </p>
             <p>
               Historical grades cover selected sections from Fall 2017 through Fall 2018. Check the
@@ -351,30 +381,48 @@ function Planner({
 }
 
 function App() {
-  const terms = useResource('terms', api.terms)
+  const source = useResource('terms', async (signal) => {
+    const local = collections(await captures())
+    let remote: Term[] = []
+    try {
+      remote = await api.terms(signal)
+    } catch (error) {
+      if (!local.size) throw error
+    }
+    return { local, terms: [...[...local.values()].map((v) => v.term), ...remote] }
+  })
   const [active, selectTerm] = useState(() => {
     try {
-      return localStorage.getItem('planner:term')
+      return new URLSearchParams(location.search).get('term') || localStorage.getItem('planner:term')
     } catch {
       return null
     }
   })
-  const term = terms.data?.find((t) => t.id === active) ?? terms.data?.[0]
-  if (!term || !terms.data)
+  const terms = source.data?.terms ?? []
+  const term = terms.find((t) => t.id === active) ?? terms[0]
+  if (!term)
     return (
       <main className="startup">
         <Brand />
-        {terms.loading ? (
+        {source.loading ? (
           <p role="status">Loading terms…</p>
         ) : (
           <Failure
-            message={terms.error || 'No terms are available. Import a catalog to begin.'}
-            retry={terms.retry}
+            message={source.error || 'No terms are available. Import a catalog to begin.'}
+            retry={source.retry}
           />
         )}
       </main>
     )
-  return <Planner key={term.id} term={term} terms={terms.data} selectTerm={selectTerm} />
+  return (
+    <Planner
+      key={term.id}
+      term={term}
+      terms={terms}
+      local={source.data?.local.get(term.id)?.courses}
+      selectTerm={selectTerm}
+    />
+  )
 }
 
 createRoot(document.getElementById('root')!).render(
