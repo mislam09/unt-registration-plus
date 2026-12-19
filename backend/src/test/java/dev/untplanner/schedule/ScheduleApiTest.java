@@ -33,6 +33,7 @@ class ScheduleApiTest {
     @Test
     void rejectsExpensiveOrInvalidQueries() throws Exception {
         for (var body : new String[]{BODY.replace(":5,",":500,"), BODY.replace("540","1300"),
+                BODY.replace("540","539.5"), BODY.replace("540","null"), BODY + "{}",
                 BODY.replace("ZZ 1","ZZ 1\",\"ZZ 1"), BODY.replace("\"blocked\":[]","\"blocked\":[null]")}) {
             http.perform(post("/api/v1/schedules/generate").contentType("application/json").content(body))
                     .andExpect(status().isBadRequest());

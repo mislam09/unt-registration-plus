@@ -12,7 +12,7 @@ public record Preferences(
         @Min(1) @Max(1440) int latest,
         boolean openOnly, boolean minimizeGaps, boolean fewerDays,
         boolean fewerTransfers, boolean shorterDays,
-        @NotNull @Size(max=40) Set<@NotBlank @Size(max=80) String> preferredInstructors,
+        @NotNull @Size(max=40) Set<@NotBlank @Size(max=129) String> preferredInstructors,
         @NotNull @Size(max=48) Set<@Pattern(regexp="[0-9]{1,8}") @NotNull String> pinned,
         @NotNull @Size(max=200) Set<@Pattern(regexp="[0-9]{1,8}") @NotNull String> excluded,
         @NotNull @Size(max=30) List<@NotNull @Valid Block> blocked
