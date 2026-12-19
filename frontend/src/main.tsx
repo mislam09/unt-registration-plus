@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useState } from 'react'
+import { StrictMode, useEffect, useEffectEvent, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowLeftRight,
@@ -11,12 +11,21 @@ import {
   Settings2,
   BookOpen,
   ArrowRight,
+  X,
 } from 'lucide-react'
 import { api } from '../../shared/api'
 import { captures, collections, preview } from '../../shared/public'
 import type { Course, Term, Results } from '../../shared/model'
 import { choices, duration } from './calendar'
-import { initial, readWorkspace, saveWorkspace, toggleCourse } from './state'
+import {
+  initial,
+  parseWorkspace,
+  readWorkspace,
+  reconcile,
+  saveWorkspace,
+  storageKey,
+  toggleCourse,
+} from './state'
 import type { Workspace } from './state'
 import { Discovery } from './Discovery'
 import { Agenda, Week } from './Week'
@@ -73,6 +82,7 @@ function Planner({
   const [view, setView] = useState<'week' | 'list'>(() => (window.innerWidth < 680 ? 'list' : 'week'))
   const [selected, setSelected] = useState(false)
   const [mobileBrowse, browse] = useState(false)
+  const [notice, setNotice] = useState('')
   const { codes, prefs } = ws
   const key = JSON.stringify([term.id, codes])
   const selectedLocal = local ? codes.flatMap((code) => local.filter((c) => c.code === code)) : []
@@ -83,7 +93,10 @@ function Planner({
         ? api.batch(term.id, codes, signal)
         : Promise.resolve([]),
   )
-  const courses = codes.flatMap((code) => saved.data?.filter((c) => c.code === code) ?? [])
+  const loaded = saved.data ?? saved.previous ?? []
+  const courses = codes.flatMap((code) => loaded.filter((c) => c.code === code))
+  // Solve only once the saved courses are known to exist with their pinned sections.
+  const consistent = !!local || (!!saved.data && reconcile(ws, saved.data).ws === ws)
   const result = useResource<Results>(
     JSON.stringify([key, prefs]),
     (signal) =>
@@ -93,13 +106,45 @@ function Planner({
           : api.solve(term.id, codes, prefs, signal)
         : Promise.resolve({ plans: [], reasons: [], truncated: false }),
     80,
+    consistent || !codes.length,
   )
-  const plans = result.data?.plans || []
+  const reconcileSaved = useEffectEvent((offered: Course[]) => {
+    const next = reconcile(ws, offered)
+    if (next.ws === ws) return
+    update(next.ws)
+    setNotice(
+      [
+        next.missing.length &&
+          'Removed ' + next.missing.join(', ') + ' because ' + term.label + ' no longer lists it.',
+        next.stale && 'Cleared pinned or excluded sections that are no longer listed.',
+      ]
+        .filter(Boolean)
+        .join(' '),
+    )
+  })
+  useEffect(() => {
+    if (!local && saved.data) reconcileSaved(saved.data)
+  }, [local, saved.data])
+  // Keep planner tabs for the same term in step instead of letting the last write win.
+  const adopt = useEffectEvent((stored: string | null) => {
+    const next = parseWorkspace(term, stored)
+    if (next && JSON.stringify(next) !== JSON.stringify(ws)) update(next)
+  })
+  useEffect(() => {
+    const listener = (e: StorageEvent) => {
+      if (e.key === storageKey(term)) adopt(e.newValue)
+    }
+    window.addEventListener('storage', listener)
+    return () => window.removeEventListener('storage', listener)
+  }, [term])
+  const shown = result.data ?? (result.loading && !result.error ? result.previous : undefined)
+  const updating = result.loading && !!shown
+  const plans = shown?.plans || []
   const index = Math.min(ws.option, Math.max(0, plans.length - 1))
   const plan = plans[index]
   const items = choices(courses, plan)
   const credits = courses.reduce((sum, c) => sum + (c.credits ?? 0), 0)
-  const pending = saved.loading || result.loading
+  const pending = (saved.loading || result.loading) && !shown
   const problem = saved.error || result.error
   const close = () => setDialog(null)
   function setIndex(option: number) {
@@ -156,6 +201,14 @@ function Planner({
           Local storage is unavailable. Your changes will last only in this tab.
         </div>
       )}
+      {notice && (
+        <div role="status" className="notice">
+          <span>{notice}</span>
+          <button className="icon" aria-label="Dismiss notice" onClick={() => setNotice('')}>
+            <X />
+          </button>
+        </div>
+      )}
       <nav aria-label="Mobile navigation" className="mobile-nav">
         <button aria-pressed={mobileBrowse} onClick={() => browse(true)}>
           <BookOpen />
@@ -172,6 +225,11 @@ function Planner({
           term={term}
           codes={codes}
           saved={courses}
+          savedState={{
+            loading: saved.loading && !saved.previous,
+            error: saved.error,
+            retry: saved.retry,
+          }}
           open={setDetail}
           sample={ws.sample}
           selected={selected}
@@ -182,7 +240,9 @@ function Planner({
         <section className="schedule" aria-label="Schedule planner">
           <div className="schedule-head">
             <div>
-              <h1>Weekly schedule</h1>
+              <h1 id="schedule-title" tabIndex={-1}>
+                Weekly schedule
+              </h1>
               <p>
                 {codes.length} {codes.length === 1 ? 'course' : 'courses'}
                 {courses.length === codes.length &&
@@ -204,7 +264,7 @@ function Planner({
           </div>
           <div className="schedule-board">
             {!!codes.length && !pending && !problem && plan && (
-              <div className="option-bar">
+              <div className="option-bar" aria-busy={updating}>
                 <div className="arrows">
                   <button
                     className="icon"
@@ -227,10 +287,16 @@ function Planner({
                   </button>
                 </div>
                 <div className="summary">
-                  <span>{duration(plan.gapMinutes)} in gaps</span>
-                  <span>
-                    {plan.transfers} campus {plan.transfers === 1 ? 'change' : 'changes'}
-                  </span>
+                  {updating ? (
+                    <span className="updating">Updating…</span>
+                  ) : (
+                    <>
+                      <span>{duration(plan.gapMinutes)} in gaps</span>
+                      <span>
+                        {plan.transfers} campus {plan.transfers === 1 ? 'change' : 'changes'}
+                      </span>
+                    </>
+                  )}
                 </div>
                 <button className="text compare" onClick={() => setDialog('compare')}>
                   <ArrowLeftRight />
@@ -238,7 +304,7 @@ function Planner({
                 </button>
               </div>
             )}
-            {result.data?.truncated && (
+            {shown?.truncated && (
               <p role="status" className="warning">
                 Search limit reached. Pin sections to narrow the search. Results may be incomplete.
               </p>
@@ -285,8 +351,8 @@ function Planner({
             ) : !plan ? (
               <div className="empty">
                 <CalendarDays />
-                <h2>{result.data?.truncated ? 'Try a narrower search' : 'No compatible schedule'}</h2>
-                {result.data?.reasons.map((reason) => (
+                <h2>{shown?.truncated ? 'Try a narrower search' : 'No compatible schedule'}</h2>
+                {shown?.reasons.map((reason) => (
                   <p key={reason}>{reason}</p>
                 ))}
                 <button
@@ -302,10 +368,14 @@ function Planner({
                   Edit preferences
                 </button>
               </div>
-            ) : view === 'week' ? (
-              <Week items={items} blocked={prefs.blocked} open={setDetail} />
             ) : (
-              <Agenda items={items} open={setDetail} />
+              <div className={'plan-view' + (updating ? ' updating' : '')} aria-busy={updating}>
+                {view === 'week' ? (
+                  <Week items={items} blocked={prefs.blocked} open={setDetail} />
+                ) : (
+                  <Agenda items={items} open={setDetail} />
+                )}
+              </div>
             )}
           </div>
           <footer>
@@ -323,6 +393,11 @@ function Planner({
           update={update}
           plan={plan}
           synthetic={term.kind === 'synthetic'}
+          returnFocus={() =>
+            document.querySelector<HTMLElement>(
+              '.course-row[data-course="' + CSS.escape(detail.code) + '"] .course-link',
+            ) ?? document.getElementById('schedule-title')
+          }
         />
       )}
       {dialog === 'settings' && (

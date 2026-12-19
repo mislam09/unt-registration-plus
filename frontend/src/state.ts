@@ -30,9 +30,21 @@ export function initial(term: Term, example = true): Workspace {
   }
 }
 
+export const storageKey = (term: Term) => 'planner:v1:' + term.id
+
 export function readWorkspace(term: Term): Workspace {
   try {
-    const value = JSON.parse(localStorage.getItem('planner:v1:' + term.id) || 'null')
+    return parseWorkspace(term, localStorage.getItem(storageKey(term))) ?? initial(term)
+  } catch {
+    /* Storage may be disabled in a private session. */
+    return initial(term)
+  }
+}
+
+/** Validates a stored workspace. Returns undefined for missing or malformed data. */
+export function parseWorkspace(term: Term, stored: string | null): Workspace | undefined {
+  try {
+    const value = JSON.parse(stored || 'null')
     if (
       value &&
       Array.isArray(value.codes) &&
@@ -52,14 +64,14 @@ export function readWorkspace(term: Term): Workspace {
       }
     }
   } catch {
-    /* Storage may be disabled in a private session. */
+    /* Malformed JSON */
   }
-  return initial(term)
+  return undefined
 }
 
 export function saveWorkspace(term: Term, ws: Workspace) {
   try {
-    localStorage.setItem('planner:v1:' + term.id, JSON.stringify(ws))
+    localStorage.setItem(storageKey(term), JSON.stringify(ws))
     localStorage.setItem('planner:term', term.id)
     return true
   } catch {
@@ -100,10 +112,44 @@ export function changeSection(
     )
   }
   prefs[action] = toggle(prefs[action], id)
+  const saved = ws.codes.includes(course.code)
+  // Pinning a section saves its course. Exclusions only apply to saved courses, because the
+  // scheduler rejects constraints on sections outside the request.
+  if (!saved && action === 'excluded') return ws
   return {
-    codes: ws.codes.includes(course.code) ? ws.codes : [...ws.codes, course.code],
+    codes: saved ? ws.codes : [...ws.codes, course.code],
     prefs,
     option: 0,
     sample: false,
+  }
+}
+
+export type Reconciled = { ws: Workspace; missing: string[]; stale: number }
+
+/**
+ * Drops saved courses the term no longer offers and pins or exclusions for class numbers
+ * that no longer exist, so one catalog change cannot block every schedule.
+ */
+export function reconcile(ws: Workspace, offered: Course[]): Reconciled {
+  const present = new Set(offered.map((c) => c.code))
+  const missing = ws.codes.filter((code) => !present.has(code))
+  const ids = new Set(
+    offered
+      .filter((c) => ws.codes.includes(c.code))
+      .flatMap((c) => c.sections.map((s) => s.classNumber)),
+  )
+  const pinned = ws.prefs.pinned.filter((id) => ids.has(id))
+  const excluded = ws.prefs.excluded.filter((id) => ids.has(id))
+  const stale = ws.prefs.pinned.length - pinned.length + ws.prefs.excluded.length - excluded.length
+  if (!missing.length && !stale) return { ws, missing, stale }
+  return {
+    ws: {
+      ...ws,
+      codes: ws.codes.filter((code) => present.has(code)),
+      prefs: { ...ws.prefs, pinned, excluded },
+      option: 0,
+    },
+    missing,
+    stale,
   }
 }

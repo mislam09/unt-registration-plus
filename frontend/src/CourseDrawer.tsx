@@ -5,7 +5,7 @@ import { api } from '../../shared/api'
 import type { Workspace } from './state'
 import { changeSection, toggleCourse } from './state'
 import { Failure, Modal, useResource } from './ui'
-import { times, instructorNames, locations } from './Week'
+import { times, instructorNames, locations, seatSummary } from './Week'
 
 function Distribution({ records }: { records: History[] }) {
   const periods = [...new Set(records.map((r) => r.period))]
@@ -99,6 +99,7 @@ export function CourseDrawer({
   update,
   plan,
   synthetic,
+  returnFocus,
 }: {
   course: Course
   close: () => void
@@ -106,6 +107,7 @@ export function CourseDrawer({
   update: (ws: Workspace) => void
   plan?: Plan
   synthetic: boolean
+  returnFocus?: () => HTMLElement | null
 }) {
   const [grades, setGrades] = useState(false)
   const saved = ws.codes.includes(c.code)
@@ -113,7 +115,7 @@ export function CourseDrawer({
   const selected = plan?.classes[c.code] || []
   const filtered = c.matches.length > 0 && c.matches.length < c.sections.length
   return (
-    <Modal title={c.code} drawer close={close}>
+    <Modal title={c.code} drawer close={close} returnFocus={returnFocus}>
       <div className="drawer-title">
         <h3>{c.title}</h3>
         <p>
@@ -152,20 +154,29 @@ export function CourseDrawer({
           <Grades code={c.code} />
         ) : (
           <>
-            {c.description && <p>{c.description}</p>}
-            {c.prerequisites && (
-              <p>
-                <b>Prerequisites</b> {c.prerequisites}
-              </p>
+            {(c.description || c.prerequisites || c.corequisites) && (
+              <section className="course-facts" aria-labelledby="course-facts">
+                <h4 id="course-facts">About the course</h4>
+                {c.description && <p>{c.description}</p>}
+                {c.prerequisites && (
+                  <p>
+                    <b>Prerequisites</b> {c.prerequisites}
+                  </p>
+                )}
+                {c.corequisites && (
+                  <p>
+                    <b>Corequisites</b> {c.corequisites}
+                  </p>
+                )}
+              </section>
             )}
-            {c.corequisites && (
-              <p>
-                <b>Corequisites</b> {c.corequisites}
-              </p>
-            )}
+            <h4 className="sections-title">
+              {c.sections.length} {c.sections.length === 1 ? 'section' : 'sections'}
+            </h4>
             <p className="muted">
-              Pin a section to require it, or exclude it. Pinning an incompatible section replaces the
-              previous pin.
+              {saved
+                ? 'Pin a section to require it, or exclude it. Pinning an incompatible section replaces the previous pin.'
+                : 'Pin a section to save the course with that section. Save the course to exclude sections.'}
             </p>
             {c.sections.map((s) => {
               const id = s.classNumber,
@@ -180,10 +191,7 @@ export function CourseDrawer({
                       {s.component} {s.number}
                     </b>
                     <span>#{id}</span>
-                    <strong className={s.status === 'Open' ? 'open' : ''}>
-                      {s.status}
-                      {s.seats != null && ' · ' + s.seats + ' seats'}
-                    </strong>
+                    <strong className={s.status === 'Open' ? 'open' : ''}>{seatSummary(s)}</strong>
                   </div>
                   {(selected.includes(id) || (filtered && c.matches.includes(id))) && (
                     <div className="match">
@@ -239,7 +247,7 @@ export function CourseDrawer({
                     </button>
                     <button
                       aria-pressed={excluded}
-                      disabled={full}
+                      disabled={!saved}
                       aria-label={'Exclude section ' + s.number}
                       onClick={() => update(changeSection(ws, c, id, 'excluded'))}
                     >

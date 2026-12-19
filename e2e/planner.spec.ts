@@ -89,3 +89,75 @@ test('narrow screens support both panels without document overflow', async ({ pa
   await expect(page.getByLabel('Find courses')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
+test('keeps the current schedule visible while new options load', async ({ page }) => {
+  await expect(page.locator('.event')).toHaveCount(11)
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/api/v1/schedules/generate', async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.getByRole('button', { name: /Inspect HIST 2610/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Pin section 001' }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('Updating…')).toBeVisible()
+  await expect(page.locator('.plan-view.updating .event')).toHaveCount(11)
+  await expect(page.getByText('Generating schedules')).toHaveCount(0)
+  release()
+  await expect(page.getByText('Updating…')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /HIST 2610 · Lecture 001 · Tuesday/ })).toBeVisible()
+})
+test('drops saved courses and sections the catalog no longer lists', async ({ page }) => {
+  await page.evaluate(() => {
+    const key = 'planner:v1:demo-2027'
+    const ws = JSON.parse(localStorage.getItem(key)!)
+    ws.codes.push('ZZZZ 9999')
+    ws.prefs.pinned.push('99999')
+    localStorage.setItem(key, JSON.stringify(ws))
+  })
+  await page.reload()
+  await expect(page.getByRole('status').filter({ hasText: 'Removed ZZZZ 9999' })).toContainText(
+    'Cleared pinned or excluded sections',
+  )
+  await expect(page.locator('.event')).toHaveCount(11)
+  await expect(page.getByRole('button', { name: 'Saved 4' })).toBeVisible()
+  await page.getByRole('button', { name: 'Dismiss notice' }).click()
+  await expect(page.locator('.notice')).toHaveCount(0)
+})
+test('flags closed sections wherever a schedule lists them', async ({ page }) => {
+  await page.evaluate(() => {
+    const key = 'planner:v1:demo-2027'
+    const ws = JSON.parse(localStorage.getItem(key)!)
+    ws.prefs.openOnly = false
+    ws.prefs.pinned = ['11103']
+    ws.sample = false
+    localStorage.setItem(key, JSON.stringify(ws))
+  })
+  await page.reload()
+  const lab = page.getByRole('button', { name: /CSCE 1030 · Lab 303 .* Closed$/ })
+  await expect(lab).toBeVisible()
+  await expect(lab.locator('.flag')).toHaveText('Closed')
+  await page.getByRole('button', { name: 'Registration list' }).click()
+  await expect(page.getByRole('dialog').locator('.compare-line', { hasText: 'Lab 303' })).toContainText(
+    'Closed',
+  )
+})
+test('planner tabs for the same term stay in step', async ({ page, context }) => {
+  const other = await context.newPage()
+  await other.goto('/')
+  await expect(other.getByRole('button', { name: 'Saved 4' })).toBeVisible()
+  await page.getByRole('button', { name: 'Save BIOL 1710' }).click()
+  await expect(page.getByRole('button', { name: 'Saved 5' })).toBeVisible()
+  await expect(other.getByRole('button', { name: 'Saved 5' })).toBeVisible()
+  await expect(other.getByRole('button', { name: 'Remove BIOL 1710' })).toBeVisible()
+})
+test('the saved panel reports loading and failures instead of an empty list', async ({ page }) => {
+  await page.route('**/api/v1/courses/batch?*', (route) => route.fulfill({ status: 503, body: '' }))
+  await page.reload()
+  await page.getByRole('button', { name: /^Saved/ }).click()
+  await expect(page.locator('.discovery').getByRole('alert')).toContainText('unavailable')
+  await expect(page.getByText('No saved courses')).toHaveCount(0)
+  await page.unroute('**/api/v1/courses/batch?*')
+  await page.locator('.discovery').getByRole('button', { name: 'Try again' }).click()
+  await expect(page.locator('.discovery .course-row')).toHaveCount(4)
+})

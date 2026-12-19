@@ -1,4 +1,4 @@
-import { CalendarDays, Clock3, MapPin } from 'lucide-react'
+import { CalendarDays, CircleAlert, Clock3, MapPin } from 'lucide-react'
 import { clock, days, layout, range } from './calendar'
 import type { Choice } from './calendar'
 import type { Block, Course, Section } from '../../shared/model'
@@ -18,11 +18,28 @@ export function instructorNames(s: Section) {
 }
 
 export function locations(s: Section) {
+  const places = [
+    ...new Set(s.meetings.map((m) => [m.room, m.campus].filter(Boolean).join(' · ')).filter(Boolean)),
+  ].join(', ')
+  if (places) return places
+  if (s.timing === 'async' || /online|internet|web|remote/i.test(s.mode)) return s.mode
+  return (s.mode ? s.mode + ' · ' : '') + 'Location to be announced'
+}
+
+/** Seat status for sections a student could not simply enroll in. Text, not just color. */
+export function StatusFlag({ section }: { section: Section }) {
+  if (section.status !== 'Closed' && section.status !== 'Waitlist') return null
   return (
-    [
-      ...new Set(s.meetings.map((m) => [m.room, m.campus].filter(Boolean).join(' · ')).filter(Boolean)),
-    ].join(', ') || (s.timing === 'async' ? s.mode : 'Location to be announced')
+    <span className={'flag ' + section.status.toLowerCase()}>
+      <CircleAlert aria-hidden />
+      {section.status}
+    </span>
   )
+}
+
+export function seatSummary(s: Section) {
+  if (s.seats == null) return s.status
+  return s.status + ' · ' + s.seats + (s.capacity != null ? ' of ' + s.capacity : '') + ' seats'
 }
 
 export function Agenda({ items, open }: { items: Choice[]; open: (course: Course) => void }) {
@@ -32,7 +49,7 @@ export function Agenda({ items, open }: { items: Choice[]; open: (course: Course
         <button key={s.classNumber} className={'agenda-row c' + color} onClick={() => open(c)}>
           <span>
             <strong>
-              {c.code} · {s.number}
+              {c.code} · {s.number} <StatusFlag section={s} />
             </strong>
             <small>
               {s.component} · #{s.classNumber}
@@ -68,7 +85,7 @@ export function Week({
         <div className="week" style={{ minWidth: columns.length * 113 + 70 }}>
           <div className="week-head">
             <span>
-              <Clock3 aria-label="Local time" />
+              <Clock3 aria-label="Central Time" />
             </span>
             {columns.map((c) => (
               <span key={c.label}>{c.label}</span>
@@ -117,6 +134,7 @@ export function Week({
                     range(e),
                     e.meeting?.room,
                     instructorNames(s),
+                    s.status === 'Closed' || s.status === 'Waitlist' ? s.status : '',
                   ]
                     .filter(Boolean)
                     .join(' · ')
@@ -129,13 +147,14 @@ export function Week({
                       aria-label={detail}
                       onClick={() => open(course)}
                     >
-                      <span className="event-box">
+                      <span className={'event-box ' + s.status.toLowerCase()}>
                         <strong>
                           {course.code}
                           {s.component !== 'Lecture' && (
                             <small> {s.component === 'Recitation' ? 'Rec' : s.component}</small>
                           )}
                         </strong>
+                        <StatusFlag section={s} />
                         {e.end - e.start >= 45 && <span>{range(e)}</span>}
                         {e.end - e.start >= 70 && (
                           <span className="event-room">
@@ -159,7 +178,7 @@ export function Week({
           No fixed time
           {untimed.map(({ course: c, section: s, color }) => (
             <button className={'c' + color} key={s.classNumber} onClick={() => open(c)}>
-              {c.code} · {s.number}
+              {c.code} · {s.number} <StatusFlag section={s} />
             </button>
           ))}
         </div>

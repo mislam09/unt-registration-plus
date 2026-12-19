@@ -2,12 +2,26 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 're
 import type { ReactNode } from 'react'
 import { X, RotateCcw } from 'lucide-react'
 
-export function useResource<T>(key: string, load: (signal: AbortSignal) => Promise<T>, delay = 0) {
+/**
+ * Loads `key` and aborts superseded requests. `previous` keeps the last successful value
+ * so callers can show it, marked as updating, while a new key loads. A disabled resource
+ * stays loading without sending a request.
+ */
+export function useResource<T>(
+  key: string,
+  load: (signal: AbortSignal) => Promise<T>,
+  delay = 0,
+  enabled = true,
+) {
   const [state, setState] = useState<{ key: string; data?: T; error?: string }>({ key: '' })
+  const [previous, setPrevious] = useState<T>()
   const [version, setVersion] = useState(0)
   const current = JSON.stringify([key, version])
   const fetchValue = useEffectEvent(load)
+  if (state.key === current && state.data !== undefined && previous !== state.data)
+    setPrevious(state.data)
   useEffect(() => {
+    if (!enabled) return
     const controller = new AbortController()
     const timer = window.setTimeout(() => {
       fetchValue(controller.signal)
@@ -27,9 +41,10 @@ export function useResource<T>(key: string, load: (signal: AbortSignal) => Promi
       clearTimeout(timer)
       controller.abort()
     }
-  }, [current, delay])
+  }, [current, delay, enabled])
   return {
     data: state.key === current ? state.data : undefined,
+    previous,
     error: state.key === current ? state.error : undefined,
     loading: state.key !== current,
     retry: () => setVersion((v) => v + 1),
@@ -53,21 +68,30 @@ export function Modal({
   children,
   wide = false,
   drawer = false,
+  returnFocus,
 }: {
   title: string
   close: () => void
   children: ReactNode
   wide?: boolean
   drawer?: boolean
+  /** Finds a replacement focus target when the element that opened the dialog re-rendered away. */
+  returnFocus?: () => HTMLElement | null | undefined
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const pressedBackdrop = useRef(false)
+  const fallback = useEffectEvent(() => returnFocus?.())
   useLayoutEffect(() => {
     const opener = document.activeElement
     const dialog = ref.current!
     dialog.showModal()
     return () => {
       dialog.close()
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true })
+      const target =
+        opener instanceof HTMLElement && opener.isConnected && opener !== document.body
+          ? opener
+          : fallback()
+      target?.focus({ preventScroll: true })
     }
   }, [])
   return (
@@ -76,8 +100,13 @@ export function Modal({
       aria-label={title}
       ref={ref}
       onCancel={close}
+      onPointerDown={(e) => {
+        pressedBackdrop.current = e.target === ref.current
+      }}
       onClick={(e) => {
-        if (e.target === ref.current) close()
+        // Close only when the press began on the backdrop, not when a text selection ends there.
+        if (e.target === ref.current && pressedBackdrop.current) close()
+        pressedBackdrop.current = false
       }}
     >
       <div className="dialog-shell">

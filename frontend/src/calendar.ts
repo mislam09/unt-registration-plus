@@ -32,7 +32,7 @@ export function choices(courses: Course[], plan?: Plan): Choice[] {
   return courses.flatMap((course, color) =>
     course.sections
       .filter((s) => plan.classes[course.code]?.includes(s.classNumber))
-      .map((section) => ({ course, section, color: color % 8 })),
+      .map((section) => ({ course, section, color: color % 10 })),
   )
 }
 

@@ -691,6 +691,64 @@ footer,
   --accent: #d9625d;
   --tint: #ffe5e3;
 }
+.c8 {
+  --ink: #3b4a52;
+  --accent: #74848d;
+  --tint: #e7ecef;
+}
+.c9 {
+  --ink: #6a4f00;
+  --accent: #c29400;
+  --tint: #fbf1cc;
+}
+.plan-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  transition: opacity 0.15s;
+}
+.plan-view.updating {
+  opacity: 0.62;
+}
+.updating {
+  color: var(--muted);
+  font-style: italic;
+}
+.notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: #e8f3ff;
+  color: #1d4778;
+  font-size: 13px;
+  padding: 6px 8px 6px 15px;
+}
+.notice .icon {
+  color: inherit;
+}
+.flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 650;
+  color: #8a2c22;
+  background: #fde8e4;
+  border-radius: 4px;
+  padding: 0 5px;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.flag svg {
+  width: 11px;
+  height: 11px;
+}
+.flag.waitlist {
+  color: #704614;
+  background: #fff1d6;
+}
 .event {
   display: block;
   position: absolute;
@@ -743,6 +801,13 @@ button.event:hover:not(:disabled) {
   color: inherit;
   font-size: 11px;
   margin-left: 2px;
+}
+.event-box.closed,
+.event-box.waitlist {
+  border-left-style: dashed;
+}
+.event-box .flag {
+  font-size: 10.5px;
 }
 .event-room {
   display: flex;
@@ -916,6 +981,18 @@ dialog.drawer {
   color: var(--muted);
   font-size: 13px;
   margin: 4px 0 14px;
+}
+.course-facts h4,
+.sections-title {
+  font-size: 12px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--muted);
+  margin: 0 0 8px;
+}
+.course-facts {
+  margin-bottom: 20px;
 }
 .section-row {
   display: grid;
@@ -1358,4 +1435,12 @@ dialog .ranking {
   * {
     transition: none !important;
   }
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

@@ -5,6 +5,7 @@ import { duration } from './calendar'
 import type { Choice } from './calendar'
 import { calendarFile, classList, saveFile } from './export'
 import { Modal } from './ui'
+import { StatusFlag } from './Week'
 
 export function Compare({
   plans,
@@ -74,8 +75,12 @@ export function Compare({
             <span>
               {c.sections
                 .filter((s) => plan.classes[c.code]?.includes(s.classNumber))
-                .map((s) => s.component + ' ' + s.number)
-                .join(' + ')}
+                .map((s, i) => (
+                  <span key={s.classNumber}>
+                    {i > 0 && ' + '}
+                    {s.component} {s.number} <StatusFlag section={s} />
+                  </span>
+                ))}
             </span>
           </div>
         ))}
@@ -133,7 +138,7 @@ export function Registration({
         {items.map(({ course: c, section: s }) => (
           <div key={s.classNumber} className="compare-line">
             <span>
-              <strong>{c.code}</strong> · {s.component} {s.number}
+              <strong>{c.code}</strong> · {s.component} {s.number} <StatusFlag section={s} />
             </span>
             <b>#{s.classNumber}</b>
           </div>
@@ -160,11 +165,9 @@ export function Registration({
             </button>
           )}
         </div>
-        {message && (
-          <p role="status">
-            {message} {numbers}
-          </p>
-        )}
+        <p role="status" className={message ? '' : 'visually-hidden'}>
+          {message && message + ' ' + numbers}
+        </p>
         {term.kind !== 'public' && (
           <p className="muted">
             Calendar exports repeat timed meetings through the term in Central Time. Check holidays, exam

@@ -20,6 +20,7 @@ type PanelProps = {
   term: Term
   codes: string[]
   saved: Course[]
+  savedState: { loading: boolean; error?: string; retry: () => void }
   toggle: (c: Course) => void
   open: (c: Course) => void
   reset: () => void
@@ -141,6 +142,7 @@ export function Discovery({
   term,
   codes,
   saved,
+  savedState,
   toggle,
   open,
   reset,
@@ -234,7 +236,13 @@ export function Discovery({
           </div>
         )}
         {!selected && query.error && <Failure message={query.error} retry={query.retry} />}
-        {!courses.length && (selected || query.data) && (
+        {selected && savedState.loading && codes.length > 0 && (
+          <div className="hint" role="status">
+            Loading saved courses…
+          </div>
+        )}
+        {selected && savedState.error && <Failure message={savedState.error} retry={savedState.retry} />}
+        {!courses.length && (selected ? !codes.length : query.data) && (
           <div className="hint">
             <strong>{selected ? 'No saved courses' : 'No courses found'}</strong>
             <p>
@@ -260,7 +268,11 @@ export function Discovery({
             : c.sections
           const openCount = matching.filter((s) => s.status === 'Open').length
           return (
-            <div className={'course-row ' + (index >= 0 ? 'c' + (index % 8) : '')} key={c.code}>
+            <div
+              className={'course-row ' + (index >= 0 ? 'c' + index : '')}
+              data-course={c.code}
+              key={c.code}
+            >
               <button
                 className="course-link"
                 aria-label={'Inspect ' + c.code + ' ' + c.title}
