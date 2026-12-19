@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { send, supported } from './messages'
-import { readCourse, searchRows } from './parser'
+import { readOptions, searchRows } from './parser'
 import type { Capture } from '../../shared/public'
 
 const css = `
@@ -16,12 +16,22 @@ button:disabled {opacity:.6}
 button.primary {color:white;background:#07583f;border-color:#07583f}
 button.primary:hover {background:#134537}
 b {margin-right:6px} [role=status]:empty{display:none}
+.warn {flex-basis:100%;color:#7a3e00}
 `
 
-function Enrichment({ code, capture }: { code: string; capture?: Capture }) {
+function Enrichment({
+  code,
+  capture,
+  unread = 0,
+}: {
+  code: string
+  capture?: Capture
+  unread?: number
+}) {
   const [status, show] = useState('')
   const [saved, save] = useState(false)
   const [busy, setBusy] = useState(false)
+  const options = capture?.course.options.length ?? 0
   async function history() {
     setBusy(true)
     const result = await send({ type: 'history', code })
@@ -55,14 +65,24 @@ function Enrichment({ code, capture }: { code: string; capture?: Capture }) {
         {capture && (
           <>
             <b>Course Planner</b>
-            <button className="primary" disabled={busy || saved} onClick={store}>
+            <button
+              className="primary"
+              disabled={busy || saved}
+              aria-describedby={unread ? 'unread' : undefined}
+              onClick={store}
+            >
               {saved
                 ? 'Saved ✓'
                 : 'Save ' +
-                  capture.course.options.length +
-                  ' ' +
-                  (capture.course.options.length === 1 ? 'option' : 'options')}
+                  (unread ? options + ' of ' + (options + unread) : options) +
+                  (options + unread === 1 ? ' option' : ' options')}
             </button>
+            {unread > 0 && (
+              <span className="warn" id="unread">
+                {unread === 1 ? '1 shown option' : unread + ' shown options'} could not be read and will
+                not be saved. Review {unread === 1 ? 'it' : 'them'} in myUNT.
+              </span>
+            )}
           </>
         )}
         <button disabled={busy} onClick={history} aria-label={'Grade history for ' + code}>
@@ -80,9 +100,9 @@ const mounts = new Map<HTMLElement, Mount>()
 
 function refresh() {
   const active = new Set<HTMLElement>()
-  function mount(anchor: HTMLElement, code: string, capture?: Capture) {
+  function mount(anchor: HTMLElement, code: string, capture?: Capture, unread = 0) {
     active.add(anchor)
-    const signature = JSON.stringify(capture ? [capture.term, capture.course] : code)
+    const signature = JSON.stringify(capture ? [capture.term, capture.course, unread] : code)
     const existing = mounts.get(anchor)
     if (existing?.host.isConnected && existing.signature === signature) return
     existing?.root.unmount()
@@ -91,16 +111,16 @@ function refresh() {
     const root = createRoot(host.attachShadow({ mode: 'open' }))
     if (capture) anchor.before(host)
     else anchor.append(host)
-    root.render(<Enrichment code={code} capture={capture} />)
+    root.render(<Enrichment code={code} capture={capture} unread={unread} />)
     mounts.set(anchor, { anchor, signature, host, root })
   }
   if (supported(location.href)) {
     for (const row of searchRows(document)) mount(row.anchor, row.code)
-    const capture = readCourse(document)
+    const { capture, unread } = readOptions(document)
     const grid =
       document.querySelector<HTMLElement>('[id$="divSSR_CLS_DTLS_VW$0"]') ??
       document.querySelector<HTMLElement>('tr[id^="SSR_CLS_DTLS_VW$"]')?.closest('table')
-    if (capture && grid) mount(grid, capture.course.code, capture)
+    if (capture && grid) mount(grid, capture.course.code, capture, unread)
   }
   for (const { anchor, host, root } of mounts.values()) {
     if (!active.has(anchor)) {

@@ -26,12 +26,16 @@ export function searchRows(doc: Document) {
   })
 }
 
+export const unverifiedCampus = 'Campus unverified'
+
+// Rooms in buildings outside this verified list form their own campus group, so the travel
+// buffer still separates them from every listed campus.
 function campusFor(room: string) {
   const code = room.toUpperCase().split(/\s+/)[0]
   if (code === 'NTDP') return 'Discovery Park'
   if (code === 'FRLD') return 'Frisco'
   if (['GAB', 'BLB', 'LANG', 'WH', 'ART', 'LIFE', 'PHYS', 'AUD', 'EESAT'].includes(code)) return 'Denton'
-  return null
+  return !room || /Internet Course|^(TBA|To be announced)$/i.test(room) ? null : unverifiedCampus
 }
 
 function minutes(clock: string) {
@@ -53,10 +57,15 @@ export function meetings(raw: string, location: string): Meeting[] {
       end = minutes(match[3])
     if (start < 0 || end <= start) return []
     const room = rooms[i] ?? rooms[0]
+    const campus = campusFor(room)
     for (const word of match[1].trim().split(' ')) {
       const day = dayNames.indexOf(word) + 1
-      if (!day || result.some((m) => m.day === day && m.start < end && start < m.end)) return []
-      result.push({ day, start, end, room: room || null, campus: campusFor(room) })
+      if (!day) return []
+      // A pattern repeated for another room or date range on the same campus is one meeting.
+      if (result.some((m) => m.day === day && m.start === start && m.end === end && m.campus === campus))
+        continue
+      if (result.some((m) => m.day === day && m.start < end && start < m.end)) return []
+      result.push({ day, start, end, room: room || null, campus })
     }
   }
   return result
@@ -68,10 +77,16 @@ function parseSection(row: Element, link: HTMLAnchorElement): Section | null {
   if (!section || !part) return null
   const [, number, classNumber] = section
   const field = (name: string) =>
-    text(row.querySelector('span[id^="' + prefix + name + '_' + part + '$"]'))
+    [...row.querySelectorAll('span[id^="' + prefix + name + '_' + part + '$"]')]
+      .map(text)
+      .filter(Boolean)
+      .join('\n')
   const schedule = field('MTG_SCHED_L')
   const room = field('MTG_LOC_LONG')
   const blocks = meetings(schedule, room)
+  const rooms = room.split(/\n+/).map((r) => r.trim())
+  // myUNT lists asynchronous online components as "None" in the UNT Internet Course room.
+  const online = schedule === 'None' && rooms.every((r) => /^UNT Internet Course$/.test(r))
   const availability = field('DESCR50')
   const seats = /^Open Seats (\d+) of (\d+)$/.exec(availability)
   const status = normalized(row.querySelector('span[id^="SSR_DER_CS_GRP_SSR_DESCR$"]'))
@@ -97,7 +112,11 @@ function parseSection(row: Element, link: HTMLAnchorElement): Section | null {
             : 'Unknown',
     seats: seats ? +seats[1] : null,
     capacity: seats ? +seats[2] : null,
-    timing: blocks.length ? 'scheduled' : /^asynchronous$/i.test(schedule) ? 'async' : 'unknown',
+    timing: blocks.length
+      ? 'scheduled'
+      : online || /^asynchronous$/i.test(schedule)
+        ? 'async'
+        : 'unknown',
     meetings: blocks,
     instructors: names.map((name, i) => ({
       id: classNumber + '-' + i,
@@ -106,7 +125,8 @@ function parseSection(row: Element, link: HTMLAnchorElement): Section | null {
   }
 }
 
-export function readCourse(doc: Document): Capture | null {
+/** Reads the visible options. `unread` counts visible option rows that could not be parsed. */
+export function readOptions(doc: Document): { capture: Capture | null; unread: number } {
   const term = normalized(doc.getElementById('TERM_VAL_TBL_DESCR'))
   const code = normalized(doc.getElementById('SSR_CRSE_INFO_V_SSS_SUBJ_CATLG'))
   const title = normalized(doc.getElementById('SSR_CRSE_INFO_V_COURSE_TITLE_LONG'))
@@ -116,31 +136,37 @@ export function readCourse(doc: Document): Capture | null {
     title.length > 160 ||
     !/^20\d\d (Spring|Summer|Fall|Winter)$/.test(term)
   )
-    return null
+    return { capture: null, unread: 0 }
   const sections = new Map<string, Section>()
   const options = new Map<string, string[]>()
+  let unread = 0
   const rows = doc.querySelectorAll('tr[id^="SSR_CLS_DTLS_VW$"]')
   for (const row of rows) {
     if (!visible(row)) continue
     const links = row.querySelectorAll<HTMLAnchorElement>('a[id^="' + prefix + 'CMPNT_DESCR_"]')
     const parsed = [...links].filter(visible).map((link) => parseSection(row, link))
-    if (!parsed.length || parsed.some((s) => !s)) continue
+    if (!parsed.length) continue
     const bundle = parsed.filter((s): s is Section => s !== null)
     const ids = bundle.map((s) => s.classNumber)
-    if (new Set(ids).size !== ids.length) continue
+    if (bundle.length < parsed.length || new Set(ids).size !== ids.length) {
+      unread++
+      continue
+    }
     for (const s of bundle) {
       const prior = sections.get(s.classNumber)
       if (
         prior &&
-        (prior.number !== s.number || JSON.stringify(prior.meetings) !== JSON.stringify(s.meetings))
+        (prior.number !== s.number ||
+          prior.timing !== s.timing ||
+          JSON.stringify(prior.meetings) !== JSON.stringify(s.meetings))
       )
-        return null
+        return { capture: null, unread }
       sections.set(s.classNumber, s)
     }
     options.set([...ids].sort().join('-'), ids)
   }
-  if (!options.size) return null
-  return {
+  if (!options.size) return { capture: null, unread }
+  const capture: Capture = {
     term,
     collected: new Date().toISOString(),
     course: {
@@ -155,4 +181,7 @@ export function readCourse(doc: Document): Capture | null {
       matches: [],
     },
   }
+  return { capture, unread }
 }
+
+export const readCourse = (doc: Document) => readOptions(doc).capture

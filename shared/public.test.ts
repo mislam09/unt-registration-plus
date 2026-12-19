@@ -29,6 +29,21 @@ it('sends only ordinal references, meeting constraints and preferences', async (
   expect(result.plans[0].classes).toEqual({ 'CSCE 1030': ['90004', '90005'] })
   expect(result.reasons[0]).toContain('CSCE 1030')
 })
+it('sends seat state, asynchronous timing and conservative campus groups', async () => {
+  const seats = 'SSR_CLSRCH_F_WK_SSR_DESCR50_1$3" class="ps_box-value">Open Seats '
+  document.body.innerHTML = grid.replace(seats + '4', seats + '0').replace('>NTDP E264<', '>XYZ 110<')
+  const capture = readCourse(document)!
+  const prefs = initial(collections([capture]).get('public-2027-Spring')!.term).prefs
+  const fetch = vi.fn().mockResolvedValue(Response.json({ reasons: [], plans: [], truncated: false }))
+  vi.stubGlobal('fetch', fetch)
+  await preview([capture.course], prefs, new AbortController().signal)
+  const [group] = JSON.parse(fetch.mock.calls[0][1].body).groups
+  expect(group.slots.map((s: { open: boolean }) => s.open)).toEqual([true, true, true, false, true])
+  expect(group.slots[0]).toMatchObject({ timing: 'async', times: [] })
+  const zones = group.slots.flatMap((s: { times: { zone: number }[] }) => s.times.map((t) => t.zone))
+  // Discovery Park and the unverified building are separate groups, so travel time applies.
+  expect(zones).toEqual([1, 1, 2, 2, 1])
+})
 it('skips malformed or misfiled listings instead of failing every reader', () => {
   document.body.innerHTML = grid
   const capture = readCourse(document)!

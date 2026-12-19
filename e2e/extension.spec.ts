@@ -2,6 +2,7 @@ import { chromium, expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import type { BrowserContext, Page } from '@playwright/test'
+import type { Capture } from '../shared/public'
 
 const extension = resolve('dist/extension')
 const directory = 'https://my.unt.edu/psc/ps_4/EMPLOYEE/SA/c/'
@@ -23,8 +24,9 @@ test.afterEach(async () => {
   await context?.close()
 })
 
-async function fixture(url: string, file: string) {
-  const body = await readFile('extension/fixtures/' + file + '.html', 'utf8')
+async function fixture(url: string, file: string, edit = (body: string) => body) {
+  const body = edit(await readFile('extension/fixtures/' + file + '.html', 'utf8'))
+  await page.unroute(url)
   await page.route(url, (route) =>
     route.fulfill({
       contentType: 'text/html',
@@ -33,6 +35,16 @@ async function fixture(url: string, file: string) {
   )
   await page.goto(url)
 }
+
+async function popup() {
+  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))
+  const view = await context.newPage()
+  await view.goto(new URL('popup.html', worker.url()).href)
+  return view
+}
+
+const stored = (view: Page) =>
+  view.evaluate(() => chrome.storage.local.get(null)) as Promise<Record<string, Capture>>
 
 test('injects once through PeopleSoft re-renders without changing the native listing', async () => {
   await fixture(search, 'search')
@@ -77,17 +89,76 @@ test('preserves public options offline and opens the right term with a real solv
   await page.getByRole('button', { name: 'Open planner' }).click()
   const planner = await opened
   await expect(planner.getByLabel('Academic term')).toHaveValue('public-2027-Spring')
-  await expect(planner.locator('.event')).toHaveCount(3)
+  // The online lecture listed as "None" is asynchronous, so all three options can be scheduled.
+  await expect(planner.locator('.option-bar b')).toHaveText('Option 1 of 3')
+  await expect(planner.locator('.event')).toHaveCount(1)
+  await expect(planner.locator('.async')).toContainText('CSCE 1030 · 400')
   await planner.getByRole('button', { name: 'Registration list' }).click()
-  await expect(planner.getByText('#90004')).toBeVisible()
-  await expect(planner.getByText('#90005')).toBeVisible()
+  await expect(planner.getByText('#90001')).toBeVisible()
+  await expect(planner.getByText('#90002')).toBeVisible()
   await planner.reload()
+  await expect(planner.locator('.event')).toHaveCount(1)
+  await expect(planner.locator('.async')).toContainText('CSCE 1030 · 400')
+  const view = await popup()
+  await expect(view.getByRole('button', { name: 'CSCE 1030 · 2027 Spring' })).toBeVisible()
+  await view.getByRole('button', { name: 'Remove CSCE 1030' }).click()
+  await expect(view.getByText(/Open a course/)).toBeVisible()
+})
+
+test('reads multi-line fields and seat states in Chromium and discloses unread rows', async () => {
+  await fixture(detail, 'class-states')
+  const link = page.getByText('Section 005 - Class Nbr 91005')
+  await expect(page.getByRole('button', { name: 'Save 5 options' })).toBeVisible()
+  await link.evaluate((a) => (a.textContent = 'Lecture 005 - Class Nbr 91005'))
+  const partial = page.getByRole('button', { name: 'Save 4 of 5 options' })
+  await expect(partial).toBeVisible()
+  await expect(partial).toHaveAccessibleDescription(
+    '1 shown option could not be read and will not be saved. Review it in myUNT.',
+  )
+  await page
+    .getByText('Lecture 005 - Class Nbr 91005')
+    .evaluate((a) => (a.textContent = 'Section 005 - Class Nbr 91005'))
+  await page.getByRole('button', { name: 'Save 5 options' }).click()
+  await expect(page.getByRole('status')).toContainText('Saved on this device')
+
+  const view = await popup()
+  const sections = Object.fromEntries(
+    (await stored(view))['listing:public-2027-Spring:CSCE 1030'].course.sections.map((s) => [
+      s.classNumber,
+      s,
+    ]),
+  )
+  expect(sections['91001'].instructors.map((i) => i.name)).toEqual([
+    'Instructor Sample',
+    'Teacher Example',
+  ])
+  expect(sections['91001'].meetings.map((m) => [m.day, m.room, m.campus])).toEqual([
+    [2, 'NTDP B185', 'Discovery Park'],
+    [4, 'NTDP B185', 'Discovery Park'],
+    [5, 'GAB 105', 'Denton'],
+  ])
+  expect(Object.values(sections).map((s) => [s.status, s.seats, s.timing])).toEqual([
+    ['Open', 12, 'scheduled'],
+    ['Closed', 0, 'scheduled'],
+    ['Waitlist', null, 'scheduled'],
+    ['Closed', null, 'scheduled'],
+    ['Open', 5, 'unknown'],
+  ])
+
+  // A malformed entry is skipped; the popup and planner keep working.
+  await view.evaluate(() =>
+    chrome.storage.local.set({ 'listing:public-2027-Spring:MATH 1710': { term: 1 } }),
+  )
+  await view.reload()
+  await expect(view.getByRole('button', { name: 'CSCE 1030 · 2027 Spring' })).toBeVisible()
+  await expect(view.getByRole('alert')).toHaveCount(0)
+  const opened = context.waitForEvent('page')
+  await view.getByRole('button', { name: 'CSCE 1030 · 2027 Spring' }).click()
+  const planner = await opened
+  await expect(planner.getByLabel('Academic term')).toHaveValue('public-2027-Spring')
+  // Only the open section with confirmed times can be scheduled while open seats are required.
+  await expect(planner.locator('.option-bar b')).toHaveText('Option 1 of 1')
   await expect(planner.locator('.event')).toHaveCount(3)
-  const popup = await context.newPage()
-  await popup.goto(new URL('popup.html', planner.url()).href)
-  await expect(popup.getByRole('button', { name: 'CSCE 1030 · 2027 Spring' })).toBeVisible()
-  await popup.getByRole('button', { name: 'Remove CSCE 1030' }).click()
-  await expect(popup.getByText(/Open a course/)).toBeVisible()
 })
 
 test('never injects outside the supported page paths', async () => {
@@ -114,7 +185,7 @@ test('signed-out public myUNT class search', async () => {
   await expect(page.getByRole('status').filter({ hasText: /outcomes|No verified grade/ })).toHaveCount(1)
   await title.click()
   await page.locator('tr[id^="SSR_CLS_DTLS_VW"]').first().waitFor()
-  const save = page.getByRole('button', { name: /^Save \d+ options?$/ })
+  const save = page.getByRole('button', { name: /^Save \d+ (of \d+ )?options?$/ })
   await expect(save).toHaveCount(1)
   await save.click()
   await expect(page.locator('unt-planner').getByRole('status')).toContainText('Saved on this device')

@@ -10,6 +10,8 @@ The same setting controls the bundle and its host permission, which covers only 
    from the popup. Choose **Search for Classes**, a term, and a course such as CSCE 1030.
 2. Select **Grade history** beside a course for a dated summary. Open the native title link
    to see the class options. Use **Save options** to copy only the options currently shown.
+   If a shown option cannot be read, the button reads, for example, **Save 2 of 3 options**
+   and a note asks you to review the skipped option in myUNT.
 3. Choose **Open planner**. The myUNT term contains your captured listings. Repeat for other
    courses. Add saved listings to the schedule from Explore. Open the popup to delete a
    capture or save a new copy from myUNT to refresh it. Reload open tabs after changing captures.
@@ -25,8 +27,13 @@ On the grid, a component may be labeled only as a section. The adapter preserves
 row membership without guessing the component from its number. It does not infer credit
 hours, requirements, delivery mode or meeting times from section numbers.
 
-Unconfirmed times, including a bare “None”, are excluded from schedules. Only known
-campus codes receive a travel buffer. Meetings are conservatively treated as weekly for
+A component shown as “None” in the UNT Internet Course room is treated as asynchronous.
+Other unconfirmed times, including “None” in any other room and TBA, are excluded from
+schedules. NTDP rooms are Discovery Park, FRLD is Frisco, and GAB, BLB, LANG, WH, ART,
+LIFE, PHYS, AUD and EESAT are Denton. Other in-person rooms show “Campus unverified” and
+form one separate campus group, so the travel buffer applies between them and every
+listed campus, Denton included. This can hide back-to-back options in nearby buildings.
+Online and TBA rooms receive no buffer. Meetings are conservatively treated as weekly for
 the entire term. Check short sessions, online requirements, campus changes and seat counts
 in the official listing. Captured schedules export text only because the grid does not
 reliably establish semester bounds. The adapter is not verified on authenticated pages.
