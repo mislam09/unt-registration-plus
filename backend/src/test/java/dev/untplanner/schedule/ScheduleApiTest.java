@@ -47,4 +47,20 @@ class ScheduleApiTest {
                 .content(BODY.replace("ZZ 1","ZZ 2"))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.plans").isEmpty()).andExpect(jsonPath("$.reasons[0]").exists());
     }
+
+    @Test
+    void validatesAnonymousOptionsWithoutReadingTheCatalog() throws Exception {
+        String preview = """
+                {"groups":[{"slots":[{"id":1,"open":true,"preferred":false,"timing":"scheduled",
+                "times":[{"day":3,"start":640,"end":810,"zone":2}]}],"options":[[1]]}],
+                """ + BODY.substring(BODY.indexOf("\"limit\""));
+        http.perform(post("/api/v1/schedules/preview").contentType("application/json").content(preview))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.plans[0].classes.C0[0]").value("1"));
+        for (String invalid : new String[]{preview.replace("[[1]]","[[2]]"),
+                preview.replace("640","910"),preview.replace("[[1]]","[[1,1]]"),
+                preview.replace("scheduled","async")}) {
+            http.perform(post("/api/v1/schedules/preview").contentType("application/json").content(invalid))
+                    .andExpect(status().isBadRequest());
+        }
+    }
 }

@@ -1,0 +1,11 @@
+# Public search fixtures
+
+These are reduced structural samples of the signed-out PeopleSoft pages reached through
+[UNT Public Class Search](https://registrar.unt.edu/how-to-view-schedule-of-classes-online-with-myunt)
+on December 19, 2026. The CSCE 1030 search yielded a title link and a table of linked options.
+The samples preserve the nested visible field structure, component suffixes and repeated
+section relationships. Names, class numbers and seat counts are synthetic. No scripts,
+navigation targets, form inputs, cookies or session state are included.
+
+Use only public, signed-out pages when refreshing these samples. Record the visible field
+structure and replace listing values before adding a fixture. Never retain entire page dumps.

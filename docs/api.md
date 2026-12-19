@@ -59,3 +59,13 @@ Empty `plans` can include conflict `reasons`. If `truncated` is true the 250,000
 budget was reached. The returned plans are provisional and an empty result does not prove
 infeasibility. At most 480 eligible options and four concurrent solver requests are accepted.
 Stale sections return 400, missing offerings 422 and saturated workers 429.
+
+## Preview saved public listings
+
+POST `/schedules/preview` accepts up to ten anonymous `groups`, the same preferences and
+result limit. Each group has `slots` and allowed `options` of integer slot IDs. A slot
+has a unique positive `id`, booleans `open` and `preferred`, a `timing` value (scheduled,
+async or unknown) and a `times` array. Time entries contain day, start, end and an integer
+campus `zone` (0 denotes an unknown location). Use the reserved preference label
+`preferred` to score matching slots. The browser maps C0, C1 and subsequent group labels
+and numeric slot IDs back to the local course records. The service does not persist previews.

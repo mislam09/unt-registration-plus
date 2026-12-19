@@ -1,0 +1,64 @@
+package dev.untplanner.schedule;
+
+import dev.untplanner.catalog.Course;
+import dev.untplanner.catalog.Course.*;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+
+import java.util.*;
+
+record Preview(@NotNull @Size(min = 1, max = 10) List<@NotNull @Valid Group> groups,
+               @NotNull @Valid Preferences preferences, @Min(1) @Max(20) int limit) {
+
+    record Time(@Min(1) @Max(7) int day, @Min(0) @Max(1439) int start, @Min(1) @Max(1440) int end,
+                @Min(0) @Max(100) int zone) {
+        Meeting meeting() {
+            if (start >= end) throw new IllegalArgumentException("Invalid meeting time");
+            return new Meeting(day, start, end, zone == 0 ? null : String.valueOf(zone), null);
+        }
+    }
+
+    record Slot(@Min(1) @Max(1500) int id, boolean open, boolean preferred,
+                @NotNull @Pattern(regexp = "scheduled|unknown|async") String timing,
+                @NotNull @Size(max = 12) List<@NotNull @Valid Time> times) {
+        Section section() {
+            if (timing.equals("scheduled") == times.isEmpty()) {
+                throw new IllegalArgumentException("Invalid meeting pattern");
+            }
+            return new Section(String.valueOf(id), "", "", "", open ? "Open" : "Unknown",
+                    null, null, timing, preferred ? List.of(new Instructor("preferred", "")) : List.of(),
+                    times.stream().map(Time::meeting).toList());
+        }
+    }
+
+    record Group(@NotNull @Size(min = 1, max = 150) List<@NotNull @Valid Slot> slots,
+                 @NotNull @Size(min = 1, max = 120)
+                 List<@NotNull @Size(min = 1, max = 6) List<@NotNull Integer>> options) {}
+
+    List<Course> courses() {
+        var courses = new ArrayList<Course>();
+        var all = new HashSet<Integer>();
+        int totalMeetings = 0;
+        for (var group : groups) {
+            var ids = new HashSet<Integer>();
+            for (var slot : group.slots()) {
+                if (!all.add(slot.id())) throw new IllegalArgumentException("Duplicate slot");
+                ids.add(slot.id());
+            }
+            var bundles = new LinkedHashSet<List<String>>();
+            for (var option : group.options()) {
+                if (!ids.containsAll(option) || new HashSet<>(option).size() != option.size()) {
+                    throw new IllegalArgumentException("Invalid linked option");
+                }
+                bundles.add(option.stream().sorted().map(String::valueOf).toList());
+                for (var slot : group.slots()) {
+                    if (option.contains(slot.id())) totalMeetings += slot.times().size();
+                }
+                if (totalMeetings > 2400) throw new IllegalArgumentException("Too many meeting blocks");
+            }
+            courses.add(new Course("C" + courses.size(), "", null, "", "", "",
+                    group.slots().stream().map(Slot::section).toList(), List.copyOf(bundles), List.of()));
+        }
+        return courses;
+    }
+}

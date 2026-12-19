@@ -36,6 +36,11 @@ class ScheduleController {
                 request.courses().size(), request.preferences(), request.limit());
     }
 
+    @PostMapping("/preview")
+    Scheduler.Result preview(@RequestBody @Valid Preview preview) {
+        return schedule(preview::courses, preview.groups().size(), preview.preferences(), preview.limit());
+    }
+
     private Scheduler.Result schedule(Supplier<List<Course>> load, int count, Preferences prefs, int limit) {
         if (!slots.tryAcquire()) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Scheduling is busy. Try again.");
