@@ -1,0 +1,52 @@
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+import psycopg
+from pydantic import ValidationError
+
+from .catalog import Catalog
+from .database import connect, import_catalog
+from .demo import demo
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Validate and import course data")
+    command = parser.add_subparsers(dest="command", required=True)
+    command.add_parser("demo")
+    catalog = command.add_parser("catalog")
+    catalog.add_argument("path", type=Path)
+    catalog.add_argument("--validate-only", action="store_true")
+    command.add_parser("example")
+    args = parser.parse_args()
+    started = time.perf_counter()
+    if args.command == "example":
+        print(demo().model_dump_json(indent=2))
+        return
+    if args.command == "catalog":
+        data = Catalog.model_validate_json(args.path.read_bytes())
+        if args.validate_only:
+            print(json.dumps({"valid": True, "courses": len(data.courses)}))
+            return
+    else:
+        data = demo()
+    with connect() as db:
+        result = import_catalog(db, data)
+    print(json.dumps({**result, "seconds": round(time.perf_counter() - started, 3)}))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except ValidationError as error:
+        for issue in error.errors(include_input=False)[:10]:
+            print(".".join(map(str, issue["loc"])), issue["msg"], file=sys.stderr)
+        sys.exit(1)
+    except psycopg.Error as error:
+        sys.exit(
+            f"Database import failed ({error.sqlstate or 'connection'}), check the service and schema"
+        )
+    except (ValueError, OSError) as error:
+        sys.exit(str(error))

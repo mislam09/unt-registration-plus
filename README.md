@@ -24,3 +24,23 @@ The API listens on `127.0.0.1:8080`. Check `GET /api/v1/health` for database rea
 Compose exposes PostgreSQL on loopback port 5437. Flyway migrates `planner` on startup
 and the tests use a separate `planner_test` database. Use `docker compose stop` from the
 repository root to stop PostgreSQL without removing your data.
+
+## Course data
+
+With the API started and migrations applied, run these commands from the repository root.
+
+```sh
+cd ingestion
+python3.13 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pytest
+python -m planner_etl demo
+```
+
+The demo contains fictional sections, instructors and seat counts. To inspect the complete
+input format, run `python -m planner_etl example`. Check an authorized snapshot with
+`python -m planner_etl catalog path/to/term.json --validate-only`. Remove the last flag
+to import. A new snapshot replaces the entire term in one transaction. Exact replays
+are ignored. Each option lists the class numbers that must be taken together. Meetings
+use ISO weekdays (Monday is 1) and local minutes from midnight.
