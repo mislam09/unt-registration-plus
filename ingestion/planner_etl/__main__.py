@@ -1,5 +1,6 @@
 import argparse
 import json
+import logging
 import sys
 import time
 from pathlib import Path
@@ -24,6 +25,7 @@ def main():
     catalog.add_argument("--validate-only", action="store_true")
     command.add_parser("example")
     args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stderr)
     started = time.perf_counter()
     if args.command == "grades":
         files = [(release, release.fetch(args.directory)) for release in RELEASES]
@@ -37,7 +39,7 @@ def main():
     if args.command == "catalog":
         data = Catalog.model_validate_json(args.path.read_bytes())
         if args.validate_only:
-            print(json.dumps({"valid": True, "courses": len(data.courses)}))
+            print(json.dumps({"valid": True, **data.summary()}))
             return
     else:
         data = demo()
@@ -50,12 +52,14 @@ if __name__ == "__main__":
     try:
         main()
     except ValidationError as error:
-        for issue in error.errors(include_input=False)[:10]:
+        issues = error.errors(include_input=False)
+        for issue in issues[:10]:
             print(".".join(map(str, issue["loc"])), issue["msg"], file=sys.stderr)
-        sys.exit(1)
-    except psycopg.Error as error:
         sys.exit(
-            f"Database import failed ({error.sqlstate or 'connection'}), check the service and schema"
+            f"Validation failed: {len(issues)} total" + (", 10 shown" if len(issues) > 10 else "")
         )
+    except psycopg.Error as error:
+        detail = error.diag.message_primary or "check the service and schema"
+        sys.exit(f"Database import failed ({error.sqlstate or 'connection'}): {detail}")
     except (ValueError, OSError) as error:
         sys.exit(str(error))

@@ -1,23 +1,28 @@
 import hashlib
+import logging
 import os
+from collections import defaultdict
 
 import psycopg
 from psycopg import Connection
 
 from .catalog import Catalog
 
+log = logging.getLogger(__name__)
 
-def connect() -> Connection:
+
+def connect(**overrides) -> Connection:
     if url := os.getenv("DATABASE_URL"):
-        return psycopg.connect(url, connect_timeout=5)
-    return psycopg.connect(
-        host=os.getenv("DB_HOST", "127.0.0.1"),
-        port=int(os.getenv("DB_PORT", "5437")),
-        dbname=os.getenv("DB_NAME", "planner"),
-        user=os.getenv("DB_USER", "planner"),
-        password=os.getenv("POSTGRES_PASSWORD", "planner-local"),
-        connect_timeout=5,
-    )
+        return psycopg.connect(url, connect_timeout=5, **overrides)
+    settings = {
+        "host": os.getenv("DB_HOST", "127.0.0.1"),
+        "port": int(os.getenv("DB_PORT", "5437")),
+        "dbname": os.getenv("DB_NAME", "planner"),
+        "user": os.getenv("DB_USER", "planner"),
+        "password": os.getenv("POSTGRES_PASSWORD", "planner-local"),
+        "connect_timeout": 5,
+    }
+    return psycopg.connect(**settings | overrides)
 
 
 def copy_rows(db, statement, rows):
@@ -26,21 +31,31 @@ def copy_rows(db, statement, rows):
             writer.write_row(row)
 
 
-def batch(db, source, label, kind, url, checksum, collected, count):
+def batch(db, source, label, kind, url, checksum, collected, count) -> tuple[int, bool]:
+    """Return the batch id for this source and checksum and whether it was just created."""
     db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (source,))
     db.execute(
         "INSERT INTO source VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING",
         (source, label, kind, url),
     )
     existing = db.execute("SELECT label,kind,url FROM source WHERE id=%s", (source,)).fetchone()
-    if existing != (label, kind, url):
-        raise ValueError("source metadata conflict")
+    given = {"label": label, "kind": kind, "url": url}
+    if differ := [field for field, value in zip(given, existing) if value != given[field]]:
+        raise ValueError(
+            f"source {source} was first imported with a different {' and '.join(differ)}; "
+            "keep its metadata or use a new source id"
+        )
     result = db.execute(
         """INSERT INTO import_batch (source_id,checksum,collected_on,record_count)
         VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING id""",
         (source, checksum, collected, count),
     ).fetchone()
-    return result[0] if result else None
+    if result:
+        return result[0], True
+    found = db.execute(
+        "SELECT id FROM import_batch WHERE source_id=%s AND checksum=%s", (source, checksum)
+    ).fetchone()
+    return found[0], False
 
 
 def ensure_courses(db: Connection, codes) -> None:
@@ -52,21 +67,52 @@ def ensure_courses(db: Connection, codes) -> None:
     )
 
 
+def stored_sections(db: Connection, term: str) -> dict[str, tuple]:
+    meetings, staff = defaultdict(list), defaultdict(list)
+    for number, *meeting in db.execute(
+        "SELECT class_number,day,start_min,end_min,campus,room FROM meeting WHERE term_id=%s",
+        (term,),
+    ):
+        meetings[number].append(tuple(meeting))
+    for number, instructor in db.execute(
+        "SELECT class_number,instructor_id FROM section_instructor WHERE term_id=%s", (term,)
+    ):
+        staff[number].append(instructor)
+    rows = db.execute(
+        """SELECT class_number,course_code,section_number,component,mode,status,seats,capacity,
+        timing FROM section WHERE term_id=%s""",
+        (term,),
+    )
+    return {n: (*row, sorted(meetings[n]), sorted(staff[n])) for n, *row in rows}
+
+
+def compare(previous: dict[str, tuple], current: dict[str, tuple]) -> dict:
+    kept = previous.keys() & current.keys()
+    return {
+        "added": len(current.keys() - kept),
+        "removed": len(previous.keys() - kept),
+        "changed": sum(previous[n] != current[n] for n in kept),
+    }
+
+
 def import_catalog(db: Connection, catalog: Catalog) -> dict:
     checksum = hashlib.sha256(catalog.model_dump_json().encode()).hexdigest()
     sections = [(c.code, s) for c in catalog.courses for s in c.sections]
-    report = {"term": catalog.term, "courses": len(catalog.courses), "sections": len(sections)}
+    report = catalog.summary()
     term = catalog.term
     with db.transaction():
         db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", ("term:" + term,))
         previous = db.execute(
-            """SELECT b.source_id, b.collected_on FROM term t
+            """SELECT b.source_id, b.collected_on, b.checksum FROM term t
             JOIN import_batch b ON b.id=t.batch_id WHERE t.id=%s""",
             (term,),
         ).fetchone()
         if previous and (previous[0] != catalog.source or previous[1] > catalog.collected):
             raise ValueError("term belongs to another source or a newer snapshot")
-        batch_id = batch(
+        if previous and previous[2] == checksum:
+            log.info("Term %s already holds this snapshot", term)
+            return {**report, "imported": 0, "duplicate": True}
+        batch_id, _ = batch(
             db,
             catalog.source,
             catalog.label,
@@ -76,8 +122,24 @@ def import_catalog(db: Connection, catalog: Catalog) -> dict:
             catalog.collected,
             len(sections),
         )
-        if batch_id is None:
-            return {**report, "imported": 0, "duplicate": True}
+        changes = compare(
+            stored_sections(db, term),
+            {
+                s.class_number: (
+                    code,
+                    s.number,
+                    s.component,
+                    s.mode,
+                    s.status,
+                    s.seats,
+                    s.capacity,
+                    s.timing,
+                    sorted((m.day, m.start, m.end, m.campus, m.room) for m in s.meetings),
+                    sorted(f"{catalog.source}:{i.id}" for i in s.instructors),
+                )
+                for code, s in sections
+            },
+        )
 
         db.execute("DELETE FROM term WHERE id=%s", (term,))
         db.execute(
@@ -146,4 +208,10 @@ def import_catalog(db: Connection, catalog: Catalog) -> dict:
                 for number in option
             ),
         )
-    return {**report, "imported": len(sections), "duplicate": False}
+    log.info(
+        "Term %s: imported %d sections (%d added, %d removed, %d changed)",
+        term,
+        len(sections),
+        *changes.values(),
+    )
+    return {**report, "imported": len(sections), "duplicate": False, "changes": changes}

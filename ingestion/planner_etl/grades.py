@@ -116,7 +116,7 @@ def import_release(db: Connection, release: Release, data: bytes) -> dict:
         raise ValueError("no validated grade distributions")
     report = {"file": release.filename, "validated": len(records), "excluded": dict(rejected)}
     with db.transaction():
-        batch_id = batch(
+        batch_id, created = batch(
             db,
             SOURCE,
             "UNT Grade Distributions",
@@ -126,7 +126,7 @@ def import_release(db: Connection, release: Release, data: bytes) -> dict:
             date.today(),
             len(records),
         )
-        if batch_id is None:
+        if not created:
             return {**report, "imported": 0}
         ensure_courses(db, [d.course for d in records])
         copy_rows(

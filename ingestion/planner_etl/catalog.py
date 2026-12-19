@@ -1,4 +1,5 @@
 import itertools
+from collections import Counter
 from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal, Self
@@ -66,18 +67,19 @@ class Section(Record):
 
     @model_validator(mode="after")
     def check_section(self) -> Self:
+        number = self.class_number
         if self.seats is not None and self.capacity is not None and self.seats > self.capacity:
-            raise ValueError("seats exceed capacity")
+            raise ValueError(f"class {number}: seats exceed capacity")
         if self.status == "Open" and self.seats == 0:
-            raise ValueError("open section reports zero seats")
+            raise ValueError(f"class {number}: open section reports zero seats")
         if bool(self.meetings) != (self.timing == "scheduled"):
-            raise ValueError("timing disagrees with meeting list")
+            raise ValueError(f"class {number}: timing disagrees with meeting list")
         if len({i.id for i in self.instructors}) != len(self.instructors):
-            raise ValueError("duplicate instructor")
+            raise ValueError(f"class {number}: duplicate instructor")
         meetings = sorted(self.meetings, key=lambda m: (m.day, m.start))
         for a, b in itertools.pairwise(meetings):
             if a.day == b.day and b.start < a.end:
-                raise ValueError("section overlaps itself")
+                raise ValueError(f"class {number}: section overlaps itself")
         return self
 
 
@@ -98,17 +100,20 @@ class Offering(Record):
 
     @model_validator(mode="after")
     def check_options(self) -> Self:
-        ids = {s.class_number for s in self.sections}
-        if len(ids) != len(self.sections):
-            raise ValueError("duplicate class number")
+        numbers = Counter(s.class_number for s in self.sections)
+        if repeated := sorted(n for n, k in numbers.items() if k > 1):
+            raise ValueError(f"{self.code}: duplicate class number {', '.join(repeated)}")
         seen = set()
         for option in self.options:
             members = frozenset(option)
             if not members or len(members) != len(option) or members in seen:
-                raise ValueError("empty or duplicate option or member")
+                raise ValueError(f"{self.code}: empty or duplicate option or member {option}")
             seen.add(members)
-        if set().union(*seen) != ids:
-            raise ValueError("options and sections must reference the same classes")
+        if unmatched := sorted(set().union(*seen) ^ numbers.keys()):
+            raise ValueError(
+                f"{self.code}: options and sections must reference the same classes, "
+                f"unmatched {', '.join(unmatched)}"
+            )
         return self
 
 
@@ -145,3 +150,20 @@ class Catalog(Record):
                     if names.setdefault(i.id, i.name) != i.name:
                         raise ValueError(f"inconsistent instructor id {i.id}")
         return self
+
+    def summary(self) -> dict:
+        sections = [s for c in self.courses for s in c.sections]
+        meetings = [m for s in sections for m in s.meetings]
+        return {
+            "term": self.term,
+            "courses": len(self.courses),
+            "sections": len(sections),
+            "meetings": len(meetings),
+            "instructors": len({i.id for s in sections for i in s.instructors}),
+            "quality": {
+                "sections_without_instructor": sum(not s.instructors for s in sections),
+                "sections_without_seats": sum(s.seats is None for s in sections),
+                "sections_with_unknown_timing": sum(s.timing == "unknown" for s in sections),
+                "meetings_without_location": sum(not (m.campus or m.room) for m in meetings),
+            },
+        }

@@ -49,7 +49,13 @@ repository root to stop PostgreSQL without removing your data.
 
 ## Course data
 
-With the API started and migrations applied, run these commands from the repository root.
+The ingestion tests use the `planner_test` database that `./scripts/test-db.sh` creates
+and `./mvnw verify` migrates (see Local development). They run inside rolled-back
+transactions and are skipped with a message when that database or its schema is missing.
+The imports write to `planner`, so start the API first to apply migrations. Connection
+settings come from `DATABASE_URL`, or from `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and
+`POSTGRES_PASSWORD`. The tests replace the database name with `planner_test`. From the
+repository root, run
 
 ```sh
 cd ingestion
@@ -63,9 +69,18 @@ python -m planner_etl demo
 The demo contains fictional sections, instructors and seat counts. To inspect the complete
 input format, run `python -m planner_etl example`. Check an authorized snapshot with
 `python -m planner_etl catalog path/to/term.json --validate-only`. Remove the last flag
-to import. A new snapshot replaces the entire term in one transaction. Exact replays
-are ignored. Each option lists the class numbers that must be taken together. Meetings
-use ISO weekdays (Monday is 1) and local minutes from midnight.
+to import. A new snapshot replaces the entire term in one transaction. Importing the
+snapshot a term already holds changes nothing, and an earlier snapshot with the same
+collection date can be restored. Snapshots collected before the current one are refused.
+A source keeps the label, kind and URL of its first import, and a term keeps its first
+source, so give each source a URL that stays valid across terms. Each option lists the
+class numbers that must be taken together. Meetings use ISO weekdays (Monday is 1) and
+local minutes from midnight.
+
+Commands print a JSON summary on stdout and progress or errors on stderr. A catalog
+summary counts courses, sections, meetings and instructors, along with sections that lack
+an instructor, seat counts or known timing and meetings without a location. After an import
+it also counts the sections added, removed or changed since the term's previous snapshot.
 
 See the [API reference](docs/api.md) for filters and examples.
 

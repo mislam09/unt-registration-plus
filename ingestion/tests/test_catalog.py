@@ -9,6 +9,19 @@ def test_term_roundtrip():
     sample = demo()
     assert Catalog.model_validate_json(sample.model_dump_json()) == sample
     assert len(sample.courses) == 12
+    assert sample.summary() == {
+        "term": "demo-2027",
+        "courses": 12,
+        "sections": 35,
+        "meetings": 60,
+        "instructors": 9,
+        "quality": {
+            "sections_without_instructor": 1,
+            "sections_without_seats": 0,
+            "sections_with_unknown_timing": 1,
+            "meetings_without_location": 0,
+        },
+    }
 
 
 @pytest.mark.parametrize(
@@ -26,6 +39,24 @@ def test_names(raw, expected):
 
 def test_names_dont_determine_identity():
     assert Instructor(id="1", name="Smith, Lee") != Instructor(id="2", name="Lee Smith")
+
+
+@pytest.mark.parametrize(
+    ("mutation", "message"),
+    [
+        (lambda data: data["courses"][0]["sections"][0].update(seats=50), "class 11001: seats"),
+        (
+            lambda data: data["courses"][0]["sections"].append(data["courses"][0]["sections"][0]),
+            "CSCE 1030: duplicate class number 11001",
+        ),
+        (lambda data: data["courses"][0]["options"].append(["99999"]), "unmatched 99999"),
+    ],
+)
+def test_errors_identify_the_record(mutation, message):
+    data = demo().model_dump()
+    mutation(data)
+    with pytest.raises(ValidationError, match=message):
+        Catalog.model_validate(data)
 
 
 @pytest.mark.parametrize("start,end", [(540, 540), (600, 540), (-5, 10), (1400, 1450)])
