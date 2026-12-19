@@ -46,3 +46,5 @@ are ignored. Each option lists the class numbers that must be taken together. Me
 use ISO weekdays (Monday is 1) and local minutes from midnight.
 
 See [historical data](docs/data.md) for grade sources, limitations and the optional import.
+
+See the [API reference](docs/api.md) for filters and examples.
