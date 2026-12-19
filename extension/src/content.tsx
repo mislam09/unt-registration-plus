@@ -12,10 +12,10 @@ const css = `
 button {display:inline-flex;gap:4px;align-items:center;border-radius:5px;background:white;color:#07583f;border:1px solid #9dbfb0;font:600 12px/1.3 system-ui,sans-serif;padding:6px 10px;cursor:pointer}
 button:hover {background:#ebf5f0}
 button:focus-visible {outline:3px solid #2769ac;outline-offset:2px}
-button:disabled {opacity:.6}
+button[aria-disabled=true] {opacity:.6;cursor:default}
 button.primary {color:white;background:#07583f;border-color:#07583f}
 button.primary:hover {background:#134537}
-b {margin-right:6px} [role=status]:empty{display:none}
+b {margin-right:6px}
 .warn {flex-basis:100%;color:#7a3e00}
 `
 
@@ -32,14 +32,16 @@ function Enrichment({
   const [saved, save] = useState(false)
   const [busy, setBusy] = useState(false)
   const options = capture?.course.options.length ?? 0
+  // aria-disabled keeps focus on the activated control while it is busy.
   async function history() {
+    if (busy) return
     setBusy(true)
     const result = await send({ type: 'history', code })
     show(result.ok ? result.summary || '' : result.error)
     setBusy(false)
   }
   async function store() {
-    if (!capture) return
+    if (!capture || busy || saved) return
     setBusy(true)
     const result = await send({ type: 'save', capture })
     save(result.ok)
@@ -67,7 +69,7 @@ function Enrichment({
             <b>Course Planner</b>
             <button
               className="primary"
-              disabled={busy || saved}
+              aria-disabled={busy || saved}
               aria-describedby={unread ? 'unread' : undefined}
               onClick={store}
             >
@@ -85,7 +87,7 @@ function Enrichment({
             )}
           </>
         )}
-        <button disabled={busy} onClick={history} aria-label={'Grade history for ' + code}>
+        <button aria-disabled={busy} onClick={history} aria-label={'Grade history for ' + code}>
           Grade history
         </button>
         <button onClick={open}>Open planner ↗</button>

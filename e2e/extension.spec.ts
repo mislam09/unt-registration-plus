@@ -50,8 +50,11 @@ test('injects once through PeopleSoft re-renders without changing the native lis
   await fixture(search, 'search')
   const history = page.getByRole('button', { name: 'Grade history for CSCE 1030' })
   await expect(history).toHaveCount(1)
+  // The live region is exposed before its first message so the result is announced.
+  await expect(page.getByRole('status')).toHaveText('')
   await history.click()
   await expect(page.getByRole('status')).toContainText(/outcomes|No verified grade/)
+  await expect(history).toBeFocused()
   await page.evaluate(() => {
     const li = document.querySelector('li')!
     const next = li.cloneNode(true) as HTMLElement
@@ -72,6 +75,7 @@ test('reports unavailable grade history without disturbing myUNT', async () => {
   await expect(page.getByRole('status')).toHaveText(
     'Grade history unavailable. You can still use myUNT.',
   )
+  await expect(history).toBeFocused()
   await expect(page.locator('a[id^=PTS_LIST_TITLE]')).toHaveText('CSCE 1030')
   await expect(page.getByText('2 Class Options Available')).toBeVisible()
 })
@@ -83,6 +87,7 @@ test('preserves public options offline and opens the right term with a real solv
   await context.setOffline(true)
   await save.click()
   await expect(page.getByRole('status')).toContainText('Saved on this device')
+  await expect(page.getByRole('button', { name: 'Saved ✓' })).toBeFocused()
   await context.setOffline(false)
   await expect(page.locator('tr')).toHaveCount(3)
   const opened = context.waitForEvent('page')
@@ -99,10 +104,54 @@ test('preserves public options offline and opens the right term with a real solv
   await planner.reload()
   await expect(planner.locator('.event')).toHaveCount(1)
   await expect(planner.locator('.async')).toContainText('CSCE 1030 · 400')
+  // The general popup button opens the planner without re-adding a course the student removed.
+  await planner.getByRole('button', { name: 'Remove CSCE 1030' }).click()
+  await expect(planner.getByRole('heading', { name: 'Build your week' })).toBeVisible()
+  await planner.close()
   const view = await popup()
   await expect(view.getByRole('button', { name: 'CSCE 1030 · 2027 Spring' })).toBeVisible()
+  const reopened = context.waitForEvent('page')
+  await view.getByRole('button', { name: 'Open planner' }).click()
+  const fresh = await reopened
+  await expect(fresh.getByLabel('Academic term')).toHaveValue('public-2027-Spring')
+  await expect(fresh.getByRole('heading', { name: 'Build your week' })).toBeVisible()
+  const manage = await popup()
+  await manage.getByRole('button', { name: 'Remove CSCE 1030' }).click()
+  await expect(manage.getByText(/Open a course/)).toBeVisible()
+})
+
+test('reuses the planner tab and drops pins for a removed listing', async () => {
+  await fixture(detail, 'class-options')
+  await page.getByRole('button', { name: 'Save 3 options' }).click()
+  await expect(page.getByRole('status')).toContainText('Saved on this device')
+  const opened = context.waitForEvent('page')
+  await page.getByRole('button', { name: 'Open planner' }).click()
+  const planner = await opened
+  await planner.getByRole('button', { name: /Inspect CSCE 1030/ }).click()
+  await planner.getByRole('dialog').getByRole('button', { name: 'Pin section 002' }).click()
+  await planner.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
+  await expect(planner.locator('.event')).toHaveCount(3)
+  const tabs = context.pages().length
+
+  await fixture(detail, 'class-options', (body) =>
+    body.replaceAll('CSCE 1030', 'CSCE 1040').replaceAll('Class Nbr 9000', 'Class Nbr 9100'),
+  )
+  await page.getByRole('button', { name: 'Save 3 options' }).click()
+  await expect(page.getByRole('status')).toContainText('Saved on this device')
+  await page.getByRole('button', { name: 'Open planner' }).click()
+  await expect(planner.getByRole('button', { name: 'Remove CSCE 1040' })).toBeVisible()
+  await expect(planner.getByRole('button', { name: 'Remove CSCE 1030' })).toBeVisible()
+  await expect(planner.locator('.event')).toHaveCount(4)
+  expect(context.pages()).toHaveLength(tabs)
+
+  const view = await popup()
   await view.getByRole('button', { name: 'Remove CSCE 1030' }).click()
-  await expect(view.getByText(/Open a course/)).toBeVisible()
+  await expect(view.getByRole('button', { name: 'CSCE 1040 · 2027 Spring' })).toBeVisible()
+  await planner.reload()
+  await expect(planner.locator('.event')).toHaveCount(1)
+  await expect(planner.locator('.event')).toHaveAccessibleName(/^CSCE 1040 · Section 301 · Monday/)
+  await expect(planner.locator('.async')).toContainText('CSCE 1040 · 400')
+  await expect(planner.getByRole('alert')).toHaveCount(0)
 })
 
 test('reads multi-line fields and seat states in Chromium and discloses unread rows', async () => {

@@ -5,18 +5,29 @@ import type { Message, Reply } from './messages'
 
 void chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
 
+// Reusing one planner tab avoids two tabs of the same term saving over each other. The tab
+// reloads to read new listings; its selections are already stored on every change.
+async function openPlanner(term?: string, code?: string) {
+  const page = chrome.runtime.getURL('index.html')
+  const url = new URL(page)
+  if (term) url.searchParams.set('term', termId(term))
+  if (code) url.searchParams.set('add', code)
+  const [tab] = (await chrome.runtime.getContexts({ contextTypes: ['TAB'] })).filter(
+    (c) => c.frameId === 0 && c.documentUrl?.split(/[?#]/)[0] === page,
+  )
+  if (!tab) return void (await chrome.tabs.create({ url: url.href }))
+  await chrome.tabs.update(tab.tabId, term || code ? { url: url.href, active: true } : { active: true })
+  await chrome.windows.update(tab.windowId, { focused: true })
+}
+
 async function handle(message: Message): Promise<Reply> {
   switch (message.type) {
     case 'save':
       await chrome.storage.local.set({ [storageKey(message.capture)]: message.capture })
       return { ok: true }
-    case 'open': {
-      const url = new URL(chrome.runtime.getURL('index.html'))
-      if (message.term) url.searchParams.set('term', termId(message.term))
-      if (message.code) url.searchParams.set('add', message.code)
-      await chrome.tabs.create({ url: url.href })
+    case 'open':
+      await openPlanner(message.term, message.code)
       return { ok: true }
-    }
     case 'history':
       return { ok: true, summary: gradeSummary(await api.grades(message.code)) }
   }

@@ -31,7 +31,7 @@ function Popup() {
         <img src="mark.svg" alt="" width="28" />
         UNT Course Planner
       </h1>
-      <button className="primary" onClick={() => open(list[0])}>
+      <button className="primary" onClick={() => open()}>
         Open planner ↗
       </button>
       <h2>Saved from myUNT</h2>
