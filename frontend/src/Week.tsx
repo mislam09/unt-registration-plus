@@ -118,7 +118,7 @@ export function Week({
                   if (!e.choice)
                     return (
                       <div
-                        key={i}
+                        key={'busy-' + i}
                         className="event busy"
                         style={position}
                         title={'Unavailable ' + range(e)}
@@ -141,7 +141,9 @@ export function Week({
                   return (
                     <button
                       className={'event c' + color}
-                      key={i}
+                      // Keyed by meeting, not position, so a dialog opened from this event
+                      // never returns focus to a different course's event after re-rendering.
+                      key={s.classNumber + '-' + e.start}
                       style={position}
                       title={detail}
                       aria-label={detail}
