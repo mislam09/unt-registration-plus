@@ -87,7 +87,7 @@ Run `npm test` for unit tests, `npm run build` for a type-checked production bun
 in `dist/web`, and `npm run test:e2e` for the Chromium suite. The latter starts Vite if
 needed and expects the API and original demo data. Run the production web tests with
 `PLANNER_TEST_PORT=8080 npm run test:e2e -- e2e/planner.spec.ts` against the packaged app. See
-[schedule measurements](benchmarks/README.md) for the solver comparison.
+[benchmarks](benchmarks/README.md) for the solver comparison, import and HTTP workloads.
 
 ## Chrome extension
 

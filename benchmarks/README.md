@@ -31,3 +31,40 @@ in nanoseconds measured with `System.nanoTime()`. Table times are medians across
 This measures in-process search including setup and ranking. It excludes SQL, HTTP and
 rendering. Results are sensitive to JIT warmup, hardware and conflict density. Every seeded
 case has a solution. Separate unit tests cover infeasible and truncated searches.
+
+## Catalog, import and HTTP
+
+Set up Docker Compose and the [Python environment](../README.md#course-data). Run
+`./benchmarks/run.sh` from the repository root. The script creates a disposable
+Compose project on loopback ports 55438 and 18082, builds the packaged app, waits for
+migrations and cleans up on exit. Override ports with `BENCH_DB_PORT` and
+`BENCH_API_PORT`. The run replaces [catalog-results.json](catalog-results.json).
+
+The synthetic snapshot has 40 subjects, 1,000 courses, 8,000 sections, 16,000 meetings
+and 200 instructor IDs. On the same Mac, with Colima configured for four CPUs and 5 GiB,
+PostgreSQL 17.12 and Java 21 running in arm64 containers, validation through commit took
+0.2972 s (26,921 sections/s). This excludes input generation. Row counts and all 200
+normalized names matched the fixture. A replay inserted zero sections. Negative capacity,
+absent meetings on a scheduled section and duplicate class numbers each failed validation.
+
+| Operation | Samples | Median ms | p95 ms |
+| --- | ---: | ---: | ---: |
+| Four consecutive course detail requests | 30 | 5.774 | 8.325 |
+| Same four courses in one batch | 30 | 2.038 | 3.154 |
+| Search with 50 concurrent clients | 5,000 | 61.935 | 111.293 |
+
+Each detail pair alternates execution order on a persistent connection after five warmups.
+The benchmark checks response equality. Search uses 50 Python threads making 100 requests
+each after four warmups and a barrier. Each client waits for its response before sending
+the next request. The mix evenly covers course code, title, subject with weekday and
+availability, and instructor with delivery mode. Every response must contain matching
+sections. Timings include HTTP, response transfer and JSON decoding. p95 uses nearest rank.
+The search run took 6.59 s (758.71 requests/s). This short local test excludes internet
+latency and represents a single run, with no claim about production capacity.
+
+For a single course's eight sections, PostgreSQL's chosen index scan took 0.013 ms
+median versus 0.2505 ms with index, index-only and bitmap scans disabled in a transaction.
+Both use `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` on the same 25 lookups and discard
+five warmups. The last plans show 3 and 168 shared buffer hits respectively. The index
+already enforces term, course and class uniqueness. These timings measure SQL execution
+only, separately from the mixed HTTP workload.

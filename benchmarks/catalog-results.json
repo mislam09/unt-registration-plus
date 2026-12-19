@@ -1,0 +1,188 @@
+{
+  "database": {
+    "default": {
+      "last_plan": {
+        "Actual Loops": 1,
+        "Actual Rows": 8,
+        "Actual Startup Time": 0.007,
+        "Actual Total Time": 0.007,
+        "Async Capable": false,
+        "Local Dirtied Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Written Blocks": 0,
+        "Node Type": "Sort",
+        "Parallel Aware": false,
+        "Plan Rows": 8,
+        "Plan Width": 71,
+        "Plans": [
+          {
+            "Actual Loops": 1,
+            "Actual Rows": 8,
+            "Actual Startup Time": 0.004,
+            "Actual Total Time": 0.004,
+            "Alias": "section",
+            "Async Capable": false,
+            "Index Cond": "((term_id = 'benchmark'::text) AND (course_code = 'ZXBD 1019'::text))",
+            "Index Name": "section_term_id_course_code_class_number_key",
+            "Local Dirtied Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Written Blocks": 0,
+            "Node Type": "Index Scan",
+            "Parallel Aware": false,
+            "Parent Relationship": "Outer",
+            "Plan Rows": 8,
+            "Plan Width": 71,
+            "Relation Name": "section",
+            "Rows Removed by Index Recheck": 0,
+            "Scan Direction": "Forward",
+            "Shared Dirtied Blocks": 0,
+            "Shared Hit Blocks": 3,
+            "Shared Read Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Startup Cost": 0.28,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0,
+            "Total Cost": 20.69
+          }
+        ],
+        "Shared Dirtied Blocks": 0,
+        "Shared Hit Blocks": 3,
+        "Shared Read Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Sort Key": [
+          "section_number",
+          "class_number"
+        ],
+        "Sort Method": "quicksort",
+        "Sort Space Type": "Memory",
+        "Sort Space Used": 25,
+        "Startup Cost": 20.81,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0,
+        "Total Cost": 20.83
+      },
+      "median_execution_ms": 0.013
+    },
+    "sequential": {
+      "last_plan": {
+        "Actual Loops": 1,
+        "Actual Rows": 8,
+        "Actual Startup Time": 0.251,
+        "Actual Total Time": 0.251,
+        "Async Capable": false,
+        "Local Dirtied Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Written Blocks": 0,
+        "Node Type": "Sort",
+        "Parallel Aware": false,
+        "Plan Rows": 8,
+        "Plan Width": 71,
+        "Plans": [
+          {
+            "Actual Loops": 1,
+            "Actual Rows": 8,
+            "Actual Startup Time": 0.181,
+            "Actual Total Time": 0.247,
+            "Alias": "section",
+            "Async Capable": false,
+            "Filter": "((term_id = 'benchmark'::text) AND (course_code = 'ZXBD 1019'::text))",
+            "Local Dirtied Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Written Blocks": 0,
+            "Node Type": "Seq Scan",
+            "Parallel Aware": false,
+            "Parent Relationship": "Outer",
+            "Plan Rows": 8,
+            "Plan Width": 71,
+            "Relation Name": "section",
+            "Rows Removed by Filter": 7992,
+            "Shared Dirtied Blocks": 0,
+            "Shared Hit Blocks": 168,
+            "Shared Read Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Startup Cost": 0.0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0,
+            "Total Cost": 288.0
+          }
+        ],
+        "Shared Dirtied Blocks": 0,
+        "Shared Hit Blocks": 168,
+        "Shared Read Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Sort Key": [
+          "section_number",
+          "class_number"
+        ],
+        "Sort Method": "quicksort",
+        "Sort Space Type": "Memory",
+        "Sort Space Used": 25,
+        "Startup Cost": 288.12,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0,
+        "Total Cost": 288.14
+      },
+      "median_execution_ms": 0.2505
+    }
+  },
+  "detail": {
+    "batch": {
+      "median_ms": 2.038,
+      "p95_ms": 3.154,
+      "samples": 30
+    },
+    "four_reads": {
+      "median_ms": 5.774,
+      "p95_ms": 8.325,
+      "samples": 30
+    }
+  },
+  "ingestion": {
+    "courses": 1000,
+    "invalid_snapshots_rejected": [
+      "capacity",
+      "meetings",
+      "class_number"
+    ],
+    "meetings": 16000,
+    "replay_inserts": 0,
+    "sections": 8000,
+    "sections_per_second": 26921,
+    "validation_and_import_s": 0.2972,
+    "verified_names": 200
+  },
+  "search": {
+    "by_filter": {
+      "code": {
+        "median_ms": 60.661,
+        "p95_ms": 106.531,
+        "samples": 1250
+      },
+      "instructor_mode": {
+        "median_ms": 69.883,
+        "p95_ms": 118.41,
+        "samples": 1250
+      },
+      "subject_day_status": {
+        "median_ms": 56.286,
+        "p95_ms": 102.2,
+        "samples": 1250
+      },
+      "title": {
+        "median_ms": 63.322,
+        "p95_ms": 115.537,
+        "samples": 1250
+      }
+    },
+    "clients": 50,
+    "duration_s": 6.59,
+    "median_ms": 61.935,
+    "p95_ms": 111.293,
+    "requests_per_second": 758.71,
+    "samples": 5000
+  }
+}
