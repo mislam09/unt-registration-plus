@@ -8,8 +8,12 @@ export function termId(term: string) {
   return 'public-' + term.replace(' ', '-')
 }
 
+export function listingKey(term: string, code: string) {
+  return 'listing:' + termId(term) + ':' + code
+}
+
 export function storageKey(capture: Capture) {
-  return 'listing:' + termId(capture.term) + ':' + capture.course.code
+  return listingKey(capture.term, capture.course.code)
 }
 
 export const coursePattern = /^[A-Z]{2,8} \d{1,6}[A-Z]?$/

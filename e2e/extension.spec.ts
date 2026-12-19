@@ -52,9 +52,16 @@ test('injects once through PeopleSoft re-renders without changing the native lis
   await expect(history).toHaveCount(1)
   // The live region is exposed before its first message so the result is announced.
   await expect(page.getByRole('status')).toHaveText('')
+  await expect(history).toHaveAttribute('aria-expanded', 'false')
   await history.click()
   await expect(page.getByRole('status')).toContainText(/outcomes|No verified grade/)
   await expect(history).toBeFocused()
+  await expect(history).toHaveAttribute('aria-expanded', 'true')
+  const details = page.locator('unt-planner .details')
+  await expect(details).toBeVisible()
+  await expect(details).toContainText(/Past grades do not predict a future section|No verified grade/)
+  await history.click()
+  await expect(details).toBeHidden()
   await page.evaluate(() => {
     const li = document.querySelector('li')!
     const next = li.cloneNode(true) as HTMLElement
@@ -76,6 +83,7 @@ test('reports unavailable grade history without disturbing myUNT', async () => {
     'Grade history unavailable. You can still use myUNT.',
   )
   await expect(history).toBeFocused()
+  await expect(history).toHaveAttribute('aria-expanded', 'false')
   await expect(page.locator('a[id^=PTS_LIST_TITLE]')).toHaveText('CSCE 1030')
   await expect(page.getByText('2 Class Options Available')).toBeVisible()
 })
@@ -167,8 +175,14 @@ test('reads multi-line fields and seat states in Chromium and discloses unread r
   await page
     .getByText('Lecture 005 - Class Nbr 91005')
     .evaluate((a) => (a.textContent = 'Section 005 - Class Nbr 91005'))
-  await page.getByRole('button', { name: 'Save 5 options' }).click()
+  const save = page.getByRole('button', { name: 'Save 5 options' })
+  await expect(save).toBeVisible()
+  await page.getByRole('button', { name: 'Grade history for CSCE 1030' }).click()
+  const details = page.locator('unt-planner .details')
+  await expect(details).toContainText('Not saved on this device yet.')
+  await save.click()
   await expect(page.getByRole('status')).toContainText('Saved on this device')
+  await expect(details).toContainText(/Saved on this device · snapshot dated \d{4}-\d\d-\d\d\./)
 
   const view = await popup()
   const sections = Object.fromEntries(

@@ -1,6 +1,6 @@
 import { api } from '../../shared/api'
-import { storageKey, termId } from '../../shared/public'
-import { accepts, gradeSummary, validMessage } from './messages'
+import { listingKey, storageKey, termId, validCapture } from '../../shared/public'
+import { accepts, gradeDetails, validMessage } from './messages'
 import type { Message, Reply } from './messages'
 
 void chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
@@ -29,7 +29,12 @@ async function handle(message: Message): Promise<Reply> {
       await openPlanner(message.term, message.code)
       return { ok: true }
     case 'history':
-      return { ok: true, summary: gradeSummary(await api.grades(message.code)) }
+      return { ok: true, grades: gradeDetails(await api.grades(message.code)) }
+    case 'saved': {
+      const key = listingKey(message.term, message.code)
+      const entry: unknown = (await chrome.storage.local.get(key))[key]
+      return { ok: true, saved: validCapture(entry) ? entry.collected : null }
+    }
   }
 }
 

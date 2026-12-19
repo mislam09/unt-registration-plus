@@ -4,10 +4,21 @@ import type { History } from '../../shared/model'
 
 export type Message =
   | { type: 'history'; code: string }
+  | { type: 'saved'; term: string; code: string }
   | { type: 'save'; capture: Capture }
   | { type: 'open'; term?: string; code?: string }
 
-export type Reply = { ok: true; summary?: string } | { ok: false; error: string }
+/** Grade shares in percent for the newest period and convention, summed across instructors. */
+export type Grades = {
+  period: string
+  first: string
+  sample: number
+  source: string
+  shares: [string, number][]
+}
+
+export type Reply =
+  { ok: true; grades?: Grades | null; saved?: string | null } | { ok: false; error: string }
 
 export function supported(url: string) {
   try {
@@ -29,6 +40,13 @@ export function validMessage(value: unknown): value is Message {
   switch (m.type) {
     case 'history':
       return typeof m.code === 'string' && coursePattern.test(m.code)
+    case 'saved':
+      return (
+        typeof m.term === 'string' &&
+        termPattern.test(m.term) &&
+        typeof m.code === 'string' &&
+        coursePattern.test(m.code)
+      )
     case 'open':
       return (
         (m.term === undefined || (typeof m.term === 'string' && termPattern.test(m.term))) &&
@@ -48,14 +66,28 @@ export function accepts(sender: chrome.runtime.MessageSender, id: string, popup:
   )
 }
 
-/** One line for the newest period and grading convention, summed across instructors. */
-export function gradeSummary(history: History[]) {
-  const [first] = history
-  const latest = history.filter((h) => h.period === first?.period && h.convention === first.convention)
-  const n = latest.reduce((total, r) => total + r.sample, 0)
-  if (!n) return 'No verified grade history.'
-  const a = latest.reduce((total, r) => total + (r.counts.A || 0), 0)
-  return `${first.period} · A grades ${((100 * a) / n).toFixed(1)}% of ${n} outcomes · ${first.source}`
+/** Expects records newest first, as the grades API returns them. */
+export function gradeDetails(history: History[]): Grades | null {
+  const [newest] = history
+  const latest = history.filter((h) => h.period === newest?.period && h.convention === newest.convention)
+  const sample = latest.reduce((total, r) => total + r.sample, 0)
+  if (!sample) return null
+  const counts = new Map<string, number>()
+  for (const r of latest)
+    for (const [grade, n] of Object.entries(r.counts)) counts.set(grade, (counts.get(grade) ?? 0) + n)
+  return {
+    period: newest.period,
+    first: history[history.length - 1].period,
+    sample,
+    source: newest.source,
+    shares: [...counts].map(([grade, n]) => [grade, (100 * n) / sample]),
+  }
+}
+
+export function gradeSummary(grades?: Grades | null) {
+  if (!grades) return 'No verified grade history.'
+  const a = grades.shares.find(([grade]) => grade === 'A')?.[1] ?? 0
+  return `${grades.period} · A grades ${a.toFixed(1)}% of ${grades.sample} outcomes · ${grades.source}`
 }
 
 export async function send(message: Message): Promise<Reply> {

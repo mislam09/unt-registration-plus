@@ -8,7 +8,9 @@ The same setting controls the bundle and its host permission, which covers only 
 
 1. Open [Public Class Search](https://my.unt.edu/psc/ps/EMPLOYEE/SA/c/NUI_FRAMEWORK.PT_LANDINGPAGE.GBL)
    from the popup. Choose **Search for Classes**, a term, and a course such as CSCE 1030.
-2. Select **Grade history** beside a course for a dated summary. Open the native title link
+2. Select **Grade history** beside a course for a dated summary. It expands the newest
+   period's grade shares, sample size and covered periods. On the class options it also
+   shows whether that course and term are saved on this device. Open the native title link
    to see the class options. Use **Save options** to copy only the options currently shown.
    If a shown option cannot be read, the button reads, for example, **Save 2 of 3 options**
    and a note asks you to review the skipped option in myUNT.

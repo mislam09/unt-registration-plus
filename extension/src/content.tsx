@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
-import { send, supported } from './messages'
+import { gradeSummary, send, supported } from './messages'
+import type { Grades } from './messages'
 import { readOptions, searchRows } from './parser'
 import type { Capture } from '../../shared/public'
 
@@ -17,6 +18,10 @@ button.primary {color:white;background:#07583f;border-color:#07583f}
 button.primary:hover {background:#134537}
 b {margin-right:6px}
 .warn {flex-basis:100%;color:#7a3e00}
+.details {flex-basis:100%}
+.details ul {display:flex;flex-wrap:wrap;gap:2px 12px;list-style:none;margin:2px 0;padding:0}
+.details b {margin-right:3px}
+.details p {margin:4px 0 0;color:#36564b}
 `
 
 function Enrichment({
@@ -31,13 +36,23 @@ function Enrichment({
   const [status, show] = useState('')
   const [saved, save] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [expanded, expand] = useState(false)
+  const [details, setDetails] = useState<{ grades: Grades | null; saved?: string | null }>()
   const options = capture?.course.options.length ?? 0
   // aria-disabled keeps focus on the activated control while it is busy.
   async function history() {
     if (busy) return
+    expand(!expanded)
+    if (expanded || details) return
     setBusy(true)
-    const result = await send({ type: 'history', code })
-    show(result.ok ? result.summary || '' : result.error)
+    const [result, stored] = await Promise.all([
+      send({ type: 'history', code }),
+      capture && send({ type: 'saved', term: capture.term, code }),
+    ])
+    show(result.ok ? gradeSummary(result.grades) : result.error)
+    if (result.ok)
+      setDetails({ grades: result.grades ?? null, saved: stored?.ok ? stored.saved : undefined })
+    else expand(false)
     setBusy(false)
   }
   async function store() {
@@ -46,6 +61,7 @@ function Enrichment({
     const result = await send({ type: 'save', capture })
     save(result.ok)
     show(result.ok ? 'Saved on this device.' : result.error)
+    if (result.ok) setDetails((d) => d && { ...d, saved: capture.collected })
     setBusy(false)
   }
   async function open() {
@@ -87,11 +103,45 @@ function Enrichment({
             )}
           </>
         )}
-        <button aria-disabled={busy} onClick={history} aria-label={'Grade history for ' + code}>
+        <button
+          aria-disabled={busy}
+          aria-expanded={expanded}
+          aria-controls="details"
+          onClick={history}
+          aria-label={'Grade history for ' + code}
+        >
           Grade history
         </button>
         <button onClick={open}>Open planner ↗</button>
         <span role="status">{status}</span>
+        <div className="details" id="details" hidden={!expanded || !details}>
+          {details?.grades ? (
+            <>
+              <ul aria-label={'Recorded grades, ' + details.grades.period}>
+                {details.grades.shares.map(([grade, share]) => (
+                  <li key={grade}>
+                    <b>{grade}</b>
+                    {share.toFixed(1)}%
+                  </li>
+                ))}
+              </ul>
+              <p>
+                {details.grades.sample} outcomes in {details.grades.period} from {details.grades.source}.
+                Records cover {details.grades.first} to {details.grades.period}. Past grades do not
+                predict a future section.
+              </p>
+            </>
+          ) : (
+            details && <p>No verified grade history for {code}.</p>
+          )}
+          {details?.saved !== undefined && (
+            <p>
+              {details.saved
+                ? 'Saved on this device · snapshot dated ' + details.saved.slice(0, 10) + '.'
+                : 'Not saved on this device yet.'}
+            </p>
+          )}
+        </div>
       </div>
     </>
   )

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { accepts, gradeSummary, supported, validMessage } from './messages'
+import { accepts, gradeDetails, gradeSummary, supported, validMessage } from './messages'
 import { readCourse } from './parser'
 import grid from '../fixtures/class-options.html?raw'
 import type { History } from '../../shared/model'
@@ -21,6 +21,9 @@ it('rejects unexpected commands and invalid identifiers', () => {
   expect(validMessage({ type: 'open' })).toBe(true)
   expect(validMessage({ type: 'open', term: '2027 Spring', code: 'CSCE 1030' })).toBe(true)
   expect(validMessage({ type: 'open', term: ['2027 Spring'] })).toBe(false)
+  expect(validMessage({ type: 'saved', term: '2027 Spring', code: 'CSCE 1030' })).toBe(true)
+  expect(validMessage({ type: 'saved', code: 'CSCE 1030' })).toBe(false)
+  expect(validMessage({ type: 'saved', term: '2027 Spring', code: 'listing:x' })).toBe(false)
 })
 
 describe('saved listings', () => {
@@ -93,14 +96,25 @@ it('summarizes the newest period and grading convention only', () => {
     counts,
     sample: Object.values(counts).reduce((a, b) => a + b, 0),
   })
-  expect(
-    gradeSummary([
-      row('2018 Fall', 'Letter grades', { A: 30, B: 10 }),
-      row('2018 Fall', 'Letter grades', { A: 10, F: 50 }),
-      row('2018 Fall', 'Pass/fail', { A: 100 }),
-      row('2018 Spring', 'Letter grades', { A: 100 }),
-    ]),
-  ).toBe('2018 Fall · A grades 40.0% of 100 outcomes · Public grade records')
-  expect(gradeSummary([])).toBe('No verified grade history.')
-  expect(gradeSummary([row('2018 Fall', 'Letter grades', {})])).toBe('No verified grade history.')
+  const grades = gradeDetails([
+    row('2018 Fall', 'Letter grades', { A: 30, B: 10 }),
+    row('2018 Fall', 'Letter grades', { A: 10, F: 50 }),
+    row('2018 Fall', 'Pass/fail', { A: 100 }),
+    row('2017 Fall', 'Letter grades', { A: 100 }),
+  ])
+  expect(grades).toEqual({
+    period: '2018 Fall',
+    first: '2017 Fall',
+    sample: 100,
+    source: 'Public grade records',
+    shares: [
+      ['A', 40],
+      ['B', 10],
+      ['F', 50],
+    ],
+  })
+  expect(gradeSummary(grades)).toBe('2018 Fall · A grades 40.0% of 100 outcomes · Public grade records')
+  expect(gradeDetails([])).toBeNull()
+  expect(gradeDetails([row('2018 Fall', 'Letter grades', {})])).toBeNull()
+  expect(gradeSummary(null)).toBe('No verified grade history.')
 })
