@@ -22,8 +22,10 @@ sections. To add [historical grade distributions](docs/data.md), run
 `docker compose run --rm ingest grades`. This optional import downloads two public CSVs.
 The [extension guide](docs/extension.md) covers saving real course options from myUNT.
 
-The application and PostgreSQL bind to loopback. See [.env.example](.env.example) for
-local port and password settings. Apply any overrides before initializing the volume.
+The application and PostgreSQL bind to loopback. [.env.example](.env.example) lists the
+Compose port and password settings; apply overrides before initializing the volume. Maven,
+the jar and the importer read only the process environment, so export changed values in
+the shell that runs them as well (`set -a; . ./.env; set +a`).
 Use `docker compose --profile app down` to stop the services and keep the database
 volume. Stop the packaged app before running the Java server on the same port.
 

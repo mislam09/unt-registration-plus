@@ -30,3 +30,4 @@ raw/
 # Deployment settings and CA bundles
 infrastructure/aws/certs/
 infrastructure/aws/.verify.*/
+infrastructure/aws/.deployed

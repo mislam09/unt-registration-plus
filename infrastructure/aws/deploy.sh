@@ -1,56 +1,98 @@
 #!/bin/sh
-# Build (or pull) the planner, start it behind Caddy, and wait until HTTPS health passes.
-#   ./deploy.sh           build images from this checkout, tagged with the commit
-#   ./deploy.sh --pull    run PLANNER_IMAGE and INGEST_IMAGE from a registry
-# PLANNER_ENV_FILE selects another settings file. Flyway migrates the schema at startup.
+# Deploy and operate the planner on one host. Every mode resolves the same settings, SSM
+# passwords and image tags, so follow-up commands see what the deployment used.
+#   ./deploy.sh                 build images from this checkout, tagged with the commit
+#   ./deploy.sh --pull          pull PLANNER_IMAGE and INGEST_IMAGE named in the settings
+#   ./deploy.sh --revision SHA  redeploy images built earlier on this host (rollback)
+#   ./deploy.sh compose ARGS    run docker compose with the deployed settings and images:
+#                               ./deploy.sh compose logs app proxy
+#                               ./deploy.sh compose --profile tools run --rm ingest grades
+# The first three start the stack and wait for HTTPS health. Flyway migrates at startup.
+# PLANNER_ENV_FILE selects another settings file.
 set -eu
 cd "$(dirname "$0")"
 env_file=${PLANNER_ENV_FILE:-.env}
-mode=${1:-build}
+state=${PLANNER_STATE_FILE:-.deployed}
 
 fail() { echo "deploy: $*" >&2; exit 1; }
-setting() { sed -n "s/^$1=//p" "$env_file" | tail -n 1; }
+# Reads KEY=value like Compose: optional "export ", surrounding quotes removed, last wins.
+setting() {
+  sed -n "s/^[[:space:]]*\(export[[:space:]]\{1,\}\)\{0,1\}$1=//p" "$env_file" | tail -n 1 |
+    sed -e "s/^\"\(.*\)\"$/\1/" -e "s/^'\(.*\)'$/\1/"
+}
 
 [ -f "$env_file" ] || fail "missing $env_file; copy .env.example and fill it in"
 [ -z "$(find "$env_file" -perm -004)" ] || fail "$env_file is world-readable; run chmod 600 $env_file"
 docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is required"
 compose() { docker compose --env-file "$env_file" "$@"; }
 
-# Passwords left blank in the settings file are read from SSM Parameter Store.
+# Passwords left blank in the settings file come from SSM Parameter Store. Only those are
+# exported; literal values stay in the file for Compose to parse.
 for name in MIGRATION_DB_PASSWORD APP_DB_PASSWORD INGEST_DB_PASSWORD; do
-  eval "current=\${$name:-}"
-  [ -n "$current" ] || current=$(setting "$name")
+  eval "preset=\${$name:-}"
+  [ -z "$preset" ] || continue
+  [ -z "$(setting "$name")" ] || continue
   parameter=$(setting "${name}_PARAMETER")
-  if [ -z "$current" ] && [ -n "$parameter" ]; then
-    command -v aws >/dev/null 2>&1 || fail "AWS CLI is required to read $parameter"
-    current=$(aws ssm get-parameter --with-decryption --name "$parameter" \
-      --query Parameter.Value --output text) || fail "cannot read $parameter"
-  fi
-  [ -n "$current" ] || [ "$name" = INGEST_DB_PASSWORD ] || fail "$name is not set"
-  export "$name=$current"
+  [ -n "$parameter" ] || fail "set $name or ${name}_PARAMETER in $env_file"
+  command -v aws >/dev/null 2>&1 || fail "AWS CLI is required to read $parameter"
+  value=$(aws ssm get-parameter --with-decryption --name "$parameter" \
+    --query Parameter.Value --output text) || fail "cannot read $parameter"
+  export "$name=$value"
 done
+
+# Images recorded by the last deployment, unless the caller names others.
+if [ -f "$state" ]; then
+  [ -n "${PLANNER_IMAGE:-}" ] || PLANNER_IMAGE=$(sed -n 's/^PLANNER_IMAGE=//p' "$state")
+  [ -n "${INGEST_IMAGE:-}" ] || INGEST_IMAGE=$(sed -n 's/^INGEST_IMAGE=//p' "$state")
+fi
+[ -n "${PLANNER_IMAGE:-}" ] || PLANNER_IMAGE=$(setting PLANNER_IMAGE)
+[ -n "${INGEST_IMAGE:-}" ] || INGEST_IMAGE=$(setting INGEST_IMAGE)
+
+if [ "${1:-}" = compose ]; then
+  shift
+  [ -z "$PLANNER_IMAGE" ] || export PLANNER_IMAGE
+  [ -z "$INGEST_IMAGE" ] || export INGEST_IMAGE
+  compose "$@"
+  exit
+fi
 
 ca=certs/$(setting DB_CA_FILE)
 [ "$ca" != certs/ ] || ca=certs/rds-global-bundle.pem
-sslmode=$(setting PGSSLMODE)
-if [ "$sslmode" != disable ] && [ ! -s "$ca" ]; then
+if [ "$(setting PGSSLMODE)" != disable ] && [ ! -s "$ca" ]; then
   mkdir -p certs
   curl -fsSL --retry 3 https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem -o "$ca.tmp"
   grep -q 'BEGIN CERTIFICATE' "$ca.tmp" || fail "unexpected RDS CA bundle contents"
   mv "$ca.tmp" "$ca"
 fi
 
-if [ "$mode" = --pull ]; then
-  [ -n "$(setting PLANNER_IMAGE)" ] || fail "--pull needs PLANNER_IMAGE"
-  compose pull app proxy
-else
+if [ "${1:-}" = --pull ]; then
+  PLANNER_IMAGE=$(setting PLANNER_IMAGE) INGEST_IMAGE=$(setting INGEST_IMAGE)
+  [ -n "$PLANNER_IMAGE" ] && [ -n "$INGEST_IMAGE" ] || fail "--pull needs PLANNER_IMAGE and INGEST_IMAGE"
+  export PLANNER_IMAGE INGEST_IMAGE
+  registry=${PLANNER_IMAGE%%/*}
+  case $registry in
+  *.dkr.ecr.*.amazonaws.com)
+    aws ecr get-login-password --region "$(echo "$registry" | cut -d. -f4)" |
+      docker login --username AWS --password-stdin "$registry" >/dev/null ||
+      fail "cannot log in to $registry"
+    ;;
+  esac
+  compose --profile tools pull app ingest proxy
+elif [ "${1:-}" = --revision ]; then
+  [ -n "${2:-}" ] || fail "--revision needs the short commit of an earlier build"
+  export PLANNER_IMAGE="unt-planner-app:$2" INGEST_IMAGE="unt-planner-ingest:$2"
+  docker image inspect "$PLANNER_IMAGE" "$INGEST_IMAGE" >/dev/null 2>&1 ||
+    fail "no images for revision $2 on this host"
+elif [ -z "${1:-}" ]; then
   revision=$(git rev-parse --short HEAD 2>/dev/null || echo local)
-  export PLANNER_IMAGE="${PLANNER_IMAGE:-unt-planner-app:$revision}"
-  export INGEST_IMAGE="${INGEST_IMAGE:-unt-planner-ingest:$revision}"
+  export PLANNER_IMAGE="unt-planner-app:$revision" INGEST_IMAGE="unt-planner-ingest:$revision"
   compose --profile tools build app ingest
   compose pull proxy
+else
+  fail "unknown argument $1"
 fi
 compose up -d --wait --remove-orphans app proxy
+printf 'PLANNER_IMAGE=%s\nINGEST_IMAGE=%s\n' "$PLANNER_IMAGE" "$INGEST_IMAGE" >"$state"
 
 domain=$(setting PLANNER_DOMAIN)
 port=$(setting HTTPS_PORT)
@@ -65,4 +107,4 @@ fi
 url="https://$domain:$port/api/v1/health"
 curl -fsS --retry 15 --retry-delay 2 --retry-all-errors --resolve "$domain:$port:127.0.0.1" \
   ${cacert:+--cacert "$cacert"} "$url" >/dev/null || fail "health check failed at $url"
-echo "deploy: healthy at https://$domain$( [ "$port" = 443 ] || echo ":$port" )"
+echo "deploy: $PLANNER_IMAGE healthy at https://$domain$([ "$port" = 443 ] || echo ":$port")"

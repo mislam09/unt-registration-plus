@@ -54,8 +54,8 @@ services:
       DB_HOST: ${DB_HOST:?set DB_HOST}
       DB_PORT: ${DB_PORT:-5432}
       DB_NAME: ${DB_NAME:-planner}
-      DB_USER: ${INGEST_DB_USER:-}
-      POSTGRES_PASSWORD: ${INGEST_DB_PASSWORD:-}
+      DB_USER: ${INGEST_DB_USER:?set INGEST_DB_USER}
+      POSTGRES_PASSWORD: ${INGEST_DB_PASSWORD:?set INGEST_DB_PASSWORD}
       PGSSLMODE: ${PGSSLMODE:-verify-full}
       PGSSLROOTCERT: /certs/${DB_CA_FILE:-rds-global-bundle.pem}
     volumes:
