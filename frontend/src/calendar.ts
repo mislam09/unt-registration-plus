@@ -1,0 +1,74 @@
+import type { Block, Course, Meeting, Plan, Section } from '../../shared/model'
+
+export const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+export function clock(minutes: number, short = false) {
+  const hour = Math.floor(minutes / 60)
+  return (
+    String(hour % 12 || 12) +
+    (short && minutes % 60 === 0 ? '' : ':' + String(minutes % 60).padStart(2, '0')) +
+    (hour % 24 >= 12 ? ' PM' : ' AM')
+  )
+}
+export function range(b: Pick<Block, 'start' | 'end'>) {
+  return clock(b.start).replace(clock(b.end).slice(-3), '') + '–' + clock(b.end)
+}
+export function duration(minutes: number) {
+  const hrs = Math.floor(minutes / 60),
+    mins = minutes % 60
+  return [hrs ? hrs + 'h' : '', mins || !hrs ? mins + 'm' : ''].filter(Boolean).join(' ')
+}
+export function timeValue(mins: number) {
+  return [Math.floor(mins / 60), mins % 60].map((n) => String(n).padStart(2, '0')).join(':')
+}
+export function toMinutes(value: string) {
+  const [hours, minutes] = value.split(':').map(Number)
+  return hours * 60 + minutes
+}
+export type Choice = { course: Course; section: Section; color: number }
+export type Event = Block & { choice?: Choice; meeting?: Meeting }
+export type Positioned = Event & { lane: number; columns: number }
+export function choices(courses: Course[], plan?: Plan): Choice[] {
+  if (!plan) return []
+  return courses.flatMap((course, color) =>
+    course.sections
+      .filter((s) => plan.classes[course.code]?.includes(s.classNumber))
+      .map((section) => ({ course, section, color: color % 8 })),
+  )
+}
+
+export function place(events: Event[]): Positioned[] {
+  const ordered = [...events].sort((a, b) => a.start - b.start || b.end - a.end)
+  const placed: Positioned[] = []
+  let group: Positioned[] = [],
+    ends: number[] = []
+  for (const event of ordered) {
+    if (ends.every((t) => t <= event.start)) {
+      group = []
+      ends = []
+    }
+    const free = ends.findIndex((t) => t <= event.start)
+    const lane = free < 0 ? ends.length : free
+    ends[lane] = event.end
+    const item = { ...event, lane, columns: ends.length }
+    group.push(item)
+    for (const member of group) member.columns = ends.length
+    placed.push(item)
+  }
+  return placed
+}
+
+export function layout(choices: Choice[], blocked: Block[]) {
+  const events: Event[] = [
+    ...blocked,
+    ...choices.flatMap((choice) =>
+      choice.section.meetings.map((meeting) => ({ ...meeting, meeting, choice })),
+    ),
+  ]
+  const start = 60 * Math.floor(Math.min(480, ...events.map((e) => e.start)) / 60)
+  const end = 60 * Math.ceil(Math.max(1080, ...events.map((e) => e.end)) / 60)
+  const columns = days.slice(0, Math.max(5, ...events.map((e) => e.day))).map((label, i) => ({
+    label,
+    events: place(events.filter((e) => e.day === i + 1)),
+  }))
+  return { start, end, columns }
+}

@@ -1,0 +1,177 @@
+import { useState } from 'react'
+import { Plus, X } from 'lucide-react'
+import type { Course, Preferences } from '../../shared/model'
+import { days, range, timeValue, toMinutes } from './calendar'
+import { toggle } from './state'
+import { Modal } from './ui'
+
+const checks = {
+  openOnly: 'Only use open sections',
+  minimizeGaps: 'Reduce gaps between classes',
+  fewerDays: 'Keep more days free',
+  fewerTransfers: 'Reduce campus changes',
+  shorterDays: 'Avoid days longer than eight hours',
+}
+
+export function PreferencesDialog({
+  prefs,
+  courses,
+  close,
+  apply,
+}: {
+  prefs: Preferences
+  courses: Course[]
+  close: () => void
+  apply: (p: Preferences) => void
+}) {
+  const [draft, set] = useState(prefs)
+  const [block, setBlock] = useState({ day: 1, start: 720, end: 780 })
+  const instructors = [
+    ...new Map(
+      courses.flatMap((c) => c.sections.flatMap((s) => s.instructors.map((i) => [i.id, i] as const))),
+    ).values(),
+  ]
+  const valid = draft.earliest < draft.latest && Number.isInteger(draft.travelMinutes)
+  return (
+    <Modal title="Schedule preferences" close={close}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          apply(draft)
+          close()
+        }}
+      >
+        <div className="dialog-body preferences">
+          <div className="form-grid">
+            <label>
+              Prefer starting after
+              <input
+                type="time"
+                required
+                value={timeValue(draft.earliest)}
+                onChange={(e) => set({ ...draft, earliest: toMinutes(e.target.value) })}
+              />
+            </label>
+            <label>
+              Prefer finishing by
+              <input
+                type="time"
+                required
+                value={timeValue(draft.latest)}
+                onChange={(e) => set({ ...draft, latest: toMinutes(e.target.value) })}
+              />
+            </label>
+            <label className="span">
+              Minimum travel between campuses (minutes)
+              <input
+                type="number"
+                min={0}
+                max={180}
+                required
+                value={Number.isNaN(draft.travelMinutes) ? '' : draft.travelMinutes}
+                onChange={(e) => set({ ...draft, travelMinutes: e.target.valueAsNumber })}
+              />
+            </label>
+          </div>
+          {!valid && (
+            <p className="warning" role="alert">
+              Use a valid travel time and finish after your start time.
+            </p>
+          )}
+          <p className="muted">
+            Travel is enforced between known, different campuses. Preferred hours affect ranking.
+          </p>
+          {(Object.keys(checks) as (keyof typeof checks)[]).map((k) => (
+            <label key={k} className="check">
+              <input
+                type="checkbox"
+                checked={draft[k]}
+                onChange={(e) => set({ ...draft, [k]: e.target.checked })}
+              />
+              {checks[k]}
+            </label>
+          ))}
+          <h3>Unavailable times</h3>
+          {draft.blocked.map((b, i) => (
+            <div key={i} className="block-row">
+              {days[b.day - 1]} · {range(b)}
+              <button
+                type="button"
+                aria-label="Remove time block"
+                className="icon"
+                onClick={() => set({ ...draft, blocked: draft.blocked.filter((_, n) => n !== i) })}
+              >
+                <X />
+              </button>
+            </div>
+          ))}
+          <div className="block-input">
+            <select
+              aria-label="Unavailable day"
+              value={block.day}
+              onChange={(e) => setBlock({ ...block, day: +e.target.value })}
+            >
+              {days.map((d, i) => (
+                <option key={d} value={i + 1}>
+                  {d.slice(0, 3)}
+                </option>
+              ))}
+            </select>
+            {(['start', 'end'] as const).map((k) => (
+              <input
+                type="time"
+                key={k}
+                aria-label={'Block ' + k}
+                value={timeValue(block[k])}
+                onChange={(e) => setBlock({ ...block, [k]: toMinutes(e.target.value) })}
+              />
+            ))}
+            <button
+              type="button"
+              className="secondary"
+              disabled={
+                !(block.start < block.end) ||
+                draft.blocked.length >= 30 ||
+                draft.blocked.some(
+                  (b) => b.day === block.day && b.start === block.start && b.end === block.end,
+                )
+              }
+              onClick={() => set({ ...draft, blocked: [...draft.blocked, block] })}
+            >
+              <Plus />
+              Add
+            </button>
+          </div>
+          {!(block.start < block.end) && (
+            <p className="warning">End time must be later than start time.</p>
+          )}
+          {!!instructors.length && (
+            <details>
+              <summary>Preferred instructors ({draft.preferredInstructors.length})</summary>
+              {instructors.map((i) => (
+                <label key={i.id} className="check">
+                  <input
+                    type="checkbox"
+                    checked={draft.preferredInstructors.includes(i.id)}
+                    onChange={() =>
+                      set({ ...draft, preferredInstructors: toggle(draft.preferredInstructors, i.id) })
+                    }
+                  />
+                  {i.name}
+                </label>
+              ))}
+            </details>
+          )}
+        </div>
+        <div className="dialog-actions">
+          <button type="button" onClick={close}>
+            Cancel
+          </button>
+          <button className="primary" disabled={!valid}>
+            Apply preferences
+          </button>
+        </div>
+      </form>
+    </Modal>
+  )
+}

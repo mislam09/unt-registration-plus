@@ -48,3 +48,24 @@ use ISO weekdays (Monday is 1) and local minutes from midnight.
 See [historical data](docs/data.md) for grade sources, limitations and the optional import.
 
 See the [API reference](docs/api.md) for filters and examples.
+
+## Browser planner
+
+With the API and demo data available, use Node.js 22.12 or later and npm from the
+repository root.
+
+```sh
+npm ci
+npx playwright install chromium
+npm run dev
+```
+
+Open [the planner](http://127.0.0.1:5173). The demo starts with a four-course example.
+Select **Start empty** to build a new plan. Add courses, inspect compatible sections and
+pin or exclude individual classes. The planner generates up to five ranked schedules as
+you edit. Compare alternatives and export the registration list from the selected option.
+
+Run `npm test` for unit tests, `npm run build` for a type-checked production bundle
+in `dist/web`, and `npm run test:e2e` for the Chromium suite. The latter starts Vite if
+needed and expects the API, a demo term and the original demo data. See
+[schedule measurements](benchmarks/README.md) for the solver comparison.

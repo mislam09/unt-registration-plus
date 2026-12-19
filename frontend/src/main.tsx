@@ -1,0 +1,384 @@
+import { StrictMode, useEffect, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  ArrowLeftRight,
+  CalendarDays,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ClipboardList,
+  List,
+  Settings2,
+  BookOpen,
+  ArrowRight,
+} from 'lucide-react'
+import { api } from '../../shared/api'
+import type { Course, Term, Results } from '../../shared/model'
+import { choices, duration } from './calendar'
+import { initial, readWorkspace, saveWorkspace, toggleCourse } from './state'
+import type { Workspace } from './state'
+import { Discovery } from './Discovery'
+import { Agenda, Week } from './Week'
+import { Failure, Modal, useResource } from './ui'
+import { PreferencesDialog } from './PreferencesDialog'
+import { Compare, Registration } from './PlanDialogs'
+import { CourseDrawer } from './CourseDrawer'
+import './styles.css'
+
+type Dialog = 'settings' | 'compare' | 'registration' | 'reset' | 'about' | null
+
+function Brand({ about }: { about?: () => void }) {
+  return (
+    <button className="brand" onClick={about} aria-label="About UNT Course Planner">
+      <img src="./mark.svg" width="33" height="33" alt="" />{' '}
+      <span>
+        UNT <b>Course Planner</b>
+      </span>
+    </button>
+  )
+}
+
+function Planner({
+  term,
+  terms,
+  selectTerm,
+}: {
+  term: Term
+  terms: Term[]
+  selectTerm: (id: string) => void
+}) {
+  const [ws, update] = useState<Workspace>(() => readWorkspace(term))
+  const [persisted, setPersisted] = useState(true)
+  const [dialog, setDialog] = useState<Dialog>(null)
+  const [detail, setDetail] = useState<Course>()
+  const [view, setView] = useState<'week' | 'list'>(() => (window.innerWidth < 680 ? 'list' : 'week'))
+  const [selected, setSelected] = useState(false)
+  const [mobileBrowse, browse] = useState(false)
+  const { codes, prefs } = ws
+  const key = JSON.stringify([term.id, codes])
+  const saved = useResource(key, (signal) =>
+    codes.length ? api.batch(term.id, codes, signal) : Promise.resolve([]),
+  )
+  const courses = codes.flatMap((code) => saved.data?.filter((c) => c.code === code) ?? [])
+  const result = useResource<Results>(
+    JSON.stringify([key, prefs]),
+    (signal) =>
+      codes.length
+        ? api.solve(term.id, codes, prefs, signal)
+        : Promise.resolve({ plans: [], reasons: [], truncated: false }),
+    80,
+  )
+  const plans = result.data?.plans || []
+  const index = Math.min(ws.option, Math.max(0, plans.length - 1))
+  const plan = plans[index]
+  const items = choices(courses, plan)
+  const credits = courses.reduce((sum, c) => sum + (c.credits ?? 0), 0)
+  const pending = saved.loading || result.loading
+  const problem = saved.error || result.error
+  const close = () => setDialog(null)
+  function setIndex(option: number) {
+    update({ ...ws, option })
+  }
+  function reset() {
+    update(initial(term, false))
+    setSelected(false)
+    browse(true)
+    close()
+  }
+  useEffect(() => {
+    setPersisted(saveWorkspace(term, ws))
+  }, [term, ws])
+  return (
+    <div className="app">
+      <header className="app-header">
+        <Brand about={() => setDialog('about')} />
+        <label className="term-select">
+          <CalendarDays />
+          <select
+            aria-label="Academic term"
+            value={term.id}
+            onChange={(e) => selectTerm(e.target.value)}
+          >
+            {terms.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label}
+                {t.kind === 'synthetic' ? ' · Demo' : ''}
+              </option>
+            ))}
+          </select>
+          <ChevronDown />
+        </label>
+        <div className="top-actions">
+          <button className="secondary" aria-label="Preferences" onClick={() => setDialog('settings')}>
+            <Settings2 />
+            <span>Preferences</span>
+          </button>
+          <button
+            className="primary"
+            aria-label="Registration list"
+            disabled={!items.length}
+            onClick={() => setDialog('registration')}
+          >
+            <ClipboardList />
+            <span>Registration list</span>
+          </button>
+        </div>
+      </header>
+      {!persisted && (
+        <div role="alert" className="warning">
+          Local storage is unavailable. Your changes will last only in this tab.
+        </div>
+      )}
+      <nav aria-label="Mobile navigation" className="mobile-nav">
+        <button aria-pressed={mobileBrowse} onClick={() => browse(true)}>
+          <BookOpen />
+          Courses ({codes.length})
+        </button>
+        <button aria-pressed={!mobileBrowse} onClick={() => browse(false)}>
+          <CalendarDays />
+          Schedule
+        </button>
+      </nav>
+      <main className={'workspace ' + (mobileBrowse ? 'browsing' : 'planning')}>
+        <Discovery
+          term={term}
+          codes={codes}
+          saved={courses}
+          open={setDetail}
+          sample={ws.sample}
+          selected={selected}
+          setSelected={setSelected}
+          toggle={(c) => update(toggleCourse(ws, c))}
+          reset={() => (ws.sample ? reset() : setDialog('reset'))}
+        />
+        <section className="schedule" aria-label="Schedule planner">
+          <div className="schedule-head">
+            <div>
+              <h1>Weekly schedule</h1>
+              <p>
+                {codes.length} {codes.length === 1 ? 'course' : 'courses'}
+                {courses.length === codes.length &&
+                  courses.every((c) => c.credits !== null) &&
+                  ' · ' + credits + ' credits'}
+                {plan && ' · ' + plan.days + ' class ' + (plan.days === 1 ? 'day' : 'days')}
+              </p>
+            </div>
+            <div className="segment" role="group" aria-label="Schedule view">
+              <button aria-pressed={view === 'week'} onClick={() => setView('week')}>
+                <CalendarDays />
+                Week
+              </button>
+              <button aria-pressed={view === 'list'} onClick={() => setView('list')}>
+                <List />
+                List
+              </button>
+            </div>
+          </div>
+          <div className="schedule-board">
+            {!!codes.length && !pending && !problem && plan && (
+              <div className="option-bar">
+                <div className="arrows">
+                  <button
+                    className="icon"
+                    aria-label="Previous schedule"
+                    disabled={index === 0}
+                    onClick={() => setIndex(index - 1)}
+                  >
+                    <ChevronLeft />
+                  </button>
+                  <b aria-live="polite">
+                    Option {index + 1} <span>of {plans.length}</span>
+                  </b>
+                  <button
+                    className="icon"
+                    aria-label="Next schedule"
+                    disabled={index === plans.length - 1}
+                    onClick={() => setIndex(index + 1)}
+                  >
+                    <ChevronRight />
+                  </button>
+                </div>
+                <div className="summary">
+                  <span>{duration(plan.gapMinutes)} in gaps</span>
+                  <span>
+                    {plan.transfers} campus {plan.transfers === 1 ? 'change' : 'changes'}
+                  </span>
+                </div>
+                <button className="text compare" onClick={() => setDialog('compare')}>
+                  <ArrowLeftRight />
+                  Compare<span> schedules</span>
+                </button>
+              </div>
+            )}
+            {result.data?.truncated && (
+              <p role="status" className="warning">
+                Search limit reached. Pin sections to narrow the search. Results may be incomplete.
+              </p>
+            )}
+            {!codes.length ? (
+              <div className="empty">
+                <CalendarDays />
+                <h2>Build your week</h2>
+                <p>
+                  Save a course to generate schedules. You can pin a section or leave the choice open.
+                </p>
+                <button
+                  className="primary"
+                  onClick={() => {
+                    setSelected(false)
+                    browse(true)
+                    document.querySelector<HTMLInputElement>('.search input')?.focus()
+                  }}
+                >
+                  Explore courses
+                  <ArrowRight />
+                </button>
+                {term.id === 'demo-2027' && (
+                  <button className="text" onClick={() => update(initial(term))}>
+                    Load sample schedule
+                  </button>
+                )}
+              </div>
+            ) : problem ? (
+              <div className="empty">
+                <Failure
+                  message={problem}
+                  retry={() => {
+                    saved.retry()
+                    result.retry()
+                  }}
+                />
+                <button onClick={() => setDialog('reset')}>Clear saved selections</button>
+              </div>
+            ) : pending ? (
+              <div className="empty" role="status">
+                Generating schedules…
+              </div>
+            ) : !plan ? (
+              <div className="empty">
+                <CalendarDays />
+                <h2>{result.data?.truncated ? 'Try a narrower search' : 'No compatible schedule'}</h2>
+                {result.data?.reasons.map((reason) => (
+                  <p key={reason}>{reason}</p>
+                ))}
+                <button
+                  className="primary"
+                  onClick={() => {
+                    setSelected(true)
+                    browse(true)
+                  }}
+                >
+                  Review saved courses
+                </button>
+                <button className="secondary" onClick={() => setDialog('settings')}>
+                  Edit preferences
+                </button>
+              </div>
+            ) : view === 'week' ? (
+              <Week items={items} blocked={prefs.blocked} open={setDetail} />
+            ) : (
+              <Agenda items={items} open={setDetail} />
+            )}
+          </div>
+          <footer>
+            <span>Times shown in Central Time</span>
+            <button onClick={() => setDialog('about')}>Independent student tool · About</button>
+          </footer>
+        </section>
+      </main>
+      {detail && (
+        <CourseDrawer
+          key={detail.code}
+          course={detail}
+          close={() => setDetail(undefined)}
+          workspace={ws}
+          update={update}
+          plan={plan}
+          synthetic={term.kind === 'synthetic'}
+        />
+      )}
+      {dialog === 'settings' && (
+        <PreferencesDialog
+          prefs={prefs}
+          courses={courses}
+          close={close}
+          apply={(prefs) => update({ ...ws, prefs, option: 0, sample: false })}
+        />
+      )}
+      {dialog === 'compare' && plan && (
+        <Compare plans={plans} courses={courses} index={index} select={setIndex} close={close} />
+      )}
+      {dialog === 'registration' && <Registration items={items} term={term} close={close} />}
+      {dialog === 'reset' && (
+        <Modal title="Clear this term?" close={close}>
+          <div className="dialog-body">
+            Remove saved courses, pinned sections and preferences for {term.label} on this device.
+          </div>
+          <div className="dialog-actions">
+            <button onClick={close}>Cancel</button>
+            <button className="primary" onClick={reset}>
+              Clear this term
+            </button>
+          </div>
+        </Modal>
+      )}
+      {dialog === 'about' && (
+        <Modal title="About Course Planner" close={close}>
+          <div className="dialog-body">
+            <p>
+              This independent student tool is unaffiliated with the University of North Texas. It cannot
+              register you for classes.
+            </p>
+            <p>
+              {term.source} · Snapshot dated {term.collected}.{' '}
+              {term.kind === 'synthetic'
+                ? 'All sections, availability and instructors in this catalog are fictional.'
+                : ''}
+            </p>
+            <p>
+              Selections stay in this browser. The planner sends course selections and preferences to the
+              scheduling service to calculate options.
+            </p>
+            <p>
+              Historical grades cover selected sections from Fall 2017 through Fall 2018. Check the
+              source in each course’s grade history.
+            </p>
+          </div>
+        </Modal>
+      )}
+    </div>
+  )
+}
+
+function App() {
+  const terms = useResource('terms', api.terms)
+  const [active, selectTerm] = useState(() => {
+    try {
+      return localStorage.getItem('planner:term')
+    } catch {
+      return null
+    }
+  })
+  const term = terms.data?.find((t) => t.id === active) ?? terms.data?.[0]
+  if (!term || !terms.data)
+    return (
+      <main className="startup">
+        <Brand />
+        {terms.loading ? (
+          <p role="status">Loading terms…</p>
+        ) : (
+          <Failure
+            message={terms.error || 'No terms are available. Import a catalog to begin.'}
+            retry={terms.retry}
+          />
+        )}
+      </main>
+    )
+  return <Planner key={term.id} term={term} terms={terms.data} selectTerm={selectTerm} />
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+)

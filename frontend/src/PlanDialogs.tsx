@@ -1,0 +1,183 @@
+import { useState } from 'react'
+import { Check, Clipboard, Download, ExternalLink } from 'lucide-react'
+import type { Plan, Term, Course } from '../../shared/model'
+import { duration } from './calendar'
+import type { Choice } from './calendar'
+import { calendarFile, classList, saveFile } from './export'
+import { Modal } from './ui'
+
+export function Compare({
+  plans,
+  index,
+  close,
+  select,
+  courses,
+}: {
+  plans: Plan[]
+  index: number
+  close: () => void
+  select: (n: number) => void
+  courses: Course[]
+}) {
+  const [option, setOption] = useState(index)
+  const plan = plans[option]
+  const costs = plan.breakdown
+  const reasons = [
+    costs.outsideHours && costs.outsideHours + ' for early or late meetings',
+    costs.gaps && costs.gaps + ' for gaps',
+    costs.days && costs.days + ' for class days',
+    costs.transfers && costs.transfers + ' for campus changes',
+    costs.longDays && costs.longDays + ' for long days',
+    costs.instructors && costs.instructors + ' for instructor choices',
+  ].filter(Boolean)
+  return (
+    <Modal title="Compare schedules" close={close} wide>
+      <div className="dialog-body">
+        <p className="muted">
+          Select an option to inspect its sections. Lower penalties fit your preferences better.
+        </p>
+        <div className="table-scroll">
+          <table className="comparison">
+            <thead>
+              <tr>
+                <th>Schedule</th>
+                <th>Days</th>
+                <th>Total gaps</th>
+                <th>Longest day</th>
+                <th>Transfers</th>
+                <th>Penalty</th>
+              </tr>
+            </thead>
+            <tbody>
+              {plans.map((p, i) => (
+                <tr key={i} className={option === i ? 'chosen' : ''} onClick={() => setOption(i)}>
+                  <td>
+                    <button aria-pressed={option === i} onClick={() => setOption(i)}>
+                      Option {i + 1}
+                      {option === i && <Check />}
+                    </button>
+                  </td>
+                  <td>{p.days}</td>
+                  <td>{duration(p.gapMinutes)}</td>
+                  <td>{duration(p.longestDay)}</td>
+                  <td>{p.transfers}</td>
+                  <td>{p.penalty}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <h3>Option {option + 1} · Section numbers</h3>
+        {courses.map((c) => (
+          <div key={c.code} className="compare-line">
+            <strong>{c.code}</strong>
+            <span>
+              {c.sections
+                .filter((s) => plan.classes[c.code]?.includes(s.classNumber))
+                .map((s) => s.component + ' ' + s.number)
+                .join(' + ')}
+            </span>
+          </div>
+        ))}
+        <p className="muted ranking">
+          <b>{plan.penalty} penalty points</b>{' '}
+          {reasons.length ? ' · ' + reasons.join(' · ') : ' · All preferences met'}
+        </p>
+      </div>
+      <div className="dialog-actions">
+        <button onClick={close}>Cancel</button>
+        <button
+          className="primary"
+          onClick={() => {
+            select(option)
+            close()
+          }}
+        >
+          Use option {option + 1}
+        </button>
+      </div>
+    </Modal>
+  )
+}
+
+export function Registration({
+  items,
+  term,
+  close,
+}: {
+  items: Choice[]
+  term: Term
+  close: () => void
+}) {
+  const [message, setMessage] = useState('')
+  const numbers = items.map((c) => c.section.classNumber).join(', ')
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(numbers)
+      setMessage('Copied class numbers.')
+    } catch {
+      setMessage('Select the class numbers below and copy them manually.')
+    }
+  }
+  return (
+    <Modal title="Registration list" close={close}>
+      <div className="dialog-body">
+        {term.kind === 'synthetic' ? (
+          <p className="warning">These class numbers are fictional. Do not use them for registration.</p>
+        ) : (
+          <p>
+            Check linked sections, prerequisites and current availability in myUNT. You must complete
+            registration there.
+          </p>
+        )}
+        {items.map(({ course: c, section: s }) => (
+          <div key={s.classNumber} className="compare-line">
+            <span>
+              <strong>{c.code}</strong> · {s.component} {s.number}
+            </span>
+            <b>#{s.classNumber}</b>
+          </div>
+        ))}
+        <div className="exports">
+          <button className="secondary" onClick={copy}>
+            <Clipboard />
+            Copy numbers
+          </button>
+          <button
+            className="secondary"
+            onClick={() => saveFile('courses.txt', 'text/plain', classList(items, term))}
+          >
+            <Download />
+            Course list
+          </button>
+          {items.some((i) => i.section.meetings.length > 0) && term.kind !== 'public' && (
+            <button
+              className="secondary"
+              onClick={() => saveFile('schedule.ics', 'text/calendar', calendarFile(items, term))}
+            >
+              <Download />
+              Calendar
+            </button>
+          )}
+        </div>
+        {message && (
+          <p role="status">
+            {message} {numbers}
+          </p>
+        )}
+        {term.kind !== 'public' && (
+          <p className="muted">
+            Calendar exports repeat timed meetings through the term in Central Time. Check holidays, exam
+            changes and short sessions separately.
+          </p>
+        )}
+      </div>
+      <div className="dialog-actions">
+        <button onClick={close}>Done</button>
+        <a className="primary" href="https://my.unt.edu/" target="_blank" rel="noreferrer">
+          Open myUNT <ExternalLink />
+        </a>
+      </div>
+    </Modal>
+  )
+}
