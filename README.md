@@ -75,7 +75,7 @@ collection date can be restored. Snapshots collected before the current one are 
 A source keeps the label, kind and URL of its first import, and a term keeps its first
 source, so give each source a URL that stays valid across terms. Each option lists the
 class numbers that must be taken together. Meetings use ISO weekdays (Monday is 1) and
-local minutes from midnight.
+local minutes from midnight. Placeholder instructors such as Staff or TBA are dropped.
 
 Commands print a JSON summary on stdout and progress or errors on stderr. A catalog
 summary counts courses, sections, meetings and instructors, along with sections that lack

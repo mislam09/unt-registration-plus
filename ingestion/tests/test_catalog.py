@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from planner_etl.catalog import Catalog, Instructor, Meeting, display_name
+from planner_etl.catalog import Catalog, Instructor, Meeting, Section, display_name
 from planner_etl.demo import demo
 
 
@@ -31,6 +31,14 @@ def test_term_roundtrip():
         ("Jane   Miller", "Jane Miller"),
         ("García, María José", "María José García"),
         ("Smith, Jr., Pat", "Smith, Jr., Pat"),
+        ("Jane Miller, PhD", "Jane Miller, PhD"),
+        ("Jane Miller, Ph.D.", "Jane Miller, Ph.D."),
+        ("Miller Jr., Jane", "Jane Miller Jr."),
+        ("MILLER, JANE", "Jane Miller"),
+        ("SMITH III, JOHN", "John Smith III"),
+        ("o'neil, mary-kate", "Mary-Kate O'Neil"),
+        ("McDonald, Ian", "Ian McDonald"),
+        ("Islam, Md", "Md Islam"),
     ],
 )
 def test_names(raw, expected):
@@ -39,6 +47,31 @@ def test_names(raw, expected):
 
 def test_names_dont_determine_identity():
     assert Instructor(id="1", name="Smith, Lee") != Instructor(id="2", name="Lee Smith")
+
+
+def test_placeholder_instructors_are_dropped():
+    staff = [
+        {"id": "s", "name": "Staff"},
+        {"id": "t", "name": "TBA"},
+        {"id": "r", "name": "Reed, Avery"},
+    ]
+    section = Section(
+        class_number="1",
+        number="001",
+        component="Lecture",
+        mode="Online",
+        status="Unknown",
+        timing="unknown",
+        instructors=staff,
+    )
+    assert [i.id for i in section.instructors] == ["r"]
+
+
+def test_instructor_case_variants_are_consistent():
+    data = demo().model_dump()
+    data["courses"][0]["sections"][0]["instructors"] = [{"id": "ar", "name": "Avery REED"}]
+    data["courses"][1]["sections"][0]["instructors"] = [{"id": "ar", "name": "avery reed"}]
+    Catalog.model_validate(data)
 
 
 @pytest.mark.parametrize(

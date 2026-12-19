@@ -1,4 +1,5 @@
 import itertools
+import re
 from collections import Counter
 from datetime import date
 from decimal import Decimal
@@ -22,9 +23,15 @@ class Record(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
+SUFFIXES = {"jr": "Jr", "sr": "Sr", "ii": "II", "iii": "III", "iv": "IV", "phd": "PhD"}
+PLACEHOLDERS = {"staff", "tba", "tbd", "to be announced"}
+
+
 def display_name(value: str) -> str:
+    if value.isupper() or value.islower():
+        value = re.sub(r"\b(?:Ii|Iii|Iv|Phd)\b", lambda m: SUFFIXES[m[0].casefold()], value.title())
     parts = [" ".join(part.split()) for part in value.split(",")]
-    if len(parts) == 2 and all(parts):
+    if len(parts) == 2 and all(parts) and parts[1].replace(".", "").casefold() not in SUFFIXES:
         return f"{parts[1]} {parts[0]}"
     return " ".join(value.split())
 
@@ -64,6 +71,11 @@ class Section(Record):
     timing: Literal["scheduled", "async", "unknown"]
     meetings: list[Meeting] = Field(default_factory=list, max_length=32)
     instructors: list[Instructor] = Field(default_factory=list, max_length=20)
+
+    @field_validator("instructors")
+    @classmethod
+    def drop_placeholders(cls, value: list[Instructor]) -> list[Instructor]:
+        return [i for i in value if i.name.casefold() not in PLACEHOLDERS]
 
     @model_validator(mode="after")
     def check_section(self) -> Self:
@@ -147,7 +159,7 @@ class Catalog(Record):
                     raise ValueError(f"class number collision {s.class_number}")
                 classes.add(s.class_number)
                 for i in s.instructors:
-                    if names.setdefault(i.id, i.name) != i.name:
+                    if names.setdefault(i.id, i.name).casefold() != i.name.casefold():
                         raise ValueError(f"inconsistent instructor id {i.id}")
         return self
 
