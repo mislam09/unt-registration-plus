@@ -23,19 +23,22 @@ public class Catalog {
     public Page search(Search filters) {
         var where = new StringBuilder("""
                 select s.course_code, array_agg(s.class_number order by s.class_number) matched
-                from section s join offering o using(term_id,course_code)
+                from section s
                 where s.term_id = :term
                 """);
         var params = new HashMap<String, Object>();
         params.put("term", filters.term());
         if (filters.q() != null && !filters.q().isBlank()) {
             where.append("""
-                    and (strpos(replace(s.course_code,' ',''),replace(upper(:q),' ','')) > 0
-                         or strpos(lower(o.title),lower(:q)) > 0 or s.class_number = :q
-                         or exists (select 1 from section_instructor si
+                    and (s.course_code in (
+                            select course_code from offering where term_id=:term
+                              and (strpos(replace(course_code,' ',''),replace(upper(:q),' ','')) > 0
+                                   or strpos(lower(title),lower(:q)) > 0))
+                         or s.class_number = :q
+                         or s.class_number in (
+                            select si.class_number from section_instructor si
                             join instructor i on i.id = si.instructor_id
-                            where (si.term_id,si.class_number) = (s.term_id,s.class_number)
-                              and strpos(lower(i.name),lower(:q)) > 0))
+                            where si.term_id=:term and strpos(lower(i.name),lower(:q)) > 0))
                     """);
             params.put("q", filters.q().strip());
         }
@@ -44,14 +47,18 @@ public class Catalog {
             params.put("subject", filters.subject());
         }
         if (filters.credits() != null) {
-            where.append(" and o.credits = :credits");
+            where.append("""
+                     and s.course_code in (
+                        select course_code from offering where term_id=:term and credits=:credits)
+                    """);
             params.put("credits", filters.credits());
         }
         if (filters.instructor() != null) {
             where.append("""
-                     and exists (select 1 from section_instructor si join instructor i on i.id = si.instructor_id
-                       where (si.term_id,si.class_number) = (s.term_id,s.class_number)
-                         and strpos(lower(i.name),lower(:instructor)) > 0)
+                     and s.class_number in (
+                        select distinct si.class_number from section_instructor si
+                        join instructor i on i.id = si.instructor_id
+                        where si.term_id=:term and strpos(lower(i.name),lower(:instructor)) > 0)
                     """);
             params.put("instructor", filters.instructor().strip());
         }

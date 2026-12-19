@@ -40,6 +40,22 @@ class CatalogTest {
     }
 
     @Test
+    void matchesMultipleInstructorsOnceAndKeepsOtherSectionsForContext() throws Exception {
+        http.perform(get("/api/v1/courses?term=fixture&instructor=test&q=logic&credits=3"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].matches").value(org.hamcrest.Matchers.contains("200")))
+                .andExpect(jsonPath("$.items[0].sections.length()").value(2));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"q=Alex&day=3", "q=Alex&instructor=Pat&mode=Web", "instructor=Pat&day=3",
+            "q=200&credits=4", "q=200&day=3", "q=Alex&status=Closed", "q=%25", "q=ZZ_1"})
+    void allFiltersMustMatchTheSameSection(String query) throws Exception {
+        http.perform(get(java.net.URI.create("/api/v1/courses?term=fixture&" + query)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
+    }
+
+    @Test
     void sameMeetingMustSatisfyAllConditions() throws Exception {
         http.perform(get("/api/v1/courses?term=fixture&day=2&campus=Denton"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());

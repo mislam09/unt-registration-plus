@@ -4,8 +4,8 @@
       "last_plan": {
         "Actual Loops": 1,
         "Actual Rows": 8,
-        "Actual Startup Time": 0.007,
-        "Actual Total Time": 0.007,
+        "Actual Startup Time": 0.009,
+        "Actual Total Time": 0.009,
         "Async Capable": false,
         "Local Dirtied Blocks": 0,
         "Local Hit Blocks": 0,
@@ -19,8 +19,8 @@
           {
             "Actual Loops": 1,
             "Actual Rows": 8,
-            "Actual Startup Time": 0.004,
-            "Actual Total Time": 0.004,
+            "Actual Startup Time": 0.005,
+            "Actual Total Time": 0.006,
             "Alias": "section",
             "Async Capable": false,
             "Index Cond": "((term_id = 'benchmark'::text) AND (course_code = 'ZXBD 1019'::text))",
@@ -63,14 +63,14 @@
         "Temp Written Blocks": 0,
         "Total Cost": 20.83
       },
-      "median_execution_ms": 0.013
+      "median_execution_ms": 0.0185
     },
     "sequential": {
       "last_plan": {
         "Actual Loops": 1,
         "Actual Rows": 8,
-        "Actual Startup Time": 0.251,
-        "Actual Total Time": 0.251,
+        "Actual Startup Time": 0.286,
+        "Actual Total Time": 0.287,
         "Async Capable": false,
         "Local Dirtied Blocks": 0,
         "Local Hit Blocks": 0,
@@ -84,8 +84,8 @@
           {
             "Actual Loops": 1,
             "Actual Rows": 8,
-            "Actual Startup Time": 0.181,
-            "Actual Total Time": 0.247,
+            "Actual Startup Time": 0.199,
+            "Actual Total Time": 0.282,
             "Alias": "section",
             "Async Capable": false,
             "Filter": "((term_id = 'benchmark'::text) AND (course_code = 'ZXBD 1019'::text))",
@@ -126,18 +126,18 @@
         "Temp Written Blocks": 0,
         "Total Cost": 288.14
       },
-      "median_execution_ms": 0.2505
+      "median_execution_ms": 0.256
     }
   },
   "detail": {
     "batch": {
-      "median_ms": 2.038,
-      "p95_ms": 3.154,
+      "median_ms": 2.126,
+      "p95_ms": 4.09,
       "samples": 30
     },
     "four_reads": {
-      "median_ms": 5.774,
-      "p95_ms": 8.325,
+      "median_ms": 5.322,
+      "p95_ms": 10.434,
       "samples": 30
     }
   },
@@ -151,38 +151,38 @@
     "meetings": 16000,
     "replay_inserts": 0,
     "sections": 8000,
-    "sections_per_second": 26921,
-    "validation_and_import_s": 0.2972,
+    "sections_per_second": 26188,
+    "validation_and_import_s": 0.3055,
     "verified_names": 200
   },
   "search": {
     "by_filter": {
       "code": {
-        "median_ms": 60.661,
-        "p95_ms": 106.531,
+        "median_ms": 36.28,
+        "p95_ms": 80.136,
         "samples": 1250
       },
       "instructor_mode": {
-        "median_ms": 69.883,
-        "p95_ms": 118.41,
+        "median_ms": 45.895,
+        "p95_ms": 90.219,
         "samples": 1250
       },
       "subject_day_status": {
-        "median_ms": 56.286,
-        "p95_ms": 102.2,
+        "median_ms": 41.517,
+        "p95_ms": 83.36,
         "samples": 1250
       },
       "title": {
-        "median_ms": 63.322,
-        "p95_ms": 115.537,
+        "median_ms": 36.714,
+        "p95_ms": 80.305,
         "samples": 1250
       }
     },
     "clients": 50,
-    "duration_s": 6.59,
-    "median_ms": 61.935,
-    "p95_ms": 111.293,
-    "requests_per_second": 758.71,
+    "duration_s": 4.394,
+    "median_ms": 40.087,
+    "p95_ms": 83.954,
+    "requests_per_second": 1137.87,
     "samples": 5000
   }
 }

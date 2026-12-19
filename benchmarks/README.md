@@ -43,15 +43,15 @@ migrations and cleans up on exit. Override ports with `BENCH_DB_PORT` and
 The synthetic snapshot has 40 subjects, 1,000 courses, 8,000 sections, 16,000 meetings
 and 200 instructor IDs. On the same Mac, with Colima configured for four CPUs and 5 GiB,
 PostgreSQL 17.12 and Java 21 running in arm64 containers, validation through commit took
-0.2972 s (26,921 sections/s). This excludes input generation. Row counts and all 200
+0.3055 s (26,188 sections/s). This excludes input generation. Row counts and all 200
 normalized names matched the fixture. A replay inserted zero sections. Negative capacity,
 absent meetings on a scheduled section and duplicate class numbers each failed validation.
 
 | Operation | Samples | Median ms | p95 ms |
 | --- | ---: | ---: | ---: |
-| Four consecutive course detail requests | 30 | 5.774 | 8.325 |
-| Same four courses in one batch | 30 | 2.038 | 3.154 |
-| Search with 50 concurrent clients | 5,000 | 61.935 | 111.293 |
+| Four consecutive course detail requests | 30 | 5.322 | 10.434 |
+| Same four courses in one batch | 30 | 2.126 | 4.090 |
+| Search with 50 concurrent clients | 5,000 | 40.087 | 83.954 |
 
 Each detail pair alternates execution order on a persistent connection after five warmups.
 The benchmark checks response equality. Search uses 50 Python threads making 100 requests
@@ -59,11 +59,17 @@ each after four warmups and a barrier. Each client waits for its response before
 the next request. The mix evenly covers course code, title, subject with weekday and
 availability, and instructor with delivery mode. Every response must contain matching
 sections. Timings include HTTP, response transfer and JSON decoding. p95 uses nearest rank.
-The search run took 6.59 s (758.71 requests/s). This short local test excludes internet
+The search run took 4.394 s (1,137.87 requests/s). This short local test excludes internet
 latency and represents a single run, with no claim about production capacity.
 
-For a single course's eight sections, PostgreSQL's chosen index scan took 0.013 ms
-median versus 0.2505 ms with index, index-only and bitmap scans disabled in a transaction.
+The same workload at commit `bb64e5e` measured a 61.935 ms median and 111.293 ms p95.
+To inspect the baseline, run `git show bb64e5e:benchmarks/catalog-results.json`. The
+revised query matches titles once per offering and builds the set of matching class
+numbers for the instructor filter. Keeping the term constraint inside each subquery
+prevents matches from another semester. No extra index was added for these filters.
+
+For a single course's eight sections, PostgreSQL's chosen index scan took 0.0185 ms
+median versus 0.256 ms with index, index-only and bitmap scans disabled in a transaction.
 Both use `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` on the same 25 lookups and discard
 five warmups. The last plans show 3 and 168 shared buffer hits respectively. The index
 already enforces term, course and class uniqueness. These timings measure SQL execution
