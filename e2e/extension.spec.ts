@@ -52,6 +52,18 @@ test('injects once through PeopleSoft re-renders without changing the native lis
   await expect(history).toHaveCount(0)
 })
 
+test('reports unavailable grade history without disturbing myUNT', async () => {
+  await context.route('**/api/v1/grades*', (route) => route.abort())
+  await fixture(search, 'search')
+  const history = page.getByRole('button', { name: 'Grade history for CSCE 1030' })
+  await history.click()
+  await expect(page.getByRole('status')).toHaveText(
+    'Grade history unavailable. You can still use myUNT.',
+  )
+  await expect(page.locator('a[id^=PTS_LIST_TITLE]')).toHaveText('CSCE 1030')
+  await expect(page.getByText('2 Class Options Available')).toBeVisible()
+})
+
 test('preserves public options offline and opens the right term with a real solver', async () => {
   await fixture(detail, 'class-options')
   const save = page.getByRole('button', { name: 'Save 3 options' })

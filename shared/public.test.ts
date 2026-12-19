@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it, vi, afterEach } from 'vitest'
-import { collections, filterLocal, preview } from './public'
+import { collections, filterLocal, listings, preview, storageKey } from './public'
 import type { Course, Filters, Meeting, Section } from './model'
 import { initial } from '../frontend/src/state'
 import { readCourse } from '../extension/src/parser'
@@ -28,6 +28,20 @@ it('sends only ordinal references, meeting constraints and preferences', async (
   expect(JSON.parse(body).preferences.pinned).toEqual(['4'])
   expect(result.plans[0].classes).toEqual({ 'CSCE 1030': ['90004', '90005'] })
   expect(result.reasons[0]).toContain('CSCE 1030')
+})
+it('skips malformed or misfiled listings instead of failing every reader', () => {
+  document.body.innerHTML = grid
+  const capture = readCourse(document)!
+  const older = { ...capture, term: '2026 Fall', collected: '2026-08-01T00:00:00.000Z' }
+  expect(
+    listings({
+      [storageKey(older)]: older,
+      [storageKey(capture)]: capture,
+      'listing:public-2027-Spring:CSCE 1040': capture,
+      'listing:public-2027-Spring:MATH 1710': { term: '2027 Spring', course: { code: 'MATH 1710' } },
+      'planner:term': 'demo-2027',
+    }),
+  ).toEqual([capture, older])
 })
 it('filters only locally captured sections', () => {
   document.body.innerHTML = grid

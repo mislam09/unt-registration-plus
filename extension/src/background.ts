@@ -1,6 +1,6 @@
 import { api } from '../../shared/api'
 import { storageKey, termId } from '../../shared/public'
-import { supported, validMessage } from './messages'
+import { accepts, gradeSummary, validMessage } from './messages'
 import type { Message, Reply } from './messages'
 
 void chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
@@ -17,35 +17,13 @@ async function handle(message: Message): Promise<Reply> {
       await chrome.tabs.create({ url: url.href })
       return { ok: true }
     }
-    case 'history': {
-      const history = await api.grades(message.code)
-      if (!history.length) return { ok: true, summary: 'No verified grade history.' }
-      const period = history[0].period
-      const latest = history.filter((h) => h.period === period && h.convention === history[0].convention)
-      const n = latest.reduce((total, r) => total + r.sample, 0)
-      const a = latest.reduce((total, r) => total + (r.counts.A || 0), 0)
-      return {
-        ok: true,
-        summary:
-          period +
-          ' · A grades ' +
-          ((100 * a) / n).toFixed(1) +
-          '% of ' +
-          n +
-          ' outcomes · ' +
-          latest[0].source,
-      }
-    }
+    case 'history':
+      return { ok: true, summary: gradeSummary(await api.grades(message.code)) }
   }
 }
 
 chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
-  const popup = sender.url === chrome.runtime.getURL('popup.html')
-  if (
-    sender.id !== chrome.runtime.id ||
-    (!popup && (!supported(sender.url || '') || sender.frameId !== 0))
-  )
-    return false
+  if (!accepts(sender, chrome.runtime.id, chrome.runtime.getURL('popup.html'))) return false
   if (!validMessage(message)) {
     reply({ ok: false, error: 'This listing is incomplete or too large.' })
     return false

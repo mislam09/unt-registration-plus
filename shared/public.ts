@@ -1,5 +1,5 @@
 import { request } from './api'
-import type { Course, Filters, Page, Preferences, Results, Term } from './model'
+import type { Course, Filters, Meeting, Page, Preferences, Results, Section, Term } from './model'
 
 export type Capture = { term: string; course: Course; collected: string }
 export type Collection = { term: Term; courses: Course[] }
@@ -12,13 +12,96 @@ export function storageKey(capture: Capture) {
   return 'listing:' + termId(capture.term) + ':' + capture.course.code
 }
 
+export const coursePattern = /^[A-Z]{2,8} \d{1,6}[A-Z]?$/
+export const termPattern = /^20\d\d (Spring|Summer|Fall|Winter)$/
+
+const text = (value: unknown, max: number) => typeof value === 'string' && value.length <= max
+const whole = (value: unknown) => Number.isInteger(value) && (value as number) >= 0
+
+function validMeeting(m: Meeting) {
+  return (
+    !!m &&
+    whole(m.day) &&
+    m.day >= 1 &&
+    m.day <= 7 &&
+    whole(m.start) &&
+    whole(m.end) &&
+    m.start < m.end &&
+    m.end <= 1440 &&
+    (m.room === null || text(m.room, 120)) &&
+    (m.campus === null || text(m.campus, 40))
+  )
+}
+
+function validSection(s: Section) {
+  return (
+    !!s &&
+    /^\d{1,8}$/.test(s.classNumber) &&
+    /^[\w.-]{1,12}$/.test(s.number) &&
+    text(s.component, 40) &&
+    text(s.mode, 40) &&
+    ['Open', 'Closed', 'Waitlist', 'Unknown'].includes(s.status) &&
+    (s.seats === null || whole(s.seats)) &&
+    (s.capacity === null || whole(s.capacity)) &&
+    ['scheduled', 'async', 'unknown'].includes(s.timing) &&
+    Array.isArray(s.meetings) &&
+    s.meetings.length <= 12 &&
+    (s.timing === 'scheduled') === s.meetings.length > 0 &&
+    s.meetings.every(validMeeting) &&
+    Array.isArray(s.instructors) &&
+    s.instructors.length <= 12 &&
+    s.instructors.every((i) => !!i && text(i.id, 24) && text(i.name, 120))
+  )
+}
+
+/** Checks the full shape the parser produces, within the scheduler's request limits. */
+export function validCapture(value: unknown): value is Capture {
+  const capture = value as Capture
+  const c = capture?.course
+  if (
+    !c ||
+    !termPattern.test(capture.term) ||
+    !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/.test(capture.collected) ||
+    Number.isNaN(Date.parse(capture.collected)) ||
+    !coursePattern.test(c.code) ||
+    !c.title ||
+    !text(c.title, 160) ||
+    ![c.description, c.prerequisites, c.corequisites].every((v) => text(v, 4000)) ||
+    !(c.credits === null || (typeof c.credits === 'number' && c.credits >= 0 && c.credits <= 20)) ||
+    !Array.isArray(c.matches) ||
+    !Array.isArray(c.sections) ||
+    c.sections.length < 1 ||
+    c.sections.length > 150 ||
+    !c.sections.every(validSection) ||
+    !Array.isArray(c.options) ||
+    c.options.length < 1 ||
+    c.options.length > 120
+  )
+    return false
+  const ids = new Set(c.sections.map((s) => s.classNumber))
+  return (
+    ids.size === c.sections.length &&
+    c.options.every(
+      (o) =>
+        Array.isArray(o) &&
+        o.length >= 1 &&
+        o.length <= 6 &&
+        new Set(o).size === o.length &&
+        o.every((n) => typeof n === 'string' && ids.has(n)),
+    )
+  )
+}
+
+/** Valid saved listings, newest first. Malformed entries are skipped rather than failing every reader. */
+export function listings(all: Record<string, unknown>): Capture[] {
+  return Object.entries(all)
+    .flatMap(([key, c]) => (validCapture(c) && key === storageKey(c) ? [c] : []))
+    .sort((a, b) => b.collected.localeCompare(a.collected))
+}
+
 export async function captures(): Promise<Capture[]> {
   if (location.protocol !== 'chrome-extension:') return []
-  const all = await chrome.storage.local.get(null)
-  return Object.entries(all)
-    .filter(([key]) => key.startsWith('listing:'))
-    .map(([, c]) => c as Capture)
-    .sort((a, b) => b.collected.localeCompare(a.collected))
+  return listings(await chrome.storage.local.get(null))
 }
 
 export function collections(saved: Capture[]) {

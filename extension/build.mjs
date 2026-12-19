@@ -9,7 +9,7 @@ if (url.protocol !== 'https:' && !(url.protocol === 'http:' && url.hostname === 
 if (url.username || url.password || url.search || url.hash || url.pathname !== '/api/v1')
   throw new Error('Invalid API base')
 const manifest = JSON.parse(await readFile('extension/manifest.json', 'utf8'))
-manifest.host_permissions = [url.protocol + '//' + url.hostname + '/*']
+manifest.host_permissions = [url.origin + '/*']
 await rm(out, { recursive: true, force: true })
 await mkdir(out, { recursive: true })
 await cp('extension/icons', out + '/icons', { recursive: true })

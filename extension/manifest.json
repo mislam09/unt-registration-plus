@@ -4,7 +4,7 @@
   "description": "Save visible public myUNT class options, inspect historical grades and compare weekly schedules. Independent of UNT.",
   "version": "0.1.0",
   "permissions": ["storage"],
-  "host_permissions": ["http://127.0.0.1/*"],
+  "host_permissions": ["http://127.0.0.1:8080/*"],
   "action": {
     "default_popup": "popup.html",
     "default_title": "UNT Course Planner",

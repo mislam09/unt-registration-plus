@@ -4,7 +4,7 @@ Run `npm ci && npm run build`. In Chrome, open `chrome://extensions`, enable Dev
 mode, choose **Load unpacked** and select `dist/extension`. The development build uses
 `http://127.0.0.1:8080/api/v1`. Start the API before requesting schedules or grades.
 Use `VITE_API_BASE=https://your-host.example/api/v1 npm run build` for an HTTPS host.
-The same setting controls the bundle and its one API host permission.
+The same setting controls the bundle and its host permission, which covers only that origin.
 
 1. Open [Public Class Search](https://my.unt.edu/psc/ps/EMPLOYEE/SA/c/NUI_FRAMEWORK.PT_LANDINGPAGE.GBL)
    from the popup. Choose **Search for Classes**, a term, and a course such as CSCE 1030.
@@ -33,12 +33,14 @@ reliably establish semester bounds. The adapter is not verified on authenticated
 
 ## Data handling
 
-The extension uses local storage and host access for one configured API. It requests
+The extension uses local storage and host access for one configured API origin. It requests
 neither browser history nor cookies. Content scripts are limited to the two search paths,
 run in the top frame, and observe page changes without driving native controls. Only an
 explicit save stores visible academic fields. Changing filters and saving again replaces
 that course's snapshot. The extension stores up to 120 options and 150 sections per
-listing. Without the API, you can still save listings and use myUNT.
+listing. Every field of a listing is checked before it is stored and again when it is
+read, and a malformed stored entry is skipped. Without the API, you can still save
+listings and use myUNT.
 
 A history request sends a public course code. For a captured schedule the browser replaces
 course and section identifiers with request-local ordinals. The solver receives meeting
