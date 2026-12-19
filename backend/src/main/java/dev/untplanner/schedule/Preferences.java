@@ -1,0 +1,32 @@
+package dev.untplanner.schedule;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+
+import java.util.List;
+import java.util.Set;
+
+public record Preferences(
+        @Min(0) @Max(180) int travelMinutes,
+        @Min(0) @Max(1439) int earliest,
+        @Min(1) @Max(1440) int latest,
+        boolean openOnly, boolean minimizeGaps, boolean fewerDays,
+        boolean fewerTransfers, boolean shorterDays,
+        @NotNull @Size(max=40) Set<@NotBlank @Size(max=80) String> preferredInstructors,
+        @NotNull @Size(max=48) Set<@Pattern(regexp="[0-9]{1,8}") @NotNull String> pinned,
+        @NotNull @Size(max=200) Set<@Pattern(regexp="[0-9]{1,8}") @NotNull String> excluded,
+        @NotNull @Size(max=30) List<@NotNull @Valid Block> blocked
+) {
+    public record Block(@Min(1) @Max(7) int day, @Min(0) @Max(1439) int start,
+                        @Min(1) @Max(1440) int end) {
+        @AssertTrue
+        public boolean isValidRange() {
+            return start < end;
+        }
+    }
+
+    @AssertTrue
+    public boolean isValidRange() {
+        return earliest < latest;
+    }
+}
