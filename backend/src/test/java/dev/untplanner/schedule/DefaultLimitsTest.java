@@ -23,9 +23,9 @@ class DefaultLimitsTest {
     @Autowired ScheduleController controller;
 
     @Test
-    void oneAddressMayRunFourRequestsAndSendABurstOfSixty() throws Exception {
+    void oneAddressMayRunThreeRequestsAndSendABurstOfSixty() throws Exception {
         var release = new CountDownLatch(1);
-        var started = new CountDownLatch(4);
+        var started = new CountDownLatch(3);
         Supplier<Offerings.Term> one = () -> new Offerings.Term(List.of(course("A",section("1",at(600)))),null,null);
         Supplier<Offerings.Term> slow = () -> {
             started.countDown();
@@ -36,19 +36,21 @@ class DefaultLimitsTest {
             }
             return one.get();
         };
-        var pool = Executors.newFixedThreadPool(4);
+        var pool = Executors.newFixedThreadPool(3);
         try {
-            var running = IntStream.range(0, 4)
+            var running = IntStream.range(0, 3)
                     .mapToObj(i -> pool.submit(() -> controller.schedule("campus",slow,1,defaults(),1))).toList();
             assertThat(started.await(10, SECONDS)).isTrue();
             assertBusy(() -> controller.schedule("campus",one,1,defaults(),1),"this address");
+            // The fourth solver slot stays free for another address.
+            assertThat(controller.schedule("elsewhere",one,1,defaults(),1).plans()).hasSize(1);
             release.countDown();
             for (Future<Scheduler.Result> result : running) assertThat(result.get(10, SECONDS).plans()).hasSize(1);
         } finally {
             release.countDown();
             pool.shutdownNow();
         }
-        int admitted = 4;
+        int admitted = 3;
         while (admitted < 200 && admits(one)) admitted++;
         assertThat(admitted).isGreaterThanOrEqualTo(60).isLessThan(200);
     }

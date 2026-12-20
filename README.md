@@ -238,8 +238,9 @@ catalog, historical grades and listings that students save from public myUNT pag
   rules, the documented weights, bound totals, truncation and explanations, and
   `PartTermTest` covers conflicts by date and scores weighted by each weekday's dates,
   which other sections' date ranges leave unchanged.
-  `ScheduleApiTest`, `ClientLimitsTest`, `ForwardedClientTest` and `ConfiguredLimitsTest`
-  cover request validation and rate limits. All run in `./mvnw verify`.
+  `ScheduleApiTest`, `ClientLimitsTest`, `ForwardedClientTest`, `DefaultLimitsTest` and
+  `ConfiguredLimitsTest` cover request validation and rate limits. All run in
+  `./mvnw verify`.
 - **Catalog import.** Snapshot validation, transactional replacement, replays, change
   counts, meeting dates and variable credits: `test_catalog.py` and `test_database.py` in
   `python -m pytest`.

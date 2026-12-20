@@ -23,10 +23,13 @@ class ScheduleController {
     private final Semaphore slots = new Semaphore(4);
     private final ClientLimits clients;
 
-    /** The per-client defaults leave room for many students behind one campus address. */
+    /**
+     * The burst leaves room for students behind one campus address, and the default number in
+     * flight stays below the solver slots so that one address cannot hold all of them.
+     */
     ScheduleController(Offerings offerings, @Value("${planner.schedule.client-burst:60}") int burst,
                        @Value("${planner.schedule.client-interval:250ms}") Duration interval,
-                       @Value("${planner.schedule.client-concurrency:4}") int concurrent,
+                       @Value("${planner.schedule.client-concurrency:3}") int concurrent,
                        @Value("${planner.schedule.tracked-clients:4096}") int tracked) {
         this.offerings = offerings;
         clients = new ClientLimits(burst, interval.toNanos(), concurrent, tracked, System::nanoTime);
