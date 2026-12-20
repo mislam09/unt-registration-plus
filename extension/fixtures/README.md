@@ -8,8 +8,10 @@ section relationships. Names, class numbers and seat counts are synthetic. The �
 Internet Course” room label and the “None” schedule text are kept verbatim from the public
 page. `class-states.html` repeats that row markup for closed, wait-listed and TBA sections,
 with `<br />` line breaks where a field lists several instructors, rooms or meeting
-patterns. Its rooms and meeting times are synthetic as well. No scripts, navigation
-targets, form inputs, cookies or session state are included.
+patterns. Its rooms and meeting times are synthetic as well. `class-sessions.html` repeats
+the single-component row for a full-term section and two eight-week sections, with
+synthetic dates in the row's date field. No scripts, navigation targets, form inputs,
+cookies or session state are included.
 
 Use only public, signed-out pages when refreshing these samples. Record the visible field
 structure and replace listing values before adding a fixture. Never retain entire page dumps.

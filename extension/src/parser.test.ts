@@ -5,6 +5,10 @@ import { unverifiedCampus } from '../../shared/public'
 import grid from '../fixtures/class-options.html?raw'
 import states from '../fixtures/class-states.html?raw'
 import results from '../fixtures/search.html?raw'
+import sessions from '../fixtures/class-sessions.html?raw'
+
+const spring = { starts: '2027-01-11', ends: '2027-05-07' }
+const undated = { starts: null, ends: null }
 
 beforeAll(() => {
   // jsdom has no innerText. Chromium returns line breaks for <br> and collapses other whitespace.
@@ -96,9 +100,9 @@ describe('public PeopleSoft pages', () => {
       'Teacher Example',
     ])
     expect(sections['91001'].meetings).toEqual([
-      { day: 2, start: 570, end: 650, room: 'NTDP B185', campus: 'Discovery Park' },
-      { day: 4, start: 570, end: 650, room: 'NTDP B185', campus: 'Discovery Park' },
-      { day: 5, start: 540, end: 650, room: 'GAB 105', campus: 'Denton' },
+      { day: 2, start: 570, end: 650, room: 'NTDP B185', campus: 'Discovery Park', ...spring },
+      { day: 4, start: 570, end: 650, room: 'NTDP B185', campus: 'Discovery Park', ...spring },
+      { day: 5, start: 540, end: 650, room: 'GAB 105', campus: 'Denton', ...spring },
     ])
     expect(sections['91002']).toMatchObject({ status: 'Closed', seats: 0, capacity: 40 })
     expect(sections['91003']).toMatchObject({ status: 'Waitlist', seats: null, capacity: null })
@@ -125,10 +129,81 @@ describe('public PeopleSoft pages', () => {
     expect(
       readCourse(document)!.course.sections.find((s) => s.classNumber === '90004')!.meetings,
     ).toEqual([
-      { day: 2, start: 640, end: 720, room: 'NTDP E264', campus: 'Discovery Park' },
-      { day: 4, start: 640, end: 720, room: 'NTDP E264', campus: 'Discovery Park' },
-      { day: 1, start: 480, end: 540, room: 'NTDP F218', campus: 'Discovery Park' },
+      { day: 2, start: 640, end: 720, room: 'NTDP E264', campus: 'Discovery Park', ...spring },
+      { day: 4, start: 640, end: 720, room: 'NTDP E264', campus: 'Discovery Park', ...spring },
+      { day: 1, start: 480, end: 540, room: 'NTDP F218', campus: 'Discovery Park', ...spring },
     ])
+  })
+  it('reads eight-week date ranges', () => {
+    document.body.innerHTML = sessions
+    const { capture, unread } = readOptions(document)
+    expect(unread).toBe(0)
+    expect(
+      capture!.course.sections.map((s) => [
+        s.classNumber,
+        ...s.meetings.map((m) => m.starts + ' ' + m.ends),
+      ]),
+    ).toEqual([
+      ['92001', '2027-01-11 2027-05-07', '2027-01-11 2027-05-07'],
+      ['92081', '2027-01-11 2027-03-05', '2027-01-11 2027-03-05'],
+      ['92082', '2027-03-08 2027-05-07', '2027-03-08 2027-05-07'],
+    ])
+  })
+  it("gives each component its own date field, else the row's single date field", () => {
+    document.body.innerHTML = grid
+    const dates = (n: string) =>
+      readCourse(document)!
+        .course.sections.find((s) => s.classNumber === n)!
+        .meetings.map((m) => [m.day, m.starts, m.ends])
+    expect(dates('90002')).toEqual([[1, '2027-01-11', '2027-05-07']])
+    const span = document.getElementById('SSR_CLSRCH_F_WK_SSR_MTG_DT_LONG_1$88$$3')!
+    const own = span.cloneNode() as HTMLElement
+    own.id = 'SSR_CLSRCH_F_WK_SSR_MTG_DT_LONG_2$89$$3'
+    own.textContent = '03/08/2027\u00a0- 05/07/2027'
+    span.after(own)
+    expect(dates('90004')).toEqual([
+      [2, '2027-01-11', '2027-05-07'],
+      [4, '2027-01-11', '2027-05-07'],
+    ])
+    expect(dates('90005')).toEqual([[4, '2027-03-08', '2027-05-07']])
+    // Two differing date fields leave a component without its own field undated.
+    own.id = 'SSR_CLSRCH_F_WK_SSR_MTG_DT_LONG_3$89$$3'
+    expect(dates('90005')).toEqual([[4, null, null]])
+    own.textContent = span.textContent
+    expect(dates('90005')).toEqual([[4, '2027-01-11', '2027-05-07']])
+  })
+  it('leaves unreadable dates or dates without the weekday unknown', () => {
+    const dates = (raw: string, range: string) =>
+      meetings(raw, 'GAB 105', range).map((m) => [m.day, m.starts, m.ends])
+    expect(dates('Monday Friday 10:00AM to 10:50AM', '01/11/2027 - 01/11/2027')).toEqual([
+      [1, '2027-01-11', '2027-01-11'],
+      [5, null, null],
+    ])
+    for (const range of ['TBA', '01/11/2027', '02/30/2027 - 05/07/2027', '05/07/2027 - 01/11/2027', ''])
+      expect(dates('Monday 10:00AM to 10:50AM', range)).toEqual([[1, null, null]])
+  })
+  it('pairs date lines with pattern lines and merges a repeated pattern across its ranges', () => {
+    const first = '01/11/2027 - 03/05/2027',
+      second = '03/08/2027 - 05/07/2027'
+    const dates = (raw: string, range: string) =>
+      meetings(raw, 'GAB 105', range).map((m) => [m.day, m.start, m.starts, m.ends])
+    const changed = 'Monday 9:00AM to 9:50AM\nMonday 1:00PM to 1:50PM'
+    expect(dates(changed, first + '\n' + second)).toEqual([
+      [1, 540, '2027-01-11', '2027-03-05'],
+      [1, 780, '2027-03-08', '2027-05-07'],
+    ])
+    expect(dates(changed, first)).toEqual([
+      [1, 540, '2027-01-11', '2027-03-05'],
+      [1, 780, '2027-01-11', '2027-03-05'],
+    ])
+    expect(dates(changed + '\nFriday 9:00AM to 9:50AM', first + '\n' + second)).toEqual([
+      [1, 540, null, null],
+      [1, 780, null, null],
+      [5, 540, null, null],
+    ])
+    const repeated = 'Monday 9:00AM to 9:50AM\nMonday 9:00AM to 9:50AM'
+    expect(dates(repeated, second + '\n' + first)).toEqual([[1, 540, '2027-01-11', '2027-05-07']])
+    expect(dates(repeated, first + '\nTBA')).toEqual([[1, 540, null, null]])
   })
   it('handles noon, midnight and multiple patterns without guessing', () => {
     expect(
@@ -143,10 +218,10 @@ describe('public PeopleSoft pages', () => {
   it('merges a repeated pattern on one campus, keeping each room, and rejects true overlaps', () => {
     const repeated = 'Monday 10:00AM to 10:50AM\nMonday 10:00AM to 10:50AM'
     expect(meetings(repeated, 'GAB 105\nGAB 110')).toEqual([
-      { day: 1, start: 600, end: 650, room: 'GAB 105 / GAB 110', campus: 'Denton' },
+      { day: 1, start: 600, end: 650, room: 'GAB 105 / GAB 110', campus: 'Denton', ...undated },
     ])
     expect(meetings(repeated, 'GAB 105\nGAB 105')).toEqual([
-      { day: 1, start: 600, end: 650, room: 'GAB 105', campus: 'Denton' },
+      { day: 1, start: 600, end: 650, room: 'GAB 105', campus: 'Denton', ...undated },
     ])
     expect(
       meetings(repeated.replaceAll('Monday', 'Monday Wednesday'), 'XYZ 110\nABC 220').map((m) => [

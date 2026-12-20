@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { expect, it, vi, afterEach } from 'vitest'
-import { collections, filterLocal, listings, preview, storageKey } from './public'
+import { collections, filterLocal, listings, preview, storageKey, validCapture } from './public'
+import type { Capture } from './public'
 import type { Course, Filters, Meeting, Section } from './model'
 import { initial } from '../frontend/src/state'
 import { readCourse } from '../extension/src/parser'
@@ -65,6 +66,69 @@ it('skips malformed or misfiled listings instead of failing every reader', () =>
     }),
   ).toEqual([capture, older])
 })
+it('accepts meeting dates only as an ordered pair of real dates that include the weekday', () => {
+  document.body.innerHTML = grid
+  const capture = readCourse(document)!
+  const monday = capture.course.sections[1].meetings[0]
+  expect(monday).toMatchObject({ day: 1, starts: '2027-01-11', ends: '2027-05-07' })
+  const valid = (dates: object) => {
+    const copy = structuredClone(capture)
+    Object.assign(copy.course.sections[1].meetings[0], dates)
+    return validCapture(copy)
+  }
+  expect(valid({ starts: '2027-01-11', ends: '2027-01-11' })).toBe(true)
+  expect(valid({ starts: '2027-03-08', ends: '2027-03-14' })).toBe(true)
+  expect(valid({ starts: null, ends: null })).toBe(true)
+  for (const dates of [
+    { starts: '2027-01-11', ends: null },
+    { starts: null, ends: '2027-05-07' },
+    { starts: '2027-01-12', ends: '2027-01-17' },
+    { starts: '2027-05-07', ends: '2027-01-11' },
+    { starts: '2027-02-29', ends: '2027-05-07' },
+    { starts: '2027-1-11', ends: '2027-05-07' },
+    { starts: '2027-01-11T00:00', ends: '2027-05-07' },
+    { starts: ['2027-01-11'], ends: '2027-05-07' },
+    { starts: 20270111, ends: '2027-05-07' },
+  ])
+    expect(valid(dates), JSON.stringify(dates)).toBe(false)
+  // Listings saved before meetings had dates omit both fields.
+  const older = JSON.parse(
+    JSON.stringify(capture, (key, value) => (key === 'starts' || key === 'ends' ? undefined : value)),
+  )
+  expect(older.course.sections[1].meetings[0]).not.toHaveProperty('starts')
+  expect(listings({ [storageKey(older)]: older })).toEqual([older])
+})
+it('dates a captured term from its meetings only when every timed meeting has dates', () => {
+  const listing = (code: string, ...ranges: [string | null, string | null][]): Capture => ({
+    term: '2027 Spring',
+    collected: '2026-12-19T00:00:00.000Z',
+    course: course(code, [
+      section(
+        code.slice(-1) + '00',
+        'In person',
+        ranges.map(([starts, ends], i) => ({ ...meetings([i + 1, 600, 650, null])[0], starts, ends })),
+      ),
+      section(code.slice(-1) + '01', 'Web', []),
+    ]),
+  })
+  const term = (...saved: Capture[]) => {
+    const { starts, ends } = collections(saved).get('public-2027-Spring')!.term
+    return [starts, ends]
+  }
+  const first: [string, string] = ['2027-01-11', '2027-03-05'],
+    second: [string, string] = ['2027-03-08', '2027-05-07']
+  expect(term(listing('ZZ 1', second), listing('ZZ 2', first, second))).toEqual([
+    '2027-01-11',
+    '2027-05-07',
+  ])
+  expect(term(listing('ZZ 1', second))).toEqual(second)
+  expect(term(listing('ZZ 1', second), listing('ZZ 2', first, [null, null]))).toEqual(['', ''])
+  const older = listing('ZZ 2', first)
+  delete (older.course.sections[0].meetings[0] as Partial<Meeting>).starts
+  delete (older.course.sections[0].meetings[0] as Partial<Meeting>).ends
+  expect(term(listing('ZZ 1', second), older)).toEqual(['', ''])
+  expect(term(listing('ZZ 1'))).toEqual(['', ''])
+})
 it('filters only locally captured sections', () => {
   document.body.innerHTML = grid
   const capture = readCourse(document)!
@@ -74,8 +138,9 @@ it('filters only locally captured sections', () => {
   ])
 })
 
+const blank = { room: null, starts: null, ends: null }
 const meetings = (...times: [number, number, number, string | null][]): Meeting[] =>
-  times.map(([day, start, end, campus]) => ({ day, start, end, campus, room: null }))
+  times.map(([day, start, end, campus]) => ({ day, start, end, campus, ...blank }))
 const section = (classNumber: string, mode: string, times: Meeting[]): Section => ({
   classNumber,
   number: '001',

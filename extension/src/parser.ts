@@ -1,4 +1,4 @@
-import { unverifiedCampus } from '../../shared/public'
+import { unverifiedCampus, validDates } from '../../shared/public'
 import type { Capture } from '../../shared/public'
 import type { Meeting, Section } from '../../shared/model'
 
@@ -42,11 +42,20 @@ function minutes(clock: string) {
   return (+match[1] % 12) * 60 + +match[2] + (match[3] === 'PM' ? 720 : 0)
 }
 
-export function meetings(raw: string, location: string): Meeting[] {
+// "01/11/2027 - 05/07/2027" as inclusive ISO dates, or null when unreadable or without that weekday.
+function period(text: string, day: number): Pick<Meeting, 'starts' | 'ends'> {
+  const d = /^(\d\d)\/(\d\d)\/(\d{4}) - (\d\d)\/(\d\d)\/(\d{4})$/.exec(text.replace(/\s+/g, ' ').trim())
+  const dates = d ? { starts: `${d[3]}-${d[1]}-${d[2]}`, ends: `${d[6]}-${d[4]}-${d[5]}` } : null
+  return dates && validDates({ day, ...dates }) ? dates : { starts: null, ends: null }
+}
+
+/** `dates` holds one range for every pattern, or one range per pattern line. */
+export function meetings(raw: string, location: string, dates = ''): Meeting[] {
   const entries = raw.replace(/\s+/g, ' ').trim()
   const pattern = /([A-Za-z ]+?)\s*(\d{1,2}:\d{2}[AP]M) to (\d{1,2}:\d{2}[AP]M)/g
   const result: Meeting[] = []
   const rooms = location.split(/\n+/).map((v) => v.trim())
+  const ranges = dates.split(/\n+/)
   const matches = [...entries.matchAll(pattern)]
   if (entries.replace(pattern, '').trim() || (rooms.length > 1 && rooms.length !== matches.length))
     return []
@@ -56,11 +65,13 @@ export function meetings(raw: string, location: string): Meeting[] {
     if (start < 0 || end <= start) return []
     const room = rooms[i] ?? rooms[0]
     const campus = campusFor(room)
+    const range = ranges.length === 1 ? ranges[0] : ranges.length === matches.length ? ranges[i] : ''
     for (const word of match[1].trim().split(' ')) {
       const day = dayNames.indexOf(word) + 1
       if (!day) return []
+      const { starts, ends } = period(range, day)
       // A pattern repeated for another room or date range on the same campus is one meeting
-      // that lists every room.
+      // that lists every room and spans every range.
       const same = result.find(
         (m) => m.day === day && m.start === start && m.end === end && m.campus === campus,
       )
@@ -69,10 +80,14 @@ export function meetings(raw: string, location: string): Meeting[] {
           same.room = same.room ? same.room + ' / ' + room : room
           if (same.room.length > 120) return []
         }
+        if (same.starts && same.ends && starts && ends) {
+          if (starts < same.starts) same.starts = starts
+          if (ends > same.ends) same.ends = ends
+        } else same.starts = same.ends = null
         continue
       }
       if (result.some((m) => m.day === day && m.start < end && start < m.end)) return []
-      result.push({ day, start, end, room: room || null, campus })
+      result.push({ day, start, end, room: room || null, campus, starts, ends })
     }
   }
   return result
@@ -90,7 +105,10 @@ function parseSection(row: Element, link: HTMLAnchorElement): Section | null {
       .join('\n')
   const schedule = field('MTG_SCHED_L')
   const room = field('MTG_LOC_LONG')
-  const blocks = meetings(schedule, room)
+  // A row may list a single date field that covers each of its components.
+  const rowDates = [...row.querySelectorAll('span[id^="' + prefix + 'MTG_DT_LONG_"]')].map(text)
+  const dates = field('MTG_DT_LONG') || (new Set(rowDates).size === 1 ? rowDates[0] : '')
+  const blocks = meetings(schedule, room, dates)
   const rooms = room.split(/\n+/).map((r) => r.trim())
   // myUNT lists asynchronous online components as "None" in the UNT Internet Course room.
   const online = schedule === 'None' && rooms.every((r) => /^UNT Internet Course$/.test(r))

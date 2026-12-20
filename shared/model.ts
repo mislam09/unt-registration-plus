@@ -8,7 +8,13 @@ export type Term = {
   source: string
 }
 export type Block = { day: number; start: number; end: number }
-export type Meeting = Block & { campus: string | null; room: string | null }
+/** Inclusive ISO `starts` and `ends` dates limit a meeting to part of the term; null means all of it. */
+export type Meeting = Block & {
+  campus: string | null
+  room: string | null
+  starts: string | null
+  ends: string | null
+}
 export type Instructor = { id: string; name: string }
 export type Section = {
   classNumber: string

@@ -25,6 +25,20 @@ const match = (pattern: RegExp, value: unknown) => typeof value === 'string' && 
 const text = (value: unknown, max: number) => typeof value === 'string' && value.length <= max
 const whole = (value: unknown) => Number.isInteger(value) && (value as number) >= 0
 
+function isoDate(value: unknown): value is string {
+  const time = typeof value === 'string' && /^\d{4}-\d\d-\d\d$/.test(value) ? Date.parse(value) : NaN
+  return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value
+}
+
+/** Whether a meeting spans the whole term, or has ordered dates that include one of its weekdays. */
+export function validDates({ day, starts, ends }: Pick<Meeting, 'day' | 'starts' | 'ends'>) {
+  // Listings saved before meetings had dates lack both fields.
+  if (starts == null && ends == null) return true
+  if (!isoDate(starts) || !isoDate(ends)) return false
+  const first = Date.parse(starts)
+  return first + ((day - new Date(first).getUTCDay() + 7) % 7) * 86400000 <= Date.parse(ends)
+}
+
 function validMeeting(m: Meeting) {
   return (
     !!m &&
@@ -36,7 +50,8 @@ function validMeeting(m: Meeting) {
     m.start < m.end &&
     m.end <= 1440 &&
     (m.room === null || text(m.room, 120)) &&
-    (m.campus === null || text(m.campus, 40))
+    (m.campus === null || text(m.campus, 40)) &&
+    validDates(m)
   )
 }
 
@@ -133,6 +148,13 @@ export function collections(saved: Capture[]) {
       })
     }
     terms.get(id)!.courses.push(entry.course)
+  }
+  // The term's dates are known only when every timed meeting has dates. '' sorts first.
+  for (const { term, courses } of terms.values()) {
+    const timed = courses.flatMap((c) => c.sections.flatMap((s) => s.meetings))
+    const starts = timed.map((m) => m.starts ?? '').sort()
+    const ends = timed.map((m) => m.ends ?? '').sort()
+    if (starts[0] && ends[0]) [term.starts, term.ends] = [starts[0], ends.at(-1)!]
   }
   return terms
 }
