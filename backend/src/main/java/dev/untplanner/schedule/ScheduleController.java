@@ -2,15 +2,19 @@ package dev.untplanner.schedule;
 
 import dev.untplanner.catalog.Catalog;
 import dev.untplanner.catalog.Course;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.ErrorResponseException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.HashSet;
 import java.util.List;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 @RestController
@@ -18,6 +22,9 @@ import java.util.function.Supplier;
 class ScheduleController {
     private final Catalog catalog;
     private final Semaphore slots = new Semaphore(4);
+    // Behind a private-network proxy, Tomcat's RemoteIpValve takes the address from X-Forwarded-For.
+    private final ClientLimits clients = new ClientLimits(30, TimeUnit.MILLISECONDS.toNanos(250), 2, 4096,
+            System::nanoTime);
 
     ScheduleController(Catalog catalog) {
         this.catalog = catalog;
@@ -28,33 +35,46 @@ class ScheduleController {
                    @NotNull @Valid Preferences preferences, @Min(1) @Max(20) int limit) {}
 
     @PostMapping("/generate")
-    Scheduler.Result generate(@RequestBody @Valid Request request) {
+    Scheduler.Result generate(@RequestBody @Valid Request request, HttpServletRequest http) {
         if (new HashSet<>(request.courses()).size() != request.courses().size()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Duplicate courses");
         }
-        return schedule(() -> catalog.courses(request.term(), request.courses()),
+        return schedule(http.getRemoteAddr(), () -> catalog.courses(request.term(), request.courses()),
                 request.courses().size(), request.preferences(), request.limit());
     }
 
     @PostMapping("/preview")
-    Scheduler.Result preview(@RequestBody @Valid Preview preview) {
-        return schedule(preview::courses, preview.groups().size(), preview.preferences(), preview.limit());
+    Scheduler.Result preview(@RequestBody @Valid Preview preview, HttpServletRequest http) {
+        return schedule(http.getRemoteAddr(), preview::courses, preview.groups().size(),
+                preview.preferences(), preview.limit());
     }
 
-    private Scheduler.Result schedule(Supplier<List<Course>> load, int count, Preferences prefs, int limit) {
-        if (!slots.tryAcquire()) {
-            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Scheduling is busy. Try again.");
-        }
+    Scheduler.Result schedule(String client, Supplier<List<Course>> load, int count, Preferences prefs,
+                              int limit) {
+        long wait = clients.acquire(client);
+        if (wait > 0) throw busy("Too many schedule requests from this address. Try again shortly.", wait);
         try {
-            var courses = load.get();
-            if (courses.size() != count) {
-                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Course not offered in term");
+            if (!slots.tryAcquire()) throw busy("Scheduling is busy. Try again.", 1);
+            try {
+                var courses = load.get();
+                if (courses.size() != count) {
+                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Course not offered in term");
+                }
+                return Scheduler.solve(courses, prefs, limit);
+            } catch (IllegalArgumentException error) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, error.getMessage());
+            } finally {
+                slots.release();
             }
-            return Scheduler.solve(courses, prefs, limit);
-        } catch (IllegalArgumentException error) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, error.getMessage());
         } finally {
-            slots.release();
+            clients.release(client);
         }
+    }
+
+    private static ErrorResponseException busy(String detail, long seconds) {
+        var error = new ErrorResponseException(HttpStatus.TOO_MANY_REQUESTS);
+        error.setDetail(detail);
+        error.getHeaders().set(HttpHeaders.RETRY_AFTER, String.valueOf(seconds));
+        return error;
     }
 }

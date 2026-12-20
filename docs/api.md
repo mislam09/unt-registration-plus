@@ -91,8 +91,15 @@ only when those courses would fit without it. Each named course that also lost o
 a rule gets another line, such as
 `ART 1300 also has options ruled out. Check unconfirmed times.` If `truncated` is true the
 1,000,000-node budget was reached. The returned plans are provisional and an empty result
-does not prove infeasibility. At most 480 eligible options and four concurrent solver
-requests are accepted. Missing offerings return 422 and saturated workers 429.
+does not prove infeasibility. At most 480 eligible options are accepted. Missing offerings
+return 422.
+
+Each client address may send a burst of 30 scheduling requests, then one per 250 ms, with
+at most two in flight. Both scheduling endpoints share these limits. At most four solver
+requests run at once across all clients. A request over either limit returns 429 with a
+`Retry-After` header in seconds. The API keeps the 4,096 most recently seen addresses in
+memory only and does not log them. Behind a proxy on a loopback or private address, the
+client address comes from `X-Forwarded-For`. The header is ignored from other peers.
 
 ## Preview saved public listings
 
@@ -107,4 +114,4 @@ times once for each option that lists it, a request may hold at most 2,400 meeti
 blocks. Requests outside these limits return 400. Use the reserved preference label
 `preferred` to score matching slots. The browser maps C0, C1 and subsequent group labels
 and numeric slot IDs back to the local course records. The service does not persist previews.
-Reasons and truncation work as for generated schedules.
+Reasons, truncation and request limits work as for generated schedules.
