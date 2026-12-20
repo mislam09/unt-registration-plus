@@ -44,6 +44,18 @@ class ScheduleApiTest {
     }
 
     @Test
+    void rejectsDuplicateMembers() throws Exception {
+        var requests = new String[][]{{"generate", BODY.replace("\"limit\":5,", "\"limit\":5,\"limit\":2,")},
+                {"generate", BODY.replace("\"openOnly\":true,", "\"openOnly\":true,\"openOnly\":false,")},
+                {"preview", preview(time(1, 600, 660, ",\"zone\":2"))}};
+        for (var request : requests) {
+            http.perform(post("/api/v1/schedules/" + request[0]).contentType("application/json").content(request[1]))
+                    .andExpect(status().isBadRequest()).andExpect(content().string("""
+                            {"title":"Bad Request","status":400,"detail":"Failed to read request"}"""));
+        }
+    }
+
+    @Test
     void distinguishesUnknownCourseFromNoSchedule() throws Exception {
         http.perform(post("/api/v1/schedules/generate").contentType("application/json")
                 .content(BODY.replace("ZZ 1","ZZ 9"))).andExpect(status().isUnprocessableContent())

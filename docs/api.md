@@ -58,8 +58,9 @@ curl -fsS 'http://127.0.0.1:8080/api/v1/grades?code=MATH%201710'
 
 POST `/schedules/generate` with JSON, up to 10 distinct courses and a result limit of 1–20.
 Both scheduling endpoints limit request bodies to 256 KiB, including chunked transfers.
-Oversized requests return 413. Unknown fields, trailing JSON and fractional minutes return
-400. Use integer minutes for all times. Validation errors return `application/problem+json`.
+Oversized requests return 413. Unknown or repeated fields, trailing JSON and fractional
+minutes return 400. Use integer minutes for all times. Validation errors return
+`application/problem+json`.
 
 ```json
 {
