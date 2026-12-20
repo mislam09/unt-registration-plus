@@ -11,7 +11,7 @@ import java.util.Properties;
 
 @Configuration(proxyBeanMethods = false)
 class MigrationConnections {
-    // Flyway connects as its own user through a separate data source that does not receive the pool's
+    // Flyway uses the process role through a separate data source that does not receive the pool's
     // driver properties. Reads stay unlimited there because a migration may outlast any request.
     @Bean
     FlywayConfigurationCustomizer migrationConnectionLimits(HikariDataSource pool) {

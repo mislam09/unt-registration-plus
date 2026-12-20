@@ -3,32 +3,65 @@
 # connections stands in for RDS, and a stub aws command stands in for SSM Parameter Store.
 # The script applies roles.sql as a non-superuser administrator, runs deploy.sh behind
 # Caddy's local CA, imports the demo as the ingest role through deploy.sh compose, redeploys
-# by revision, and checks HTTPS reads, schedule generation and database privileges.
-# The disposable Compose project and its volumes are removed on exit.
+# an image without the migrate command and then the revision it built, and checks HTTPS
+# reads, schedule generation, credentials, database privileges, that no password reaches the
+# database server, rate limiting through the proxy and browser headers on error responses.
+# Needs Docker Engine 27 or later and python3.
+# The disposable Compose project and its volumes are removed on exit. VERIFY_PROJECT,
+# VERIFY_HTTP_PORT and VERIFY_HTTPS_PORT choose the project prefix and host ports.
 set -eu
 cd "$(dirname "$0")"
 here=$(pwd)
 # Docker Desktop and Colima share the home directory, not the system temp directory.
 work=$(mktemp -d "$here/.verify.XXXXXX")
-export COMPOSE_PROJECT_NAME=planner-deploy-verify
+suffix=$(printf '%s' "${work##*.}" | tr '[:upper:]' '[:lower:]')
+export COMPOSE_PROJECT_NAME="${VERIFY_PROJECT:-planner-deploy-verify}-$suffix"
+revision=verify-$suffix
+export PLANNER_BUILD_REVISION=$revision PROXY_BIND=127.0.0.1
+unset PLANNER_IMAGE INGEST_IMAGE MIGRATION_DB_PASSWORD APP_DB_PASSWORD INGEST_DB_PASSWORD
 export COMPOSE_FILE="$here/compose.yaml:$work/db.yaml"
 export PLANNER_ENV_FILE="$work/verify.env" PLANNER_STATE_FILE="$work/deployed"
 https_port=${VERIFY_HTTPS_PORT:-18443}
-ca_name=verify-ca.pem
+ca_name=$revision-ca.pem
+unlabelled=$COMPOSE_PROJECT_NAME-unlabelled
 
 # Through deploy.sh, so every Compose call resolves the SSM passwords the way operators do.
 compose() { "$here/deploy.sh" compose "$@"; }
 cleanup() {
   status=$?
-  [ "$status" -eq 0 ] || compose logs --tail 30 >&2 2>/dev/null || true
+  [ "$status" -eq 0 ] || compose logs --tail 30 app proxy >&2 2>/dev/null || true
   compose --profile tools down -v --remove-orphans >/dev/null 2>&1 || true
+  docker image rm "unt-planner-app:$unlabelled" "unt-planner-ingest:$unlabelled" \
+    "unt-planner-app:$revision" "unt-planner-ingest:$revision" >/dev/null 2>&1 || true
   rm -rf "$work" "certs/$ca_name"
   exit "$status"
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 secret() { od -An -N18 -tx1 /dev/urandom | tr -d ' \n'; }
-check() { printf '  %-52s' "$1"; }
+check() { printf '  %-58s' "$1"; }
+failed() {
+  echo "failed: $*" >&2
+  exit 1
+}
+# Runs a command with its output in a file and fails unless it succeeds within the limit.
+within() {
+  limit=$1 log=$2
+  shift 2
+  "$@" >"$log" 2>&1 &
+  pid=$!
+  (
+    n=0
+    while [ "$n" -lt "$limit" ]; do sleep 1 && n=$((n + 1)); done
+    kill "$pid"
+  ) 2>/dev/null &
+  watchdog=$!
+  status=0
+  wait "$pid" || status=$?
+  kill "$watchdog" 2>/dev/null || true
+  [ "$status" = 0 ] || failed "$* did not succeed within $limit s: $(tail -n 5 "$log")"
+}
+command -v python3 >/dev/null || failed "python3 is required"
 
 admin_password=$(secret) owner_password=$(secret) app_password=$(secret) ingest_password=$(secret)
 # Passwords stay blank in the settings file, so deploy.sh must read them through "aws ssm".
@@ -63,6 +96,11 @@ MIGRATION_DB_PASSWORD_PARAMETER=/verify/owner-password
 APP_DB_PASSWORD_PARAMETER=/verify/app-password
 INGEST_DB_PASSWORD_PARAMETER=/verify/ingest-password
 SETTINGS
+chmod 640 "$work/verify.env"
+check "deploy.sh refuses a group-readable settings file"
+"$here/deploy.sh" compose config --quiet 2>&1 | grep -q 'must not be accessible to group or others' ||
+  failed "accepted mode 640"
+echo ok
 chmod 600 "$work/verify.env"
 
 echo "Creating a private CA and a server certificate for host db"
@@ -82,6 +120,8 @@ mkdir -p "$work/tls" certs
 )
 cp "$work/tls/ca.pem" "certs/$ca_name"
 
+# The one-hour refill makes the per-client limit checks deterministic: after the burst of 30,
+# every further scheduling request from the same client must get 429.
 cat >"$work/db.yaml" <<EOF
 services:
   db:
@@ -100,6 +140,7 @@ services:
         install -o postgres -m 644 /tls/server.crt /tls/hba.conf /ssl/ &&
         exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/ssl/server.crt
         -c ssl_key_file=/ssl/server.key -c hba_file=/ssl/hba.conf
+        -c shared_preload_libraries=pg_stat_statements -c log_statement=all
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 2s
@@ -108,25 +149,71 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    environment:
+      PLANNER_SCHEDULE_CLIENT_INTERVAL: 1h
+      PLANNER_SCHEDULE_CLIENT_BURST: 30
 EOF
 
 echo "Starting PostgreSQL with TLS required"
 compose up -d --wait db >/dev/null
-psql_as() {
-  user=$1 password=$2
+# Passwords reach psql through the environment, never through command-line arguments.
+psql_as() (
+  user=$1 PGPASSWORD=$2
+  export PGPASSWORD
   shift 2
-  compose exec -T -e PGPASSWORD="$password" db psql -X -q -v ON_ERROR_STOP=1 \
+  compose exec -T -e PGPASSWORD db psql -X -q -v ON_ERROR_STOP=1 \
     "host=db dbname=planner user=$user sslmode=verify-full sslrootcert=/tls/ca.pem" "$@"
+)
+# The database server logs every statement and records them in pg_stat_statements, so the
+# checks below can show that roles.sql sends it no password.
+verifier() { printf %s "$1" | python3 scram-verifier.py; }
+roles() (
+  export PGPASSWORD="$admin_password" PLANNER_OWNER_VERIFIER="$1" PLANNER_APP_VERIFIER="$2" \
+    PLANNER_INGEST_VERIFIER="$3"
+  compose exec -T -e PGPASSWORD -e PLANNER_OWNER_VERIFIER -e PLANNER_APP_VERIFIER \
+    -e PLANNER_INGEST_VERIFIER db psql -X -q \
+    "host=db dbname=planner user=rds_admin sslmode=verify-full sslrootcert=/tls/ca.pem" -f - <roles.sql
+)
+# Applies roles.sql with the given verifiers and fails unless it exits with the message.
+refuses() {
+  message=$1
+  shift
+  if roles "$@" >"$work/roles.log" 2>&1; then failed "roles.sql succeeded"; fi
+  grep -q "$message" "$work/roles.log" || failed "unexpected roles.sql output: $(cat "$work/roles.log")"
 }
-psql_as rds_admin "$admin_password" -v owner_password="$owner_password" \
-  -v app_password="$app_password" -v ingest_password="$ingest_password" -f - <roles.sql
+owner_verifier=$(verifier "$owner_password") app_verifier=$(verifier "$app_password")
+ingest_verifier=$(verifier "$ingest_password")
+check "roles.sql refuses a blank verifier or a password"
+refuses 'to the output of scram-verifier.py' "$owner_verifier" "" "$ingest_verifier"
+refuses 'to the output of scram-verifier.py' "$owner_verifier" "$app_password" "$ingest_verifier"
+[ "$(psql_as rds_admin "$admin_password" -At -c \
+  "select count(*) from pg_roles where rolname like 'planner%'")" = 0 ] || failed "roles created"
+echo ok
+roles "$owner_verifier" "$app_verifier" "$ingest_verifier"
+check "roles.sql refuses to run again and keeps the passwords"
+refuses 'the planner roles already exist' "$(verifier "$(secret)")" "$(verifier "$(secret)")" \
+  "$(verifier "$(secret)")"
+psql_as planner_app "$app_password" -c 'select 1' >/dev/null
+echo ok
 
-revision=$(git rev-parse --short HEAD 2>/dev/null || echo local)
 echo "Running deploy.sh"
 ./deploy.sh
 
 echo "Importing the demo catalog as planner_ingest through deploy.sh compose"
 ./deploy.sh compose --profile tools run --rm ingest demo
+
+# Images built before the migrate command ignore their arguments and start the web server.
+# A copy of this revision that drops its arguments and lacks the label stands in for one.
+echo "Redeploying an image that predates the migrate command"
+container=$(docker create "unt-planner-app:$revision")
+docker commit --change 'LABEL dev.untplanner.migrate-command=""' \
+  --change 'ENTRYPOINT ["sh", "-c", "exec java -XX:MaxRAMPercentage=70 -jar /app/planner.jar"]' \
+  "$container" "unt-planner-app:$unlabelled" >/dev/null
+docker rm "$container" >/dev/null
+docker tag "unt-planner-ingest:$revision" "unt-planner-ingest:$unlabelled"
+within 300 "$work/unlabelled.log" ./deploy.sh --revision "$unlabelled"
+grep -q 'predates the migrate command; skipping the migration step' "$work/unlabelled.log" ||
+  failed "deploy.sh did not skip the migration step"
 
 echo "Redeploying revision $revision without building"
 ./deploy.sh --revision "$revision"
@@ -137,42 +224,164 @@ https() {
   curl -fsS --resolve "localhost:$https_port:127.0.0.1" --cacert "$cacert" "$@"
 }
 base="https://localhost:$https_port/api/v1"
+printf '%s' '{"groups":[{"slots":[{"id":1,"open":true,"preferred":false,"timing":"scheduled",
+  "times":[{"day":3,"start":640,"end":810,"zone":2}]}],"options":[[1]]}],"limit":1,
+  "preferences":{"travelMinutes":20,"earliest":540,"latest":1020,"openOnly":true,
+  "minimizeGaps":true,"fewerDays":false,"fewerTransfers":false,"shorterDays":false,
+  "preferredInstructors":[],"pinned":[],"excluded":[],"blocked":[]}}' >"$work/preview.json"
+# Prints the status code of a preview request sent with the given X-Forwarded-For value.
+preview() {
+  curl -sS -o /dev/null -w '%{http_code}' --resolve "localhost:$https_port:127.0.0.1" \
+    --cacert "$cacert" -H 'Content-Type: application/json' -H "X-Forwarded-For: $1" \
+    --data-binary "@$work/preview.json" "$base/schedules/preview"
+}
+# Requests with the given curl arguments and checks the status and every browser header.
+headers() {
+  status=$1
+  shift
+  response=$(curl -sS -o /dev/null -D - --resolve "localhost:$https_port:127.0.0.1" \
+    --cacert "$cacert" "$@" | tr -d '\r')
+  printf '%s\n' "$response" | head -n 1 | grep -q "^HTTP/[0-9.]* $status" ||
+    failed "expected $status, got $(printf '%s\n' "$response" | head -n 1)"
+  for name in strict-transport-security content-security-policy x-content-type-options \
+    cross-origin-opener-policy cross-origin-resource-policy permissions-policy referrer-policy; do
+    [ "$(printf '%s\n' "$response" | grep -ci "^$name:")" = 1 ] || failed "$status response lacks one $name"
+  done
+}
 
 echo "Checks"
 check "deploy.sh compose uses the deployed images"
-./deploy.sh compose --profile tools config --images | grep -qx "unt-planner-ingest:$revision" && echo ok
+./deploy.sh compose --profile tools config --images | grep -qx "unt-planner-ingest:$revision" ||
+  failed "ingest image is not unt-planner-ingest:$revision"
+echo ok
 check "HTTPS course search returns demo sections"
-https "$base/courses?term=demo-2027&q=CSCE%201030" | grep -q '"classNumber":"11001"' && echo ok
+https "$base/courses?term=demo-2027&q=CSCE%201030" | grep -q '"classNumber":"11001"' ||
+  failed "no demo section"
+echo ok
 check "HTTPS schedule generation returns plans"
 https -H 'Content-Type: application/json' "$base/schedules/generate" -d '{"term":"demo-2027",
   "courses":["CSCE 1030","MATH 1710"],"limit":3,"preferences":{"travelMinutes":20,"earliest":480,
   "latest":1200,"openOnly":false,"minimizeGaps":true,"fewerDays":false,"fewerTransfers":true,
   "shorterDays":true,"preferredInstructors":[],"pinned":[],"excluded":[],"blocked":[]}}' |
-  grep -q '"plans":\[{' && echo ok
-check "HSTS header is present"
-https -o /dev/null -D - "$base/health" | grep -qi '^strict-transport-security:' && echo ok
+  grep -q '"plans":\[{' || failed "no plans"
+echo ok
+check "the app container holds only planner_app credentials"
+app_config=$(docker inspect "$(compose ps -q app)")
+printf '%s' "$app_config" | grep -q '"DB_USER=planner_app"' || failed "app does not run as planner_app"
+printf '%s' "$app_config" | grep -q '"PLANNER_FLYWAY_MODE=validate"' || failed "app may migrate"
+if printf '%s' "$app_config" | grep -q -e "$owner_password" -e planner_owner -e '"FLYWAY_'; then
+  failed "app container configuration names the owner"
+fi
+echo ok
+check "migrations ran as planner_owner"
+[ "$(psql_as planner_app "$app_password" -At -c "select count(*) > 0 and
+  count(*) filter (where installed_by <> 'planner_owner') = 0 from flyway_schema_history")" = t ] ||
+  failed "schema history lists another installer"
+echo ok
+check "planner_app reads meeting dates and credit ranges"
+psql_as planner_app "$app_password" -At -c "select count(starts), count(ends) from meeting" \
+  -c "select count(credits_max) from offering" >/dev/null
+echo ok
 check "planner_app sessions use TLS"
 [ "$(psql_as planner_app "$app_password" -At -c \
   "select count(*) from pg_stat_ssl s join pg_stat_activity a using (pid)
-   where a.usename = 'planner_app' and not s.ssl")" = 0 ] && echo ok
+   where a.usename = 'planner_app' and not s.ssl")" = 0 ] || failed "plaintext session"
+echo ok
+check "table privileges: app reads, ingest writes rows only"
+[ "$(psql_as planner_app "$app_password" -At -c "
+  select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname = 'public' and c.relkind = 'r' and not (
+    has_table_privilege('planner_app', c.oid, 'SELECT')
+    and not has_table_privilege('planner_app', c.oid,
+      'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN')
+    and has_table_privilege('planner_ingest', c.oid, 'SELECT')
+    and not has_table_privilege('planner_ingest', c.oid, 'TRUNCATE, REFERENCES, TRIGGER, MAINTAIN')
+    and case when c.relname = 'flyway_schema_history'
+      then not has_table_privilege('planner_ingest', c.oid, 'INSERT, UPDATE, DELETE')
+      else has_table_privilege('planner_ingest', c.oid, 'INSERT')
+        and has_table_privilege('planner_ingest', c.oid, 'UPDATE')
+        and has_table_privilege('planner_ingest', c.oid, 'DELETE') end)")" = 0 ] ||
+  failed "unexpected table privileges"
+echo ok
 check "planner_app cannot write"
 if psql_as planner_app "$app_password" -c \
   "insert into source values ('probe', 'probe', 'synthetic', null)" 2>/dev/null; then
-  echo "failed: insert succeeded" >&2
-  exit 1
+  failed "insert succeeded"
 fi
 echo ok
-check "planner_ingest cannot change the schema"
+check "planner_ingest cannot change the schema or its history"
 if psql_as planner_ingest "$ingest_password" -c "create table probe (id int)" 2>/dev/null; then
-  echo "failed: create table succeeded" >&2
-  exit 1
+  failed "create table succeeded"
 fi
+if psql_as planner_ingest "$ingest_password" -c \
+  "update flyway_schema_history set success = success" 2>/dev/null; then
+  failed "schema history update succeeded"
+fi
+echo ok
+check "no password reaches the database server"
+statements=$(compose exec -T db psql -X -q -At -U postgres -d postgres \
+  -c 'create extension if not exists pg_stat_statements' -c 'select query from pg_stat_statements')
+printf '%s\n' "$statements" | grep -q '^CREATE ROLE planner_app LOGIN PASSWORD' ||
+  failed "pg_stat_statements did not record roles.sql"
+server_log=$(compose logs --no-log-prefix db 2>&1)
+printf '%s\n' "$server_log" | grep -q 'statement: CREATE ROLE planner_app' || failed "roles.sql was not logged"
+for password in "$owner_password" "$app_password" "$ingest_password"; do
+  if printf '%s\n%s\n' "$statements" "$server_log" | grep -qF -e "$password"; then
+    failed "a password appears in pg_stat_statements or the server log"
+  fi
+done
 echo ok
 check "non-TLS connections are rejected"
-if compose exec -T -e PGPASSWORD="$app_password" db psql -X \
+if PGPASSWORD=$app_password compose exec -T -e PGPASSWORD db psql -X \
   "host=db dbname=planner user=planner_app sslmode=disable" -c 'select 1' >/dev/null 2>&1; then
-  echo "failed: plaintext connection accepted" >&2
-  exit 1
+  failed "plaintext connection accepted"
 fi
+echo ok
+check "the Compose network has IPv6 enabled"
+[ "$(docker network inspect "${COMPOSE_PROJECT_NAME}_default" --format '{{.EnableIPv6}}')" = true ] ||
+  failed "IPv6 disabled"
+echo ok
+check "the app publishes no port"
+[ -z "$(docker port "$(compose ps -q app)")" ] || failed "app port published"
+echo ok
+check "rotating X-Forwarded-For still gets 429 after the burst"
+admitted=0 code=
+for i in $(seq 1 40); do
+  code=$(preview "198.51.100.$i")
+  [ "$code" != 200 ] || admitted=$((admitted + 1))
+done
+[ "$code" = 429 ] && [ "$admitted" -le 30 ] || failed "$admitted admitted, last status $code"
+echo ok
+check "a spoofed X-Forwarded-For does not reset the limit"
+[ "$(preview 203.0.113.9)" = 429 ] && [ "$(preview 10.1.2.3)" = 429 ] || failed "spoofed client admitted"
+echo ok
+check "another client reaching Caddy has its own limit"
+# Over IPv6 this container and connections forwarded from the host can share the network's
+# one /64, which the planner counts as one client.
+code=$(docker run --rm --network "${COMPOSE_PROJECT_NAME}_default" -v "$cacert:/ca.crt:ro" \
+  -v "$work/preview.json:/preview.json:ro" --entrypoint curl "unt-planner-app:$revision" -4 -sS \
+  -o /dev/null -w '%{http_code}' --connect-to localhost:443:proxy:443 --cacert /ca.crt \
+  -H 'Content-Type: application/json' --data-binary @/preview.json \
+  https://localhost/api/v1/schedules/preview)
+[ "$code" = 200 ] || failed "got $code"
+echo ok
+check "browser headers on success and error responses"
+headers 200 "$base/health"
+headers 404 "$base/missing"
+# Tomcat rejects an encoded slash before any servlet runs.
+headers 400 "$base/courses%2Fx"
+printf '%s\n' "$response" | grep -qi '^content-type: text/html' || failed "400 did not come from Tomcat"
+headers 429 -H 'Content-Type: application/json' --data-binary "@$work/preview.json" \
+  "$base/schedules/preview"
+# Caddy rejects a body over 512 KB itself, so its fallback policy applies.
+head -c 600000 /dev/zero | tr '\0' ' ' >"$work/large.json"
+headers 413 -H 'Content-Type: application/json' --data-binary "@$work/large.json" \
+  "$base/schedules/preview"
+printf '%s\n' "$response" | grep -qi "^content-security-policy: default-src 'none'" ||
+  failed "413 did not come from Caddy"
+echo ok
+check "the planner page keeps the application's policy"
+https -o /dev/null -D - "https://localhost:$https_port/" |
+  grep -qi "^content-security-policy: default-src 'self'; object-src 'none'" || failed "policy replaced"
 echo ok
 echo "Deployment rehearsal passed"

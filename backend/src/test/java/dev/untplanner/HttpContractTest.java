@@ -3,6 +3,7 @@ package dev.untplanner;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -15,6 +16,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 
 import static java.net.http.HttpRequest.BodyPublishers;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -22,11 +25,24 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "server.address=127.0.0.1")
 class HttpContractTest {
+    private static final Map<String,String> BROWSER_HEADERS = Map.of(
+            "Content-Security-Policy", "default-src 'self'; object-src 'none'; base-uri 'none'; "
+                    + "frame-ancestors 'none'; form-action 'self'",
+            "Cross-Origin-Opener-Policy", "same-origin",
+            "Cross-Origin-Resource-Policy", "same-origin",
+            "Permissions-Policy", "camera=(), geolocation=(), microphone=(), payment=(), usb=()",
+            "Referrer-Policy", "no-referrer",
+            "X-Content-Type-Options", "nosniff");
     @LocalServerPort int port;
 
     private HttpResponse<String> post(HttpRequest.BodyPublisher body) throws Exception {
         var uri = URI.create("http://127.0.0.1:" + port + "/api/v1/schedules/preview");
         return send(HttpRequest.newBuilder(uri).header("Content-Type", "application/json").POST(body));
+    }
+
+    private HttpResponse<String> send(String method, String path) throws Exception {
+        return send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                .method(method, BodyPublishers.noBody()));
     }
 
     private HttpResponse<String> send(HttpRequest.Builder request) throws Exception {
@@ -87,5 +103,18 @@ class HttpContractTest {
         assertThat(path.body()).contains("/api/v1/private-path").doesNotContain("private-query");
         assertThat(output).contains("Request method 'DELETE' is not supported")
                 .doesNotContain("private-value", "private-query", "private-path", "203.0.113.7");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GET, /api/v1/health, 200, true", "GET, /api/v1/missing, 404, true", "GET, /missing, 404, false",
+            "GET, /api/v1/courses%2Fx, 400, true", "GET, /META-INF/MANIFEST.MF, 404, false",
+            "TRACE, /api/v1/health, 405, true", "GET, /%61pi/v1/health, 200, true",
+            "GET, /api;x=1/v1/health, 200, true"})
+    void everyResponseCarriesTheBrowserHeadersOnce(String method, String path, int status, boolean api)
+            throws Exception {
+        var result = send(method, path);
+        assertThat(result.statusCode()).isEqualTo(status);
+        BROWSER_HEADERS.forEach((name, value) -> assertThat(result.headers().allValues(name)).containsExactly(value));
+        assertThat(result.headers().allValues("Cache-Control")).isEqualTo(api ? List.of("no-store") : List.of());
     }
 }

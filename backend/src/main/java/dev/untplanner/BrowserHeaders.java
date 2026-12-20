@@ -1,26 +1,57 @@
 package dev.untplanner;
 
-import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
+import org.apache.catalina.connector.Request;
+import org.apache.catalina.connector.Response;
+import org.apache.catalina.valves.ValveBase;
+import org.springframework.boot.web.embedded.tomcat.TomcatServletWebServerFactory;
+import org.springframework.boot.web.server.WebServerFactoryCustomizer;
 import org.springframework.stereotype.Component;
-import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.Map;
 
+/**
+ * Adds browser security headers in Tomcat's engine pipeline rather than a servlet filter, so
+ * responses that Tomcat writes itself, such as rejected request paths, carry them too.
+ */
 @Component
-class BrowserHeaders extends OncePerRequestFilter {
+class BrowserHeaders implements WebServerFactoryCustomizer<TomcatServletWebServerFactory> {
+    /** React applies style props through the CSSOM, which style-src does not restrict. */
+    private static final Map<String,String> HEADERS = Map.of(
+            "Content-Security-Policy", "default-src 'self'; object-src 'none'; base-uri 'none'; "
+                    + "frame-ancestors 'none'; form-action 'self'",
+            "Cross-Origin-Opener-Policy", "same-origin",
+            "Cross-Origin-Resource-Policy", "same-origin",
+            "Permissions-Policy", "camera=(), geolocation=(), microphone=(), payment=(), usb=()",
+            "Referrer-Policy", "no-referrer",
+            "X-Content-Type-Options", "nosniff");
+
     @Override
-    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
-                                   FilterChain chain) throws ServletException, IOException {
-        response.setHeader("Content-Security-Policy", "default-src 'self'; object-src 'none'; "
-                + "base-uri 'none'; frame-ancestors 'none'; form-action 'self'; style-src 'self' 'unsafe-inline'");
-        response.setHeader("X-Content-Type-Options", "nosniff");
-        response.setHeader("Referrer-Policy", "no-referrer");
-        if (request.getRequestURI().startsWith("/api/")) {
-            response.setHeader("Cache-Control", "no-store");
+    public void customize(TomcatServletWebServerFactory factory) {
+        factory.addEngineValves(new Valve());
+    }
+
+    private static final class Valve extends ValveBase {
+        Valve() {
+            super(true);
         }
-        chain.doFilter(request, response);
+
+        @Override
+        public void invoke(Request request, Response response) throws IOException, ServletException {
+            HEADERS.forEach(response::setHeader);
+            if (api(request.getDecodedRequestURI()) || api(request.getRequestURI())) {
+                response.setHeader("Cache-Control", "no-store");
+            }
+            getNext().invoke(request, response);
+        }
+
+        /**
+         * Spring maps the decoded path, with percent-encoding and path parameters removed. The
+         * raw path covers requests that Tomcat rejects before decoding completes.
+         */
+        private static boolean api(String path) {
+            return path != null && path.startsWith("/api/");
+        }
     }
 }

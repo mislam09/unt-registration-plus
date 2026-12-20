@@ -7,7 +7,8 @@
 #   ./deploy.sh compose ARGS    run docker compose with the deployed settings and images:
 #                               ./deploy.sh compose logs app proxy
 #                               ./deploy.sh compose --profile tools run --rm ingest grades
-# The first three start the stack and wait for HTTPS health. Flyway migrates at startup.
+# The first three run the one-shot migration as the schema owner (unless the image predates
+# it), start the app with only the read-only role's credentials, and wait for HTTPS health.
 # PLANNER_ENV_FILE selects another settings file.
 set -eu
 cd "$(dirname "$0")"
@@ -22,8 +23,14 @@ setting() {
 }
 
 [ -f "$env_file" ] || fail "missing $env_file; copy .env.example and fill it in"
-[ -z "$(find "$env_file" -perm -004)" ] || fail "$env_file is world-readable; run chmod 600 $env_file"
+case $(ls -ld "$env_file") in
+-???------*) ;;
+*) fail "$env_file must not be accessible to group or others; run chmod 600 $env_file" ;;
+esac
 docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is required"
+# Docker 27 enables ip6tables and allocates IPv6 subnets for the Compose network by default.
+engine=$(docker version --format '{{.Server.Version}}' 2>/dev/null) || fail "cannot reach the Docker daemon"
+[ "${engine%%.*}" -ge 27 ] 2>/dev/null || fail "Docker Engine 27 or later is required, found $engine"
 compose() { docker compose --env-file "$env_file" "$@"; }
 
 # Passwords left blank in the settings file come from SSM Parameter Store. Only those are
@@ -84,12 +91,22 @@ elif [ "${1:-}" = --revision ]; then
   docker image inspect "$PLANNER_IMAGE" "$INGEST_IMAGE" >/dev/null 2>&1 ||
     fail "no images for revision $2 on this host"
 elif [ -z "${1:-}" ]; then
-  revision=$(git rev-parse --short HEAD 2>/dev/null || echo local)
+  revision=${PLANNER_BUILD_REVISION:-$(git rev-parse --short HEAD 2>/dev/null || echo local)}
   export PLANNER_IMAGE="unt-planner-app:$revision" INGEST_IMAGE="unt-planner-ingest:$revision"
   compose --profile tools build app ingest
   compose pull proxy
 else
   fail "unknown argument $1"
+fi
+# Images built before the migrate command ignore the argument and start the web server, so
+# the step would never finish. They can only be rollback targets, whose migrations the later
+# image already applied.
+migrate=$(docker image inspect --format '{{index .Config.Labels "dev.untplanner.migrate-command"}}' \
+  "$PLANNER_IMAGE") || fail "cannot inspect $PLANNER_IMAGE"
+if [ "$migrate" = 1 ]; then
+  compose --profile tools run --rm migrate
+else
+  echo "deploy: $PLANNER_IMAGE predates the migrate command; skipping the migration step"
 fi
 compose up -d --wait --remove-orphans app proxy
 printf 'PLANNER_IMAGE=%s\nINGEST_IMAGE=%s\n' "$PLANNER_IMAGE" "$INGEST_IMAGE" >"$state"

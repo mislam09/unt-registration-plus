@@ -1,0 +1,102 @@
+package dev.untplanner;
+
+import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.exception.FlywayValidateException;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.WebApplicationType;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.web.context.WebServerApplicationContext;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import javax.sql.DataSource;
+import java.util.List;
+import java.util.stream.Stream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/** Each case migrates into its own schema so the shared test schema stays untouched. */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
+class SchemaMigrationTest {
+    private static final String PROBE = "schema_migration_probe";
+    @Autowired JdbcTemplate db;
+    @Autowired DataSource dataSource;
+
+    @BeforeEach
+    @AfterEach
+    void dropProbe() {
+        if (db.queryForObject("select to_regnamespace(?) is not null", Boolean.class, PROBE)) {
+            db.execute("alter default privileges in schema " + PROBE + " revoke all on tables from public");
+            db.execute("drop schema " + PROBE + " cascade");
+        }
+    }
+
+    private static String[] inProbe(String... args) {
+        return Stream.concat(Stream.of("--spring.flyway.schemas=" + PROBE, "--spring.flyway.default-schema=" + PROBE),
+                Stream.of(args)).toArray(String[]::new);
+    }
+
+    private Flyway probe() {
+        return Flyway.configure().dataSource(dataSource).schemas(PROBE).defaultSchema(PROBE).load();
+    }
+
+    private static void startValidating() {
+        var app = new SpringApplication(PlannerApplication.class);
+        app.setWebApplicationType(WebApplicationType.NONE);
+        app.run(inProbe("--planner.flyway.mode=validate")).close();
+    }
+
+    private List<String> publicPrivileges(String table) {
+        return db.queryForList("""
+                select a.privilege_type from pg_class c cross join aclexplode(c.relacl) a
+                where c.oid = ?::regclass and a.grantee = 0 order by 1""", String.class, PROBE + "." + table);
+    }
+
+    @Test
+    void migrateCommandAppliesEveryMigrationWithoutServing() throws Exception {
+        try (var context = PlannerApplication.migrate(inProbe("--planner.flyway.mode=validate"))) {
+            assertThat(context).isNotInstanceOf(WebServerApplicationContext.class);
+            var migrations = context.getBean(Flyway.class).getConfiguration().getDataSource();
+            try (var connection = migrations.getConnection()) {
+                assertThat(connection.getNetworkTimeout()).isZero();
+            }
+        }
+        assertThat(probe().info().applied()).isNotEmpty();
+        assertThat(probe().info().pending()).isEmpty();
+    }
+
+    @Test
+    void validateModeStartsOnlyOnceMigrationsAreApplied() {
+        PlannerApplication.migrate(inProbe("--spring.flyway.target=1")).close();
+        int pending = probe().info().pending().length;
+        assertThat(pending).isPositive();
+        assertThatThrownBy(SchemaMigrationTest::startValidating).rootCause()
+                .isInstanceOf(FlywayValidateException.class).hasMessageContaining("not applied");
+        assertThat(probe().info().pending()).hasSize(pending);
+        PlannerApplication.migrate(inProbe()).close();
+        startValidating();
+    }
+
+    @Test
+    void onlyTheOwnerKeepsWritePrivilegesOnTheSchemaHistory() {
+        db.execute("create schema " + PROBE);
+        db.execute("alter default privileges in schema " + PROBE
+                + " grant select, insert, update, delete, truncate on tables to public");
+        PlannerApplication.migrate(inProbe()).close();
+        assertThat(publicPrivileges("flyway_schema_history")).containsExactly("SELECT");
+        assertThat(publicPrivileges("offering")).containsExactly("DELETE", "INSERT", "SELECT", "TRUNCATE", "UPDATE");
+    }
+
+    @Test
+    void migratingAnExistingSchemaAgainRevokesLaterWriteGrantsOnItsHistory() {
+        PlannerApplication.migrate(inProbe()).close();
+        db.execute("grant select, insert, update, delete on " + PROBE + ".flyway_schema_history to public");
+        assertThat(probe().info().pending()).isEmpty();
+        PlannerApplication.migrate(inProbe()).close();
+        assertThat(publicPrivileges("flyway_schema_history")).containsExactly("SELECT");
+    }
+}
