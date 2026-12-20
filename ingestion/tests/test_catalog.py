@@ -8,7 +8,7 @@ import pytest
 from pydantic import ValidationError
 
 from planner_etl.catalog import Catalog, Instructor, Meeting, Section, display_name
-from planner_etl.demo import demo
+from planner_etl.demo import FIRST_HALF, SECOND_HALF, demo
 
 
 def test_term_roundtrip():
@@ -137,6 +137,31 @@ def test_cli_rejects_dates_at_the_calendar_limit(tmp_path):
     assert "class 11001: meeting dates include no Tuesday" in result.stderr
     assert "Validation failed: 1 total" in result.stderr
     assert "Traceback" not in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [((None, None), (None, None)), ((None, None), SECOND_HALF), (FIRST_HALF, SECOND_HALF)],
+    ids=["whole-term", "whole-and-second-half", "separate-halves"],
+)
+@pytest.mark.parametrize(("start", "end"), [(500, 571), (600, 620), (649, 700), (570, 650)])
+def test_meetings_on_one_weekday_overlap_in_any_date_ranges(first, second, start, end):
+    data = demo().model_dump()
+    meetings = data["courses"][0]["sections"][0]["meetings"]
+    tuesday = meetings[0]
+    assert (tuesday["day"], tuesday["start"], tuesday["end"]) == (2, 570, 650)
+    tuesday.update(starts=first[0], ends=first[1])
+    meetings.append({**tuesday, "start": start, "end": end, "starts": second[0], "ends": second[1]})
+    with pytest.raises(ValidationError, match="class 11001: section overlaps itself"):
+        Catalog.model_validate(data)
+
+
+@pytest.mark.parametrize(("day", "start", "end"), [(2, 500, 570), (2, 650, 700), (3, 570, 650)])
+def test_adjacent_meetings_and_other_weekdays_do_not_overlap(day, start, end):
+    data = demo().model_dump()
+    meetings = data["courses"][0]["sections"][0]["meetings"]
+    meetings.append({**meetings[0], "day": day, "start": start, "end": end})
+    assert len(Catalog.model_validate(data).courses[0].sections[0].meetings) == 3
 
 
 def test_part_of_term_dates_are_kept_and_full_term_dates_dropped():
