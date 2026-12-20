@@ -5,7 +5,7 @@
   <parent>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-parent</artifactId>
-    <version>3.5.16</version>
+    <version>4.2.1</version>
     <relativePath/>
   </parent>
   <groupId>dev.untplanner</groupId>
@@ -13,16 +13,11 @@
   <version>0.1.0</version>
   <properties>
     <java.version>21</java.version>
-    <!-- Security patch releases newer than Spring Boot 3.5.16 manages; see docs/maintenance.md. -->
-    <jackson-bom.version>2.21.10</jackson-bom.version>
-    <log4j2.version>2.25.6</log4j2.version>
-    <postgresql.version>42.7.15</postgresql.version>
-    <tomcat.version>10.1.63</tomcat.version>
   </properties>
   <dependencies>
     <dependency>
       <groupId>org.springframework.boot</groupId>
-      <artifactId>spring-boot-starter-web</artifactId>
+      <artifactId>spring-boot-starter-webmvc</artifactId>
     </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
@@ -31,6 +26,10 @@
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-validation</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-flyway</artifactId>
     </dependency>
     <dependency>
       <groupId>org.flywaydb</groupId>
@@ -43,7 +42,7 @@
     </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
-      <artifactId>spring-boot-starter-test</artifactId>
+      <artifactId>spring-boot-starter-webmvc-test</artifactId>
       <scope>test</scope>
     </dependency>
   </dependencies>
@@ -67,11 +66,16 @@
                 <bannedDependencies>
                   <message>A dependency resolved below the first release that fixes a published advisory.</message>
                   <excludes>
-                    <exclude>com.fasterxml.jackson.core:jackson-core:[,2.21.7)</exclude>
-                    <exclude>com.fasterxml.jackson.core:jackson-databind:[,2.21.7)</exclude>
-                    <exclude>org.apache.logging.log4j:log4j-api:[,2.25.5)</exclude>
-                    <exclude>org.apache.tomcat.embed:tomcat-embed-core:[,10.1.59)</exclude>
+                    <exclude>org.apache.tomcat.embed:tomcat-embed-core:[,11.0.25)</exclude>
+                    <exclude>org.springframework:spring-web:[,7.0.9)</exclude>
+                    <exclude>org.springframework:spring-webmvc:[,7.0.9)</exclude>
+                    <exclude>tools.jackson.core:jackson-core:[,3.1.7)</exclude>
+                    <exclude>tools.jackson.core:jackson-core:[3.2.0,3.2.3)</exclude>
+                    <exclude>tools.jackson.core:jackson-databind:[,3.1.7)</exclude>
+                    <exclude>tools.jackson.core:jackson-databind:[3.2.0,3.2.3)</exclude>
                     <exclude>org.postgresql:postgresql:[,42.7.12)</exclude>
+                    <exclude>org.apache.logging.log4j:log4j-api:[,2.25.5)</exclude>
+                    <exclude>org.apache.logging.log4j:log4j-api:[2.26.0,2.26.1)</exclude>
                   </excludes>
                 </bannedDependencies>
               </rules>

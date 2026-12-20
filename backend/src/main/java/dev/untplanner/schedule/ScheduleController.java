@@ -66,7 +66,7 @@ class ScheduleController {
             try {
                 var term = load.get();
                 if (term.courses().size() != count) {
-                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Course not offered in term");
+                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Course not offered in term");
                 }
                 return Scheduler.solve(term.courses(), term.starts(), term.ends(), prefs, limit);
             } catch (IllegalArgumentException error) {

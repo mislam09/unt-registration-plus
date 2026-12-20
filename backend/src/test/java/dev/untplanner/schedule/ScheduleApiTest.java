@@ -2,7 +2,7 @@ package dev.untplanner.schedule;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
@@ -46,10 +46,9 @@ class ScheduleApiTest {
     @Test
     void distinguishesUnknownCourseFromNoSchedule() throws Exception {
         http.perform(post("/api/v1/schedules/generate").contentType("application/json")
-                .content(BODY.replace("ZZ 1","ZZ 9"))).andExpect(status().isUnprocessableEntity())
+                .content(BODY.replace("ZZ 1","ZZ 9"))).andExpect(status().isUnprocessableContent())
                 .andExpect(content().string("""
-                        {"type":"about:blank","title":"Unprocessable Entity","status":422,\
-                        "detail":"Course not offered in term","instance":"/api/v1/schedules/generate"}"""));
+                        {"title":"Unprocessable Content","status":422,"detail":"Course not offered in term"}"""));
         http.perform(post("/api/v1/schedules/generate").contentType("application/json")
                 .content(BODY.replace("ZZ 1","ZZ 2"))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.plans").isEmpty()).andExpect(jsonPath("$.reasons[0]").exists());

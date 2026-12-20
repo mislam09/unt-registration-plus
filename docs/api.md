@@ -8,7 +8,8 @@ numbered 1 and Sunday 7. Surrounding spaces in text parameters and in the `term`
 `courses` of a generate request are ignored. These values must not contain control
 characters, including tabs and line breaks. Parameter validation errors return 400 with
 `application/problem+json`. When the database is unreachable or a query times out,
-requests that read the catalog return 503 with `application/problem+json`.
+requests that read the catalog return 503 with `application/problem+json`. Problem
+responses carry `title`, `status` and `detail`.
 
 | Method and path | Parameters and response |
 | --- | --- |

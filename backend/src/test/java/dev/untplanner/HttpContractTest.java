@@ -60,8 +60,8 @@ class HttpContractTest {
                 : BodyPublishers.ofByteArray(bytes));
         assertThat(result.statusCode()).isEqualTo(413);
         assertThat(result.body()).contains("256 KiB").isEqualTo("""
-                {"type":"about:blank","title":"Payload Too Large","status":413,"detail":"Request exceeds \
-                256 KiB. Reduce the number of sections.","instance":"/api/v1/schedules/preview"}""");
+                {"title":"Content Too Large","status":413,"detail":"Request exceeds 256 KiB. \
+                Reduce the number of sections."}""");
         assertThat(result.headers().firstValue("Content-Type")).hasValueSatisfying(
                 value -> assertThat(value).startsWith("application/problem+json"));
     }
@@ -103,7 +103,7 @@ class HttpContractTest {
         assertThat(body.statusCode()).isEqualTo(400);
         assertThat(method.statusCode()).isEqualTo(405);
         assertThat(path.statusCode()).isEqualTo(404);
-        assertThat(path.body()).contains("/api/v1/private-path").doesNotContain("private-query");
+        assertThat(path.body()).contains("No static resource api/v1/private-path.").doesNotContain("private-query");
         assertThat(output).contains("Request method 'DELETE' is not supported")
                 .doesNotContain("private-value", "private-query", "private-path", "203.0.113.7");
     }

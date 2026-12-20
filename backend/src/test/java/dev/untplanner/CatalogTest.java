@@ -5,7 +5,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -330,12 +330,10 @@ class CatalogTest {
                 "url":"https://example.org/","convention":"Historical","counts":{"A":10,"W":2},"sample":12}]"""));
         http.perform(get("/api/v1/courses?term=fixture&day=0")).andExpect(status().isBadRequest())
                 .andExpect(content().string("""
-                        {"type":"about:blank","title":"Bad Request","status":400,"detail":"Invalid request content.",\
-                        "instance":"/api/v1/courses"}"""));
+                        {"title":"Bad Request","status":400,"detail":"Invalid request content."}"""));
         http.perform(get("/api/v1/courses/{code}", "ZZ 9").param("term", "fixture"))
                 .andExpect(content().string("""
-                        {"type":"about:blank","title":"Not Found","status":404,"detail":"Course not offered",\
-                        "instance":"/api/v1/courses/ZZ%209"}"""));
+                        {"title":"Not Found","status":404,"detail":"Course not offered"}"""));
     }
 
     @Test

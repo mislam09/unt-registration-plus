@@ -46,7 +46,7 @@ class JsonRequestLimit extends RequestBodyAdviceAdapter {
     }
 
     private ResponseStatusException tooLarge() {
-        return new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,
+        return new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE,
                 "Request exceeds 256 KiB. Reduce the number of sections.");
     }
 }
