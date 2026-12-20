@@ -37,10 +37,11 @@ The [extension guide](docs/extension.md) covers saving real course options from 
 The application and PostgreSQL bind to loopback, by default on ports 8080 and 5437.
 [.env.example](.env.example) lists the Compose port and password settings; apply overrides
 before initializing the volume. With another `API_PORT` the packaged app is at
-`http://127.0.0.1:API_PORT`, so replace 8080 in the links and commands below, except that
-the development server under [Browser planner](#browser-planner) always uses port 8080.
-Maven, the jar and the importer read only the process environment, so export changed
-values in the shell that runs them as well (`set -a; . ./.env; set +a`).
+`http://127.0.0.1:API_PORT`, so replace 8080 in the links and commands below. Maven, the
+jar, the importer and the development server read only the process environment, so export
+changed values in the shell that runs them as well (`set -a; . ./.env; set +a`). This also
+exports `API_PORT`, which the development server under [Browser planner](#browser-planner)
+uses as the API's port, while the jar listens on `PORT`.
 
 ### Stop and clean up
 
@@ -78,8 +79,9 @@ database. The jar serves the API on `127.0.0.1:8080`. Set `PORT` to use another 
 in `PORT=8081 java -jar target/planner-0.1.0.jar`. Check `GET /api/v1/health` for database
 readiness. This jar serves only the API and answers 404 at `/`, because only the Docker
 build bundles the planner into it. For the planner in development, run `npm run dev` as
-described under [Browser planner](#browser-planner). It forwards API requests to port
-8080, so keep the jar on that port when you use it.
+described under [Browser planner](#browser-planner). It forwards API requests to the port
+in `API_PORT`, 8080 by default, so give it the jar's port, as in `API_PORT=8081 npm run dev`
+for a jar started with `PORT=8081`.
 Compose exposes PostgreSQL on loopback port 5437. Flyway migrates `planner` on startup
 and the tests use a separate `planner_test` database. Use `docker compose stop` from the
 repository root to stop PostgreSQL without removing your data.
@@ -167,9 +169,13 @@ npm run dev
 ```
 
 Open [the planner](http://127.0.0.1:5173). The development server forwards `/api` to
-`http://127.0.0.1:8080`, so run the packaged app or the jar on its default port. Choose
-the development server's own port with `npm run dev -- --port 5180`. The port is strict,
-so the server exits instead of moving to another port when it is taken.
+`http://127.0.0.1:$API_PORT`, or `http://127.0.0.1:8080` when `API_PORT` is unset or empty.
+It reads `API_PORT` from the process environment, not from `.env`, so export the value
+Compose uses for the packaged app, or set it to the jar's `PORT`. A value that is not a port
+number from 1 to 65535 stops `npm run dev`, `npm test` and `npm run build` with
+`API_PORT must be a port number from 1 to 65535`. Choose the development server's own port
+with `npm run dev -- --port 5180`. The port is strict, so the server exits instead of
+moving to another port when it is taken.
 
 The demo starts with a four-course example. Select **Start empty** to build a new plan.
 Add courses, inspect compatible sections and pin or exclude individual classes. The

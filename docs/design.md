@@ -55,8 +55,8 @@ work.
 schedules as the plan changes. For a catalog term it calls the search, batch and generate
 endpoints. For a term saved from myUNT it filters the saved courses in the browser and
 calls the preview endpoint. In development Vite serves it and forwards `/api` to the
-service on port 8080. The Docker image builds it into the Spring Boot jar, so one process
-serves both.
+service on the port in `API_PORT`, 8080 by default. The Docker image builds it into the
+Spring Boot jar, so one process serves both.
 
 **Extension capture and preview.** The content script reads the visible class options on
 the public class search page and stores them only when the student selects
