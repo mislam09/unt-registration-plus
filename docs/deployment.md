@@ -126,16 +126,17 @@ docker buildx build --platform linux/arm64,linux/amd64 -f ingestion/Dockerfile \
 ### Updating Caddy
 
 `compose.yaml` pins the Caddy image by digest, so a deployment never picks up a changed
-tag unnoticed. The tag stays in the reference for readers; Docker resolves the digest. To
-move to a newer release, look up the digest of the multi-platform index and replace both
-the tag and the digest:
+tag unnoticed, and deployments pull only that digest. The tag stays in the reference for
+readers; Docker resolves the digest. Caddy therefore receives security fixes only when the
+digest is refreshed, at least monthly along with the [base images](maintenance.md#updating-pins).
+This command prints the digest of the tag's multi-platform index on its `Digest:` line. Look
+up the current 2.11 tag, or a newer release's tag, and replace both the tag and the digest:
 
 ```sh
-docker pull caddy:2.11-alpine
-docker image inspect --format '{{index .RepoDigests 0}}' caddy:2.11-alpine
+docker buildx imagetools inspect caddy:2.11-alpine
 ```
 
-Then run `verify-local.sh` before deploying.
+Then run `verify-local.sh` and deploy.
 
 ## Operations
 
@@ -152,8 +153,8 @@ Then run `verify-local.sh` before deploying.
   base images pinned by digest, so rebuilding alone picks up no fixes. At least monthly and
   after each Java or Python patch release, refresh the digests as described in
   [dependency maintenance](maintenance.md#updating-pins), commit, and run `deploy.sh`.
-  Deployments that build or pull the application images also pull the current Caddy 2.11
-  image.
+  Caddy stays on its pinned digest until it is refreshed as described in
+  [Updating Caddy](#updating-caddy), on the same schedule.
 
 ### Database roles
 

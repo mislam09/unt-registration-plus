@@ -2,17 +2,19 @@
 
 ## Policy
 
-Libraries, build tools and container base images are pinned to exact versions, most of them
-with checksums. The PostgreSQL and Caddy service images follow a release tag instead.
+Libraries, build tools, container base images and the Caddy proxy image are pinned to exact
+versions, most of them with checksums. The PostgreSQL service image follows a release tag
+instead.
 
-| Dependency            | Where it is pinned                                                                                                                                                                                                                |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Java libraries        | The Spring Boot parent in [backend/pom.xml](../backend/pom.xml) manages the versions. Properties in the same file override some of them.                                                                                          |
-| Maven                 | Version and SHA-256 in [maven-wrapper.properties](../backend/.mvn/wrapper/maven-wrapper.properties).                                                                                                                              |
-| npm packages          | Exact versions in `package.json`, and resolved versions with integrity hashes in `package-lock.json`. Install with `npm ci`.                                                                                                      |
-| Python packages       | Exact versions with the SHA-256 of every file PyPI publishes for them in `ingestion/requirements-runtime.txt` and `ingestion/requirements.txt`.                                                                                   |
-| Container base images | Tag and digest in [Dockerfile](../Dockerfile), including its syntax image, and in [ingestion/Dockerfile](../ingestion/Dockerfile).                                                                                                |
-| Service images        | Tag only: `postgres:17-alpine` in [compose.yaml](../compose.yaml) and [verify-local.sh](../infrastructure/aws/verify-local.sh), and `caddy:2.11-alpine` in [infrastructure/aws/compose.yaml](../infrastructure/aws/compose.yaml). |
+| Dependency            | Where it is pinned                                                                                                                              |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Java libraries        | The Spring Boot parent in [backend/pom.xml](../backend/pom.xml) manages the versions. Properties in the same file override some of them.        |
+| Maven                 | Version and SHA-256 in [maven-wrapper.properties](../backend/.mvn/wrapper/maven-wrapper.properties).                                            |
+| npm packages          | Exact versions in `package.json`, and resolved versions with integrity hashes in `package-lock.json`. Install with `npm ci`.                    |
+| Python packages       | Exact versions with the SHA-256 of every file PyPI publishes for them in `ingestion/requirements-runtime.txt` and `ingestion/requirements.txt`. |
+| Container base images | Tag and digest in [Dockerfile](../Dockerfile), including its syntax image, and in [ingestion/Dockerfile](../ingestion/Dockerfile).              |
+| Caddy                 | Tag and digest of `caddy:2.11-alpine` in [infrastructure/aws/compose.yaml](../infrastructure/aws/compose.yaml).                                 |
+| PostgreSQL            | Tag only: `postgres:17-alpine` in [compose.yaml](../compose.yaml) and [verify-local.sh](../infrastructure/aws/verify-local.sh).                 |
 
 Take security fixes as patch releases of the line already in use. When the Spring Boot parent
 manages a library version with a published advisory and no Spring Boot release on the current
@@ -86,10 +88,16 @@ those updates only through this refresh. Refresh every base image at least month
 each Java or Python patch release, then deploy as described under
 [updates and rollback](deployment.md#updates-and-rollback).
 
-The service images change when Docker pulls their tag again. `deploy.sh` pulls the Caddy image
-whenever it builds or pulls the application images, so the public proxy moves to the newest
-2.11 release on those deployments. Docker keeps using a pulled PostgreSQL image until the tag
-is pulled again, for example with `docker compose pull db`.
+The Caddy proxy faces the internet and needs the same refresh. `deploy.sh` pulls only the
+digest pinned in `infrastructure/aws/compose.yaml`, so the proxy stays on that build until the
+digest changes. On the same monthly schedule, and after each Caddy security release, run
+`docker buildx imagetools inspect caddy:2.11-alpine` and replace the digest after the tag in
+`infrastructure/aws/compose.yaml`, or move to a newer release's tag and digest, then run
+`infrastructure/aws/verify-local.sh` and deploy
+([Updating Caddy](deployment.md#updating-caddy)).
+
+Docker keeps using a pulled PostgreSQL image until its tag is pulled again, for example with
+`docker compose pull db`.
 
 For Python packages, edit the `name==version` pins, then regenerate the hashes from the PyPI
 JSON API by running this from the repository root. It keeps environment markers, comments
