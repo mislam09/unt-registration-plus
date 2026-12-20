@@ -203,7 +203,9 @@ Run `npm test` for unit tests and `npm run build` for a type-checked production 
 `dist/web` and the extension in `dist/extension`. `npm run test:e2e` runs the Chromium
 suite. Build first, because the extension tests load `dist/extension` and
 `e2e/policy.spec.ts` serves `dist/web` under the content security policy that the API
-sends, failing on any violation. The suite expects the API with the original demo data.
+sends. That test fails if a file under `frontend` or `shared`, other than a unit test,
+changed after the build, checks that the policy blocks an injected style element, and fails
+on any other violation. The suite expects the API with the original demo data.
 Without `PLANNER_TEST_PORT` it starts `npm run dev` on port 5173, or reuses a server
 already listening there. Set `PLANNER_TEST_PORT` to test a server that is already running
 on another port instead, such as a development server started with `--port`. The extension
