@@ -13,10 +13,12 @@ function visible(node: Element) {
 }
 
 // Line breaks separate the entries of a field. Saved listings refuse every control character.
+// Form fields and editable regions, including one around the field, may hold what the student typed.
 function text(node: Element | null) {
   if (!node || !visible(node)) return ''
   const editable = 'input,select,textarea,[contenteditable]'
   if (node.matches(editable) || node.querySelector(editable)) return ''
+  if (node.closest('[contenteditable]:not([contenteditable="false" i])')) return ''
   return ((node as HTMLElement).innerText ?? node.textContent ?? '').replace(/[^\P{Cc}\n]/gu, ' ').trim()
 }
 

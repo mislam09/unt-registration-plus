@@ -431,8 +431,19 @@ describe('visible course and class information', () => {
       enrollment.replace('Class Information', 'Other'),
       enrollment.replace('<table>', '<table hidden>'),
       enrollment.replace('Synthetic requirement', '<textarea>Ignored input</textarea>'),
+      enrollment.replace('<table>', '<table contenteditable="true">'),
+      enrollment.replace('<td>', '<td contenteditable>'),
+      enrollment.replace('<td>', '<td contenteditable="plaintext-only">'),
     ])
       expect(readFacts(document, [tab(html)], capture, noFacts())).toEqual(noFacts())
+    // A region marked not editable holds no typed text.
+    const fixed = readFacts(
+      document,
+      [tab(enrollment.replace('<table>', '<table contenteditable="FALSE">'))],
+      capture,
+      noFacts(),
+    )
+    expect(fixed.sections['90002'].requirements).toContain('SAMP 1000')
   })
 
   it('identifies mode by its visible heading and ignores conflicting values', () => {

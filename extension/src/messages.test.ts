@@ -106,6 +106,15 @@ describe('saved listings', () => {
     ['meeting past midnight', meeting({ end: 1441 })],
     ['long room', meeting({ room: 'x'.repeat(121) })],
     ['long campus', meeting({ campus: 'x'.repeat(41) })],
+    // Only documented fields are stored, at every level.
+    ['note beside the listing', { ...capture, note: 'Synthetic note' }],
+    ['student ID on the course', listing({ studentId: '11111111' })],
+    ['cart state on a section', edit({ cart: 'in cart' })],
+    ['extra meeting field', meeting({ extra: 'Synthetic' })],
+    [
+      'extra instructor field',
+      edit({ instructors: [{ id: '90002-0', name: 'A B', email: 'synthetic@example.com' }] }),
+    ],
   ]
   it.each(accepted)('%s is accepted', (_, value) => {
     expect(validMessage({ type: 'save', capture: value })).toBe(true)
@@ -117,12 +126,17 @@ describe('saved listings', () => {
     expect(validMessage({ type: 'save', capture: value })).toBe(false)
   })
   it('bounds the stored size of the whole listing', () => {
-    expect(validMessage({ type: 'save', capture: { ...capture, note: 'x'.repeat(listingLimit) } })).toBe(
-      false,
-    )
+    // Requirements on fifty more sections fill the listing, and the description makes up the rest.
     const padded = (length: number) => {
-      const copy = { ...capture, note: '' }
-      copy.note = 'x'.repeat(length - JSON.stringify(copy).length)
+      const added = Array.from({ length: 50 }, (_, i) => ({
+        ...section,
+        classNumber: String(93000 + i),
+        requirements: '',
+      }))
+      const copy = listing({ sections: [...course.sections, ...added], description: '' })
+      const each = Math.floor((length - JSON.stringify(copy).length) / added.length)
+      for (const s of added) s.requirements = 'x'.repeat(each)
+      copy.course.description = 'x'.repeat(length - JSON.stringify(copy).length)
       expect(JSON.stringify(copy)).toHaveLength(length)
       return copy
     }

@@ -59,25 +59,25 @@ Its content script runs only in the top frame of two public class search pages u
 
 The script reads these fields each time the page changes, to prepare the listing and show
 how many options **Save options** would store. They stay in the page until the student
-selects **Save options**. It does not read form fields, the student's name or ID, carts,
-enrollment or academic records. It never clicks, fills or submits myUNT controls. Nothing
-is stored or sent until the student selects **Save options**, **Grade history** or
-**Open planner**. The buttons ignore clicks that the browser does not mark as user input,
-so synthetic clicks do not trigger them. The panel, labeled **Independent Course Planner**,
-uses a closed shadow root. The host page can still observe its size and input events during
-capture. See the
+selects **Save options**. It does not read form fields or editable text, the student's
+name or ID, carts, enrollment or academic records. It never clicks, fills or submits myUNT
+controls. Nothing is stored or sent until the student selects **Save options**,
+**Grade history** or **Open planner**. The buttons ignore clicks that the browser does not
+mark as user input, so synthetic clicks do not trigger them. The panel, labeled
+**Independent Course Planner**, uses a closed shadow root. The host page can still observe
+its size and input events during capture. See the
 [extension guide](extension.md#data-handling) for the limits of this isolation.
 
 ### What it stores
 
 **Save options** stores one listing in `chrome.storage.local` under
 `listing:public-YEAR-SEASON:COURSE`. A listing holds the term, the time it was saved, the
-course code and title, and the fields above for each saved option. The extension derives
-a campus from known building codes, an online mode from the room when no class detail
-is available and an instructor ID from the class number. Descriptions, requirements and
-course units stay on this device. A listing holds
-at most 120 options, 150 sections and 200,000 characters of serialized JSON. Saving the
-same course and term again replaces it.
+course code and title, and the fields above for each saved option. A listing with any
+other field is neither stored nor read back. The extension derives a campus from known
+building codes, an online mode from the room when no class detail is available and an
+instructor ID from the class number. Descriptions, requirements and course units stay on
+this device. A listing holds at most 120 options, 150 sections and 200,000 characters of
+serialized JSON. Saving the same course and term again replaces it.
 
 Only the extension's own worker, popup and planner pages can read this storage. The
 content script asks the worker whether a course is saved and receives only the save date.

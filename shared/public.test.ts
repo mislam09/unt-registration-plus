@@ -322,6 +322,24 @@ it.each<[Filters, string[]]>([
   expect(filterLocal(later, filters, 0).items.flatMap((c) => c.matches)).toEqual(classes)
 })
 
+it('refuses a field outside the documented listing at every level', () => {
+  document.body.innerHTML = grid
+  const capture = readCourse(document)!
+  expect(validCapture(structuredClone(capture))).toBe(true)
+  const added: [string, (c: Capture) => object][] = [
+    ['listing', (c) => c],
+    ['course', (c) => c.course],
+    ['section', (c) => c.course.sections[1]],
+    ['meeting', (c) => c.course.sections[1].meetings[0]],
+    ['instructor', (c) => c.course.sections[1].instructors[0]],
+  ]
+  for (const [level, part] of added) {
+    const copy = structuredClone(capture)
+    Object.assign(part(copy), { studentId: '11111111' })
+    expect(validCapture(copy), level).toBe(false)
+    expect(listings({ [storageKey(copy)]: copy }), level).toEqual([])
+  }
+})
 it('checks requirement text on every stored section', () => {
   document.body.innerHTML = grid
   const capture = readCourse(document)!

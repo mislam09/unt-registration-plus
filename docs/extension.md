@@ -113,7 +113,9 @@ same-origin `ptModFrame_N` on `SSR_STUDENT_FL.SSR_CRSE_INFO_FL.GBL` is the only 
 class detail dialog. Only an explicit save stores visible academic fields. Changing filters and saving again replaces
 that course's snapshot. The extension stores up to 120 options, 150 sections and 200,000
 characters of JSON per listing. Every field of a listing is checked for type and range
-before it is stored and again when it is read, and a malformed stored entry is skipped.
+before it is stored and again when it is read. A listing with any other field is refused,
+and a malformed stored entry is skipped. Text inside form fields or editable regions is
+never read.
 Stored text refuses control characters, U+0000 to U+001F and U+007F to U+009F. The adapter
 reads them as spaces, except line breaks, which separate the entries of a field such as its
 rooms, instructors, meeting patterns and date ranges. Without the API, you can still save

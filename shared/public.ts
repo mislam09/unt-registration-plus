@@ -29,6 +29,40 @@ const text = (value: unknown, max: number) =>
   typeof value === 'string' && value.length <= max && !/\p{Cc}/u.test(value)
 const whole = (value: unknown) => Number.isInteger(value) && (value as number) >= 0
 
+// A listing holds only these fields, so nothing else a sender adds is stored or read back.
+const fields = {
+  capture: ['term', 'course', 'collected'],
+  course: [
+    'code',
+    'title',
+    'credits',
+    'creditsMax',
+    'description',
+    'prerequisites',
+    'corequisites',
+    'sections',
+    'options',
+    'matches',
+  ],
+  section: [
+    'classNumber',
+    'number',
+    'component',
+    'requirements',
+    'mode',
+    'status',
+    'seats',
+    'capacity',
+    'timing',
+    'instructors',
+    'meetings',
+  ],
+  meeting: ['day', 'start', 'end', 'campus', 'room', 'starts', 'ends'],
+  instructor: ['id', 'name'],
+}
+const only = (value: unknown, keys: string[]) =>
+  !!value && typeof value === 'object' && Object.keys(value).every((key) => keys.includes(key))
+
 function isoDate(value: unknown): value is string {
   const time = typeof value === 'string' && /^\d{4}-\d\d-\d\d$/.test(value) ? Date.parse(value) : NaN
   return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value
@@ -45,7 +79,7 @@ export function validDates({ day, starts, ends }: Pick<Meeting, 'day' | 'starts'
 
 function validMeeting(m: Meeting) {
   return (
-    !!m &&
+    only(m, fields.meeting) &&
     whole(m.day) &&
     m.day >= 1 &&
     m.day <= 7 &&
@@ -61,7 +95,7 @@ function validMeeting(m: Meeting) {
 
 function validSection(s: Section) {
   return (
-    !!s &&
+    only(s, fields.section) &&
     match(/^\d{1,8}$/, s.classNumber) &&
     match(/^[\w.-]{1,12}$/, s.number) &&
     text(s.component, 40) &&
@@ -77,7 +111,7 @@ function validSection(s: Section) {
     s.meetings.every(validMeeting) &&
     Array.isArray(s.instructors) &&
     s.instructors.length <= 12 &&
-    s.instructors.every((i) => !!i && text(i.id, 24) && text(i.name, 120))
+    s.instructors.every((i) => only(i, fields.instructor) && text(i.id, 24) && text(i.name, 120))
   )
 }
 
@@ -86,7 +120,8 @@ export function validCapture(value: unknown): value is Capture {
   const capture = value as Capture
   const c = capture?.course
   if (
-    !c ||
+    !only(capture, fields.capture) ||
+    !only(c, fields.course) ||
     !match(termPattern, capture.term) ||
     !match(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/, capture.collected) ||
     Number.isNaN(Date.parse(capture.collected)) ||
