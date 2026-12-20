@@ -64,14 +64,15 @@ the public class search page and stores them only when the student selects
 stores it, and only extension pages can read the storage. The planner bundled in the
 extension reads the saved listings, groups them by term and maps each section to a number
 that exists only in that request. Preview requests carry no course codes, class numbers,
-names, rooms or dates. The same planner also lists the API's catalog terms, and for those
-it sends the same search, batch and generate requests as the web planner.
+names, rooms or calendar dates. The same planner also lists the API's catalog terms, and
+for those it sends the same search, batch and generate requests as the web planner.
 [Privacy](privacy.md) lists exactly what is sent.
 
 ## Scheduling
 
-A schedule picks one option for every requested course so that no two meetings overlap.
-Meetings at two different known campuses also need the travel buffer between them.
+A schedule picks one option for every requested course so that no two meetings overlap on
+a date both are held. Meetings at two different known campuses also need the travel buffer
+between them.
 
 1. **Eligibility.** Each course's options are filtered by pins, exclusions, unconfirmed
    times, the open-seats setting, blocked times and conflicts inside the option. If a course
@@ -79,19 +80,23 @@ Meetings at two different known campuses also need the travel buffer between the
 2. **Scoring.** A plan's penalty always counts minutes outside the preferred hours and
    courses that miss an attainable preferred instructor. Gap minutes, days on campus,
    campus changes and minutes of daily span beyond eight hours count when enabled. Plans
-   sort by penalty and then by class numbers, so the order is deterministic. The
-   [API reference](api.md#generate-schedules) gives the weights.
+   sort by penalty and then by class numbers, so the order is deterministic. Meetings held
+   for part of the term make weeks differ, so the term is split into date periods and each
+   period's week is scored. A plan's penalty and measures are averages weighted by period
+   length, except its longest day, which is the longest in any period. The
+   [API reference](api.md#generate-schedules) gives the weights and periods.
 3. **Search.** The solver runs a depth-first branch-and-bound search. Options with the same
-   meeting times and instructor match become one branch. Courses with fewer options come
-   first. A precomputed conflict table removes options that clash with the choices so far,
-   and a branch stops as soon as a later course has no compatible option left.
+   meeting times, dates and instructor match become one branch. Courses with fewer options
+   come first. A precomputed conflict table removes options that clash with the choices so
+   far, and a branch stops as soon as a later course has no compatible option left.
 4. **Bounds.** Every branch carries a lower bound on the penalty of any plan it can still
    produce. Time outside the preferred hours and a missed preferred instructor are exact
    per option. The number of days, campus changes and long-day minutes can only grow as
    meetings are added, so their running totals are also lower bounds. Gap minutes can fall
    when another course fills a gap, so they never bound a branch. A branch is skipped when
-   its bound cannot beat the plans already kept. Because no bound overestimates, pruning
-   never discards one of the best plans.
+   its bound cannot beat the plans already kept. Bounds are weighted by date period like
+   the final score. Because no bound overestimates, pruning never discards one of the best
+   plans.
 5. **Budget.** A request may try at most 1,000,000 options. When a search reaches that
    budget, the response sets `truncated`, its plans are provisional, and an empty result
    does not prove that no schedule exists. Requests are limited to ten courses and 480
@@ -103,9 +108,11 @@ Meetings at two different known campuses also need the travel buffer between the
 without pruning and scores it with the same ranking code.
 [SchedulerComparisonTest](../backend/src/test/java/dev/untplanner/schedule/SchedulerComparisonTest.java)
 requires the optimized solver to return exactly the same ordered plans, scores and reasons
-on 464 seeded synthetic inputs.
-[SchedulerTest](../backend/src/test/java/dev/untplanner/schedule/SchedulerTest.java)
-checks the running campus-change and long-day totals against the final scoring after random
+on 464 seeded synthetic inputs and, with each plan's unrounded total, on 300 more with
+part-of-term meetings.
+[SchedulerTest](../backend/src/test/java/dev/untplanner/schedule/SchedulerTest.java) and
+[PartTermTest](../backend/src/test/java/dev/untplanner/schedule/PartTermTest.java) check
+the running campus-change and long-day totals against the final scoring after random
 placements and removals, because an overestimated bound would prune the best plan.
 [benchmarks/README.md](../benchmarks/README.md) reports node counts and timings.
 
@@ -122,9 +129,9 @@ placements and removals, because an overestimated bound would prune the best pla
   “None” outside the UNT Internet Course room are unconfirmed and are excluded from
   schedules.
 - **Meeting dates.** Meetings held for part of the term, such as eight-week sessions, keep
-  their dates, and the planner shows and exports them. Schedule generation still treats
-  every meeting as weekly for the whole term, so sessions in different halves of a term
-  that meet at the same time are reported as conflicts.
+  their dates, and the planner shows and exports them. Two meetings conflict only on a date
+  both are held, so sessions in different halves of a term can meet at the same time. A
+  meeting with unknown dates counts as meeting all term.
 - **Grades.** Grade history covers Fall 2017, Spring 2018 and Fall 2018 from the
   [UNT Grade Distributions](https://github.com/jeffw16/unt-grade-distributions) data
   release. Spring 2019 is excluded pending verification. Instructor names are labels from

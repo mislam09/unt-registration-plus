@@ -94,14 +94,17 @@ All requests go to the configured API without cookies (`credentials: 'omit'`).
   an unnamed group. Each section becomes a numbered slot with its open-seat and
   preferred-instructor flags, its timing kind and its meeting days, start and end times.
   Each meeting carries a campus number that is assigned per request, with 0 for an unknown
-  or unverified campus. Options list slot numbers. The preferences are sent with pins and
-  exclusions translated to slot numbers.
+  or unverified campus. A meeting with known dates also carries its first and last day as
+  day counts from the Monday on or before the earliest meeting date in the request. If a
+  count would exceed 400, the API's limit, no meeting carries day counts. Options list slot
+  numbers. The preferences are sent with pins and exclusions translated to slot numbers.
 
 A preview request contains no course codes, titles, class or section numbers, instructor
-names, rooms, campus names, meeting dates, terms or seat counts. The browser maps the
-results back to its own records. The test
-`sends only ordinal references, meeting constraints and preferences` in
-[shared/public.test.ts](../shared/public.test.ts) checks this. Apart from links the student
+names, rooms, campus names, calendar dates, terms or seat counts. The browser maps the
+results back to its own records. The tests
+`sends only ordinal references, meeting constraints and preferences` and
+`sends meeting dates only as day offsets from the Monday on or before the earliest one` in
+[shared/public.test.ts](../shared/public.test.ts) check this. Apart from links the student
 follows, such as the popup's link to myUNT class search and the planner's external links
 described under [Browser planner](#browser-planner), the extension sends nothing to myUNT
 or any other host.

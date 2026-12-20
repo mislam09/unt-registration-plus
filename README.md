@@ -233,11 +233,12 @@ catalog, historical grades and listings that students save from public myUNT pag
   response headers and the absence of client addresses, query strings and bodies from the
   log for rejected requests.
 - **Schedule search.** The optimized solver returns the same ordered plans, scores and
-  explanations as exhaustive enumeration on 464 seeded synthetic inputs
-  (`SchedulerComparisonTest`). `SchedulerTest` covers conflict rules, the documented
-  weights, bound totals, truncation and explanations. `ScheduleApiTest`,
-  `ClientLimitsTest`, `ForwardedClientTest` and `ConfiguredLimitsTest` cover request
-  validation and rate limits. All run in `./mvnw verify`.
+  explanations as exhaustive enumeration on 464 seeded synthetic inputs and on 300 more
+  with part-of-term meetings (`SchedulerComparisonTest`). `SchedulerTest` covers conflict
+  rules, the documented weights, bound totals, truncation and explanations, and
+  `PartTermTest` covers conflicts by date and scores weighted by date period.
+  `ScheduleApiTest`, `ClientLimitsTest`, `ForwardedClientTest` and `ConfiguredLimitsTest`
+  cover request validation and rate limits. All run in `./mvnw verify`.
 - **Catalog import.** Snapshot validation, transactional replacement, replays, change
   counts, meeting dates and variable credits: `test_catalog.py` and `test_database.py` in
   `python -m pytest`.
@@ -251,9 +252,10 @@ catalog, historical grades and listings that students save from public myUNT pag
   `npm run test:e2e`, with unit tests in `npm test`.
 - **Extension.** Capturing visible options from sanitized copies of public myUNT pages,
   multi-line fields, seat states, unreadable rows, storage validation, opening the planner
-  in the right term, schedules for saved listings through the anonymous preview endpoint,
-  the catalog requests for the demo term when nothing is saved and staying off unsupported
-  pages: `e2e/extension.spec.ts` in `npm run test:e2e` after `npm run build`. Unit tests in
+  in the right term, schedules for saved listings through the anonymous preview endpoint
+  (including sections in different halves of a term at the same time), the catalog
+  requests for the demo term when nothing is saved and staying off unsupported pages:
+  `e2e/extension.spec.ts` in `npm run test:e2e` after `npm run build`. Unit tests in
   `npm test` cover the parser, the building directory, messages and the preview payload.
 - **Deployment configuration.** TLS-only PostgreSQL, least-privilege database roles,
   HTTPS through Caddy, imports with the deployed settings, and redeploying the revision
@@ -278,9 +280,6 @@ catalog, historical grades and listings that students save from public myUNT pag
 
 ### Partial
 
-- **Part-of-term meetings.** Dates are imported, captured, shown and exported, but
-  schedule generation treats every meeting as weekly for the whole term. Sessions in
-  different parts of a term that meet at the same time are reported as conflicts.
 - **Campuses in saved listings.** A [building directory](docs/extension.md#building-directory)
   from cited UNT sources maps room codes to Denton, Discovery Park, Frisco and Inspire
   Park. Rooms at other sites, such as Mean Green Village, and codes those sources do not
@@ -297,7 +296,6 @@ catalog, historical grades and listings that students save from public myUNT pag
 
 ### Planned
 
-- Date-aware schedule generation, so that meetings conflict only when their dates overlap.
 - Optional courses, so that a schedule need not include every requested course.
 - Grade history that follows a course across renumbering.
 
