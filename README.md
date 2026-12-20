@@ -206,8 +206,11 @@ suite. Build first, because the extension tests load `dist/extension` and
 sends, failing on any violation. The suite expects the API with the original demo data.
 Without `PLANNER_TEST_PORT` it starts `npm run dev` on port 5173, or reuses a server
 already listening there. Set `PLANNER_TEST_PORT` to test a server that is already running
-on another port instead, such as a development server started with `--port`. To test the
-production bundle in the packaged app, run
+on another port instead, such as a development server started with `--port`. The extension
+tests ignore it and call the API built into `dist/extension`, `http://127.0.0.1:8080/api/v1`
+by default. When the API runs on another port, build with
+`VITE_API_BASE=http://127.0.0.1:PORT/api/v1 npm run build` before `npm run test:e2e`. To
+test the production bundle in the packaged app, run
 `PLANNER_TEST_PORT=${API_PORT:-8080} npm run test:e2e -- e2e/planner.spec.ts`. See
 [benchmarks](benchmarks/README.md) for the solver comparison, import and HTTP workloads.
 

@@ -145,8 +145,11 @@ Uninstalling clears the extension's local data.
 
 ## Verification
 
-Run `npm run build && npm run test:e2e` with the API and demo available. Tests load the
-MV3 distribution in a disposable Chromium profile against sanitized public structures.
+Run `npm run build && npm run test:e2e` with the API and demo available. The extension
+tests call the API built into `dist/extension`, `http://127.0.0.1:8080/api/v1` by default.
+When the API runs on another port, build with `VITE_API_BASE=http://127.0.0.1:PORT/api/v1`
+first. Tests load the MV3 distribution in a disposable Chromium profile against sanitized
+public structures.
 The tests read the closed shadow roots through the DevTools protocol, taking roles, names,
 descriptions, states and text, including generated content, from the browser's
 accessibility tree, and click with real input events. Run `LIVE_MYUNT=1 npm run test:e2e -- e2e/extension.spec.ts -g signed-out` for a

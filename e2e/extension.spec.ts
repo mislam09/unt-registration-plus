@@ -965,8 +965,13 @@ test('signed-out public myUNT class search', async () => {
     .filter({ hasText: /^Enrollment Information$/ })
     .first()
     .click()
-  const requirement = modal.locator('span[id^="SSR_CLASSDT2_FL_SSR_CLASSDTL_DATA$"]:visible').first()
-  const requirementText = words(await requirement.innerText())
+  // Every visible row of the requirements grid, joined as the adapter joins them.
+  const requirementRows = modal.locator(
+    '[id$="divDERIVED_SSR_FL_SSR_GRP_EI"] span[id^="SSR_CLASSDT2_FL_SSR_CLASSDTL_DATA$"]:visible',
+  )
+  await requirementRows.first().waitFor()
+  const requirementLines = (await requirementRows.allInnerTexts()).map(words).filter(Boolean)
+  const requirementText = requirementLines.join(' ')
   await expect.poll(hint, wait).toContain('Requirements for 1 section')
   await modal.locator('a[id="#ICCancel"]').click()
   await expect(page.locator('iframe[name^=ptModFrame]:visible')).toHaveCount(0)
@@ -1012,7 +1017,7 @@ test('signed-out public myUNT class search', async () => {
     (s) => section === 'Section ' + s.number + ' - Class Nbr ' + s.classNumber,
   )
   expect(openedSection).toBeDefined()
-  expect(openedSection?.requirements).toContain(requirementText)
+  expect(openedSection?.requirements).toBe(requirementText)
   expect(openedSection?.mode).toBe(
     displayedMode === 'Face to Face'
       ? 'In person'
@@ -1056,6 +1061,7 @@ test('signed-out public myUNT class search', async () => {
       course.sections.length + ' sections',
       course.options.length + ' options',
       dated.length + ' of ' + timed.length + ' meetings dated',
+      requirementLines.length + ' requirement rows',
       'grid ranges ' + ([...new Set(shown.ranges)].join(', ') || 'none'),
     ].join(' · '),
   })
