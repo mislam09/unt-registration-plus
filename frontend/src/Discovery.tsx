@@ -13,6 +13,7 @@ import { api } from '../../shared/api'
 import { filterLocal } from '../../shared/public'
 import type { Course, Filters, Term } from '../../shared/model'
 import { days, timeValue, toMinutes } from './calendar'
+import { creditText } from './credits'
 import { Failure, Modal, useResource } from './ui'
 
 type PanelProps = {
@@ -284,7 +285,7 @@ export function Discovery({
                 </strong>
                 <span>{c.title}</span>
                 <small>
-                  {c.credits == null ? 'Credits unconfirmed' : c.credits + ' credits'} <span>·</span>{' '}
+                  {creditText(c)} <span>·</span>{' '}
                   {openCount
                     ? openCount + ' open ' + (openCount === 1 ? 'section' : 'sections')
                     : 'No open sections'}

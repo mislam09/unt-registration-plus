@@ -3,6 +3,7 @@ import { Check, Clipboard, Download, ExternalLink } from 'lucide-react'
 import type { Plan, Term, Course } from '../../shared/model'
 import { duration } from './calendar'
 import type { Choice } from './calendar'
+import { listedCredits } from './credits'
 import { calendarFile, classList, saveFile } from './export'
 import { Modal } from './ui'
 import { SessionDates, StatusFlag } from './Week'
@@ -119,6 +120,7 @@ export function Registration({
 }) {
   const [message, setMessage] = useState('')
   const numbers = items.map((c) => c.section.classNumber).join(', ')
+  const credits = listedCredits(items)
   async function copy() {
     try {
       await navigator.clipboard.writeText(numbers)
@@ -138,10 +140,11 @@ export function Registration({
             registration there.
           </p>
         )}
-        {items.map(({ course: c, section: s }) => (
+        {items.map(({ course: c, section: s }, i) => (
           <div key={s.classNumber} className="compare-line">
             <span>
-              <strong>{c.code}</strong> · {s.component} {s.number}{' '}
+              <strong>{c.code}</strong>
+              {credits[i] && ' · ' + credits[i]} · {s.component} {s.number}{' '}
               <SessionDates section={s} term={term} />
               <StatusFlag section={s} />
             </span>

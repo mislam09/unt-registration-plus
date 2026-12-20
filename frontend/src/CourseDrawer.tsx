@@ -4,6 +4,7 @@ import type { Course, History, Plan, Term } from '../../shared/model'
 import { api } from '../../shared/api'
 import type { Workspace } from './state'
 import { changeSection, toggleCourse } from './state'
+import { creditText } from './credits'
 import { Failure, Modal, useResource } from './ui'
 import { times, instructorNames, locations, seatSummary } from './Week'
 
@@ -120,8 +121,7 @@ export function CourseDrawer({
       <div className="drawer-title">
         <h3>{c.title}</h3>
         <p>
-          {c.credits == null ? 'Credits unconfirmed' : c.credits + ' credits'} · {c.options.length}{' '}
-          {c.options.length === 1 ? 'option' : 'options'}
+          {creditText(c)} · {c.options.length} {c.options.length === 1 ? 'option' : 'options'}
           {synthetic ? ' · Synthetic catalog' : ''}
         </p>
         <button

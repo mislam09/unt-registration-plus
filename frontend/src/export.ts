@@ -1,6 +1,7 @@
 import type { Term } from '../../shared/model'
 import { days } from './calendar'
 import type { Choice } from './calendar'
+import { listedCredits } from './credits'
 import { times } from './Week'
 
 function escapeText(text: string) {
@@ -75,10 +76,18 @@ export function calendarFile(items: Choice[], term: Term) {
 }
 
 export function classList(items: Choice[], term: Term) {
+  const credits = listedCredits(items)
   return [
     term.label + ' · ' + term.source,
-    ...items.map(({ course: c, section: s }) =>
-      [c.code, s.component, s.number, '#' + s.classNumber, times(s, term)].join(' · '),
+    ...items.map(({ course: c, section: s }, i) =>
+      [
+        c.code,
+        s.component,
+        s.number,
+        '#' + s.classNumber,
+        times(s, term),
+        ...(credits[i] ? [credits[i]] : []),
+      ].join(' · '),
     ),
   ].join('\n')
 }

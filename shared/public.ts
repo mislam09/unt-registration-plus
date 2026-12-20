@@ -90,6 +90,14 @@ export function validCapture(value: unknown): value is Capture {
     !text(c.title, 160) ||
     ![c.description, c.prerequisites, c.corequisites].every((v) => text(v, 4000)) ||
     !(c.credits === null || (typeof c.credits === 'number' && c.credits >= 0 && c.credits <= 20)) ||
+    // Listings saved before variable credits lack creditsMax.
+    !(
+      c.creditsMax == null ||
+      (typeof c.creditsMax === 'number' &&
+        c.credits !== null &&
+        c.creditsMax > c.credits &&
+        c.creditsMax <= 20)
+    ) ||
     !Array.isArray(c.matches) ||
     !Array.isArray(c.sections) ||
     c.sections.length < 1 ||
@@ -159,6 +167,11 @@ export function collections(saved: Capture[]) {
   return terms
 }
 
+/** Whether a course can be taken for this many credits, as the catalog API's credits filter decides. */
+function offersCredits({ credits, creditsMax }: Course, value: number) {
+  return credits !== null && value >= credits && value <= (creditsMax ?? credits)
+}
+
 export function filterLocal(courses: Course[], given: Filters, offset: number): Page {
   const filters: Filters = {}
   for (const [key, value] of Object.entries(given))
@@ -167,7 +180,7 @@ export function filterLocal(courses: Course[], given: Filters, offset: number): 
   const result: Course[] = []
   for (const course of courses) {
     if (filters.subject && course.code.split(' ')[0] !== filters.subject.toUpperCase()) continue
-    if (filters.credits && course.credits !== +filters.credits) continue
+    if (filters.credits && !offersCredits(course, +filters.credits)) continue
     const matches = course.sections.filter((section) => {
       const names = section.instructors.map((i) => i.name).join(' ')
       if (

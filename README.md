@@ -138,7 +138,8 @@ you edit. Compare alternatives and export the registration list from the selecte
 Meetings that run for only part of the term, such as eight-week sessions, show their dates
 in the calendar, list, course details, comparison and registration list. Calendar exports
 repeat each meeting through its own dates. Schedule generation still treats every meeting
-as weekly for the whole term.
+as weekly for the whole term. A variable-credit course shows its range, such as 1–6
+credits, and the plan's credit total becomes a range when it includes one.
 
 Run `npm test` for unit tests, `npm run build` for a type-checked production bundle
 in `dist/web`, and `npm run test:e2e` for the Chromium suite. The latter starts Vite if

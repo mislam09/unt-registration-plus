@@ -473,3 +473,21 @@ test('comparisons, registration lists and exports carry part-of-term dates', asy
     'MATH 1100 · Lecture · 081 · #5081 · Tue / Thu · 10:00–11:50 AM · Jan 11 – Mar 5',
   )
 })
+test('a variable-credit course shows its range and turns the plan total into one', async ({ page }) => {
+  const summary = page.locator('.schedule-head p')
+  await expect(summary).toHaveText(/^4 courses · 13 credits · \d class days$/)
+  await page.getByLabel('Find courses').fill('PHYS 1710')
+  await expect(page.locator('.course-row', { hasText: 'PHYS 1710' })).toContainText('3–4 credits')
+  await page.getByRole('button', { name: /Inspect PHYS 1710/ }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.locator('.drawer-title p')).toHaveText(
+    '3–4 credits · 2 options · Synthetic catalog',
+  )
+  await dialog.getByRole('button', { name: 'Save course' }).click()
+  await page.keyboard.press('Escape')
+  await expect(summary).toHaveText(/^5 courses · 16–17 credits · \d class days$/)
+  await page.getByRole('button', { name: 'Registration list' }).click()
+  await expect(dialog.locator('.compare-line', { hasText: 'PHYS 1710' })).toContainText(
+    'PHYS 1710 · 3–4 credits · Lecture 00',
+  )
+})

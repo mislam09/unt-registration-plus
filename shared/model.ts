@@ -32,6 +32,8 @@ export type Course = {
   code: string
   title: string
   credits: number | null
+  /** The highest credit count of a variable-credit course, whose lowest is `credits`. Missing or null when fixed. */
+  creditsMax?: number | null
   description: string
   prerequisites: string
   corequisites: string

@@ -98,6 +98,36 @@ it('accepts meeting dates only as an ordered pair of real dates that include the
   expect(older.course.sections[1].meetings[0]).not.toHaveProperty('starts')
   expect(listings({ [storageKey(older)]: older })).toEqual([older])
 })
+it('accepts a variable credit maximum only above known credits and within the same bounds', () => {
+  document.body.innerHTML = grid
+  const capture = readCourse(document)!
+  // Listings saved before variable credits have no creditsMax, and the parser leaves credits unknown.
+  expect(capture.course).toMatchObject({ credits: null })
+  expect(capture.course).not.toHaveProperty('creditsMax')
+  expect(validCapture(capture)).toBe(true)
+  const valid = (credits: unknown, creditsMax: unknown) =>
+    validCapture({ ...capture, course: { ...capture.course, credits, creditsMax } })
+  for (const [credits, creditsMax] of [
+    [null, null],
+    [3, null],
+    [3, undefined],
+    [1, 6],
+    [0, 20],
+    [1.5, 2],
+  ])
+    expect(valid(credits, creditsMax), `${credits} to ${creditsMax}`).toBe(true)
+  for (const [credits, creditsMax] of [
+    [3, 3],
+    [3, 2],
+    [1, 21],
+    [null, 6],
+    [1, '6'],
+    [1, NaN],
+    [1, Infinity],
+    [1, [6]],
+  ])
+    expect(valid(credits, creditsMax), `${credits} to ${creditsMax}`).toBe(false)
+})
 it('dates a captured term from its meetings only when every timed meeting has dates', () => {
   const listing = (code: string, ...ranges: [string | null, string | null][]): Capture => ({
     term: '2027 Spring',
@@ -195,6 +225,23 @@ it.each<[Filters, string[]]>([
   ],
 ])('filters captured meetings like the catalog API: %o', (filters, classes) => {
   expect(filterLocal(sample, filters, 0).items.flatMap((c) => c.matches)).toEqual(classes)
+})
+const credited = [
+  { ...course('ZZ 1', [section('200', 'Web', [])]), credits: 3 },
+  { ...course('ZZ 2', [section('202', 'Web', [])]), credits: 1, creditsMax: 6 },
+  { ...course('ZZ 3', [section('204', 'Web', [])]), credits: null, creditsMax: null },
+]
+it.each<[string, string[]]>([
+  ['3', ['ZZ 1', 'ZZ 2']],
+  ['3.0', ['ZZ 1', 'ZZ 2']],
+  ['1', ['ZZ 2']],
+  ['2.5', ['ZZ 2']],
+  [' 6 ', ['ZZ 2']],
+  ['6.5', []],
+  ['0.5', []],
+  ['', ['ZZ 1', 'ZZ 2', 'ZZ 3']],
+])('credits %o match fixed credits or any value in a variable range, like the API', (credits, codes) => {
+  expect(filterLocal(credited, { credits }, 0).items.map((c) => c.code)).toEqual(codes)
 })
 const later = [
   course('ZZ 1', [section('204', 'In person', meetings([1, 600, 650, 'Denton'], [3, 600, 650, null]))]),
