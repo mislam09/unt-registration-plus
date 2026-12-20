@@ -50,6 +50,12 @@ it('sends seat state, asynchronous timing and travel groups for verified campuse
   // An unverified building may stand beside a listed one, so it gets no hard travel buffer.
   expect(zones).toEqual([1, 1, 0, 0, 1])
 })
+const sent = async (courses: Course[]) => {
+  const fetch = vi.fn().mockResolvedValue(Response.json({ reasons: [], plans: [], truncated: false }))
+  vi.stubGlobal('fetch', fetch)
+  await preview(courses, initial({ kind: 'public' } as Term).prefs, new AbortController().signal)
+  return fetch.mock.calls[0][1].body as string
+}
 it('sends meeting dates only as day offsets from the Monday on or before the earliest one', async () => {
   const dated = (day: number, starts: string | null, ends: string | null) => ({
     ...meetings([day, 780, 940, 'Denton'])[0],
@@ -71,12 +77,6 @@ it('sends meeting dates only as day offsets from the Monday on or before the ear
         section('002', 'In person', [dated(4, date('2027-01-14'), date('2027-05-06'))]),
       ]),
     ]
-  }
-  const sent = async (courses: Course[]) => {
-    const fetch = vi.fn().mockResolvedValue(Response.json({ reasons: [], plans: [], truncated: false }))
-    vi.stubGlobal('fetch', fetch)
-    await preview(courses, initial({ kind: 'public' } as Term).prefs, new AbortController().signal)
-    return fetch.mock.calls[0][1].body as string
   }
   const body = await sent(listed(0))
   expect(body).not.toMatch(/2027|2028|starts|ends/)
@@ -105,6 +105,37 @@ it('sends meeting dates only as day offsets from the Monday on or before the ear
   expect(await sent(long)).not.toMatch(/"from"|"to"/)
   long[1].sections[1].meetings[0].ends = '2028-02-15'
   expect(JSON.parse(await sent(long)).groups[1].slots[1].times[0]).toMatchObject({ from: 3, to: 400 })
+})
+it('counts day offsets in whole days in any time zone, across a new year and clock changes', async () => {
+  const dated = (day: number, starts: string, ends: string) => ({
+    ...meetings([day, 600, 650, 'Denton'])[0],
+    starts,
+    ends,
+  })
+  // The second course's Wednesday, December 29, comes first, so offset 0 is Monday, December 27.
+  // The Thursdays run past a leap day, the start of daylight saving time in Chicago on March 12
+  // and its end in Auckland on April 2.
+  const courses = [
+    course('ZZ 3', [section('901', 'In person', [dated(4, '2028-01-06', '2028-04-13')])]),
+    course('ZZ 4', [section('902', 'In person', [dated(3, '2027-12-29', '2028-01-05')])]),
+  ]
+  const zone = process.env.TZ
+  try {
+    for (const tz of ['UTC', 'America/Chicago', 'Pacific/Auckland', 'Asia/Kolkata']) {
+      process.env.TZ = tz
+      const groups = JSON.parse(await sent(courses)).groups
+      expect(
+        groups.map((g: { slots: { times: object[] }[] }) => g.slots[0].times),
+        tz,
+      ).toEqual([
+        [{ day: 4, start: 600, end: 650, zone: 1, from: 10, to: 108 }],
+        [{ day: 3, start: 600, end: 650, zone: 1, from: 2, to: 9 }],
+      ])
+    }
+  } finally {
+    if (zone === undefined) delete process.env.TZ
+    else process.env.TZ = zone
+  }
 })
 it('skips malformed or misfiled listings instead of failing every reader', () => {
   document.body.innerHTML = grid
