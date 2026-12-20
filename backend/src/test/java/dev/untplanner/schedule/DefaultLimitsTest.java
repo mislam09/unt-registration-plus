@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -53,13 +54,30 @@ class DefaultLimitsTest {
             pool.shutdownNow();
         }
         int admitted = 3;
-        while (admitted < 200 && admits(one)) admitted++;
+        while (admitted < 200 && admits("campus",one)) admitted++;
         assertThat(admitted).isGreaterThanOrEqualTo(60).isLessThan(200);
     }
 
-    private boolean admits(Supplier<Offerings.Term> load) {
+    @Test
+    void searchesStopAfterASecondAndChargeATokenPerFiftyMilliseconds() {
+        var preview = SearchLimitsTest.crafted(20, 12, true);
+        long started = System.nanoTime();
+        var result = controller.schedule("crafted",() -> new Offerings.Term(preview.courses(),null,null),10,
+                preview.preferences(),preview.limit());
+        var elapsed = Duration.ofNanos(System.nanoTime() - started);
+        assertThat(result.truncated()).isTrue();
+        assertThat(elapsed).isGreaterThan(Duration.ofSeconds(1)).isLessThan(Duration.ofMillis(1500));
+        // The search cost 20 tokens beyond its own, refilling every 250 ms, so 40 of the burst
+        // of 60 remain.
+        Supplier<Offerings.Term> one = () -> new Offerings.Term(List.of(course("A",section("1",at(600)))),null,null);
+        int admitted = 0;
+        while (admitted < 100 && admits("crafted",one)) admitted++;
+        assertThat(admitted).isBetween(38, 42);
+    }
+
+    private boolean admits(String client, Supplier<Offerings.Term> load) {
         try {
-            controller.schedule("campus",load,1,defaults(),1);
+            controller.schedule(client,load,1,defaults(),1);
             return true;
         } catch (org.springframework.web.ErrorResponseException busy) {
             return false;
