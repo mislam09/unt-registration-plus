@@ -1,10 +1,13 @@
 -- Least-privilege roles for the planner database. Run once with psql 15 or later as the RDS
--- master user against the planner database, before the first deployment. The passwords come
--- from the environment, so they never appear in process listings:
+-- master user against the planner database, before the first deployment, with each role's
+-- SCRAM verifier from scram-verifier.py in the environment (docs/deployment.md shows how):
 --
---   PLANNER_OWNER_PASSWORD=... PLANNER_APP_PASSWORD=... PLANNER_INGEST_PASSWORD=... \
+--   PLANNER_OWNER_VERIFIER=... PLANNER_APP_VERIFIER=... PLANNER_INGEST_VERIFIER=... \
 --     psql "host=$DB_HOST dbname=planner user=$MASTER_USER sslmode=verify-full \
 --           sslrootcert=certs/rds-global-bundle.pem" -f roles.sql
+--
+-- PostgreSQL stores a verifier given in place of a password as it is. The passwords therefore
+-- never reach the server, its logs or pg_stat_statements, which records CREATE ROLE text.
 --
 -- planner_owner owns the schema objects and is used only by the one-shot migration.
 -- planner_app serves requests and can only read. planner_ingest reads and writes rows to
@@ -12,18 +15,16 @@
 -- also let it write Flyway's history table, so each migration revokes every privilege but
 -- SELECT on that table from roles other than its owner.
 \set ON_ERROR_STOP on
-\set owner_password ''
-\set app_password ''
-\set ingest_password ''
-\getenv owner_password PLANNER_OWNER_PASSWORD
-\getenv app_password PLANNER_APP_PASSWORD
-\getenv ingest_password PLANNER_INGEST_PASSWORD
-SELECT :'owner_password' <> '' AND :'app_password' <> '' AND :'ingest_password' <> '' AS passwords_set \gset
-\if :passwords_set
+-- The client's shell checks the values, so a password set here by mistake is never sent.
+\set verifiers_set `for v in "$PLANNER_OWNER_VERIFIER" "$PLANNER_APP_VERIFIER" "$PLANNER_INGEST_VERIFIER"; do case $v in 'SCRAM-SHA-256$'[0-9]*:*'$'*:*) ;; *) echo false; exit;; esac; done; echo true`
+\if :verifiers_set
 \else
-DO $$ BEGIN RAISE EXCEPTION 'set PLANNER_OWNER_PASSWORD, PLANNER_APP_PASSWORD and PLANNER_INGEST_PASSWORD'; END $$;
+DO $$ BEGIN RAISE EXCEPTION 'set PLANNER_OWNER_VERIFIER, PLANNER_APP_VERIFIER and PLANNER_INGEST_VERIFIER to the output of scram-verifier.py'; END $$;
 \endif
--- PostgreSQL logs the text of a failing statement, so stop before a CREATE ROLE could fail.
+\getenv owner_verifier PLANNER_OWNER_VERIFIER
+\getenv app_verifier PLANNER_APP_VERIFIER
+\getenv ingest_verifier PLANNER_INGEST_VERIFIER
+-- Refuse plainly instead of through a failing CREATE ROLE.
 SELECT NOT EXISTS (SELECT FROM pg_roles WHERE rolname IN ('planner_owner', 'planner_app', 'planner_ingest'))
     AS roles_absent \gset
 \if :roles_absent
@@ -32,9 +33,9 @@ DO $$ BEGIN RAISE EXCEPTION 'the planner roles already exist'; END $$;
 \endif
 
 BEGIN;
-CREATE ROLE planner_owner LOGIN PASSWORD :'owner_password';
-CREATE ROLE planner_app LOGIN PASSWORD :'app_password' CONNECTION LIMIT 40;
-CREATE ROLE planner_ingest LOGIN PASSWORD :'ingest_password' CONNECTION LIMIT 4;
+CREATE ROLE planner_owner LOGIN PASSWORD :'owner_verifier';
+CREATE ROLE planner_app LOGIN PASSWORD :'app_verifier' CONNECTION LIMIT 40;
+CREATE ROLE planner_ingest LOGIN PASSWORD :'ingest_verifier' CONNECTION LIMIT 4;
 
 -- Membership lets this administrator define the owner's default privileges below.
 GRANT planner_owner TO CURRENT_USER;

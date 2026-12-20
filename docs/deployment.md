@@ -51,19 +51,24 @@ browser / extension ──HTTPS──▶ EC2: Caddy :443 ──▶ planner :8080
 4. Create the least-privilege roles once, as the RDS master user, with `psql` 15 or later
    (Ubuntu 24.04 installs 16). `planner_owner` owns the schema and is used only by the
    one-shot migration, `planner_app` can only read, and `planner_ingest` reads and writes
-   rows but cannot change the schema or Flyway's history table. `roles.sql` reads the three
-   passwords from the environment, so they never appear in process listings, and stops
-   without changing anything if a password is missing or the roles already exist. Replace
-   `postgres` with the master user name chosen when the database was created; `psql` prompts
-   for its password.
+   rows but cannot change the schema or Flyway's history table. `scram-verifier.py` turns
+   each password into a SCRAM-SHA-256 verifier on the instance, and `roles.sql` creates the
+   roles from those verifiers, so no password reaches PostgreSQL (see [Secrets](#secrets)).
+   `roles.sql` reads the verifiers from the environment and stops without changing anything
+   if one is missing or is not a verifier, or if the roles already exist. Replace `postgres`
+   with the master user name chosen when the database was created; `psql` prompts for its
+   password.
 
    ```sh
    cd infrastructure/aws && mkdir -p certs
    curl -fsSL https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem -o certs/rds-global-bundle.pem
    DB_HOST=$(sed -n 's/^DB_HOST=//p' .env) MASTER_USER=postgres
-   get() { aws ssm get-parameter --with-decryption --name "/unt-planner/db/$1" --query Parameter.Value --output text; }
-   PLANNER_OWNER_PASSWORD=$(get owner-password) PLANNER_APP_PASSWORD=$(get app-password) \
-     PLANNER_INGEST_PASSWORD=$(get ingest-password) \
+   verifier() {
+     aws ssm get-parameter --with-decryption --name "/unt-planner/db/$1-password" \
+       --query Parameter.Value --output text | python3 scram-verifier.py
+   }
+   PLANNER_OWNER_VERIFIER=$(verifier owner) PLANNER_APP_VERIFIER=$(verifier app) \
+     PLANNER_INGEST_VERIFIER=$(verifier ingest) \
      psql "host=$DB_HOST dbname=planner user=$MASTER_USER sslmode=verify-full sslrootcert=certs/rds-global-bundle.pem" \
      -f roles.sql
    ```
@@ -152,18 +157,22 @@ owner. Generated keys are identity columns, which need no grants on their sequen
 ### Secrets
 
 No password appears on a command line: `deploy.sh` reads SSM parameters through command
-substitution and passes them to Docker Compose in its environment, and `roles.sql` reads
-them with `\getenv`. What remains:
+substitution and passes them to Docker Compose in its environment, and `scram-verifier.py`
+reads each one on standard input. No password appears in SQL either. PostgreSQL logs
+statement text, for example with `log_statement`, `log_min_duration_statement` or pgaudit,
+and `pg_stat_statements` keeps the text of `CREATE ROLE` statements where any role with
+`pg_read_all_stats` can read it. `roles.sql` therefore sends SCRAM-SHA-256 verifiers, which
+PostgreSQL stores as they are in place of the passwords and which do not reveal them. It
+checks on the client that each value is a verifier, so a password given by mistake is
+refused without being sent. What remains:
 
 - Each container receives its own role's password in its environment. Anyone who can run
   `docker inspect` (root and members of the `docker` group) and processes inside that
   container can read it. The owner's password is given only to the one-shot `migrate`
   container, which is removed when it exits.
 - Passwords set literally in `.env` stay on disk there; leaving them blank keeps them in SSM.
-- `CREATE ROLE` sends the passwords to PostgreSQL over TLS. The server logs statement text
-  only for failing statements or with statement logging enabled, and `roles.sql` checks that
-  the passwords are set and the roles do not exist before creating them. Keep `log_statement`
-  below `ddl` while running it.
+- Readers of the server logs or `pg_stat_statements` see the verifiers. A verifier lets them
+  test password guesses offline, which the 192-bit random passwords above resist.
 
 ### Browser headers
 
@@ -198,17 +207,19 @@ and 443 from `::/0` in `planner-web` and publish an AAAA record.
 
 ## Local rehearsal
 
-Run `infrastructure/aws/verify-local.sh` with Docker running. It creates a disposable
-Compose project (`planner-deploy-verify`, or `VERIFY_PROJECT`) with a PostgreSQL 17
-container that rejects connections without TLS and presents a certificate from a throwaway
-CA. The settings file leaves every password blank and quotes some values, and a stub `aws`
-command answers the SSM reads. The script checks that `deploy.sh` refuses the settings file
-while it is group-readable, applies `roles.sql` as a non-superuser administrator with the
-passwords in the environment, runs `deploy.sh` with `PLANNER_DOMAIN=localhost` (Caddy's
-local CA) on port 18443 (`VERIFY_HTTPS_PORT`; HTTP on 18480, `VERIFY_HTTP_PORT`), imports the
-demo as `planner_ingest` through `deploy.sh compose`, and redeploys with `--revision`. The
-rehearsal sets a one-hour refill interval for the per-client scheduling limit so that the
-limit checks are deterministic.
+Run `infrastructure/aws/verify-local.sh` with Docker running and `python3` installed. It
+creates a disposable Compose project (`planner-deploy-verify`, or `VERIFY_PROJECT`) with a
+PostgreSQL 17 container that rejects connections without TLS, presents a certificate from a
+throwaway CA, logs every statement and loads `pg_stat_statements`. The settings file leaves
+every password blank and quotes some values, and a stub `aws` command answers the SSM reads.
+The script checks that `deploy.sh` refuses the settings file while it is group-readable and
+that `roles.sql` refuses a blank verifier or a password in place of one, applies `roles.sql`
+as a non-superuser administrator with verifiers from `scram-verifier.py`, and checks that a
+second run is refused and keeps the passwords. It runs `deploy.sh` with
+`PLANNER_DOMAIN=localhost` (Caddy's local CA) on port 18443 (`VERIFY_HTTPS_PORT`; HTTP on
+18480, `VERIFY_HTTP_PORT`), imports the demo as `planner_ingest` through `deploy.sh compose`,
+and redeploys with `--revision`. The rehearsal sets a one-hour refill interval for the
+per-client scheduling limit so that the limit checks are deterministic.
 
 It then checks that follow-up commands use the deployed images, HTTPS search and schedule
 generation, that the planner container's configuration holds only `planner_app`'s
@@ -216,10 +227,11 @@ credentials and selects validate mode, that every migration was installed by
 `planner_owner`, that `planner_app` can read meeting dates and credit ranges, TLS on every
 application session, the table privileges of both roles against the table above, that
 `planner_app` cannot insert, that `planner_ingest` can neither create tables nor update
-Flyway's history, that plaintext connections are refused, that the Compose network has IPv6
-enabled, that the planner container publishes no port, that a client rotating
-`X-Forwarded-For` through Caddy still gets 429 after its burst of 30, that spoofed public
-and private `X-Forwarded-For` values do not reset the limit, that the browser headers appear
-once each on 200, 404, Tomcat's own 400, 429 and Caddy's own 413 responses, and that the
-planner page keeps the planner's policy. It removes the project and its volumes on exit.
-ECR login, real SSM access and IPv6 client addresses are not covered.
+Flyway's history, that no password appears in the server log or `pg_stat_statements`
+although both recorded `roles.sql`, that plaintext connections are refused, that the
+Compose network has IPv6 enabled, that the planner container publishes no port, that a
+client rotating `X-Forwarded-For` through Caddy still gets 429 after its burst of 30, that
+spoofed public and private `X-Forwarded-For` values do not reset the limit, that the browser
+headers appear once each on 200, 404, Tomcat's own 400, 429 and Caddy's own 413 responses,
+and that the planner page keeps the planner's policy. It removes the project and its volumes
+on exit. ECR login, real SSM access and IPv6 client addresses are not covered.

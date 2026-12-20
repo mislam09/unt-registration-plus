@@ -246,10 +246,11 @@ catalog, historical grades and listings that students save from public myUNT pag
   the catalog requests for the demo term when nothing is saved and staying off unsupported
   pages: `e2e/extension.spec.ts` in `npm run test:e2e` after `npm run build`. Unit tests in
   `npm test` cover the parser, the building directory, messages and the preview payload.
-- **Deployment configuration.** TLS-only PostgreSQL, least-privilege database roles,
-  HTTPS through Caddy, imports with the deployed settings, and redeploying the revision
-  just built through `--revision`, the rollback command, without rebuilding.
-  `infrastructure/aws/verify-local.sh` rehearses these on one machine.
+- **Deployment configuration.** TLS-only PostgreSQL, least-privilege database roles
+  created without sending their passwords to the server, HTTPS through Caddy, imports with
+  the deployed settings, and redeploying the revision just built through `--revision`, the
+  rollback command, without rebuilding. `infrastructure/aws/verify-local.sh` rehearses
+  these on one machine.
 - **Performance.** The solver, import and HTTP measurements in
   [benchmarks](benchmarks/README.md) come from `SchedulerComparisonTest` with a report path
   and `./benchmarks/run.sh`.

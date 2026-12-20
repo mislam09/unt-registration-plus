@@ -4,7 +4,8 @@
 # The script applies roles.sql as a non-superuser administrator, runs deploy.sh behind
 # Caddy's local CA, imports the demo as the ingest role through deploy.sh compose, redeploys
 # by revision, and checks HTTPS reads, schedule generation, credentials, database privileges,
-# rate limiting through the proxy and browser headers on error responses.
+# that no password reaches the database server, rate limiting through the proxy and browser
+# headers on error responses. Needs python3.
 # The disposable Compose project and its volumes are removed on exit. VERIFY_PROJECT,
 # VERIFY_HTTP_PORT and VERIFY_HTTPS_PORT choose the project name and host ports.
 set -eu
@@ -35,6 +36,7 @@ failed() {
   echo "failed: $*" >&2
   exit 1
 }
+command -v python3 >/dev/null || failed "python3 is required"
 
 admin_password=$(secret) owner_password=$(secret) app_password=$(secret) ingest_password=$(secret)
 # Passwords stay blank in the settings file, so deploy.sh must read them through "aws ssm".
@@ -113,6 +115,7 @@ services:
         install -o postgres -m 644 /tls/server.crt /tls/hba.conf /ssl/ &&
         exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/ssl/server.crt
         -c ssl_key_file=/ssl/server.key -c hba_file=/ssl/hba.conf
+        -c shared_preload_libraries=pg_stat_statements -c log_statement=all
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 2s
@@ -135,13 +138,37 @@ psql_as() (
   compose exec -T -e PGPASSWORD db psql -X -q -v ON_ERROR_STOP=1 \
     "host=db dbname=planner user=$user sslmode=verify-full sslrootcert=/tls/ca.pem" "$@"
 )
-(
-  export PGPASSWORD="$admin_password" PLANNER_OWNER_PASSWORD="$owner_password" \
-    PLANNER_APP_PASSWORD="$app_password" PLANNER_INGEST_PASSWORD="$ingest_password"
-  compose exec -T -e PGPASSWORD -e PLANNER_OWNER_PASSWORD -e PLANNER_APP_PASSWORD \
-    -e PLANNER_INGEST_PASSWORD db psql -X -q \
+# The database server logs every statement and records them in pg_stat_statements, so the
+# checks below can show that roles.sql sends it no password.
+verifier() { printf %s "$1" | python3 scram-verifier.py; }
+roles() (
+  export PGPASSWORD="$admin_password" PLANNER_OWNER_VERIFIER="$1" PLANNER_APP_VERIFIER="$2" \
+    PLANNER_INGEST_VERIFIER="$3"
+  compose exec -T -e PGPASSWORD -e PLANNER_OWNER_VERIFIER -e PLANNER_APP_VERIFIER \
+    -e PLANNER_INGEST_VERIFIER db psql -X -q \
     "host=db dbname=planner user=rds_admin sslmode=verify-full sslrootcert=/tls/ca.pem" -f - <roles.sql
 )
+# Applies roles.sql with the given verifiers and fails unless it exits with the message.
+refuses() {
+  message=$1
+  shift
+  if roles "$@" >"$work/roles.log" 2>&1; then failed "roles.sql succeeded"; fi
+  grep -q "$message" "$work/roles.log" || failed "unexpected roles.sql output: $(cat "$work/roles.log")"
+}
+owner_verifier=$(verifier "$owner_password") app_verifier=$(verifier "$app_password")
+ingest_verifier=$(verifier "$ingest_password")
+check "roles.sql refuses a blank verifier or a password"
+refuses 'to the output of scram-verifier.py' "$owner_verifier" "" "$ingest_verifier"
+refuses 'to the output of scram-verifier.py' "$owner_verifier" "$app_password" "$ingest_verifier"
+[ "$(psql_as rds_admin "$admin_password" -At -c \
+  "select count(*) from pg_roles where rolname like 'planner%'")" = 0 ] || failed "roles created"
+echo ok
+roles "$owner_verifier" "$app_verifier" "$ingest_verifier"
+check "roles.sql refuses to run again and keeps the passwords"
+refuses 'the planner roles already exist' "$(verifier "$(secret)")" "$(verifier "$(secret)")" \
+  "$(verifier "$(secret)")"
+psql_as planner_app "$app_password" -c 'select 1' >/dev/null
+echo ok
 
 revision=$(git rev-parse --short HEAD 2>/dev/null || echo local)
 echo "Running deploy.sh"
@@ -252,6 +279,19 @@ if psql_as planner_ingest "$ingest_password" -c \
   "update flyway_schema_history set success = success" 2>/dev/null; then
   failed "schema history update succeeded"
 fi
+echo ok
+check "no password reaches the database server"
+statements=$(compose exec -T db psql -X -q -At -U postgres -d postgres \
+  -c 'create extension if not exists pg_stat_statements' -c 'select query from pg_stat_statements')
+printf '%s\n' "$statements" | grep -q '^CREATE ROLE planner_app LOGIN PASSWORD' ||
+  failed "pg_stat_statements did not record roles.sql"
+server_log=$(compose logs --no-log-prefix db 2>&1)
+printf '%s\n' "$server_log" | grep -q 'statement: CREATE ROLE planner_app' || failed "roles.sql was not logged"
+for password in "$owner_password" "$app_password" "$ingest_password"; do
+  if printf '%s\n%s\n' "$statements" "$server_log" | grep -qF -e "$password"; then
+    failed "a password appears in pg_stat_statements or the server log"
+  fi
+done
 echo ok
 check "non-TLS connections are rejected"
 if PGPASSWORD=$app_password compose exec -T -e PGPASSWORD db psql -X \
