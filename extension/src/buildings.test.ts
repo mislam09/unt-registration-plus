@@ -10,7 +10,8 @@ describe('building directory', () => {
   it.each([
     ['GAB 105', 'Denton'],
     ['chem 109', 'Denton'],
-    ['MGVB 140', 'Denton'],
+    ['AUDB 112', 'Denton'],
+    ['ENV 120', 'Denton'],
     ['NTDP B185', 'Discovery Park'],
     ['NTRP B185', 'Discovery Park'],
     ['FRLD 260', 'Frisco'],
@@ -20,8 +21,19 @@ describe('building directory', () => {
   })
 
   it('leaves unknown codes and buildings at other sites unverified', () => {
-    for (const room of ['XYZ 110', 'AST1 101', 'WRLB 100', 'CHEC 200', 'NTDPX 1'])
-      expect(campus(room)).toBe(unverifiedCampus)
+    const rooms = [
+      'XYZ 110',
+      'AUD 112',
+      'EESAT 120',
+      'NTDPX 1',
+      'MGVB 140',
+      'VICT 101',
+      'AST1 101',
+      'WRLB 100',
+      'CHEC 200',
+      'NTCL 100',
+    ]
+    for (const room of rooms) expect(campus(room)).toBe(unverifiedCampus)
     expect(campus('UNT Internet Course')).toBeNull()
   })
 

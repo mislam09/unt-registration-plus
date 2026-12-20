@@ -63,9 +63,6 @@ on December 20, 2026:
   each building's mnemonic and building number.
 - UNT Facilities GIS, [Building Carto](https://services6.arcgis.com/nwPkaLXTDexHnmsW/arcgis/rest/services/Buildings_at_the_University_of_North_TexasA_WFL1/FeatureServer/27),
   the building layer of the [UNT Parking Map](https://map.unt.edu): each building number's site.
-- UNT Facilities GIS, [UNT Property Map](https://facilities.unt.edu/images/default/files/unt_properties_map.pdf)
-  (May 2024): Main Campus, Eagle Point and Mean Green Village in one panel, apart from
-  Discovery Park and the outlying sites.
 - UNT Registrar, [Fall 2025 Final Exam Schedule - Discovery Park (NTDP)](https://registrar.unt.edu/sites/default/files/fall-2025-exam-schedule-discovery-park.pdf):
   NTDP for Discovery Park.
 - UNT Registrar, [Schedule of Classes](https://registrar.unt.edu/registration/schedule-of-classes.html):
@@ -75,11 +72,13 @@ on December 20, 2026:
   (Spring 2027): FRLD rooms at Frisco Landing and FRIP rooms at Inspire Park.
 
 Denton holds each Building Information mnemonic whose building number the GIS layer places
-at Main Campus, Eagle Point or Mean Green Village. Discovery Park holds NTDP and the
-mnemonics placed at Discovery Park. FRLD is Frisco. FRIP is Inspire Park, so the travel
-buffer applies between it and Frisco Landing, and the campus filter finds those rooms under
-Inspire Park, not Frisco. Buildings at other sites, such as the Rafes Urban Astronomy Center
-(AST1, AST2) or CHEC, and codes these sources do not list show “Campus unverified”.
+at Main Campus. Discovery Park holds NTDP and the mnemonics placed at Discovery Park. FRLD
+rooms are Frisco and FRIP rooms are Inspire Park, so the travel buffer applies between FRIP
+rooms and FRLD rooms, and the campus filter finds FRIP rooms under Inspire Park, not Frisco.
+Any other code shows “Campus unverified”. That includes buildings the GIS layer places at
+other sites, such as MGVB at Mean Green Village, VICT at Eagle Point and AST1 at the Rafes
+Urban Astronomy Center, listed buildings it does not place, such as NTCL and CHEC, and codes
+that are not mnemonics in these sources, such as AUD and EESAT, the GIS common name of ENV.
 
 ## Data handling
 
