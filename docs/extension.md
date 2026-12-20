@@ -117,12 +117,16 @@ reads them as spaces, except line breaks, which separate the entries of a field 
 rooms, instructors, meeting patterns and date ranges. Without the API, you can still save
 listings and use myUNT.
 
-The controls live in a closed shadow root under a randomly named host. They respond
-only to trusted input events and stop those events from bubbling up to myUNT. The page
-can still observe focus, pointer movement, keystrokes during event capture and changes
-in panel size. It can also hide or move the host. The panel text is unselectable. Browser
-find can still match displayed phrases, so the saved-listing date and prior save state
-are rendered as generated content. A save on the current page shows a visible confirmation.
+The controls live in a closed shadow root. Each time the panel is built, its host gets a
+new random name, so the page cannot define that element in advance and reach the root.
+The controls respond only to trusted input events and stop those events from bubbling up
+to myUNT.
+The page can still observe focus, pointer movement, keystrokes during event capture and
+changes in panel size. It can also hide or move the host. The panel text is unselectable.
+Browser find can still match displayed phrases, so the saved-listing date and prior save
+state are rendered as generated content. Their line always takes the space of a saved
+date, so the panel's size does not reveal them. A save on the current page shows a visible
+confirmation.
 
 A history request sends a public course code. For a captured schedule the browser replaces
 course and section identifiers with request-local ordinals. The solver receives meeting

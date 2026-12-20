@@ -11,6 +11,8 @@ import { creditText } from '../../shared/credits'
 // Unselectable text keeps a page script from reading the panel through a text selection, which
 // window.find and Selection.modify can otherwise extend into a closed shadow root. window.find still
 // matches displayed text, so the saved state is drawn as generated content, which it does not search.
+// The page can measure the host, so that line always reserves the space of a saved date in its
+// widest form, drawn hidden in the same grid cell.
 const css = `
 :host {display:block;position:relative;z-index:1}
 .bar {display:flex;align-items:center;flex-wrap:wrap;gap:6px;font:13px/1.4 system-ui,sans-serif;color:#183b30;padding:5px 0;-webkit-user-select:none;user-select:none}
@@ -30,10 +32,18 @@ b {margin-right:6px}
 .details b {margin-right:3px}
 .details a {color:#075d48;text-decoration:underline}
 .details p {margin:4px 0 0;color:#36564b}
+.drawn {display:grid;font-variant-numeric:tabular-nums}
+.drawn::before,.drawn::after {grid-area:1/1}
+.drawn::before {content:attr(data-size);visibility:hidden}
 .drawn::after {content:attr(data-text)}
 `
 
 type Click = { nativeEvent: Event }
+
+const savedOn = (date: Date) =>
+  'Saved on this device · snapshot dated ' + date.toLocaleDateString() + '.'
+// Two-digit months and days, with tabular digits, give the widest date.
+const widestSaved = savedOn(new Date(2000, 11, 28))
 
 function Enrichment({
   code,
@@ -178,12 +188,9 @@ function Enrichment({
             <p
               className="drawn"
               data-text={
-                details.saved
-                  ? 'Saved on this device · snapshot dated ' +
-                    new Date(details.saved).toLocaleDateString() +
-                    '.'
-                  : 'Not saved on this device yet.'
+                details.saved ? savedOn(new Date(details.saved)) : 'Not saved on this device yet.'
               }
+              data-size={widestSaved}
             />
           )}
         </div>
@@ -195,9 +202,6 @@ function Enrichment({
 type Anchor = HTMLElement | 'options'
 type Mount = { signature: string; host: HTMLElement; root: Root }
 const mounts = new Map<Anchor, Mount>()
-// A custom element the page defined before the host was created would construct it and could reach
-// even a closed root through ElementInternals, so each load gives the host a name the page cannot know.
-const tag = 'unt-planner-' + crypto.randomUUID()
 // Presses, releases and clicks end at the panel, so myUNT's row and document handlers neither act on
 // them nor observe them without a capture-phase listener.
 const contained = (
@@ -251,7 +255,10 @@ function refresh() {
     }
     existing?.root.unmount()
     existing?.host.remove()
-    const host = document.createElement(tag)
+    // A custom element the page defined before the host was created would construct it and could
+    // reach even a closed root through ElementInternals. The page learns each host's name once it is
+    // inserted, so every host gets a new name.
+    const host = document.createElement('unt-planner-' + crypto.randomUUID())
     // A closed root keeps the panel's nodes and text out of the DOM that page scripts read.
     const shadow = host.attachShadow({ mode: 'closed' })
     for (const type of contained)

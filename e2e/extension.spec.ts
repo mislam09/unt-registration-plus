@@ -335,16 +335,88 @@ test('keeps the closed root from a page that defines the host element first', as
   await ui.click('Save 3 options')
   await expect.poll(ui.status).toBe('Saved on this device.')
   const history = 'Grade history for CSCE 1030'
-  await ui.click(history)
-  await expect.poll(async () => (await ui.state(history))?.expanded).toBe(true)
-  const roots = await page.evaluate(() =>
-    (window as unknown as { internals: ElementInternals[] }).internals.map(
-      (i) => i.shadowRoot?.mode ?? null,
-    ),
+  const open = async () => {
+    await ui.click(history)
+    await expect.poll(async () => (await ui.state(history))?.expanded).toBe(true)
+  }
+  // Each change rebuilds the panel in a new host after the page has defined the earlier hosts' names.
+  const rebuild = async (change: () => Promise<unknown>) => {
+    const before = (await ui.state(history))!.node
+    await change()
+    await expect.poll(async () => (await ui.state(history))?.node ?? before).not.toBe(before)
+    await open()
+  }
+  // Reads through the internals of every host the page constructed or upgraded, as the page could.
+  const unreadable = async (hosts: number) => {
+    const roots = await page.evaluate(() =>
+      (window as unknown as { internals: ElementInternals[] }).internals.map((i) =>
+        i.shadowRoot
+          ? [
+              i.shadowRoot.textContent,
+              ...[...i.shadowRoot.querySelectorAll('[data-text]')].map((e) =>
+                e.getAttribute('data-text'),
+              ),
+            ].join(' ')
+          : null,
+      ),
+    )
+    expect(roots.length).toBeGreaterThanOrEqual(hosts)
+    expect(roots).toEqual(roots.map(() => null))
+  }
+  await open()
+  await rebuild(() =>
+    page.locator('[aria-expanded]').evaluate((e) => e.setAttribute('aria-expanded', 'true')),
   )
-  // The page upgraded the host after the root was attached, so its internals expose no root.
-  expect(roots.length).toBeGreaterThan(0)
-  expect(roots).toEqual(roots.map(() => null))
+  await rebuild(() =>
+    page.evaluate(() => {
+      for (const seats of document.querySelectorAll('span[id^="SSR_CLSRCH_F_WK_SSR_DESCR50_"]'))
+        if (seats.textContent === 'Open Seats 4 of 20') seats.textContent = 'Open Seats 5 of 20'
+    }),
+  )
+  await expect
+    .poll(ui.spoken)
+    .toContain(
+      'Saved on this device · snapshot dated ' +
+        (await page.evaluate(() => new Date().toLocaleDateString())) +
+        '.',
+    )
+  // The page upgraded each host after its root was attached, so no internals expose a root.
+  await unreadable(3)
+
+  await fixture(search, 'search', (body) => probe + body)
+  await open()
+  await rebuild(() =>
+    page.evaluate(() => {
+      const li = document.querySelector('li')!
+      const next = li.cloneNode(true) as HTMLElement
+      for (const e of next.querySelectorAll('*')) if (e.localName.startsWith('unt-planner-')) e.remove()
+      li.replaceWith(next)
+    }),
+  )
+  await expect.poll(ui.status).toMatch(/outcomes|No verified grade/)
+  await unreadable(2)
+})
+
+test('keeps the panel the same size whether or not the course is saved', async () => {
+  // At 320 px the saved-state sentence wraps, and the page can measure the host.
+  await page.setViewportSize({ width: 320, height: 800 })
+  const ui = injected(page)
+  const history = 'Grade history for CSCE 1030'
+  const height = async (state: string) => {
+    await fixture(detail, 'class-options')
+    await ui.click(history)
+    await expect.poll(ui.spoken).toContainEqual(expect.stringContaining(state))
+    return page.evaluate(
+      () =>
+        [...document.querySelectorAll('*')]
+          .find((e) => e.localName.startsWith('unt-planner-'))!
+          .getBoundingClientRect().height,
+    )
+  }
+  const unsaved = await height('Not saved on this device yet.')
+  await ui.click('Save 3 options')
+  await expect.poll(ui.status).toBe('Saved on this device.')
+  expect(await height('Saved on this device · snapshot dated')).toBe(unsaved)
 })
 
 test('preserves public options offline and opens the right term with a real solver', async () => {
