@@ -310,6 +310,71 @@ test('opens the demo catalog term when nothing is saved and loads it from the AP
   expect(sent).not.toContain('POST /api/v1/schedules/preview')
 })
 
+test('schedules first- and second-half sections at the same time through preview', async () => {
+  const previews: string[] = []
+  context.on('request', (request) => {
+    if (request.url().endsWith('/schedules/preview')) previews.push(request.postData()!)
+  })
+  // Sections 081 (Jan 11 – Mar 5) and 082 (Mar 8 – May 7) both meet Tue / Thu 10:00–11:50 AM.
+  await fixture(detail, 'class-sessions')
+  await page.getByRole('button', { name: 'Save 3 options' }).click()
+  await expect(page.getByRole('status')).toContainText('Saved on this device')
+  const opened = context.waitForEvent('page')
+  await page.getByRole('button', { name: 'Open planner' }).click()
+  const planner = await opened
+  await fixture(detail, 'class-sessions', (body) =>
+    body.replaceAll('CSCE 1030', 'CSCE 1040').replaceAll('Class Nbr 920', 'Class Nbr 930'),
+  )
+  await page.getByRole('button', { name: 'Save 3 options' }).click()
+  await expect(page.getByRole('status')).toContainText('Saved on this device')
+  await page.getByRole('button', { name: 'Open planner' }).click()
+  await expect(planner.getByRole('button', { name: 'Remove CSCE 1040' })).toBeVisible()
+  const dialog = planner.getByRole('dialog')
+  const pin = async (code: string, number: string) => {
+    await planner.getByRole('button', { name: new RegExp('Inspect ' + code) }).click()
+    await dialog.getByRole('button', { name: 'Pin section ' + number }).click()
+    await dialog.getByRole('button', { name: 'Close' }).click()
+  }
+  await pin('CSCE 1030', '081')
+  await pin('CSCE 1040', '082')
+  for (const name of [
+    /^CSCE 1030 · Section 081 · Tuesday · 10:00–11:50 AM · Jan 11 – Mar 5 /,
+    /^CSCE 1040 · Section 082 · Tuesday · 10:00–11:50 AM · Mar 8 – May 7 /,
+  ])
+    await expect(planner.getByRole('button', { name })).toBeVisible()
+  await expect(planner.locator('.option-bar b')).toHaveText('Option 1 of 1')
+  await expect(planner.locator('.option-bar .summary')).toContainText('(averaged over the term’s weeks)')
+  const body = previews.at(-1)!
+  expect(body).not.toMatch(/2027|CSCE|9200|9300/)
+  // Offset 0 is the Monday of the earliest meeting date, January 11.
+  type Group = { slots: { times: { from?: number; to?: number }[] }[] }
+  const offsets = JSON.parse(body).groups.map((group: Group) =>
+    group.slots.map((slot) => slot.times.map((time) => [time.from, time.to])),
+  )
+  const term = [0, 116],
+    first = [0, 53],
+    second = [56, 116]
+  expect(offsets).toEqual([
+    [
+      [term, term],
+      [first, first],
+      [second, second],
+    ],
+    [
+      [term, term],
+      [first, first],
+      [second, second],
+    ],
+  ])
+
+  // Sections in the same half still conflict.
+  await pin('CSCE 1040', '081')
+  await expect(planner.getByRole('heading', { name: 'No compatible schedule' })).toBeVisible()
+  await expect(
+    planner.getByText('CSCE 1030 and CSCE 1040 overlap in every combination of eligible options.'),
+  ).toBeVisible()
+})
+
 test('never injects outside the supported page paths', async () => {
   await fixture(directory + 'UNSUPPORTED.GBL', 'class-options')
   await expect(page.locator('tr')).toHaveCount(3)

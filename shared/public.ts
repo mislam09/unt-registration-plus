@@ -216,21 +216,42 @@ export function filterLocal(courses: Course[], given: Filters, offset: number): 
   return { items: result.slice(offset, offset + 12), hasMore: result.length > offset + 12 }
 }
 
+const dayLength = 86400000
+
+/**
+ * Inclusive day offsets of each dated meeting, counted from the Monday on or before the earliest
+ * meeting date so that offsets keep their weekdays without revealing calendar dates.
+ */
+function dayOffsets(courses: Course[]): (meeting: Meeting) => { from?: number; to?: number } {
+  const dated = courses.flatMap((c) => c.sections.flatMap((s) => s.meetings)).filter((m) => m.starts)
+  if (!dated.length) return () => ({})
+  const first = Math.min(...dated.map((m) => Date.parse(m.starts!)))
+  const monday = first - ((new Date(first).getUTCDay() + 6) % 7) * dayLength
+  const offset = (iso: string) => (Date.parse(iso) - monday) / dayLength
+  // The API accepts offsets up to 400. A longer span, which no term has, is scheduled as if every
+  // meeting ran all term, which can only add conflicts.
+  if (dated.some((m) => offset(m.ends!) > 400)) return () => ({})
+  return ({ starts, ends }: Meeting) =>
+    starts && ends ? { from: offset(starts), to: offset(ends) } : {}
+}
+
 export async function preview(courses: Course[], prefs: Preferences, signal: AbortSignal) {
   const classes = courses.flatMap((course) => course.sections.map((section) => section.classNumber))
   const zones = new Map<string, number>()
   const id = (number: string) => classes.indexOf(number) + 1
+  const dates = dayOffsets(courses)
   const groups = courses.map((course) => ({
     slots: course.sections.map((section) => ({
       id: id(section.classNumber),
       preferred: section.instructors.some((i) => prefs.preferredInstructors.includes(i.id)),
       open: section.status === 'Open',
       timing: section.timing,
-      times: section.meetings.map(({ day, start, end, campus }) => {
+      times: section.meetings.map((meeting) => {
+        const { day, start, end, campus } = meeting
         // An unverified building may stand beside the previous room, so it gets no hard buffer.
         const zone = campus === unverifiedCampus ? null : campus
         if (zone && !zones.has(zone)) zones.set(zone, zones.size + 1)
-        return { day, start, end, zone: zone ? zones.get(zone) : 0 }
+        return { day, start, end, zone: zone ? zones.get(zone) : 0, ...dates(meeting) }
       }),
     })),
     options: course.options.map((bundle) => bundle.map(id)),

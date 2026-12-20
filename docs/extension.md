@@ -48,11 +48,11 @@ them in order. Dates that cannot be read, or a range without the meeting's weekd
 left unknown. The planner shows a meeting's dates wherever its times appear unless they
 match the term's dates. A captured term runs from the earliest to the latest captured
 meeting date once every timed meeting has dates. Its calendar export then repeats each
-meeting through its own dates; until then, captured schedules export text only. Schedule
-generation still treats every meeting as weekly for the entire term, so sessions in
-different parts of the term that meet at the same time are reported as conflicts. Check
-short sessions, online requirements, campus changes and seat counts in the official
-listing. The adapter is not verified on authenticated pages.
+meeting through its own dates; until then, captured schedules export text only. Schedules
+use each meeting's dates, so sessions in different parts of the term can meet at the same
+time, and a meeting with unknown dates counts as meeting all term. Check short sessions,
+online requirements, campus changes and seat counts in the official listing. The adapter
+is not verified on authenticated pages.
 
 ### Building directory
 
@@ -96,10 +96,13 @@ save listings and use myUNT.
 A history request sends a public course code. For a captured schedule the browser replaces
 course and section identifiers with request-local ordinals. The solver receives meeting
 intervals, anonymous campus groups, open and preference flags, compatibility and user
-constraints. Instructor names, rooms, meeting dates, term, titles and class numbers stay
-local. The web catalog instead uses server-side offering codes. External instructor links
-open only on request. Removing a listing in the popup and clearing its term in the planner
-are separate actions. Uninstalling clears the extension's local data.
+constraints. A dated meeting's dates are sent as day counts from the Monday on or before
+the earliest meeting date. If a date lies more than 400 days after that Monday, the API's
+limit, no day counts are sent and every meeting counts as meeting all term. Instructor
+names, rooms, calendar dates, term, titles and class numbers stay local. The web catalog
+instead uses server-side offering codes. External instructor links open only on request.
+Removing a listing in the popup and clearing its term in the planner are separate actions.
+Uninstalling clears the extension's local data.
 
 ## Verification
 

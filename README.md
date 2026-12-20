@@ -141,8 +141,9 @@ ordered, lie within the term and include at least one date on the meeting's week
 errors name the class number. Omitted dates, or dates equal to the term's, mean the whole
 term and are stored as null, so a snapshot that repeats the term's dates imports as the
 same snapshot. A section's meetings on one weekday must not overlap, even in different
-date ranges. Schedule generation does not use these dates yet and treats every meeting
-as weekly for the whole term.
+date ranges. Schedule generation reports a conflict only between meetings held on a shared
+date and averages plan scores over the term, as the
+[API reference](docs/api.md#generate-schedules) describes.
 
 The `demo`, `catalog` and `grades` commands print a JSON summary on stdout, and `example`
 prints the input format. Progress and errors go to stderr. A catalog summary counts

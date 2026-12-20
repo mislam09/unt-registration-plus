@@ -2,7 +2,7 @@
 import { expect, it, vi, afterEach } from 'vitest'
 import { collections, filterLocal, listings, preview, storageKey, validCapture } from './public'
 import type { Capture } from './public'
-import type { Course, Filters, Meeting, Section } from './model'
+import type { Course, Filters, Meeting, Section, Term } from './model'
 import { initial } from '../frontend/src/state'
 import { readCourse } from '../extension/src/parser'
 import grid from '../extension/fixtures/class-options.html?raw'
@@ -46,6 +46,62 @@ it('sends seat state, asynchronous timing and travel groups for verified campuse
   const zones = group.slots.flatMap((s: { times: { zone: number }[] }) => s.times.map((t) => t.zone))
   // An unverified building may stand beside a listed one, so it gets no hard travel buffer.
   expect(zones).toEqual([1, 1, 0, 0, 1])
+})
+it('sends meeting dates only as day offsets from the Monday on or before the earliest one', async () => {
+  const dated = (day: number, starts: string | null, ends: string | null) => ({
+    ...meetings([day, 780, 940, 'Denton'])[0],
+    starts,
+    ends,
+  })
+  const older = meetings([5, 600, 650, null])[0] as Partial<Meeting>
+  delete older.starts
+  delete older.ends
+  const listed = (shift: number) => {
+    const date = (iso: string) => new Date(Date.parse(iso) + shift * 86400000).toISOString().slice(0, 10)
+    return [
+      course('ZZ 1', [
+        section('801', 'In person', [dated(3, date('2027-01-13'), date('2027-03-03'))]),
+        section('802', 'In person', [dated(1, date('2027-03-15'), date('2027-05-03'))]),
+      ]),
+      course('ZZ 2', [
+        section('001', 'In person', [dated(2, null, null), older as Meeting]),
+        section('002', 'In person', [dated(4, date('2027-01-14'), date('2027-05-06'))]),
+      ]),
+    ]
+  }
+  const sent = async (courses: Course[]) => {
+    const fetch = vi.fn().mockResolvedValue(Response.json({ reasons: [], plans: [], truncated: false }))
+    vi.stubGlobal('fetch', fetch)
+    await preview(courses, initial({ kind: 'public' } as Term).prefs, new AbortController().signal)
+    return fetch.mock.calls[0][1].body as string
+  }
+  const body = await sent(listed(0))
+  expect(body).not.toMatch(/2027|2028|starts|ends/)
+  const times = JSON.parse(body).groups.map((g: { slots: { times: object[] }[] }) =>
+    g.slots.map((s) => s.times),
+  )
+  // Offset 0 is Monday, January 11, so every offset keeps its meeting's weekday.
+  expect(times).toEqual([
+    [
+      [{ day: 3, start: 780, end: 940, zone: 1, from: 2, to: 51 }],
+      [{ day: 1, start: 780, end: 940, zone: 1, from: 63, to: 112 }],
+    ],
+    [
+      [
+        { day: 2, start: 780, end: 940, zone: 1 },
+        { day: 5, start: 600, end: 650, zone: 0 },
+      ],
+      [{ day: 4, start: 780, end: 940, zone: 1, from: 3, to: 115 }],
+    ],
+  ])
+  // The same listing a year of whole weeks later sends the same request.
+  expect(await sent(listed(364))).toBe(body)
+  // Offsets above the API's limit of 400 are never sent; every meeting then counts as all term.
+  const long = listed(0)
+  long[1].sections[1].meetings[0].ends = '2028-02-16'
+  expect(await sent(long)).not.toMatch(/"from"|"to"/)
+  long[1].sections[1].meetings[0].ends = '2028-02-15'
+  expect(JSON.parse(await sent(long)).groups[1].slots[1].times[0]).toMatchObject({ from: 3, to: 400 })
 })
 it('skips malformed or misfiled listings instead of failing every reader', () => {
   document.body.innerHTML = grid
