@@ -97,12 +97,14 @@ browser / extension ──HTTPS──▶ EC2: Caddy :443 ──▶ planner :8080
 ## Updates and rollback
 
 Run `git pull && infrastructure/aws/deploy.sh`. Each deployment runs the migration step
-before replacing the running planner, so a failed migration leaves the previous container
-serving. Earlier images stay on the host under their commit tags, so
-`./deploy.sh --revision OLDSHA` rolls back without rebuilding. An older image validates
-against a schema with newer migrations, but Flyway migrations only move forward, so roll
-back across an incompatible schema change by restoring an RDS snapshot taken before the
-deployment. To migrate without deploying, run `./deploy.sh compose --profile tools run --rm migrate`.
+before replacing the running planner. The step applies all pending migrations in one
+transaction, so if one fails, none of them is applied and the previous container keeps
+serving the schema it was built for. Earlier images stay on the host under their commit
+tags, so `./deploy.sh --revision OLDSHA` rolls back without rebuilding. An older image
+validates against a schema with newer migrations, but Flyway migrations only move forward,
+so roll back across an incompatible schema change by restoring an RDS snapshot taken before
+the deployment. To migrate without deploying, run
+`./deploy.sh compose --profile tools run --rm migrate`.
 
 Images built before the planner had a `migrate` command ignore that argument and start the
 web server, so the migration step would never finish. They lack the image label
@@ -165,9 +167,10 @@ Then run `verify-local.sh` and deploy.
 | `planner_ingest` | `ingest`, run by an operator   | `SELECT`, `INSERT`, `UPDATE`, `DELETE` on every table except Flyway's history, which it can only read; 4 connections; 10 min statement timeout |
 
 New tables get these privileges through default privileges for `planner_owner`. Those
-would also let `planner_ingest` rewrite Flyway's history table, so after every migration the
-planner revokes every privilege except `SELECT` on that table from roles other than its
-owner. Generated keys are identity columns, which need no grants on their sequences.
+would also let `planner_ingest` rewrite Flyway's history table, so after every migration
+run, including one that fails, the planner revokes every privilege except `SELECT` on that
+table from roles other than its owner. Generated keys are identity columns, which need no
+grants on their sequences.
 
 ### Secrets
 

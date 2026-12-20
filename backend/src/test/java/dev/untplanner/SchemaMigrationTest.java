@@ -5,6 +5,7 @@ import org.flywaydb.core.api.exception.FlywayValidateException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
@@ -13,6 +14,9 @@ import org.springframework.boot.web.context.WebServerApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import javax.sql.DataSource;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -25,6 +29,7 @@ class SchemaMigrationTest {
     private static final String PROBE = "schema_migration_probe";
     @Autowired JdbcTemplate db;
     @Autowired DataSource dataSource;
+    @TempDir Path failing;
 
     @BeforeEach
     @AfterEach
@@ -89,6 +94,37 @@ class SchemaMigrationTest {
         PlannerApplication.migrate(inProbe()).close();
         assertThat(publicPrivileges("flyway_schema_history")).containsExactly("SELECT");
         assertThat(publicPrivileges("offering")).containsExactly("DELETE", "INSERT", "SELECT", "TRUNCATE", "UPDATE");
+    }
+
+    /** Adds a migration after the last real one that fails once it has created a table. */
+    private String[] withFailingMigration() throws IOException {
+        Files.writeString(failing.resolve("V900__fails.sql"), "create table probe_failed (id int);\nselect 1 / 0;\n");
+        return inProbe("--spring.flyway.locations=classpath:db/migration,filesystem:" + failing.toAbsolutePath());
+    }
+
+    @Test
+    void aFailedMigrationStillLeavesOnlyTheOwnerWritingTheSchemaHistory() throws IOException {
+        db.execute("create schema " + PROBE);
+        db.execute("alter default privileges in schema " + PROBE
+                + " grant select, insert, update, delete, truncate on tables to public");
+        var args = withFailingMigration();
+        assertThatThrownBy(() -> PlannerApplication.migrate(args).close()).rootCause()
+                .hasMessageContaining("division by zero");
+        assertThat(publicPrivileges("flyway_schema_history")).containsExactly("SELECT");
+    }
+
+    @Test
+    void aFailedMigrationAppliesNoneOfTheMigrationsPendingWithIt() throws IOException {
+        db.execute("create schema " + PROBE);
+        int pending = probe().info().pending().length;
+        assertThat(pending).isPositive();
+        var args = withFailingMigration();
+        assertThatThrownBy(() -> PlannerApplication.migrate(args).close()).rootCause()
+                .hasMessageContaining("division by zero");
+        assertThat(probe().info().applied()).isEmpty();
+        assertThat(probe().info().pending()).hasSize(pending);
+        assertThat(db.queryForObject("select to_regclass(?) is null and to_regclass(?) is null", Boolean.class,
+                PROBE + ".offering", PROBE + ".probe_failed")).isTrue();
     }
 
     @Test

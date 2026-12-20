@@ -36,14 +36,15 @@ class SchemaMigration {
     /**
      * Default privileges that let an import role write every new table also cover Flyway's
      * history table, which would let that role change which migrations count as applied. After
-     * each migration, only the table's owner keeps any privilege other than SELECT on it.
+     * each migration run, including one that fails, only the table's owner keeps any privilege
+     * other than SELECT on it.
      */
     @Bean
     Callback schemaHistoryOwnerOnly() {
         return new Callback() {
             @Override
             public boolean supports(Event event, Context context) {
-                return event == Event.AFTER_MIGRATE;
+                return event == Event.AFTER_MIGRATE || event == Event.AFTER_MIGRATE_ERROR;
             }
 
             @Override

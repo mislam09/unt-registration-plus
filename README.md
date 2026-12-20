@@ -272,7 +272,9 @@ catalog, historical grades and listings that students save from public myUNT pag
   created without sending their passwords to the server, HTTPS through Caddy, imports with
   the deployed settings, and redeploying through `--revision`, the rollback command,
   without rebuilding, both the revision just built and an image without the `migrate`
-  command. `infrastructure/aws/verify-local.sh` rehearses these on one machine.
+  command. `infrastructure/aws/verify-local.sh` rehearses these on one machine. A failed
+  migration run applies none of its pending migrations and leaves Flyway's history
+  writable only by its owner: `SchemaMigrationTest` in `./mvnw verify`.
 - **Performance.** The solver, import and HTTP measurements in
   [benchmarks](benchmarks/README.md) come from `SchedulerComparisonTest` with a report path
   and `./benchmarks/run.sh`.
