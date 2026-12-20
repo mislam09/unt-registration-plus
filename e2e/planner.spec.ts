@@ -886,6 +886,8 @@ test('offers grade history recorded under an identical instructor name in real t
     ' The counts below cover the chosen semester. The match is by name only, so these records may belong to a different person.'
   await link('001').click()
   await expect(dialog.getByRole('button', { name: 'Grade history', pressed: true })).toBeVisible()
+  // The link leaves the page, so focus moves to the note that says what is now shown.
+  await expect(dialog.getByRole('note')).toBeFocused()
   await expect(dialog.getByRole('note')).toHaveText(
     'Grades are recorded under “Avery Reed” for Fall 2018 and Spring 2018.' + caveat,
   )
@@ -904,7 +906,9 @@ test('offers grade history recorded under an identical instructor name in real t
   await expect(heading(5)).toBeVisible()
 
   await dialog.getByRole('button', { name: 'Sections' }).click()
-  await link('002').click()
+  await link('002').focus()
+  await page.keyboard.press('Enter')
+  await expect(dialog.getByRole('note')).toBeFocused()
   await expect(semester).toHaveValue('2018 Spring')
   await expect(instructor).toHaveValue('Kai Nguyen')
   await expect(heading(10)).toBeVisible()

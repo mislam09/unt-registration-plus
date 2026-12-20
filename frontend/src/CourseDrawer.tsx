@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, ExternalLink, MapPin, Pin, Plus, UsersRound, X } from 'lucide-react'
 import type { Course, History, Plan, Term } from '../../shared/model'
 import { api } from '../../shared/api'
@@ -11,7 +11,7 @@ import { times, instructorNames, knownMode, locations, seatSummary } from './Wee
 
 /**
  * Grade outcomes by semester and recorded instructor. `focus` opens the records of one name,
- * which grade files may spell differently.
+ * which grade files may spell differently, and takes keyboard focus to say what is shown.
  */
 function Distribution({ records, focus = [] }: { records: History[]; focus?: string[] }) {
   const periods = [...new Set(records.map((r) => r.period))]
@@ -25,6 +25,8 @@ function Distribution({ records, focus = [] }: { records: History[]; focus?: str
     (label) =>
       '“' + label + '” for ' + listed(periods.filter((p) => recorded(label, p)).map(periodLabel)),
   )
+  const note = useRef<HTMLParagraphElement>(null)
+  useEffect(() => note.current?.focus(), [])
   const cohort = records.filter((r) => r.period === period)
   const rows = cohort.filter((r) => !name || r.instructor === name)
   const totals = new Map<string, number>()
@@ -42,7 +44,7 @@ function Distribution({ records, focus = [] }: { records: History[]; focus?: str
   return (
     <section className="history">
       {following && (
-        <p className="name-note" role="note">
+        <p className="name-note" role="note" tabIndex={-1} ref={note}>
           Grades are recorded under {where.join(' and under ')}. The counts below cover the chosen
           semester. The match is by name only, so these records may belong to a different person.
         </p>
