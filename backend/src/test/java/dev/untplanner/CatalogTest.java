@@ -42,7 +42,8 @@ class CatalogTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"q=zz1","q=logic","q=Alex","q=200","instructor=pat","mode=Hybrid",
-            "subject=zz&day=2&from=600&to=850","status=Open&credits=3","credits=3","credits=3.00"})
+            "subject=zz&day=2&from=600&to=850","status=Open&credits=3","credits=3","credits=3.00",
+            "credits=300E-2"})
     void findsMatchingCourseAndKeepsTheBundle(String query) throws Exception {
         http.perform(get(URI.create("/api/v1/courses?term=fixture&" + query)))
                 .andExpect(status().isOk())
@@ -85,6 +86,13 @@ class CatalogTest {
         http.perform(get(URI.create("/api/v1/courses?term=fixture&" + query))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[*].matches[*]").value(
                         equalTo(classes == null ? List.of() : List.of(classes.split(" ")))));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"credits=0", "credits=0e-20000", "credits=0E-16384", "credits=0E%2B5000"})
+    void zeroCreditsInAnyNotationMatchNothing(String query) throws Exception {
+        http.perform(get(URI.create("/api/v1/courses?term=fixture&" + query)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
     }
 
     @Test

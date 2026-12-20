@@ -5,6 +5,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.RoundingMode;
 import java.util.*;
 
 import static dev.untplanner.catalog.Course.*;
@@ -51,7 +52,8 @@ public class Catalog {
                      and s.course_code in (
                         select course_code from offering where term_id=:term and credits=:credits)
                     """);
-            params.put("credits", filters.credits());
+            // Validation allows one decimal place, but zero can arrive with a scale PostgreSQL rejects.
+            params.put("credits", filters.credits().setScale(1, RoundingMode.UNNECESSARY));
         }
         if (filters.instructor() != null) {
             where.append("""
