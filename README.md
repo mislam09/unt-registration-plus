@@ -250,8 +250,8 @@ catalog, historical grades and listings that students save from public myUNT pag
   explanations as exhaustive enumeration on 464 seeded synthetic inputs and on 300 more
   with part-of-term meetings (`SchedulerComparisonTest`). `SchedulerTest` covers conflict
   rules, the documented weights, bound totals, truncation and explanations, and
-  `PartTermTest` covers conflicts by date and scores weighted by each weekday's dates,
-  which other sections' date ranges leave unchanged.
+  `PartTermTest` covers conflicts by date, scores weighted by each weekday's dates, which
+  other sections' date ranges leave unchanged, and spans taken from meeting dates.
   `ScheduleApiTest`, `ClientLimitsTest`, `ForwardedClientTest`, `DefaultLimitsTest` and
   `ConfiguredLimitsTest` cover request validation and rate limits. All run in
   `./mvnw verify`.

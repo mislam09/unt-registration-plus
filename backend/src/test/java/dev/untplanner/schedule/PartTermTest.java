@@ -251,6 +251,30 @@ class PartTermTest {
     }
 
     @Test
+    void derivedSpansRunToTheLatestEndAndHoldEveryWeekday() {
+        // The meeting that starts last is not the one that ends last.
+        var late = dated(2, 700, 760, 49, 51);
+        var term = dated(1, 600, 660, 0, 111);
+        var sixteenWeeks = Segments.of(null, null, List.of(late, term));
+        assertThat(List.of(sixteenWeeks.scale(), sixteenWeeks.activeWeight(term), sixteenWeeks.activeWeight(late)))
+                .containsExactly(16L, 16L, 1L);
+
+        // A lone Saturday holds no Monday, so the span runs a week and an undated Monday counts.
+        var saturday = dated(6, 600, 660, 5, 5);
+        var monday = weekly(1, 480, 540);
+        var week = Segments.of(null, null, List.of(saturday, monday));
+        assertThat(List.of(week.count(), week.scale(), week.activeWeight(saturday), week.activeWeight(monday)))
+                .containsExactly(2, 1L, 1L, 1L);
+        var prefs = window(540, true);
+        var plan = Scheduler.solve(List.of(course("A", section("1", monday)), course("B", section("2", saturday))),
+                prefs, 1).plans().getFirst();
+        var undated = Scheduler.solve(List.of(course("A", section("1", monday)),
+                course("B", section("2", weekly(6, 600, 660)))), prefs, 1).plans().getFirst();
+        assertThat(plan).isEqualTo(undated);
+        assertThat(List.of(plan.penalty(), plan.outsideMinutes(), plan.days())).containsExactly(270, 60, 2);
+    }
+
+    @Test
     void manyDistinctRangesAreRejected() {
         var weeks = new ArrayList<Meeting>();
         for (int w = 0; w <= Segments.MAX; w++) weeks.add(dated(1, 600, 660, 7 * w, 7 * w + 6));

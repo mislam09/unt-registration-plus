@@ -45,8 +45,9 @@ final class Segments {
 
     /**
      * Splits the inclusive span from {@code starts} to {@code ends}. Null dates take the span from
-     * the earliest dated meeting to the latest, and without dated meetings there is one weekly
-     * segment. Every meeting later scored must be among {@code meetings}.
+     * the earliest dated meeting to the latest, lengthened to seven days if shorter, and without
+     * dated meetings there is one weekly segment. Every meeting later scored must be among
+     * {@code meetings}.
      */
     static Segments of(LocalDate starts, LocalDate ends, Collection<Meeting> meetings) {
         if (starts == null) {
@@ -56,6 +57,8 @@ final class Segments {
                 if (ends == null || m.ends().isAfter(ends)) ends = m.ends();
             }
             if (starts == null) return WEEK;
+            // Undated meetings run all term, which holds every weekday, so a derived span must too.
+            if (ends.isBefore(starts.plusDays(6))) ends = starts.plusDays(6);
         }
         long first = starts.toEpochDay(), last = ends.toEpochDay();
         if (first > last) throw new IllegalArgumentException("Invalid term dates");

@@ -182,6 +182,11 @@ class ScheduleApiTest {
                         time(1, 480, 540, ""), time(5, 600, 660, ""))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.plans[0].outsideMinutes").value(60))
                 .andExpect(jsonPath("$.plans[0].penalty").value(120));
+        // Offset 5 is a Saturday. The span then runs a week, so the undated Monday class counts.
+        http.perform(post("/api/v1/schedules/preview").contentType("application/json").content(preview(
+                        time(1, 480, 540, ""), time(6, 600, 660, ",\"from\":5,\"to\":5"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.plans[0].outsideMinutes").value(60))
+                .andExpect(jsonPath("$.plans[0].penalty").value(120)).andExpect(jsonPath("$.plans[0].days").value(2));
     }
 
     @Test
