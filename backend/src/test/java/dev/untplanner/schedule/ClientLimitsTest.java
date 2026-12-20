@@ -1,6 +1,5 @@
 package dev.untplanner.schedule;
 
-import dev.untplanner.catalog.Course;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.ErrorResponseException;
@@ -99,14 +98,14 @@ class ClientLimitsTest {
         var controller = new ScheduleController(null, 30, Duration.ofMillis(250), 2, 4096);
         var release = new CountDownLatch(1);
         var started = new CountDownLatch(4);
-        Supplier<List<Course>> slow = () -> {
+        Supplier<Offerings.Term> slow = () -> {
             started.countDown();
             try {
                 release.await(10, SECONDS);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
-            return List.of(course("A",section("1",at(600))));
+            return new Offerings.Term(List.of(course("A",section("1",at(600)))),null,null);
         };
         var pool = Executors.newFixedThreadPool(4);
         try {

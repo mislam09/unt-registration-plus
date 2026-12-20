@@ -143,8 +143,8 @@ class SchedulerTest {
                     chosen.add(new Scheduler.Option(step,"C"+step,List.of(""+step),meetings,false,0,0,List.of()));
                 }
                 var plan = Ranking.score(chosen,prefs);
-                assertThat(new int[]{timeline.transfers,timeline.excess}).as("trial %d step %d",trial,step)
-                        .containsExactly(plan.transfers(),plan.breakdown().longDays());
+                assertThat(new long[]{timeline.days,timeline.transfers,timeline.excess}).as("trial %d step %d",trial,step)
+                        .containsExactly(plan.days(),plan.transfers(),plan.breakdown().longDays());
                 changes += plan.transfers();
                 excess += plan.breakdown().longDays();
             }

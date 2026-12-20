@@ -10,7 +10,9 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.*;
+import java.util.stream.Collectors;
 
 import static dev.untplanner.schedule.SchedulerTest.*;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -22,6 +24,7 @@ class SchedulerComparisonTest {
     private static final int[] MWF = {480, 540, 600, 660, 720, 780, 840, 900};
     private static final int[] TR = {480, 570, 660, 750, 840, 930};
     private static final String[] PROFILES = {"planner", "all", "favorites", "ties"};
+    private static final String[] PLACES = {"Main", "Park", "Frisco", null};
 
     private static Case seeded(int seed) {
         var random = new Random(4250L + seed);
@@ -231,6 +234,130 @@ class SchedulerComparisonTest {
         }
         assertThat(List.of(infeasible, favorites, linked, changes, longDays)).allMatch(n -> n > 0);
         if (path != null) Files.write(Path.of(path),lines);
+    }
+
+    record Dated(int seed, List<Course> courses, LocalDate starts, LocalDate ends, Preferences prefs, int limit) {}
+
+    /**
+     * Whole-term sections beside eight-week halves, overlapping and disjoint ranges, week-long
+     * ranges, and short ranges whose intersection can miss a meeting's weekday. Some sections
+     * change pattern at mid-term, and some repeat another section's times with the same or other
+     * dates. Terms start on any weekday. Every third input takes its span from the dated meetings.
+     */
+    private static Dated partTerm(int seed) {
+        var random = random(6100, seed);
+        var starts = LocalDate.of(2027, 1, 11).plusDays(random.nextInt(7));
+        int length = 105 + random.nextInt(14), half = length / 2;
+        int[][] ranges = {null, {0, half - 1}, {half, length - 1}, {21, 76}, {35, 41}, {0, 4}, {2, 8},
+                {half - 3, half + 3}, {14, length - 15}};
+        var numbers = new HashSet<String>();
+        var courses = new ArrayList<Course>();
+        for (int c = 1, count = 2 + random.nextInt(4); c <= count; c++) {
+            var sections = new ArrayList<Section>();
+            for (int s = 0, n = 2 + random.nextInt(5); s < n; s++) {
+                List<Meeting> meetings;
+                if (s > 0 && random.nextInt(3) == 0) {
+                    var other = sections.get(random.nextInt(s)).meetings();
+                    int[] range = ranges[random.nextInt(ranges.length)];
+                    meetings = random.nextBoolean() ? other : dated(other, starts, range);
+                } else if (random.nextInt(4) == 0) {
+                    meetings = new ArrayList<>(dated(times(random), starts, ranges[1]));
+                    meetings.addAll(dated(times(random), starts, ranges[2]));
+                } else {
+                    meetings = dated(times(random), starts, ranges[random.nextInt(ranges.length)]);
+                }
+                sections.add(build(random, numbers, "scheduled", meetings));
+            }
+            courses.add(new Course("P " + c, "", BigDecimal.ONE, "", "", "", sections,
+                    sections.stream().map(x -> List.of(x.classNumber())).toList(), List.of()));
+        }
+        boolean free = seed % 4 == 3;
+        var prefs = switch (seed % 4) {
+            case 0 -> new Preferences(20, 540, 1020, false, true, true, true, true, Set.of("i1", "i3"),
+                    Set.of(), Set.of(), List.of());
+            case 1 -> new Preferences(20, 540, 1020, true, true, false, true, true, Set.of(), Set.of(), Set.of(),
+                    List.of());
+            case 2 -> new Preferences(10 * random.nextInt(2), 0, 1440, false, false, random.nextBoolean(), true,
+                    true, Set.of(), Set.of(), Set.of(), List.of());
+            default -> new Preferences(10 * random.nextInt(3), 480 + 60 * random.nextInt(3), 1020,
+                    random.nextBoolean(), random.nextBoolean(), random.nextBoolean(), random.nextBoolean(),
+                    random.nextBoolean(), random.nextBoolean() ? Set.of("i" + random.nextInt(6)) : Set.of(),
+                    Set.of(), Set.of(), random.nextInt(3) == 0
+                            ? List.of(new Preferences.Block(1 + random.nextInt(5), 600, 690)) : List.of());
+        };
+        int[] limits = {1, 5, 20};
+        boolean derived = seed % 3 == 2;
+        return new Dated(seed, courses, derived ? null : starts, derived ? null : starts.plusDays(length - 1),
+                prefs, limits[free ? random.nextInt(3) : seed / 4 % 3]);
+    }
+
+    /** Standard MWF or TR times at one campus, or one to three meetings at any campus and time. */
+    private static List<Meeting> times(Random random) {
+        if (random.nextBoolean()) return pattern(random, PLACES[random.nextInt(2)]);
+        var meetings = new ArrayList<Meeting>();
+        for (int day = 1, first = 1 + random.nextInt(3); day <= 3; day++) {
+            if (day != first && random.nextInt(3) == 0) continue;
+            int start = 420 + 15 * random.nextInt(56);
+            meetings.add(new Meeting(day, start, start + 50 + 15 * random.nextInt(6),
+                    PLACES[random.nextInt(PLACES.length)], null));
+        }
+        return meetings;
+    }
+
+    /** Offsets are inclusive days from the term's first day, and a null range spans the term. */
+    private static List<Meeting> dated(List<Meeting> meetings, LocalDate starts, int[] range) {
+        return meetings.stream().map(m -> range == null ? new Meeting(m.day(), m.start(), m.end(), m.campus(), null)
+                : new Meeting(m.day(), m.start(), m.end(), m.campus(), null, starts.plusDays(range[0]),
+                        starts.plusDays(range[1]))).toList();
+    }
+
+    private static List<Course> undated(List<Course> courses) {
+        return courses.stream().map(c -> new Course(c.code(), c.title(), c.credits(), c.description(),
+                c.prerequisites(), c.corequisites(), c.sections().stream().map(s -> new Section(s.classNumber(),
+                        s.number(), s.component(), s.mode(), s.status(), s.seats(), s.capacity(), s.timing(),
+                        s.instructors(), dated(s.meetings(), null, null))).toList(), c.options(), c.matches()))
+                .toList();
+    }
+
+    @Test
+    void partTermResultsAgreeWithEnumeration() {
+        int infeasible = 0, segmented = 0, changed = 0, shared = 0, fractional = 0, days = 0, changes = 0, longDays = 0;
+        for (int seed = 0; seed < 300; seed++) {
+            var c = partTerm(seed);
+            String label = "part-term " + seed;
+            var full = Scheduler.baseline(c.courses(), c.starts(), c.ends(), c.prefs(), c.limit(), Long.MAX_VALUE);
+            var top = Scheduler.solve(c.courses(), c.starts(), c.ends(), c.prefs(), c.limit(), Scheduler.MAX_NODES);
+            assertThat(full.truncated()).as(label).isFalse();
+            assertThat(top.truncated()).as(label).isFalse();
+            assertThat(top.plans()).as(label).isEqualTo(full.plans());
+            assertThat(top.reasons()).as(label).isEqualTo(full.reasons());
+            var sections = c.courses().stream().flatMap(x -> x.sections().stream())
+                    .collect(Collectors.toMap(Section::classNumber, x -> x));
+            var segments = Segments.of(c.starts(), c.ends(),
+                    sections.values().stream().flatMap(x -> x.meetings().stream()).toList());
+            if (segments.count() > 1) segmented++;
+            if (top.plans().isEmpty()) infeasible++;
+            var weekly = Scheduler.solve(undated(c.courses()), c.prefs(), c.limit()).plans();
+            if (!weekly.stream().map(Scheduler.Plan::classes).toList()
+                    .equals(top.plans().stream().map(Scheduler.Plan::classes).toList())) changed++;
+            for (var plan : top.plans()) {
+                var meetings = plan.classes().values().stream().flatMap(List::stream)
+                        .flatMap(n -> sections.get(n).meetings().stream()).toList();
+                for (int i = 0; i < meetings.size(); i++) {
+                    for (int j = 0; j < i; j++) {
+                        var a = meetings.get(i);
+                        var b = meetings.get(j);
+                        if (a.day() == b.day() && a.start() < b.end() && b.start() < a.end()) shared++;
+                    }
+                }
+                if (plan.weighted() % segments.total() != 0) fractional++;
+                if (plan.breakdown().days() > 0) days++;
+                if (plan.breakdown().transfers() > 0) changes++;
+                if (plan.breakdown().longDays() > 0) longDays++;
+            }
+        }
+        assertThat(List.of(infeasible, segmented, changed, shared, fractional, days, changes, longDays))
+                .allMatch(n -> n > 0);
     }
 
     /**

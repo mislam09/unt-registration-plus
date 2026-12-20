@@ -5,16 +5,23 @@ import dev.untplanner.catalog.Course.*;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 
+import java.time.LocalDate;
 import java.util.*;
 
 record Preview(@NotNull @Size(min = 1, max = 10) List<@NotNull @Valid Group> groups,
                @NotNull @Valid Preferences preferences, @Min(1) @Max(20) int limit) {
+    /** Day offsets count from a Monday the browser chooses, so offset 0 falls on a Monday. */
+    static final LocalDate MONDAY = LocalDate.of(2001, 1, 1);
 
     record Time(@Min(1) @Max(7) int day, @Min(0) @Max(1439) int start, @Min(1) @Max(1440) int end,
-                @Min(0) @Max(100) int zone) {
+                @Min(0) @Max(100) int zone, @Min(0) @Max(400) Integer from, @Min(0) @Max(400) Integer to) {
         Meeting meeting() {
             if (start >= end) throw new IllegalArgumentException("Invalid meeting time");
-            return new Meeting(day, start, end, zone == 0 ? null : String.valueOf(zone), null);
+            if (from == null != (to == null) || from != null && from > to) {
+                throw new IllegalArgumentException("Invalid meeting dates");
+            }
+            return new Meeting(day, start, end, zone == 0 ? null : String.valueOf(zone), null,
+                    from == null ? null : MONDAY.plusDays(from), to == null ? null : MONDAY.plusDays(to));
         }
     }
 

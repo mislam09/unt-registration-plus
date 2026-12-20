@@ -93,6 +93,92 @@ class ScheduleApiTest {
     }
 
     @Test
+    void weightsPartTermMeetingsByTheTermDates() throws Exception {
+        // Section 200 meets on Tuesdays until 8:50 pm for 42 of the term's 91 days, 30 minutes past 8:20 pm.
+        http.perform(post("/api/v1/schedules/generate").contentType("application/json")
+                        .content(BODY.replace("1020", "1220")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.plans[0].outsideMinutes").value(0));
+        http.perform(post("/api/v1/schedules/generate").contentType("application/json")
+                        .content(BODY.replace("1020", "820")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.plans[0].outsideMinutes").value(14))
+                .andExpect(jsonPath("$.plans[0].breakdown.outsideHours").value(28))
+                .andExpect(jsonPath("$.plans[0].penalty").value(28))
+                .andExpect(jsonPath("$.plans[0].days").value(2))
+                .andExpect(jsonPath("$.plans[0].longestDay").value(60))
+                .andExpect(jsonPath("$.plans[0].weighted").doesNotExist());
+    }
+
+    private static final String PREVIEW_TAIL = BODY.substring(BODY.indexOf("\"limit\""));
+
+    private static String preview(String... times) {
+        var groups = new StringJoiner(",");
+        for (int g = 0; g < times.length; g++) {
+            groups.add("{\"slots\":[{\"id\":" + (g + 1) + ",\"open\":true,\"preferred\":false,"
+                    + "\"timing\":\"scheduled\",\"times\":[" + times[g] + "]}],\"options\":[[" + (g + 1) + "]]}");
+        }
+        return "{\"groups\":[" + groups + "]," + PREVIEW_TAIL;
+    }
+
+    private static String time(int day, int start, int end, String dates) {
+        return "{\"day\":" + day + ",\"start\":" + start + ",\"end\":" + end + ",\"zone\":1" + dates + "}";
+    }
+
+    @Test
+    void previewDayOffsetsSeparateSessions() throws Exception {
+        String first = time(1, 600, 660, ",\"from\":0,\"to\":55");
+        http.perform(post("/api/v1/schedules/preview").contentType("application/json")
+                        .content(preview(first, time(1, 600, 660, ",\"from\":56,\"to\":111"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.plans[0].classes.C0[0]").value("1"))
+                .andExpect(jsonPath("$.plans[0].classes.C1[0]").value("2"));
+        String overlap = "C0 and C1 overlap in every combination of eligible options.";
+        for (String other : new String[]{time(1, 600, 660, ",\"from\":49,\"to\":111"), time(1, 600, 660, "")}) {
+            http.perform(post("/api/v1/schedules/preview").contentType("application/json")
+                            .content(preview(first, other)))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.plans").isEmpty())
+                    .andExpect(jsonPath("$.reasons[0]").value(overlap));
+        }
+        // Offset 0 is a Monday, so offsets 1 to 6 hold a Tuesday but no Monday.
+        String week = ",\"from\":0,\"to\":6", later = ",\"from\":1,\"to\":13";
+        http.perform(post("/api/v1/schedules/preview").contentType("application/json")
+                        .content(preview(time(1, 600, 660, week), time(1, 600, 660, later))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.plans[0].classes.C1[0]").value("2"));
+        http.perform(post("/api/v1/schedules/preview").contentType("application/json")
+                        .content(preview(time(2, 600, 660, week), time(2, 600, 660, later))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.plans").isEmpty());
+    }
+
+    @Test
+    void previewRanksOverTheSpanOfItsOffsets() throws Exception {
+        // An hour before 9:00 for the first 56 of 112 days, and an undated class that spans them all.
+        http.perform(post("/api/v1/schedules/preview").contentType("application/json").content(preview(
+                        time(1, 480, 540, ",\"from\":0,\"to\":55"), time(3, 600, 660, ",\"from\":56,\"to\":111"),
+                        time(5, 600, 660, ""))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.plans[0].outsideMinutes").value(30))
+                .andExpect(jsonPath("$.plans[0].penalty").value(60)).andExpect(jsonPath("$.plans[0].days").value(2));
+        http.perform(post("/api/v1/schedules/preview").contentType("application/json").content(preview(
+                        time(1, 480, 540, ""), time(5, 600, 660, ""))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.plans[0].outsideMinutes").value(60))
+                .andExpect(jsonPath("$.plans[0].penalty").value(120));
+    }
+
+    @Test
+    void rejectsInvalidDayOffsets() throws Exception {
+        for (String dates : new String[]{",\"from\":0", ",\"to\":5", ",\"from\":10,\"to\":5"}) {
+            http.perform(post("/api/v1/schedules/preview").contentType("application/json")
+                            .content(preview(time(1, 600, 660, dates)))).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value("Invalid meeting dates"));
+        }
+        for (String dates : new String[]{",\"from\":0,\"to\":401", ",\"from\":-1,\"to\":5",
+                ",\"from\":1.5,\"to\":5", ",\"from\":\"0\",\"to\":[5]"}) {
+            http.perform(post("/api/v1/schedules/preview").contentType("application/json")
+                    .content(preview(time(1, 600, 660, dates)))).andExpect(status().isBadRequest());
+        }
+        http.perform(post("/api/v1/schedules/preview").contentType("application/json")
+                        .content(preview(time(1, 600, 660, ",\"from\":400,\"to\":400"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.plans[0].classes.C0[0]").value("1"));
+    }
+
+    @Test
     void validatesAnonymousOptionsWithoutReadingTheCatalog() throws Exception {
         String preview = """
                 {"groups":[{"slots":[{"id":1,"open":true,"preferred":false,"timing":"scheduled",

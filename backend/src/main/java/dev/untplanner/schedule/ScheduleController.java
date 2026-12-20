@@ -1,7 +1,5 @@
 package dev.untplanner.schedule;
 
-import dev.untplanner.catalog.Catalog;
-import dev.untplanner.catalog.Course;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -21,15 +19,15 @@ import java.util.function.Supplier;
 @RestController
 @RequestMapping("/api/v1/schedules")
 class ScheduleController {
-    private final Catalog catalog;
+    private final Offerings offerings;
     private final Semaphore slots = new Semaphore(4);
     private final ClientLimits clients;
 
-    ScheduleController(Catalog catalog, @Value("${planner.schedule.client-burst:30}") int burst,
+    ScheduleController(Offerings offerings, @Value("${planner.schedule.client-burst:30}") int burst,
                        @Value("${planner.schedule.client-interval:250ms}") Duration interval,
                        @Value("${planner.schedule.client-concurrency:2}") int concurrent,
                        @Value("${planner.schedule.tracked-clients:4096}") int tracked) {
-        this.catalog = catalog;
+        this.offerings = offerings;
         clients = new ClientLimits(burst, interval.toNanos(), concurrent, tracked, System::nanoTime);
     }
 
@@ -42,18 +40,18 @@ class ScheduleController {
         if (new HashSet<>(request.courses()).size() != request.courses().size()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Duplicate courses");
         }
-        return schedule(http.getRemoteAddr(), () -> catalog.courses(request.term(), request.courses()),
+        return schedule(http.getRemoteAddr(), () -> offerings.load(request.term(), request.courses()),
                 request.courses().size(), request.preferences(), request.limit());
     }
 
     @PostMapping("/preview")
     Scheduler.Result preview(@RequestBody @Valid Preview preview, HttpServletRequest http) {
-        return schedule(http.getRemoteAddr(), preview::courses, preview.groups().size(),
-                preview.preferences(), preview.limit());
+        return schedule(http.getRemoteAddr(), () -> new Offerings.Term(preview.courses(), null, null),
+                preview.groups().size(), preview.preferences(), preview.limit());
     }
 
     /** Behind a private-network proxy, Tomcat's RemoteIpValve takes the address from X-Forwarded-For. */
-    Scheduler.Result schedule(String address, Supplier<List<Course>> load, int count, Preferences prefs,
+    Scheduler.Result schedule(String address, Supplier<Offerings.Term> load, int count, Preferences prefs,
                               int limit) {
         String client = ClientLimits.key(address);
         long wait = clients.acquire(client);
@@ -61,11 +59,11 @@ class ScheduleController {
         try {
             if (!slots.tryAcquire()) throw busy("Scheduling is busy. Try again.", 1);
             try {
-                var courses = load.get();
-                if (courses.size() != count) {
+                var term = load.get();
+                if (term.courses().size() != count) {
                     throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Course not offered in term");
                 }
-                return Scheduler.solve(courses, prefs, limit);
+                return Scheduler.solve(term.courses(), term.starts(), term.ends(), prefs, limit);
             } catch (IllegalArgumentException error) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, error.getMessage());
             } finally {

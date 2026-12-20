@@ -1,7 +1,5 @@
 package dev.untplanner.schedule;
 
-import dev.untplanner.catalog.Catalog;
-import dev.untplanner.catalog.Course;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -18,13 +16,13 @@ import static org.assertj.core.api.Assertions.assertThat;
         properties = {"planner.schedule.client-burst=2", "planner.schedule.client-interval=1h",
                 "planner.schedule.client-concurrency=1", "planner.schedule.tracked-clients=1"})
 class ConfiguredLimitsTest {
-    @MockitoBean Catalog catalog;
+    @MockitoBean Offerings offerings;
     @Autowired ScheduleController controller;
 
     @Test
     void propertiesReplaceTheDefaultLimits() {
-        Supplier<List<Course>> one = () -> List.of(course("A",section("1",at(600))));
-        Supplier<List<Course>> nested = () -> {
+        Supplier<Offerings.Term> one = () -> new Offerings.Term(List.of(course("A",section("1",at(600)))),null,null);
+        Supplier<Offerings.Term> nested = () -> {
             assertBusy(() -> controller.schedule("a",one,1,defaults(),1),"this address");
             return one.get();
         };

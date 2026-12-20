@@ -45,8 +45,7 @@ unknown), `instructors` with `id` and `name`, and `meetings`. A meeting has `day
 `end`, `campus` and `room` (null when unrecorded), and inclusive `starts` and `ends` dates
 (`YYYY-MM-DD`) when it is held for only part of the term, such as an eight-week session.
 Both dates are null for a meeting that spans the whole term, whose dates `/terms` reports.
-Search filters ignore meeting dates. Schedule generation also ignores them for now and
-treats every meeting as weekly for the whole term.
+Search filters ignore meeting dates. Scheduling uses them as described below.
 
 ```sh
 curl -fsS 'http://127.0.0.1:8080/api/v1/courses?term=demo-2027&q=CSCE&day=2&status=Open'
@@ -80,7 +79,10 @@ for that course. A pin that none of the requested courses lists returns 400 nami
 example `Pinned section 999 is not listed for these courses. Unpin to continue.` Excluded
 class numbers that are no longer listed are ignored. Unknown times are ineligible.
 Asynchronous courses have no meeting blocks. Intervals can touch except where a travel
-buffer applies between known different campuses.
+buffer applies between known different campuses. Two meetings conflict only when they
+share a weekday, their times overlap with any travel buffer, and their dates share a day
+that falls on that weekday. A meeting without dates runs for the whole term, so sections
+in different halves of a term can meet at the same time.
 
 Plans sort by ascending penalty and then by course and class numbers. A minute outside the
 preferred window costs two points. Missing a preferred instructor costs 90 per course, but
@@ -88,6 +90,18 @@ only when one of that course's eligible options has a preferred instructor. Enab
 penalties add one per gap minute, 75 per occupied day, 45 per campus change and one per
 minute of daily span beyond eight hours. The breakdown and unweighted measures are included
 with each plan.
+
+These rules score one week. To account for meetings held during part of the term, the
+term's `starts` to `ends` dates are divided into periods on each date when a meeting of
+any section of the requested courses starts and on the day after one ends. A meeting counts
+in a period when its dates contain the period and its weekday occurs in it. Each period's
+week is scored with the rules above. The penalty, each breakdown entry, `days`,
+`gapMinutes`, `transfers` and `outsideMinutes` are averages over the term weighted by period
+length in days and rounded half up, so breakdown entries may not add up to the penalty.
+`longestDay` is the longest day in any period. Plans are ordered by the unrounded total, so
+plans showing the same penalty can still differ in rank. With only whole-term meetings there
+is one period and every score is weekly. Periods in which the same meetings count are
+combined, and more than 32 combined periods return 400.
 
 Empty `plans` include `reasons` unless the search was truncated. A course without an
 eligible option is named with the rules that removed its options. Otherwise the first
@@ -114,14 +128,20 @@ variables, change the per-client limits.
 ## Preview saved public listings
 
 POST `/schedules/preview` accepts one to ten anonymous `groups`, the same preferences and
-result limit. Each group has 1–150 `slots` and 1–120 allowed `options`, each listing one
-to six distinct IDs of that group's slots. A slot has an `id` from 1 to 1500, unique
-across groups, booleans `open` and `preferred`, a `timing` value (scheduled, async or
-unknown) and a `times` array of at most 12 entries that is non-empty exactly when the
-slot is scheduled. Time entries contain day, start and end, with start before end, and an
-integer campus `zone` from 0 to 100 (0 denotes an unknown location). Counting a slot's
-times once for each option that lists it, a request may hold at most 2,400 meeting
-blocks. Requests outside these limits return 400. Use the reserved preference label
-`preferred` to score matching slots. The browser maps C0, C1 and subsequent group labels
-and numeric slot IDs back to the local course records. The service does not persist previews.
-Reasons, truncation and request limits work as for generated schedules.
+result limit. Each group has 1–150 `slots` and 1–120 allowed `options`, each listing one to
+six distinct IDs of that group's slots. A slot has an `id` from 1 to 1500, unique across
+groups, booleans `open` and `preferred`, a `timing` value (scheduled, async or unknown) and
+a `times` array of at most 12 entries that is non-empty exactly when the slot is scheduled.
+Time entries contain day, start and end, with start before end, and an integer campus
+`zone` from 0 to 100 (0 denotes an unknown location). An entry held for only part of the
+term also has integer day offsets `from` and `to`, inclusive, given together with 0 ≤
+`from` ≤ `to` ≤ 400. Offsets count days from a Monday that the browser chooses, so offset 0
+and every multiple of seven fall on a Monday, and no calendar dates are sent. Ranking
+periods then span from the smallest `from` to the largest `to` in the request, entries
+without offsets run through that whole span, and a request without offsets is scored by
+week. Counting a slot's times once for each option that lists it, a request may hold at
+most 2,400 meeting blocks. Requests outside these limits return 400. Use the reserved
+preference label `preferred` to score matching slots. The browser maps C0, C1 and
+subsequent group labels and numeric slot IDs back to the local course records. The service
+does not persist previews. Conflicts, ranking periods, reasons, truncation and request
+limits work as for generated schedules.

@@ -11,10 +11,10 @@ From `backend`, run the following on Java 21. It writes [scheduler.csv](schedule
 
 [SchedulerComparisonTest](../backend/src/test/java/dev/untplanner/schedule/SchedulerComparisonTest.java)
 compares the optimized solver with exhaustive enumeration, which has no node budget. Both
-share eligibility, time-conflict and scoring rules. The ordered plans, scores and `reasons`
-must match exactly. Without a report path the same comparison runs as an ordinary test.
-Every input is synthetic. The test generates the courses, sections and preferences from
-fixed seeds, so each run sees the same inputs.
+share eligibility, time-conflict, meeting-date and scoring rules. The ordered plans, scores
+and `reasons` must match exactly. Without a report path the same comparison runs as an
+ordinary test. Every input is synthetic. The test generates the courses, sections and
+preferences from fixed seeds, so each run sees the same inputs.
 
 - **Seeded**: the original 120 inputs, 3–6 courses with 3–5 options of two meetings each.
 - **Varied**: 120 inputs with 2–5 courses, linked lecture and lab bundles, sections that
@@ -37,15 +37,30 @@ penalties. **All** adds fewer days. **Favorites** also prefers two of six instru
 **Ties** turns off every penalty, the travel buffer and the open-seat filter, so plans
 differ only by class numbers.
 
-The optimized solver merges sections with identical meeting times and instructor match into
-one branch, indexes conflicts and checks that every later course keeps a compatible option.
-It bounds each branch by window, instructor, day, campus-change and long-day penalties and
-breaks equal penalties by class numbers. A node counts an attempted option at any depth.
+The same command also runs `partTermResultsAgreeWithEnumeration`, which applies the
+comparison, including each plan's unrounded total over date periods, to 300 more synthetic
+inputs with 2–5 courses of 2–6 sections. Whole-term sections sit beside eight-week halves
+at the same times, overlapping and disjoint date ranges, one-week ranges and short ranges
+whose overlap can miss a meeting's weekday. Some sections change pattern at mid-term or
+repeat another section's times with other dates. Terms of 105–118 days start on any
+weekday, and every third input takes its span from the dated meetings, as previews do. The
+inputs rotate through all penalties with preferred instructors, the planner profile, campus
+changes and long days in an open window, and random preferences, with limits of 1, 5 and
+20. The test requires that some plans hold meetings whose times overlap on the same weekday
+but never on the same date, and that dates change some rankings. These inputs add no CSV
+rows, so the tables below cover whole-term meetings only.
+
+The optimized solver merges sections with identical meeting times, dates and instructor
+match into one branch, indexes conflicts and checks that every later course keeps a
+compatible option. It bounds each branch by window, instructor, day, campus-change and
+long-day penalties, weighted by date period as in the final ranking, and breaks equal
+penalties by class numbers. A node counts an attempted option at any depth.
 Pruned counts options skipped because they conflict, cannot beat the current top plans or
 leave a later course without a compatible option. An overestimated bound would prune the
 best plan, so [SchedulerTest](../backend/src/test/java/dev/untplanner/schedule/SchedulerTest.java)
-also checks the running campus-change and long-day totals against the final scoring after
-random placements and removals.
+and [PartTermTest](../backend/src/test/java/dev/untplanner/schedule/PartTermTest.java) also
+check the running day, campus-change and long-day totals against the final scoring after
+random placements and removals, with weekly and part-term meetings.
 
 On an Apple M6 with 12 cores and 32 GiB, macOS 27.2.1 arm64 and OpenJDK 21.0.13.1, all 464
 ordered results and reasons matched and neither solver truncated. 38 inputs have no
