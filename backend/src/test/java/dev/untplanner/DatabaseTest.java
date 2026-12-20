@@ -1,16 +1,23 @@
 package dev.untplanner;
 
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.NestedTestConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
@@ -24,6 +31,38 @@ class DatabaseTest {
     void readyWhenDatabaseResponds() throws Exception {
         http.perform(get("/api/v1/health")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("up"));
+    }
+
+    @Nested
+    @NestedTestConfiguration(NestedTestConfiguration.EnclosingConfiguration.OVERRIDE)
+    @SpringBootTest(properties = {"spring.datasource.url=jdbc:postgresql://127.0.0.1:1/planner",
+            "spring.flyway.enabled=false"})
+    @AutoConfigureMockMvc
+    class Unreachable {
+        @Autowired MockMvc down;
+
+        @Test
+        void healthReportsUnavailable() throws Exception {
+            down.perform(get("/api/v1/health")).andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.status").value("unavailable"));
+        }
+
+        @Test
+        void catalogReadsReturnProblemDetails() throws Exception {
+            var generate = post("/api/v1/schedules/generate").contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                            {"term":"T","courses":["ZZ 1"],"limit":1,"preferences":{"travelMinutes":0,
+                            "earliest":0,"latest":1440,"openOnly":false,"minimizeGaps":false,"fewerDays":false,
+                            "fewerTransfers":false,"shorterDays":false,"preferredInstructors":[],"pinned":[],
+                            "excluded":[],"blocked":[]}}
+                            """);
+            for (var request : List.of(get("/api/v1/terms"), get("/api/v1/courses?term=T"),
+                    get("/api/v1/courses/batch?term=T&codes=Z"), get("/api/v1/grades?code=Z"), generate)) {
+                down.perform(request).andExpect(status().isServiceUnavailable())
+                        .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                        .andExpect(jsonPath("$.detail").value(containsString("temporarily unavailable")));
+            }
+        }
     }
 
     @Test

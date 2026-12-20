@@ -2,6 +2,7 @@ package dev.untplanner.catalog;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -40,15 +41,16 @@ class CatalogController {
     }
 
     @GetMapping("/courses/{code}")
-    Course detail(@RequestParam @NotBlank @Size(max=64) String term,
-                  @PathVariable @Size(max=32) String code) {
-        return catalog.courses(term, List.of(code.toUpperCase(Locale.ROOT))).stream().findFirst()
+    Course detail(@RequestParam @NotBlank @Size(max=64) @Pattern(regexp=Search.TEXT) String term,
+                  @PathVariable @Size(max=32) @Pattern(regexp=Search.TEXT) String code) {
+        return catalog.courses(term, List.of(code)).stream().findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Course not offered"));
     }
 
     @GetMapping("/courses/batch")
-    List<Course> batch(@RequestParam @NotBlank @Size(max=64) String term,
-                       @RequestParam @Size(min=1,max=16) List<@Size(max=32) String> codes) {
+    List<Course> batch(@RequestParam @NotBlank @Size(max=64) @Pattern(regexp=Search.TEXT) String term,
+                       @RequestParam @Size(min=1,max=16)
+                       List<@Size(max=32) @Pattern(regexp=Search.TEXT) String> codes) {
         return catalog.courses(term, codes);
     }
 
@@ -56,7 +58,7 @@ class CatalogController {
                    String convention, Map<String,Integer> counts, int sample) {}
 
     @GetMapping("/grades")
-    List<History> grades(@RequestParam @NotBlank @Size(max=32) String code) {
+    List<History> grades(@RequestParam @NotBlank @Size(max=32) @Pattern(regexp=Search.TEXT) String code) {
         record Key(String period, String instructor, String source, String url, String convention) {}
         Map<Key, Map<String,Integer>> groups = new LinkedHashMap<>();
         db.sql("""

@@ -43,6 +43,20 @@ class HttpContractTest {
     }
 
     @Test
+    void controlCharactersInQueriesReturnProblemDetails() throws Exception {
+        var uri = URI.create("http://127.0.0.1:" + port + "/api/v1/courses?term=fixture&q=a%00b");
+        HttpResponse<String> result;
+        try (var client = HttpClient.newHttpClient()) {
+            result = client.send(HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(5)).build(),
+                    HttpResponse.BodyHandlers.ofString());
+        }
+        assertThat(result.statusCode()).isEqualTo(400);
+        assertThat(result.headers().firstValue("Content-Type")).hasValueSatisfying(
+                value -> assertThat(value).startsWith("application/problem+json"));
+        assertThat(result.headers().firstValue("X-Content-Type-Options")).contains("nosniff");
+    }
+
+    @Test
     void validationDoesNotEchoTheSubmittedPayload() throws Exception {
         var result = post(BodyPublishers.ofString("{\"unrecognized\":\"private-value\"}"));
         assertThat(result.statusCode()).isEqualTo(400);

@@ -28,7 +28,7 @@ public class Catalog {
                 """);
         var params = new HashMap<String, Object>();
         params.put("term", filters.term());
-        if (filters.q() != null && !filters.q().isBlank()) {
+        if (filters.q() != null) {
             where.append("""
                     and (s.course_code in (
                             select course_code from offering where term_id=:term
@@ -40,7 +40,7 @@ public class Catalog {
                             join instructor i on i.id = si.instructor_id
                             where si.term_id=:term and strpos(lower(i.name),lower(:q)) > 0))
                     """);
-            params.put("q", filters.q().strip());
+            params.put("q", filters.q());
         }
         if (filters.subject() != null) {
             where.append(" and s.course_code like upper(:subject) || ' %'");
@@ -60,7 +60,7 @@ public class Catalog {
                         join instructor i on i.id = si.instructor_id
                         where si.term_id=:term and strpos(lower(i.name),lower(:instructor)) > 0)
                     """);
-            params.put("instructor", filters.instructor().strip());
+            params.put("instructor", filters.instructor());
         }
         if (filters.status() != null) {
             where.append(" and s.status = :status");
@@ -70,7 +70,9 @@ public class Catalog {
             where.append(" and lower(s.mode) = lower(:mode)");
             params.put("mode", filters.mode());
         }
-        if (filters.day() != null || filters.from() != null || filters.to() != null || filters.campus() != null) {
+        // A day needs one meeting on that day; time and campus bounds hold for every meeting.
+        boolean bounded = filters.from() != null || filters.to() != null || filters.campus() != null;
+        if (filters.day() != null || bounded) {
             where.append("""
                      and exists (select 1 from meeting m
                        where (m.term_id,m.class_number) = (s.term_id,s.class_number)
@@ -79,19 +81,26 @@ public class Catalog {
                 where.append(" and m.day = :day");
                 params.put("day", filters.day());
             }
+            where.append(")");
+        }
+        if (bounded) {
+            var outside = new ArrayList<String>();
             if (filters.from() != null) {
-                where.append(" and m.start_min >= :start");
+                outside.add("m.start_min < :start");
                 params.put("start", filters.from());
             }
             if (filters.to() != null) {
-                where.append(" and m.end_min <= :end");
+                outside.add("m.end_min > :end");
                 params.put("end", filters.to());
             }
             if (filters.campus() != null) {
-                where.append(" and lower(m.campus) = lower(:campus)");
+                outside.add("lower(m.campus) is distinct from lower(:campus)");
                 params.put("campus", filters.campus());
             }
-            where.append(")");
+            where.append("""
+                     and not exists (select 1 from meeting m
+                       where (m.term_id,m.class_number) = (s.term_id,s.class_number)
+                    """).append(" and (").append(String.join(" or ", outside)).append("))");
         }
         where.append(" group by s.course_code order by s.course_code limit :limit offset :offset");
         params.put("limit", filters.size() + 1);
@@ -109,7 +118,8 @@ public class Catalog {
     }
 
     public List<Course> courses(String term, Collection<String> codes) {
-        return load(term, codes, Map.of());
+        var canonical = codes.stream().map(code -> code.strip().toUpperCase(Locale.ROOT)).toList();
+        return load(term, canonical, Map.of());
     }
 
     private List<Course> load(String term, Collection<String> codes, Map<String, List<String>> matches) {

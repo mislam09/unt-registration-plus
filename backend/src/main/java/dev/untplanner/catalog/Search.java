@@ -4,12 +4,12 @@ import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
 
 public record Search(
-        @NotBlank @Size(max = 64) String term,
-        @Size(max = 80) String q,
+        @NotBlank @Size(max = 64) @Pattern(regexp = TEXT) String term,
+        @Size(max = 80) @Pattern(regexp = TEXT) String q,
         @Pattern(regexp = "[a-zA-Z]{2,8}") String subject,
-        @Size(max = 80) String instructor,
-        @Size(max = 80) String campus,
-        @Size(max = 80) String mode,
+        @Size(max = 80) @Pattern(regexp = TEXT) String instructor,
+        @Size(max = 80) @Pattern(regexp = TEXT) String campus,
+        @Size(max = 80) @Pattern(regexp = TEXT) String mode,
         @Pattern(regexp = "Open|Closed|Waitlist|Unknown") String status,
         @Min(1) @Max(7) Integer day,
         @Min(0) @Max(1439) Integer from,
@@ -18,6 +18,23 @@ public record Search(
         @Min(0) @Max(100000) Integer offset,
         @Min(1) @Max(40) Integer limit
 ) {
+    // PostgreSQL rejects NUL in text, so control characters are refused before any query.
+    static final String TEXT = "\\P{Cc}*";
+
+    public Search {
+        term = text(term);
+        q = text(q);
+        subject = text(subject);
+        instructor = text(instructor);
+        campus = text(campus);
+        mode = text(mode);
+        status = text(status);
+    }
+
+    private static String text(String value) {
+        return value == null || value.isBlank() ? null : value.strip();
+    }
+
     int size() {
         return limit == null ? 15 : limit;
     }
@@ -25,5 +42,10 @@ public record Search(
     @AssertTrue(message = "End time must be after start time")
     public boolean isTimeRangeValid() {
         return from == null || to == null || from < to;
+    }
+
+    @AssertTrue(message = "Credits have at most one decimal place")
+    public boolean isCreditsPrecise() {
+        return credits == null || credits.stripTrailingZeros().scale() <= 1;
     }
 }

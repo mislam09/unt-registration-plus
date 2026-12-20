@@ -2,14 +2,21 @@ package dev.untplanner;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.net.URI;
+import java.util.List;
+import java.util.Map;
+
+import static org.hamcrest.Matchers.equalTo;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -26,11 +33,18 @@ class CatalogTest {
                 .andExpect(jsonPath("$[0].kind").value("synthetic"));
     }
 
+    @Test
+    void termsHideBenchmarkDataAndStartWithTheLatest() throws Exception {
+        http.perform(get("/api/v1/terms")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].id").value(equalTo(List.of("later", "fixture"))))
+                .andExpect(jsonPath("$[1].source").value("Fixture"));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"q=zz1","q=logic","q=Alex","q=200","instructor=pat","mode=Hybrid",
-            "subject=zz&day=2&from=790&to=850&campus=Discovery%20Park","status=Open&credits=3"})
+            "subject=zz&day=2&from=600&to=850","status=Open&credits=3","credits=3","credits=3.00"})
     void findsMatchingCourseAndKeepsTheBundle(String query) throws Exception {
-        http.perform(get(java.net.URI.create("/api/v1/courses?term=fixture&" + query)))
+        http.perform(get(URI.create("/api/v1/courses?term=fixture&" + query)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items.length()").value(1))
                 .andExpect(jsonPath("$.items[0].code").value("ZZ 1"))
@@ -51,7 +65,7 @@ class CatalogTest {
     @ValueSource(strings = {"q=Alex&day=3", "q=Alex&instructor=Pat&mode=Web", "instructor=Pat&day=3",
             "q=200&credits=4", "q=200&day=3", "q=Alex&status=Closed", "q=%25", "q=ZZ_1"})
     void allFiltersMustMatchTheSameSection(String query) throws Exception {
-        http.perform(get(java.net.URI.create("/api/v1/courses?term=fixture&" + query)))
+        http.perform(get(URI.create("/api/v1/courses?term=fixture&" + query)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
     }
 
@@ -59,6 +73,36 @@ class CatalogTest {
     void sameMeetingMustSatisfyAllConditions() throws Exception {
         http.perform(get("/api/v1/courses?term=fixture&day=2&campus=Denton"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {"day=1|200 202", "day=2|200", "from=600|200 201 202", "from=601|201",
+            "from=700|", "to=849|201 202", "to=850|200 201 202", "campus=denton|201 202",
+            "campus=Discovery%20Park|", "day=1&campus=Denton|202", "day=2&from=600&to=850|200",
+            "day=3&from=660&to=720|201", "mode=web|203"})
+    void dayNeedsOneMeetingWhileTimesAndCampusBoundEveryMeeting(String query, String classes)
+            throws Exception {
+        http.perform(get(URI.create("/api/v1/courses?term=fixture&" + query))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].matches[*]").value(
+                        equalTo(classes == null ? List.of() : List.of(classes.split(" ")))));
+    }
+
+    @Test
+    void blankFiltersAreIgnored() throws Exception {
+        http.perform(get(URI.create("/api/v1/courses?term=%20fixture%20&q=%20&subject=&instructor=&campus="
+                        + "&mode=%20&status=&day=&from=&to=&credits=")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].matches[*]")
+                        .value(equalTo(List.of("200", "201", "202", "203"))));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {"q=logic|", "q=sequel|", "q=Quinn|", "instructor=quinn|",
+            "credits=3|", "day=5|", "to=720|202"})
+    void searchIgnoresOtherTerms(String query, String classes) throws Exception {
+        http.perform(get("/api/v1/courses?term=fixture&" + query)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[?(@.code == 'ZZ 2')].matches[*]").value(
+                        equalTo(classes == null ? List.of() : List.of(classes))));
     }
 
     @Test
@@ -72,10 +116,62 @@ class CatalogTest {
                 .andExpect(jsonPath("$.length()").value(2));
     }
 
+    @Test
+    void codesAreCaseInsensitive() throws Exception {
+        http.perform(get("/api/v1/courses/batch").param("term","fixture").param("codes","zz 2, Zz 1 ,ZZ 9"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].code").value(equalTo(List.of("ZZ 1", "ZZ 2"))));
+        http.perform(get("/api/v1/courses/{code}"," zz 1").param("term","fixture"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.code").value("ZZ 1"));
+        http.perform(get("/api/v1/grades").param("code","zz 1"))
+                .andExpect(jsonPath("$[0].period").value("2017 Fall"));
+    }
+
+    @Test
+    void courseDetailSeparatesCourseAndSectionFieldsByTerm() throws Exception {
+        http.perform(get("/api/v1/courses/{code}","ZZ 2").param("term","fixture"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Geometry"))
+                .andExpect(jsonPath("$.credits").value(4.0))
+                .andExpect(jsonPath("$.description").value(""))
+                .andExpect(jsonPath("$.matches").isEmpty())
+                .andExpect(jsonPath("$.options").value(equalTo(List.of(List.of("202"), List.of("203")))))
+                .andExpect(jsonPath("$.sections[*].classNumber").value(equalTo(List.of("202", "203"))))
+                .andExpect(jsonPath("$.sections[0].status").value("Closed"))
+                .andExpect(jsonPath("$.sections[0].seats").value(0))
+                .andExpect(jsonPath("$.sections[0].capacity").value(20))
+                .andExpect(jsonPath("$.sections[0].instructors").isEmpty())
+                .andExpect(jsonPath("$.sections[0].meetings.length()").value(1))
+                .andExpect(jsonPath("$.sections[0].meetings[0].room").value("Z"))
+                .andExpect(jsonPath("$.sections[1].timing").value("async"))
+                .andExpect(jsonPath("$.sections[1].meetings").isEmpty());
+        http.perform(get("/api/v1/courses/{code}","ZZ 2").param("term","later"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Logic sequel"))
+                .andExpect(jsonPath("$.sections.length()").value(1))
+                .andExpect(jsonPath("$.sections[0].instructors[0].name").value("Quinn Later"))
+                .andExpect(jsonPath("$.sections[0].meetings[0].campus").value("Frisco"));
+        http.perform(get("/api/v1/courses?term=later&q=Quinn&instructor=quinn&credits=3&day=5&to=950"))
+                .andExpect(jsonPath("$.items[*].matches[*]").value(equalTo(List.of("202"))));
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"limit=41","offset=-1","from=800&to=400","day=0","status=bogus"})
+    @ValueSource(strings = {"limit=41","offset=-1","from=800&to=400","day=0","status=bogus",
+            "credits=1e-20000","credits=3.25","credits=31","q=a%00b","instructor=%01","campus=Den%0Aton",
+            "mode=%7F"})
     void rejectsInvalidInput(String query) throws Exception {
-        http.perform(get("/api/v1/courses?term=fixture&" + query)).andExpect(status().isBadRequest());
+        http.perform(get(URI.create("/api/v1/courses?term=fixture&" + query)))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/courses?term=%20", "/courses?term=fix%00ture", "/courses/ZZ%001?term=fixture",
+            "/courses/ZZ%201?term=fixture%00", "/courses/batch?term=fixture&codes=ZZ%201,ZZ%002",
+            "/courses/batch?term=%00&codes=ZZ%201", "/grades?code=ZZ%001"})
+    void rejectsControlCharactersBeforeQuerying(String path) throws Exception {
+        http.perform(get(URI.create("/api/v1" + path))).andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
     }
 
     @Test
@@ -84,6 +180,23 @@ class CatalogTest {
                 .andExpect(jsonPath("$[0].sample").value(12))
                 .andExpect(jsonPath("$[0].counts.W").value(2))
                 .andExpect(jsonPath("$[0].source").value("Historical test fixture"));
+    }
+
+    @Test
+    void gradesOmitSyntheticDataAndSumSectionsPerPeriodAndInstructor() throws Exception {
+        http.perform(get("/api/v1/grades").param("code","ZZ 1"))
+                .andExpect(jsonPath("$[*].period").value(equalTo(List.of("2017 Fall"))));
+        http.perform(get("/api/v1/grades").param("code","ZZ 2"))
+                .andExpect(jsonPath("$[*].period").value(
+                        equalTo(List.of("2018 Spring", "2017 Fall", "2017 Fall", "2017 Spring"))))
+                .andExpect(jsonPath("$[*].instructor").value(
+                        equalTo(List.of("Example", "Another", "Example", "Example"))))
+                .andExpect(jsonPath("$[1].sample").value(6))
+                .andExpect(jsonPath("$[2].counts").value(equalTo(Map.of("A", 5, "B", 4, "F", 1))))
+                .andExpect(jsonPath("$[2].sample").value(10))
+                .andExpect(jsonPath("$[2].url").value("https://example.org/"))
+                .andExpect(jsonPath("$[2].convention").value("Historical"));
+        http.perform(get("/api/v1/grades").param("code","ZZ 9")).andExpect(jsonPath("$").isEmpty());
     }
 
     @Test

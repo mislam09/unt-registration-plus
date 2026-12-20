@@ -1,12 +1,16 @@
 # Planner API
 
 The development base URL is `http://127.0.0.1:8080/api/v1`. Reads return JSON.
-Course codes use a space between subject and number. Class numbers are strings scoped
-to a term. Times use local minutes after midnight, with Monday numbered 1 and Sunday 7.
+Course codes use a space between subject and number and match regardless of case or
+surrounding spaces. Class numbers are strings scoped to a term. Times use local minutes
+after midnight, with Monday numbered 1 and Sunday 7. Text parameters must not contain
+control characters. Parameter validation errors return 400 with `application/problem+json`.
+When the database is unreachable or a query times out, requests that read the catalog
+return 503 with `application/problem+json`.
 
 | Method and path | Parameters and response |
 | --- | --- |
-| GET /health | Database readiness. Returns 503 if unavailable. |
+| GET /health | Database readiness: `{"status":"up"}`, or 503 with `{"status":"unavailable"}`. |
 | GET /terms | Term dates, source, data kind and collection date. |
 | GET /courses | Required `term`. Returns `items` and `hasMore`. |
 | GET /courses/{code} | Full offering for `term`, or 404. |
@@ -15,9 +19,15 @@ to a term. Times use local minutes after midnight, with Monday numbered 1 and Su
 
 Search by code, title, class number or instructor using `q`. Optional filters include
 `subject`, `instructor`, `status` (Open, Closed, Waitlist, Unknown), `campus`, `mode`,
-`credits`, `day`, `from` and `to`. Time bounds contain a meeting on the specified day.
+`credits` (0–30, at most one decimal place), `day`, `from` and `to`. Blank filter values
+are ignored. `q` matches part of a code, title or instructor name, or a whole class
+number. `instructor` matches part of a name, while `subject`, `campus` and `mode` match
+whole values, all ignoring case. `day` keeps sections that meet on that day. `from` and
+`to` keep sections whose every meeting starts at or after `from` and ends at or before
+`to`. `campus` keeps sections whose every meeting is at that campus. Sections without
+meetings, such as asynchronous ones, never satisfy `day`, `from`, `to` or `campus`.
 Use `offset` and `limit` (default 15, maximum 40). Invalid filters return 400.
-The `matches` array identifies sections satisfying the search. All sections stay
+The `matches` array identifies sections satisfying every filter. All sections stay
 available for inspecting linked options. Each nested `options` array is an indivisible
 selection of class numbers.
 
@@ -65,10 +75,14 @@ Stale sections return 400, missing offerings 422 and saturated workers 429.
 
 ## Preview saved public listings
 
-POST `/schedules/preview` accepts up to ten anonymous `groups`, the same preferences and
-result limit. Each group has `slots` and allowed `options` of integer slot IDs. A slot
-has a unique positive `id`, booleans `open` and `preferred`, a `timing` value (scheduled,
-async or unknown) and a `times` array. Time entries contain day, start, end and an integer
-campus `zone` (0 denotes an unknown location). Use the reserved preference label
+POST `/schedules/preview` accepts one to ten anonymous `groups`, the same preferences and
+result limit. Each group has 1–150 `slots` and 1–120 allowed `options`, each listing one
+to six distinct IDs of that group's slots. A slot has an `id` from 1 to 1500, unique
+across groups, booleans `open` and `preferred`, a `timing` value (scheduled, async or
+unknown) and a `times` array of at most 12 entries that is empty unless the slot is
+scheduled. Time entries contain day, start and end, with start before end, and an integer
+campus `zone` from 0 to 100 (0 denotes an unknown location). Counting a slot's times once
+for each option that lists it, a request may hold at most 2,400 meeting blocks. Requests
+outside these limits return 400. Use the reserved preference label
 `preferred` to score matching slots. The browser maps C0, C1 and subsequent group labels
 and numeric slot IDs back to the local course records. The service does not persist previews.
