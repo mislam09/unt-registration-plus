@@ -19,6 +19,8 @@ export function storageKey(capture: Capture) {
 export const coursePattern = /^[A-Z]{2,8} \d{1,6}[A-Z]?$/
 export const termPattern = /^20\d\d (Spring|Summer|Fall|Winter)$/
 
+// RegExp.test converts its argument to a string, so ['CSCE 1030'] would pass a bare test.
+const match = (pattern: RegExp, value: unknown) => typeof value === 'string' && pattern.test(value)
 const text = (value: unknown, max: number) => typeof value === 'string' && value.length <= max
 const whole = (value: unknown) => Number.isInteger(value) && (value as number) >= 0
 
@@ -40,8 +42,8 @@ function validMeeting(m: Meeting) {
 function validSection(s: Section) {
   return (
     !!s &&
-    /^\d{1,8}$/.test(s.classNumber) &&
-    /^[\w.-]{1,12}$/.test(s.number) &&
+    match(/^\d{1,8}$/, s.classNumber) &&
+    match(/^[\w.-]{1,12}$/, s.number) &&
     text(s.component, 40) &&
     text(s.mode, 40) &&
     ['Open', 'Closed', 'Waitlist', 'Unknown'].includes(s.status) &&
@@ -64,10 +66,10 @@ export function validCapture(value: unknown): value is Capture {
   const c = capture?.course
   if (
     !c ||
-    !termPattern.test(capture.term) ||
-    !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/.test(capture.collected) ||
+    !match(termPattern, capture.term) ||
+    !match(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/, capture.collected) ||
     Number.isNaN(Date.parse(capture.collected)) ||
-    !coursePattern.test(c.code) ||
+    !match(coursePattern, c.code) ||
     !c.title ||
     !text(c.title, 160) ||
     ![c.description, c.prerequisites, c.corequisites].every((v) => text(v, 4000)) ||
@@ -83,15 +85,17 @@ export function validCapture(value: unknown): value is Capture {
   )
     return false
   const ids = new Set(c.sections.map((s) => s.classNumber))
+  const known = (n: unknown) => typeof n === 'string' && ids.has(n)
   return (
     ids.size === c.sections.length &&
+    c.matches.every(known) &&
     c.options.every(
       (o) =>
         Array.isArray(o) &&
         o.length >= 1 &&
         o.length <= 6 &&
         new Set(o).size === o.length &&
-        o.every((n) => typeof n === 'string' && ids.has(n)),
+        o.every(known),
     )
   )
 }

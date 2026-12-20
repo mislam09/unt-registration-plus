@@ -53,7 +53,7 @@ export function validMessage(value: unknown): value is Message {
         (m.code === undefined || (typeof m.code === 'string' && coursePattern.test(m.code)))
       )
     case 'save':
-      return validCapture(m.capture) && JSON.stringify(m.capture.course).length <= 100000
+      return validCapture(m.capture) && JSON.stringify(m.capture).length <= 100000
     default:
       return false
   }

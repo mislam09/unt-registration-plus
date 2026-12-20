@@ -31,45 +31,68 @@ describe('saved listings', () => {
   const capture = readCourse(document)!
   const course = capture.course
   const section = course.sections[1]
+  const listing = (patch: object) => ({ ...capture, course: { ...course, ...patch } })
+  // Each edit changes one field of the scheduled section 90002 and keeps every option valid.
+  const edit = (patch: object) =>
+    listing({ sections: course.sections.map((s, i) => (i === 1 ? { ...s, ...patch } : s)) })
+  const meeting = (patch: object) =>
+    edit({ meetings: section.meetings.map((m, i) => (i === 0 ? { ...m, ...patch } : m)) })
+  const spare = (classNumber: unknown) =>
+    listing({ sections: [...course.sections, { ...section, classNumber }] })
+  const extra = Array.from({ length: 7 }, (_, i) => ({ ...section, classNumber: String(91000 + i) }))
+  const bundle = (size: number) =>
+    listing({
+      sections: [...course.sections, ...extra],
+      options: [...course.options, extra.slice(0, size).map((s) => s.classNumber)],
+    })
+  const accepted: [string, unknown][] = [
+    ['parsed listing', capture],
+    ['unchanged section', edit({})],
+    ['unchanged meeting', meeting({})],
+    ['section with unconfirmed times', edit({ timing: 'unknown', meetings: [] })],
+    ['section outside every option', spare('91009')],
+    ['six-component option', bundle(6)],
+    ['match of a known section', listing({ matches: ['90002'] })],
+  ]
   const variants: [string, unknown][] = [
     ['missing collection time', { ...capture, collected: undefined }],
     ['unparseable collection time', { ...capture, collected: '2027-13-45T99:00:00Z' }],
-    ['long title', { ...capture, course: { ...course, title: 'x'.repeat(161) } }],
-    ['non-string option', { ...capture, course: { ...course, options: [[5]] } }],
-    ['option with unknown section', { ...capture, course: { ...course, options: [['99999']] } }],
-    ['repeated section', { ...capture, course: { ...course, sections: [section, section] } }],
-    [
-      'invalid day',
-      { ...capture, course: { ...course, sections: [{ ...section, meetings: [{ day: 'x' }] }] } },
-    ],
-    [
-      'reversed meeting',
-      {
-        ...capture,
-        course: {
-          ...course,
-          sections: [{ ...section, meetings: [{ ...section.meetings[0], end: 0 }] }],
-        },
-      },
-    ],
-    [
-      'scheduled without meetings',
-      { ...capture, course: { ...course, sections: [{ ...section, meetings: [] }] } },
-    ],
-    [
-      'unknown status',
-      { ...capture, course: { ...course, sections: [{ ...section, status: 'Full' }] } },
-    ],
-    [
-      'missing instructors',
-      { ...capture, course: { ...course, sections: [{ ...section, instructors: null }] } },
-    ],
+    ['term in an array', { ...capture, term: [capture.term] }],
+    ['collection time in an array', { ...capture, collected: [capture.collected] }],
+    ['course code in an array', listing({ code: [course.code] })],
+    ['long title', listing({ title: 'x'.repeat(161) })],
+    ['non-string option', listing({ options: [[5]] })],
+    ['option with unknown section', listing({ options: [['99999']] })],
+    ['seven-component option', bundle(7)],
+    ['repeated section', listing({ sections: [...course.sections, section] })],
+    ['class number in an array', spare(['91009'])],
+    ['non-string match', listing({ matches: [90002] })],
+    ['match of an unknown section', listing({ matches: ['99999'] })],
+    ['section number in an array', edit({ number: [section.number] })],
+    ['unknown status', edit({ status: 'Full' })],
+    ['negative seat count', edit({ seats: -1 })],
+    ['fractional capacity', edit({ capacity: 1.5 })],
+    ['unknown timing', edit({ timing: 'weekly', meetings: [] })],
+    ['scheduled without meetings', edit({ meetings: [] })],
+    ['async with meetings', edit({ timing: 'async' })],
+    ['missing instructors', edit({ instructors: null })],
+    ['non-string instructor', edit({ instructors: [{ id: '90002-0', name: 5 }] })],
+    ['invalid day', meeting({ day: 'x' })],
+    ['day as text', meeting({ day: '1' })],
+    ['day after Sunday', meeting({ day: 8 })],
+    ['reversed meeting', meeting({ end: 0 })],
+    ['meeting past midnight', meeting({ end: 1441 })],
+    ['long room', meeting({ room: 'x'.repeat(121) })],
+    ['long campus', meeting({ campus: 'x'.repeat(41) })],
   ]
-  it('accepts a parsed listing', () => {
-    expect(validMessage({ type: 'save', capture })).toBe(true)
+  it.each(accepted)('%s is accepted', (_, value) => {
+    expect(validMessage({ type: 'save', capture: value })).toBe(true)
   })
-  it.each(variants)('rejects a %s', (_, value) => {
+  it.each(variants)('%s is rejected', (_, value) => {
     expect(validMessage({ type: 'save', capture: value })).toBe(false)
+  })
+  it('bounds the stored size of the whole listing', () => {
+    expect(validMessage({ type: 'save', capture: { ...capture, note: 'x'.repeat(100000) } })).toBe(false)
   })
 })
 

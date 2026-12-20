@@ -48,12 +48,17 @@ it('skips malformed or misfiled listings instead of failing every reader', () =>
   document.body.innerHTML = grid
   const capture = readCourse(document)!
   const older = { ...capture, term: '2026 Fall', collected: '2026-08-01T00:00:00.000Z' }
+  const other = (code: string) => ({ ...capture, course: { ...capture.course, code } })
   expect(
     listings({
       [storageKey(older)]: older,
       [storageKey(capture)]: capture,
       'listing:public-2027-Spring:CSCE 1040': capture,
       'listing:public-2027-Spring:MATH 1710': { term: '2027 Spring', course: { code: 'MATH 1710' } },
+      // Values that pass a bare RegExp.test once converted to strings.
+      'listing:public-2027-Spring:CSCE 2100': { ...other('CSCE 2100'), collected: [capture.collected] },
+      'listing:public-2027-Spring:CSCE 2110': { ...other('CSCE 2110'), term: ['2027 Spring'] },
+      'listing:public-2027-Spring:CSCE 2120': other(['CSCE 2120'] as unknown as string),
       'planner:term': 'demo-2027',
     }),
   ).toEqual([capture, older])
