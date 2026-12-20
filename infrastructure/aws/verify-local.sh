@@ -344,6 +344,13 @@ if psql_as planner_app "$app_password" -c \
   failed "insert succeeded"
 fi
 echo ok
+check "only the owner can run functions it creates"
+[ "$(psql_as planner_owner "$owner_password" -At -c begin \
+  -c 'create function probe() returns text language sql security definer as $$ select current_user::text $$' \
+  -c "select has_function_privilege('planner_app', 'probe()', 'EXECUTE')
+    or has_function_privilege('planner_ingest', 'probe()', 'EXECUTE')" -c rollback)" = f ] ||
+  failed "another role can run a new function"
+echo ok
 check "planner_ingest cannot change the schema or its history"
 if psql_as planner_ingest "$ingest_password" -c "create table probe (id int)" 2>/dev/null; then
   failed "create table succeeded"

@@ -51,6 +51,9 @@ ALTER DEFAULT PRIVILEGES FOR ROLE planner_owner IN SCHEMA public
 -- Generated keys are identity columns, which need no privileges on their sequences.
 ALTER DEFAULT PRIVILEGES FOR ROLE planner_owner IN SCHEMA public
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO planner_ingest;
+-- PostgreSQL lets PUBLIC execute every new function unless its owner's defaults say otherwise.
+-- That default applies in every schema, so this one does too.
+ALTER DEFAULT PRIVILEGES FOR ROLE planner_owner REVOKE EXECUTE ON ROUTINES FROM PUBLIC;
 
 -- Bound runaway statements per role, in addition to the application's query timeout.
 ALTER ROLE planner_app SET statement_timeout = '5s';

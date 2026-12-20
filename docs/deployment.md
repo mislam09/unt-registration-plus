@@ -188,7 +188,9 @@ New tables get these privileges through default privileges for `planner_owner`. 
 would also let `planner_ingest` rewrite Flyway's history table, so after every migration
 run, including one that fails, the planner revokes every privilege except `SELECT` on that
 table from roles other than its owner. Generated keys are identity columns, which need no
-grants on their sequences.
+grants on their sequences. PostgreSQL lets every role execute new functions by default;
+`roles.sql` removes that default for functions that `planner_owner` creates, so the other
+roles can run a function only after a migration grants it explicitly.
 
 ### Secrets
 
@@ -275,10 +277,11 @@ generation, that the planner container's configuration holds only `planner_app`'
 credentials and selects validate mode, that every migration was installed by
 `planner_owner`, that `planner_app` can read meeting dates and credit ranges, TLS on every
 application session, the table privileges of both roles against the table above, that
-`planner_app` cannot insert, that `planner_ingest` can neither create tables nor update
-Flyway's history, that no password appears in the server log or `pg_stat_statements`
-although both recorded `roles.sql`, that plaintext connections are refused, that the
-Compose network has IPv6 enabled, that the planner container publishes no port, that a
+`planner_app` cannot insert, that neither role can execute a function `planner_owner`
+creates, that `planner_ingest` can neither create tables nor update Flyway's history, that
+no password appears in the server log or `pg_stat_statements` although both recorded
+`roles.sql`, that plaintext connections are refused, that the Compose network has IPv6
+enabled, that the planner container publishes no port, that a
 client rotating `X-Forwarded-For` through Caddy still gets 429 after its burst of 30, that
 spoofed public and private `X-Forwarded-For` values do not reset the limit, that a client
 in another container on the Compose network, connecting to Caddy over IPv4, still gets 200
