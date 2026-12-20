@@ -631,6 +631,123 @@ test('a variable-credit course shows its range and turns the plan total into one
     'PHYS 1710 · 3–4 credits · Lecture 00',
   )
 })
+test('saved listings with unconfirmed instruction modes say so instead of showing the raw value', async ({
+  page,
+}) => {
+  // Synthetic sections in the shape of saved myUNT listings: generic "Section" components whose
+  // room did not confirm how the class is taught.
+  const term = {
+    id: 'test-2027',
+    label: 'Spring 2027',
+    starts: '2027-01-11',
+    ends: '2027-05-07',
+    source: 'Test catalog',
+    kind: 'official',
+    collected: '2026-12-19',
+  }
+  const section = (
+    classNumber: string,
+    mode: string,
+    timing: string,
+    meetings: { day: number; start: number; end: number }[] = [],
+  ) => ({
+    classNumber,
+    number: classNumber.slice(-3),
+    component: 'Section',
+    mode,
+    status: 'Open',
+    seats: 5,
+    capacity: 30,
+    timing,
+    instructors: [{ id: 'test:' + classNumber, name: 'Instructor ' + classNumber }],
+    meetings: meetings.map((m) => ({ ...m, campus: null, room: null, starts: null, ends: null })),
+  })
+  const course = (code: string, sections: ReturnType<typeof section>[]) => ({
+    code,
+    title: 'Test listing',
+    credits: 3,
+    description: '',
+    prerequisites: '',
+    corequisites: '',
+    sections,
+    options: sections.map((s) => [s.classNumber]),
+    matches: [],
+  })
+  const courses = [
+    course('CSCE 1030', [
+      section('7001', 'Unconfirmed', 'scheduled', [{ day: 1, start: 540, end: 640 }]),
+      section('7002', 'Unconfirmed', 'async'),
+      section('7003', 'Online', 'async'),
+    ]),
+    course('ENGL 1310', [section('7010', 'Unconfirmed', 'async')]),
+  ]
+  const plan = {
+    classes: { 'CSCE 1030': ['7001'], 'ENGL 1310': ['7010'] },
+    penalty: 0,
+    breakdown: { outsideHours: 0, gaps: 0, instructors: 0, days: 0, transfers: 0, longDays: 0 },
+    days: 1,
+    gapMinutes: 0,
+    transfers: 0,
+    longestDay: 100,
+    outsideMinutes: 0,
+  }
+  await page.route('**/api/v1/terms', (route) => route.fulfill({ json: [term] }))
+  await page.route('**/api/v1/courses?*', (route) =>
+    route.fulfill({ json: { items: courses, hasMore: false } }),
+  )
+  await page.route('**/api/v1/courses/batch?*', (route) => route.fulfill({ json: courses }))
+  await page.route('**/api/v1/grades?*', (route) => route.fulfill({ json: [] }))
+  await page.route('**/api/v1/schedules/generate', (route) =>
+    route.fulfill({ json: { plans: [plan], reasons: [], truncated: false } }),
+  )
+  await page.evaluate(() =>
+    localStorage.setItem(
+      'planner:v1:test-2027',
+      JSON.stringify({
+        codes: ['CSCE 1030', 'ENGL 1310'],
+        option: 0,
+        sample: false,
+        prefs: { pinned: [], excluded: [], blocked: [], preferredInstructors: [] },
+      }),
+    ),
+  )
+  await page.reload()
+
+  // A generic "Section" gets no abbreviation, and an unconfirmed mode is not shown as a place.
+  const event = page.locator('button.event')
+  await expect(event).toHaveCount(1)
+  await expect(event).toHaveAccessibleName(
+    'CSCE 1030 · Section 001 · Monday · 9:00–10:40 AM · Instructor 7001',
+  )
+  await expect(event).toHaveAttribute(
+    'title',
+    'CSCE 1030 · Section 001 · Monday · 9:00–10:40 AM · Instructor 7001',
+  )
+  await expect(event.locator('strong')).toHaveText('CSCE 1030')
+  await expect(event).not.toContainText('Unconfirmed')
+  await audit(page)
+
+  await page.getByRole('button', { name: 'List', exact: true }).click()
+  const row = (code: string) => page.locator('.agenda-row', { hasText: code })
+  await expect(row('CSCE 1030')).toContainText('Mon · 9:00–10:40 AM')
+  await expect(row('CSCE 1030')).toContainText('Location to be announced')
+  await expect(row('ENGL 1310')).toContainText('Asynchronous')
+  await expect(row('ENGL 1310')).toContainText('Instruction mode unconfirmed')
+  await expect(page.locator('.agenda')).not.toContainText('Unconfirmed')
+
+  await row('CSCE 1030').click()
+  const dialog = page.getByRole('dialog')
+  const fact = (id: string) =>
+    dialog
+      .locator('.section-row', { hasText: '#' + id })
+      .locator('.fact')
+      .first()
+  await expect(fact('7001')).toHaveText('Location to be announced · Instruction mode unconfirmed')
+  await expect(fact('7002')).toHaveText('Instruction mode unconfirmed')
+  await expect(fact('7003')).toHaveText('Online')
+  await expect(dialog.locator('.dialog-body')).not.toContainText('Unconfirmed')
+  await audit(page)
+})
 test('offers grade history recorded under an identical instructor name in real terms', async ({
   page,
 }) => {

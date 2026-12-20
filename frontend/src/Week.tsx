@@ -23,13 +23,16 @@ export function knownMode(s: Section) {
   return s.mode === 'Unconfirmed' ? '' : s.mode
 }
 
+/** Rooms and campuses, or for sections without one, the instruction mode or a placeholder. */
 export function locations(s: Section) {
   const places = [
     ...new Set(s.meetings.map((m) => [m.room, m.campus].filter(Boolean).join(' · ')).filter(Boolean)),
   ].join(', ')
   if (places) return places
-  if (s.timing === 'async' || /online|internet|web|remote/i.test(s.mode)) return s.mode
-  return (knownMode(s) ? s.mode + ' · ' : '') + 'Location to be announced'
+  const mode = knownMode(s)
+  if (s.timing === 'async' || /online|internet|web|remote/i.test(mode))
+    return mode || 'Instruction mode unconfirmed'
+  return (mode ? mode + ' · ' : '') + 'Location to be announced'
 }
 
 /** Seat status for sections a student could not simply enroll in. Text, not just color. */
