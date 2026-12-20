@@ -46,7 +46,7 @@ it('lists the known credits of each course once, with its first section', () => 
   const term = { label: 'Spring 2027', source: 'Test catalog', starts: '', ends: '' } as Term
   expect(classList([choice(lab, '301'), choice(lab, '302')], term).split('\n')).toEqual([
     'Spring 2027 · Test catalog',
-    'ZZ 1 · Lab · 301 · #301 · Asynchronous · 1–6 credits',
+    'ZZ 1 · 1–6 credits · Lab · 301 · #301 · Asynchronous',
     'ZZ 1 · Lab · 302 · #302 · Asynchronous',
   ])
 })

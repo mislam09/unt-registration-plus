@@ -475,8 +475,8 @@ test('comparisons, registration lists and exports carry part-of-term dates', asy
   expect(calendar).toContain('RRULE:FREQ=WEEKLY;COUNT=9;BYDAY=TU')
   expect(calendar).toContain('DTSTART;TZID=America/Chicago:20270111T090000')
   expect(calendar).toContain('RRULE:FREQ=WEEKLY;COUNT=17;BYDAY=MO')
-  expect(await saved('Course list')).toContain(
-    'MATH 1100 · Lecture · 081 · #5081 · Tue / Thu · 10:00–11:50 AM · Jan 11 – Mar 5',
+  expect((await saved('Course list')).split('\n')).toContain(
+    'MATH 1100 · 3 credits · Lecture · 081 · #5081 · Tue / Thu · 10:00–11:50 AM · Jan 11 – Mar 5',
   )
 })
 test('a variable-credit course shows its range and turns the plan total into one', async ({ page }) => {

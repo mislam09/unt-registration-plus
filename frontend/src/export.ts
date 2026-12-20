@@ -88,14 +88,9 @@ export function classList(items: Choice[], term: Term) {
   return [
     term.label + ' · ' + term.source,
     ...items.map(({ course: c, section: s }, i) =>
-      [
-        c.code,
-        s.component,
-        s.number,
-        '#' + s.classNumber,
-        times(s, term),
-        ...(credits[i] ? [credits[i]] : []),
-      ].join(' · '),
+      [c.code, credits[i], s.component, s.number, '#' + s.classNumber, times(s, term)]
+        .filter(Boolean)
+        .join(' · '),
     ),
   ].join('\n')
 }
