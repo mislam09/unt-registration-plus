@@ -7,9 +7,17 @@ student login.
 
 This project is unaffiliated with the University of North Texas.
 
+## Prerequisites
+
+- Docker with Compose v2 for PostgreSQL and the packaged demo. The demo needs nothing else.
+- Java 21 for the backend. The Maven wrapper downloads Maven.
+- Node.js 22.12 or later with npm for the planner, the extension and the browser tests.
+- Python 3.13 for the ingestion pipeline.
+- Chrome 120 or later to load the extension. The browser tests use Playwright's Chromium.
+
 ## Run the demo
 
-Start Docker with Compose v2 or later. From the repository root, run
+Start Docker. From the repository root, run
 
 ```sh
 docker compose build app ingest
@@ -23,12 +31,30 @@ offers a variable 3–4 credits. To add [historical grade distributions](docs/da
 `docker compose run --rm ingest grades`. This optional import downloads two public CSVs.
 The [extension guide](docs/extension.md) covers saving real course options from myUNT.
 
-The application and PostgreSQL bind to loopback. [.env.example](.env.example) lists the
-Compose port and password settings; apply overrides before initializing the volume. Maven,
-the jar and the importer read only the process environment, so export changed values in
-the shell that runs them as well (`set -a; . ./.env; set +a`).
-Use `docker compose --profile app down` to stop the services and keep the database
-volume. Stop the packaged app before running the Java server on the same port.
+The application and PostgreSQL bind to loopback, by default on ports 8080 and 5437.
+[.env.example](.env.example) lists the Compose port and password settings; apply overrides
+before initializing the volume. With another `API_PORT` the packaged app is at
+`http://127.0.0.1:API_PORT`, so replace 8080 in the links and commands below. Maven, the
+jar and the importer read only the process environment, so export changed values in the
+shell that runs them as well (`set -a; . ./.env; set +a`).
+
+### Stop and clean up
+
+Run these from the repository root.
+
+- `docker compose --profile app stop`, or `docker compose stop app db`, stops the packaged
+  app and PostgreSQL and keeps the containers and data. Start them again with
+  `docker compose up -d --wait app`.
+- `docker compose stop` stops only PostgreSQL. The app belongs to the `app` profile, so it
+  keeps running and reports the catalog as unavailable.
+- `docker compose --profile app down` removes the containers and network. The database
+  volume and the built images remain.
+- `docker compose --profile app --profile tools down --volumes --rmi local` removes the
+  containers, the database volume and the `app` and `ingest` images built from this
+  repository. Images pulled from a registry, such as `postgres:17-alpine`, remain.
+
+Stop the packaged app before running the Java server on the same port, or give the server
+another `PORT`.
 
 ## Local development
 
@@ -43,7 +69,12 @@ cd backend
 java -jar target/planner-0.1.0.jar
 ```
 
-The API listens on `127.0.0.1:8080`. Check `GET /api/v1/health` for database readiness.
+`./scripts/test-db.sh` starts the Compose PostgreSQL and creates the `planner_test`
+database. The jar serves the API on `127.0.0.1:8080`. Set `PORT` to use another port, as
+in `PORT=8081 java -jar target/planner-0.1.0.jar`. Check `GET /api/v1/health` for database
+readiness. This jar serves only the API and answers 404 at `/`, because only the Docker
+build bundles the planner into it. For the planner in development, run `npm run dev` as
+described under [Browser planner](#browser-planner); it forwards API requests to the jar.
 Compose exposes PostgreSQL on loopback port 5437. Flyway migrates `planner` on startup
 and the tests use a separate `planner_test` database. Use `docker compose stop` from the
 repository root to stop PostgreSQL without removing your data.
@@ -130,21 +161,41 @@ npx playwright install chromium
 npm run dev
 ```
 
-Open [the planner](http://127.0.0.1:5173). The demo starts with a four-course example.
-Select **Start empty** to build a new plan. Add courses, inspect compatible sections and
-pin or exclude individual classes. The planner generates up to five ranked schedules as
-you edit. Compare alternatives and export the registration list from the selected option.
-Meetings that run for only part of the term, such as eight-week sessions, show their dates
-in the calendar, list, course details, comparison and registration list. Calendar exports
-repeat each meeting through its own dates. Schedule generation still treats every meeting
-as weekly for the whole term. A variable-credit course shows its range, such as 1–6
-credits, and the plan's credit total becomes a range when it includes one.
+Open [the planner](http://127.0.0.1:5173). The development server forwards `/api` to
+`http://127.0.0.1:${API_PORT:-8080}`, which is the packaged app or the jar on its default
+port. If the API listens elsewhere, such as a packaged app with another `API_PORT` or a jar
+started with `PORT=8081`, export `API_PORT` with that port before `npm run dev`. Choose the
+development server's own port with `npm run dev -- --port 5180`. The port is strict, so
+the server exits instead of moving to another port when it is taken.
 
-Run `npm test` for unit tests, `npm run build` for a type-checked production bundle
-in `dist/web`, and `npm run test:e2e` for the Chromium suite. The latter starts Vite if
-needed and expects the API and original demo data. Run the production web tests with
-`PLANNER_TEST_PORT=8080 npm run test:e2e -- e2e/planner.spec.ts` against the packaged app. See
+The demo starts with a four-course example. Select **Start empty** to build a new plan.
+Add courses, inspect compatible sections and pin or exclude individual classes. The
+planner generates up to five ranked schedules as you edit. Compare alternatives and export
+the registration list from the selected option. Meetings that run for only part of the
+term, such as eight-week sessions, show their dates in the calendar, list, course details,
+comparison and registration list. Calendar exports repeat each meeting through its own
+dates. Schedule generation still treats every meeting as weekly for the whole term. A
+variable-credit course shows its range, such as 1–6 credits, and the plan's credit total
+becomes a range when it includes one.
+
+Run `npm test` for unit tests and `npm run build` for a type-checked production bundle in
+`dist/web` and the extension in `dist/extension`. `npm run test:e2e` runs the Chromium
+suite. Build first, because the extension tests load `dist/extension`. The suite expects
+the API with the original demo data. Without `PLANNER_TEST_PORT` it starts `npm run dev`
+on port 5173, or reuses a server already listening there. Set `PLANNER_TEST_PORT` to test
+a server that is already running on another port instead, such as a development server
+started with `--port`. To test the production bundle in the packaged app, run
+`PLANNER_TEST_PORT=${API_PORT:-8080} npm run test:e2e -- e2e/planner.spec.ts`. See
 [benchmarks](benchmarks/README.md) for the solver comparison, import and HTTP workloads.
+
+## Chrome extension
+
+The same build produces `dist/extension`. Load it unpacked in Chrome to save linked
+options directly from public myUNT class search. The build calls the API at
+`http://127.0.0.1:8080/api/v1`. For an API on another port, build with
+`VITE_API_BASE=http://127.0.0.1:PORT/api/v1 npm run build`. See the
+[extension guide](docs/extension.md) for installation, supported pages, storage,
+privacy and verification.
 
 ## Deployment
 
@@ -152,9 +203,3 @@ needed and expects the API and original demo data. Run the production web tests 
 container behind Caddy on EC2, PostgreSQL on RDS with certificate-verified TLS, and
 separate owner, read-only and import database roles. `infrastructure/aws/verify-local.sh`
 rehearses that deployment on one machine.
-
-## Chrome extension
-
-The same build produces `dist/extension`. Load it unpacked in Chrome to save linked
-options directly from public myUNT class search. See the [extension guide](docs/extension.md)
-for installation, supported pages, storage, privacy and verification.

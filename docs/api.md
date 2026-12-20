@@ -1,6 +1,7 @@
 # Planner API
 
-The development base URL is `http://127.0.0.1:8080/api/v1`. Reads return JSON.
+The development base URL is `http://127.0.0.1:8080/api/v1`. The jar's `PORT` setting or
+the packaged app's `API_PORT` changes the port. Reads return JSON.
 Course codes use a space between subject and number and match regardless of case. Class
 numbers are strings scoped to a term. Times use local minutes after midnight, with Monday
 numbered 1 and Sunday 7. Surrounding spaces in text parameters and in the `term` and
