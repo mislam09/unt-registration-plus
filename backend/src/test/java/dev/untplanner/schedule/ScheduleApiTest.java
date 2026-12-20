@@ -46,7 +46,10 @@ class ScheduleApiTest {
     @Test
     void distinguishesUnknownCourseFromNoSchedule() throws Exception {
         http.perform(post("/api/v1/schedules/generate").contentType("application/json")
-                .content(BODY.replace("ZZ 1","ZZ 9"))).andExpect(status().isUnprocessableEntity());
+                .content(BODY.replace("ZZ 1","ZZ 9"))).andExpect(status().isUnprocessableEntity())
+                .andExpect(content().string("""
+                        {"type":"about:blank","title":"Unprocessable Entity","status":422,\
+                        "detail":"Course not offered in term","instance":"/api/v1/schedules/generate"}"""));
         http.perform(post("/api/v1/schedules/generate").contentType("application/json")
                 .content(BODY.replace("ZZ 1","ZZ 2"))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.plans").isEmpty()).andExpect(jsonPath("$.reasons[0]").exists());

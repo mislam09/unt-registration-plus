@@ -307,6 +307,37 @@ class CatalogTest {
                 .andExpect(jsonPath("$.sections[0].meetings[*].ends").value(equalTo(Arrays.asList(null, null))));
     }
 
+    // Exact bytes, so that a JSON library or a change of its defaults cannot reorder, escape or
+    // reformat members unnoticed.
+    @Test
+    void responsesKeepTheirJsonByteForByte() throws Exception {
+        var today = db.queryForObject("select current_date", LocalDate.class);
+        http.perform(get("/api/v1/courses/{code}", "ZZ 1").param("term", "fixture"))
+                .andExpect(content().string("""
+                        {"code":"ZZ 1","title":"Logic","credits":3.0,"creditsMax":null,"description":"",\
+                        "prerequisites":"","corequisites":"","sections":[{"classNumber":"200","number":"001",\
+                        "component":"Lecture",\
+                        "mode":"Hybrid","status":"Open","seats":1,"capacity":20,"timing":"scheduled","instructors":\
+                        [{"id":"test:1","name":"Alex Test"},{"id":"test:2","name":"Pat Test"}],"meetings":[{"day":1,\
+                        "start":600,"end":650,"campus":"Denton","room":null,"starts":null,"ends":null},{"day":2,\
+                        "start":800,"end":850,"campus":"Discovery Park","room":"X","starts":"%s","ends":"%s"}]},\
+                        {"classNumber":"201","number":"301","component":"Lab","mode":"In person","status":"Open",\
+                        "seats":1,"capacity":20,"timing":"scheduled","instructors":[],"meetings":[{"day":3,\
+                        "start":660,"end":720,"campus":"Denton","room":"Y","starts":null,"ends":null}]}],\
+                        "options":[["200","201"]],"matches":[]}""".formatted(today.plusDays(7), today.plusDays(48))));
+        http.perform(get("/api/v1/grades").param("code", "ZZ 1")).andExpect(content().string("""
+                [{"period":"2017 Fall","instructor":"Example","source":"Historical test fixture",\
+                "url":"https://example.org/","convention":"Historical","counts":{"A":10,"W":2},"sample":12}]"""));
+        http.perform(get("/api/v1/courses?term=fixture&day=0")).andExpect(status().isBadRequest())
+                .andExpect(content().string("""
+                        {"type":"about:blank","title":"Bad Request","status":400,"detail":"Invalid request content.",\
+                        "instance":"/api/v1/courses"}"""));
+        http.perform(get("/api/v1/courses/{code}", "ZZ 9").param("term", "fixture"))
+                .andExpect(content().string("""
+                        {"type":"about:blank","title":"Not Found","status":404,"detail":"Course not offered",\
+                        "instance":"/api/v1/courses/ZZ%209"}"""));
+    }
+
     @Test
     void missingCourseReturns404() throws Exception {
         http.perform(get("/api/v1/courses/{code}","ZZ 9").param("term","fixture"))

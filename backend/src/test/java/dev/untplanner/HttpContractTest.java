@@ -17,6 +17,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import static java.net.http.HttpRequest.BodyPublishers;
@@ -58,7 +59,9 @@ class HttpContractTest {
         var result = post(chunked ? BodyPublishers.ofInputStream(() -> new ByteArrayInputStream(bytes))
                 : BodyPublishers.ofByteArray(bytes));
         assertThat(result.statusCode()).isEqualTo(413);
-        assertThat(result.body()).contains("256 KiB");
+        assertThat(result.body()).contains("256 KiB").isEqualTo("""
+                {"type":"about:blank","title":"Payload Too Large","status":413,"detail":"Request exceeds \
+                256 KiB. Reduce the number of sections.","instance":"/api/v1/schedules/preview"}""");
         assertThat(result.headers().firstValue("Content-Type")).hasValueSatisfying(
                 value -> assertThat(value).startsWith("application/problem+json"));
     }
@@ -103,6 +106,17 @@ class HttpContractTest {
         assertThat(path.body()).contains("/api/v1/private-path").doesNotContain("private-query");
         assertThat(output).contains("Request method 'DELETE' is not supported")
                 .doesNotContain("private-value", "private-query", "private-path", "203.0.113.7");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"OPTIONS", "GET", "POST"})
+    void grantsNoCrossOriginAccess(String method) throws Exception {
+        var result = send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/schedules/preview"))
+                .header("Origin", "https://example.org").header("Access-Control-Request-Method", "POST")
+                .header("Access-Control-Request-Headers", "content-type").header("Content-Type", "application/json")
+                .method(method, BodyPublishers.ofString("{}")));
+        assertThat(result.headers().map().keySet())
+                .noneMatch(name -> name.toLowerCase(Locale.ROOT).startsWith("access-control-"));
     }
 
     @ParameterizedTest
