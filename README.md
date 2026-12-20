@@ -282,8 +282,9 @@ catalog, historical grades and listings that students save from public myUNT pag
   without rebuilding, both the revision just built and an image without the `migrate`
   command, which runs Flyway's migrate at startup as the read-only role.
   `infrastructure/aws/verify-local.sh` rehearses these on one machine. A failed migration
-  run applies none of its pending migrations and leaves Flyway's history writable only by
-  its owner: `SchemaMigrationTest` in `./mvnw verify`.
+  run applies none of its pending migrations, leaves Flyway's history writable only by its
+  owner and reports its own error even when a revocation fails: `SchemaMigrationTest` in
+  `./mvnw verify`.
 - **Performance.** The solver, import and HTTP measurements in
   [benchmarks](benchmarks/README.md) come from `SchedulerComparisonTest` with a report path
   and `./benchmarks/run.sh`.

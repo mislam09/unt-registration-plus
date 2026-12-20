@@ -37,7 +37,8 @@ class SchemaMigration {
      * Default privileges that let an import role write every new table also cover Flyway's
      * history table, which would let that role change which migrations count as applied. After
      * each migration run, including one that fails, only the table's owner keeps any privilege
-     * other than SELECT on it.
+     * other than SELECT on it. After a failed run each revocation commits on its own, and one
+     * that fails is logged, because throwing would replace the migration's error.
      */
     @Bean
     Callback schemaHistoryOwnerOnly() {
@@ -49,7 +50,7 @@ class SchemaMigration {
 
             @Override
             public boolean canHandleInTransaction(Event event, Context context) {
-                return true;
+                return event == Event.AFTER_MIGRATE;
             }
 
             @Override
@@ -66,7 +67,7 @@ class SchemaMigration {
                         cross join aclexplode(c.relacl) a left join pg_roles r on r.oid = a.grantee
                         where c.relname = ? and n.nspname = coalesce(?, current_schema())
                           and a.grantee <> c.relowner and a.privilege_type <> 'SELECT'
-                        group by 1, 2""")) {
+                        group by 1, 2 order by 2""")) {
                     query.setString(1, config.getTable());
                     query.setString(2, schema);
                     try (var rows = query.executeQuery()) {
@@ -75,14 +76,18 @@ class SchemaMigration {
                             revocations.put(rows.getString(2), rows.getString(3));
                         }
                     }
-                    for (var grant : revocations.entrySet()) {
-                        try (var revoke = context.getConnection().createStatement()) {
-                            revoke.execute("revoke " + grant.getValue() + " on " + table + " from " + grant.getKey());
-                        }
-                        log.info("Revoked {} on {} from {}", grant.getValue(), table, grant.getKey());
-                    }
                 } catch (SQLException e) {
-                    throw new FlywayException("Cannot restrict privileges on the schema history table", e);
+                    failed(event, "Cannot read privileges on the schema history table", e);
+                    return;
+                }
+                for (var grant : revocations.entrySet()) {
+                    String revocation = grant.getValue() + " on " + table + " from " + grant.getKey();
+                    try (var revoke = context.getConnection().createStatement()) {
+                        revoke.execute("revoke " + revocation);
+                        log.info("Revoked {}", revocation);
+                    } catch (SQLException e) {
+                        failed(event, "Cannot revoke " + revocation, e);
+                    }
                 }
             }
 
@@ -91,5 +96,12 @@ class SchemaMigration {
                 return "schemaHistoryOwnerOnly";
             }
         };
+    }
+
+    private static void failed(Event event, String message, SQLException e) {
+        if (event == Event.AFTER_MIGRATE) {
+            throw new FlywayException(message, e);
+        }
+        log.error("{} after the failed migration", message, e);
     }
 }

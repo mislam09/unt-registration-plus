@@ -193,10 +193,13 @@ Then run `verify-local.sh` and deploy.
 New tables get these privileges through default privileges for `planner_owner`. Those
 would also let `planner_ingest` rewrite Flyway's history table, so after every migration
 run, including one that fails, the planner revokes every privilege except `SELECT` on that
-table from roles other than its owner. Generated keys are identity columns, which need no
-grants on their sequences. PostgreSQL lets every role execute new functions by default;
-`roles.sql` removes that default for functions that `planner_owner` creates, so the other
-roles can run a function only after a migration grants it explicitly.
+table from roles other than its owner. If a revocation fails after a successful run, the
+migration step fails. After a failed run, each revocation commits on its own, one that fails
+is logged as an error, and the step reports the migration's own error. Generated keys are
+identity columns, which need no grants on their sequences. PostgreSQL lets every role
+execute new functions by default; `roles.sql` removes that default for functions that
+`planner_owner` creates, so the other roles can run a function only after a migration
+grants it explicitly.
 
 ### Secrets
 
