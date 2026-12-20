@@ -88,6 +88,18 @@ test('calendar aligns to the minute and switches to a list', async ({ page }) =>
 test('basic WCAG checks, keyboard focus and course drawer', async ({ page }) => {
   await expect(page.locator('.event')).toHaveCount(11)
   await audit(page)
+  // Each event's name starts with its visible course label, abbreviation included, and matches
+  // its tooltip.
+  const labels: string[] = []
+  for (const event of await page.locator('button.event').all()) {
+    const label = await event.locator('strong').innerText()
+    const name = (await event.getAttribute('title'))!
+    await expect(event).toHaveAccessibleName(name)
+    expect(name.startsWith(label + ' · ')).toBe(true)
+    labels.push(label)
+  }
+  expect(labels).toContain('MATH 1710 Rec')
+  expect(labels).toContain('CSCE 1030 Lab')
   const button = courseRow(page, 'CSCE 1030', 'Computer Science I')
   await expect(button).toHaveAccessibleName('CSCE 1030 Computer Science I 3 credits · 5 open sections')
   await button.focus()
@@ -210,7 +222,7 @@ test('flags closed sections wherever a schedule lists them', async ({ page }) =>
     localStorage.setItem(key, JSON.stringify(ws))
   })
   await page.reload()
-  const lab = page.getByRole('button', { name: /CSCE 1030 · Lab 303 .* Closed$/ })
+  const lab = page.getByRole('button', { name: /^CSCE 1030 Lab · Lab 303 .* Closed$/ })
   await expect(lab).toBeVisible()
   await expect(lab.locator('.flag')).toHaveText('Closed')
   await page.getByRole('button', { name: 'Registration list' }).click()

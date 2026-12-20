@@ -93,8 +93,8 @@ const hidden = (text: string) => <span className="visually-hidden">{text}</span>
 
 /**
  * One meeting in the week grid. Its accessible name comes from its content, which keeps every
- * detail as visually hidden text when the event is too short to show it, so the visible text is
- * always part of the name.
+ * detail as visually hidden text when the event is too short to show it. Every visible word is
+ * part of the name, which starts with the course label shown and equals the tooltip.
  */
 function Event({
   event: e,
@@ -126,7 +126,7 @@ function Event({
       ? 'Rec'
       : s.component
   const detail = [
-    course.code,
+    course.code + (abbreviation && ' ' + abbreviation),
     s.component + ' ' + s.number,
     day,
     range(e),
@@ -148,7 +148,7 @@ function Event({
       <span className={'event-box ' + s.status.toLowerCase()}>
         <strong>
           {course.code}
-          {abbreviation && <small aria-hidden="true"> {abbreviation}</small>}
+          {abbreviation && <small> {abbreviation}</small>}
         </strong>
         {hidden(' · ' + s.component + ' ' + s.number + ' · ' + day)}
         {part(
