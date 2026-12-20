@@ -6,8 +6,10 @@ mode, choose **Load unpacked** and select `dist/extension`. The development buil
 Use `VITE_API_BASE=https://your-host.example/api/v1 npm run build` for an HTTPS host, or
 the loopback form `VITE_API_BASE=http://127.0.0.1:8081/api/v1 npm run build` for a local
 API on another port. Plain HTTP is accepted only for `127.0.0.1`, so `localhost` is
-refused, and the path must be exactly `/api/v1`, without credentials, a query or a fragment.
-The same setting controls the bundle and its host permission, which covers only that origin.
+refused. The value must be the origin followed by exactly `/api/v1`, written as the browser
+normalizes it: a lowercase host, no default port, and no credentials, trailing slash, `?` or
+`#`, even an empty one. The same setting controls the bundle and its host permission, which
+covers only that origin.
 
 1. Open [Public Class Search](https://my.unt.edu/psc/ps/EMPLOYEE/SA/c/NUI_FRAMEWORK.PT_LANDINGPAGE.GBL)
    from the popup. Choose **Search for Classes**, a term, and a course such as CSCE 1030.
