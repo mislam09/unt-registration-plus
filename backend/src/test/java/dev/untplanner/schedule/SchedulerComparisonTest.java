@@ -132,6 +132,35 @@ class SchedulerComparisonTest {
         return new Case(count + "x" + width, seed, profile, courses, prefs, 5);
     }
 
+    /**
+     * Each meeting is at one of three campuses or unknown, and days often run past eight hours,
+     * so the campus-change and long-day bounds decide which branches survive a single-plan limit.
+     */
+    private static Case campuses(int seed) {
+        String[] places = {"Main", "Park", "Frisco", null};
+        var random = random(7300, seed);
+        var numbers = new HashSet<String>();
+        var courses = new ArrayList<Course>();
+        for (int c = 1, count = 3 + random.nextInt(3); c <= count; c++) {
+            var sections = new ArrayList<Section>();
+            for (int s = 0, n = 3 + random.nextInt(4); s < n; s++) {
+                var meetings = new ArrayList<Meeting>();
+                for (int day = 1, first = 1 + random.nextInt(3); day <= 3; day++) {
+                    if (day != first && random.nextInt(3) == 0) continue;
+                    int start = 420 + 15 * random.nextInt(56);
+                    meetings.add(new Meeting(day, start, start + 50 + 15 * random.nextInt(6),
+                            places[random.nextInt(places.length)], null));
+                }
+                sections.add(build(random, numbers, "scheduled", meetings));
+            }
+            courses.add(new Course("M " + c, "", BigDecimal.ONE, "", "", "", sections,
+                    sections.stream().map(x -> List.of(x.classNumber())).toList(), List.of()));
+        }
+        var prefs = new Preferences(10 * random.nextInt(2), 0, 1440, false, false,
+                random.nextBoolean(), true, true, Set.of(), Set.of(), Set.of(), List.of());
+        return new Case("campuses", seed, "campuses", courses, prefs, 1);
+    }
+
     /** Spreads nearby seeds apart, since Random's first draws barely differ for consecutive seeds. */
     private static Random random(long... parts) {
         long seed = 0;
@@ -162,6 +191,7 @@ class SchedulerComparisonTest {
         var cases = new ArrayList<Case>();
         for (int seed = 0; seed < 120; seed++) cases.add(seeded(seed));
         for (int seed = 0; seed < 120; seed++) cases.add(varied(seed));
+        for (int seed = 0; seed < 200; seed++) cases.add(campuses(seed));
         for (int seed = 0; seed < 12; seed++) cases.add(scaled(5, 20, PROFILES[seed % 4], seed));
         for (int seed = 0; seed < 12; seed++) cases.add(scaled(6, 15, PROFILES[seed % 4], seed));
         return cases;
@@ -173,7 +203,7 @@ class SchedulerComparisonTest {
         var lines = new ArrayList<String>();
         lines.add("tier,seed,profile,limit,courses,options,baseline_nodes,optimized_nodes,pruned,"
                 + "truncated,ranked_plans,baseline_ns,optimized_ns");
-        int infeasible = 0, favorites = 0, linked = 0;
+        int infeasible = 0, favorites = 0, linked = 0, changes = 0, longDays = 0;
         for (var c : cases()) {
             String label = c.tier() + " " + c.seed();
             var full = Scheduler.baseline(c.courses(), c.prefs(), c.limit(), Long.MAX_VALUE);
@@ -186,9 +216,11 @@ class SchedulerComparisonTest {
             for (var plan : top.plans()) {
                 if (plan.breakdown().instructors() > 0) favorites++;
                 if (plan.classes().values().stream().anyMatch(n -> n.size() > 1)) linked++;
+                if (plan.breakdown().transfers() > 0) changes++;
+                if (plan.breakdown().longDays() > 0) longDays++;
             }
             if (path != null) {
-                long[] times = measure(c, c.tier().equals("seeded") || c.tier().equals("varied") ? 7 : 3, true);
+                long[] times = measure(c, c.tier().matches("\\d+x\\d+") ? 3 : 7, true);
                 lines.add(String.join(",", c.tier(), String.valueOf(c.seed()), c.profile(),
                         String.valueOf(c.limit()), String.valueOf(c.courses().size()),
                         String.valueOf(c.courses().stream().mapToInt(x -> x.options().size()).sum()),
@@ -197,7 +229,7 @@ class SchedulerComparisonTest {
                         String.valueOf(times[0]), String.valueOf(times[1])));
             }
         }
-        assertThat(List.of(infeasible, favorites, linked)).allMatch(n -> n > 0);
+        assertThat(List.of(infeasible, favorites, linked, changes, longDays)).allMatch(n -> n > 0);
         if (path != null) Files.write(Path.of(path),lines);
     }
 

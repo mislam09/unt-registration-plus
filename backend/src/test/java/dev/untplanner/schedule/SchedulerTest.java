@@ -104,6 +104,55 @@ class SchedulerTest {
     }
 
     @Test
+    void meetingBetweenTwoCampusesAddsAtMostOneChange() {
+        // Either R option keeps one change between campuses A and B. Counting two would prune R 2.
+        var p = course("P",section("10",new Meeting(1,540,600,"A",null)));
+        var q = course("Q",section("20",new Meeting(1,700,760,"B",null)));
+        var r = course("R",section("1",new Meeting(1,600,657,"B",null)),section("2",new Meeting(1,620,680,"A",null)));
+        var prefs = new Preferences(0,0,1440,true,true,false,true,false,Set.of(),Set.of(),Set.of(),List.of());
+        var plans = Scheduler.solve(List.of(p,q,r),prefs,1).plans();
+        assertThat(plans).isEqualTo(Scheduler.baseline(List.of(p,q,r),prefs,1,Long.MAX_VALUE).plans());
+        assertThat(plans.getFirst().classes().get("R")).containsExactly("2");
+        assertThat(plans.getFirst().penalty()).isEqualTo(85);
+    }
+
+    @Test
+    void timelineTotalsMatchRankingAcrossPlacementsAndRemovals() {
+        String[] campuses = {"Main","Park","Frisco",null};
+        var prefs = new Preferences(0,0,1440,false,false,false,true,true,Set.of(),Set.of(),Set.of(),List.of());
+        var random = new Random(31);
+        var ids = new HashMap<String,Integer>();
+        int changes = 0, excess = 0;
+        for (int trial=0; trial<300; trial++) {
+            var timeline = new Scheduler.Timeline(64,64);
+            var chosen = new ArrayList<Scheduler.Option>();
+            for (int step=0; step<60; step++) {
+                if (!chosen.isEmpty() && random.nextInt(3)==0) {
+                    timeline.remove(Scheduler.pack(chosen.removeLast().meetings(),ids));
+                } else {
+                    var meetings = new ArrayList<Meeting>();
+                    for (int k=0, n=1 + random.nextInt(3); k<n; k++) {
+                        int start = 420 + 5 * random.nextInt(180);
+                        var m = new Meeting(1 + random.nextInt(3),start,start + 20 + 5 * random.nextInt(30),
+                                campuses[random.nextInt(4)],null);
+                        if (chosen.stream().flatMap(o -> o.meetings().stream()).noneMatch(x -> Scheduler.conflict(m,x,0))
+                                && meetings.stream().noneMatch(x -> Scheduler.conflict(m,x,0))) meetings.add(m);
+                    }
+                    if (meetings.isEmpty()) continue;
+                    timeline.place(Scheduler.pack(meetings,ids));
+                    chosen.add(new Scheduler.Option(step,"C"+step,List.of(""+step),meetings,false,0,0,List.of()));
+                }
+                var plan = Ranking.score(chosen,prefs);
+                assertThat(new int[]{timeline.transfers,timeline.excess}).as("trial %d step %d",trial,step)
+                        .containsExactly(plan.transfers(),plan.breakdown().longDays());
+                changes += plan.transfers();
+                excess += plan.breakdown().longDays();
+            }
+        }
+        assertThat(List.of(changes,excess)).allMatch(n -> n > 1000);
+    }
+
+    @Test
     void stalePinsAreRejected() {
         var prefs = new Preferences(0,540,1020,true,true,false,false,false,
                 Set.of(),Set.of("4"),Set.of(),List.of());

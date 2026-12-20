@@ -48,13 +48,12 @@ public final class Scheduler {
     private List<List<Option>> eligible;
     private BitSet[] conflicts;
     private int[] remainingCost;
-    private int[][] packed, starts, ends, campuses;
+    private int[][] packed;
     private int[] byCode;
     private String[] labels, worstLabels;
     private List<List<Option>> byLabel;
     private Plan labelled;
-    private final int[] sizes = new int[8];
-    private int transfers, excess;
+    private Timeline timeline;
     private long explored, completed, pruned;
     private boolean truncated;
 
@@ -246,21 +245,23 @@ public final class Scheduler {
                     }
                 }
                 conflicts[option.id] = blocked;
-                int[] slots = new int[4 * option.meetings.size()];
-                for (int k = 0; k < option.meetings.size(); k++) {
-                    Meeting m = option.meetings.get(k);
-                    slots[4 * k] = m.day();
-                    slots[4 * k + 1] = m.start();
-                    slots[4 * k + 2] = m.end();
-                    slots[4 * k + 3] = m.campus() == null ? -1
-                            : campusIds.computeIfAbsent(m.campus(), key -> campusIds.size());
-                }
-                packed[option.id] = slots;
+                packed[option.id] = pack(option.meetings, campusIds);
             }
         }
-        starts = new int[8][capacity];
-        ends = new int[8][capacity];
-        campuses = new int[8][capacity];
+        timeline = new Timeline(capacity, domains.size());
+    }
+
+    /** Packs meetings as day, start, end and campus id, or -1 for an unknown campus. */
+    static int[] pack(List<Meeting> meetings, Map<String,Integer> campusIds) {
+        int[] slots = new int[4 * meetings.size()];
+        for (int k = 0; k < meetings.size(); k++) {
+            Meeting m = meetings.get(k);
+            slots[4 * k] = m.day();
+            slots[4 * k + 1] = m.start();
+            slots[4 * k + 2] = m.end();
+            slots[4 * k + 3] = m.campus() == null ? -1 : campusIds.computeIfAbsent(m.campus(), key -> campusIds.size());
+        }
+        return slots;
     }
 
     private void visit(int level, BitSet blocked, int bound, int days) {
@@ -277,12 +278,12 @@ public final class Scheduler {
             }
             int nextDays = days | option.days;
             int nextBound = bound + option.lowerBound;
-            int priorTransfers = transfers, priorExcess = excess;
-            if (tracked) place(packed[option.id]);
+            if (tracked) timeline.place(packed[option.id]);
             // Gaps can shrink when another course fills them, so they never bound a branch. Days,
-            // campus changes and daily span excess cannot fall as meetings are added: see place().
+            // campus changes and daily span excess cannot fall as meetings are added: see Timeline.place().
             int fixed = nextBound + (prefs.fewerDays() ? DAY * Integer.bitCount(nextDays) : 0)
-                    + (prefs.fewerTransfers() ? TRANSFER * transfers : 0) + (prefs.shorterDays() ? excess : 0);
+                    + (prefs.fewerTransfers() ? TRANSFER * timeline.transfers : 0)
+                    + (prefs.shorterDays() ? timeline.excess : 0);
             chosen.add(option);
             var next = branch(level, blocked, option, fixed);
             if (next == null) {
@@ -291,11 +292,7 @@ public final class Scheduler {
                 visit(level + 1, next, nextBound, nextDays);
             }
             chosen.removeLast();
-            if (tracked) {
-                remove(packed[option.id]);
-                transfers = priorTransfers;
-                excess = priorExcess;
-            }
+            if (tracked) timeline.remove(packed[option.id]);
         }
     }
 
@@ -361,51 +358,6 @@ public final class Scheduler {
             if (order != 0) return order < 0;
         }
         return false;
-    }
-
-    /**
-     * Adds non-overlapping meetings to the per-day timelines and updates the partial plan's campus
-     * changes and span beyond eight hours as Ranking counts them. Inserting a meeting between
-     * campuses a and b adds [a!=x]+[x!=b]-[a!=b] >= 0 changes, and it can only widen a day's span,
-     * so both totals are lower bounds for every completion of the branch.
-     */
-    private void place(int[] slots) {
-        for (int k = 0; k < slots.length; k += 4) {
-            int d = slots[k], start = slots[k + 1], campus = slots[k + 3];
-            int n = sizes[d];
-            int[] st = starts[d], en = ends[d], ca = campuses[d];
-            if (n > 0) excess -= Math.max(0, en[n - 1] - st[0] - LONG_DAY);
-            int at = n;
-            while (at > 0 && st[at - 1] > start) at--;
-            if (campus >= 0) {
-                int before = -1, after = -1;
-                for (int i = at - 1; i >= 0 && before < 0; i--) before = ca[i];
-                for (int i = at; i < n && after < 0; i++) after = ca[i];
-                if (before >= 0 && before != campus) transfers++;
-                if (after >= 0 && after != campus) transfers++;
-                if (before >= 0 && after >= 0 && before != after) transfers--;
-            }
-            System.arraycopy(st, at, st, at + 1, n - at);
-            System.arraycopy(en, at, en, at + 1, n - at);
-            System.arraycopy(ca, at, ca, at + 1, n - at);
-            st[at] = start;
-            en[at] = slots[k + 2];
-            ca[at] = campus;
-            sizes[d] = n + 1;
-            excess += Math.max(0, en[n] - st[0] - LONG_DAY);
-        }
-    }
-
-    private void remove(int[] slots) {
-        for (int k = 0; k < slots.length; k += 4) {
-            int d = slots[k], n = sizes[d] - 1;
-            int at = 0;
-            while (starts[d][at] != slots[k + 1]) at++;
-            System.arraycopy(starts[d], at + 1, starts[d], at, n - at);
-            System.arraycopy(ends[d], at + 1, ends[d], at, n - at);
-            System.arraycopy(campuses[d], at + 1, campuses[d], at, n - at);
-            sizes[d] = n;
-        }
     }
 
     private boolean exhausted() {
@@ -533,5 +485,73 @@ public final class Scheduler {
             if (!Boolean.FALSE.equals(rest)) return rest;
         }
         return false;
+    }
+
+    /**
+     * Per-day meeting timelines of a partial plan with its campus changes and minutes of daily
+     * span beyond eight hours, counted as Ranking counts them. Removal must undo placement in
+     * reverse order.
+     */
+    static final class Timeline {
+        private final int[] sizes = new int[8], undo;
+        private final int[][] starts, ends, campuses;
+        private int depth;
+        int transfers, excess;
+
+        Timeline(int capacity, int levels) {
+            starts = new int[8][capacity];
+            ends = new int[8][capacity];
+            campuses = new int[8][capacity];
+            undo = new int[2 * levels];
+        }
+
+        /**
+         * Adds packed meetings that overlap none already placed. Inserting a meeting between
+         * campuses a and b adds [a!=x]+[x!=b]-[a!=b] >= 0 changes, and it can only widen a day's
+         * span, so both totals are lower bounds for every completion of the branch.
+         */
+        void place(int[] slots) {
+            undo[depth++] = transfers;
+            undo[depth++] = excess;
+            for (int k = 0; k < slots.length; k += 4) {
+                int d = slots[k], start = slots[k + 1], campus = slots[k + 3];
+                int n = sizes[d];
+                int[] st = starts[d], en = ends[d], ca = campuses[d];
+                if (n > 0) excess -= Math.max(0, en[n - 1] - st[0] - LONG_DAY);
+                int at = n;
+                while (at > 0 && st[at - 1] > start) at--;
+                if (campus >= 0) {
+                    int before = -1, after = -1;
+                    for (int i = at - 1; i >= 0 && before < 0; i--) before = ca[i];
+                    for (int i = at; i < n && after < 0; i++) after = ca[i];
+                    if (before >= 0 && before != campus) transfers++;
+                    if (after >= 0 && after != campus) transfers++;
+                    if (before >= 0 && after >= 0 && before != after) transfers--;
+                }
+                System.arraycopy(st, at, st, at + 1, n - at);
+                System.arraycopy(en, at, en, at + 1, n - at);
+                System.arraycopy(ca, at, ca, at + 1, n - at);
+                st[at] = start;
+                en[at] = slots[k + 2];
+                ca[at] = campus;
+                sizes[d] = n + 1;
+                excess += Math.max(0, en[n] - st[0] - LONG_DAY);
+            }
+        }
+
+        /** Removes the meetings placed last and restores the totals from before they were placed. */
+        void remove(int[] slots) {
+            for (int k = 0; k < slots.length; k += 4) {
+                int d = slots[k], n = sizes[d] - 1;
+                int at = 0;
+                while (starts[d][at] != slots[k + 1]) at++;
+                System.arraycopy(starts[d], at + 1, starts[d], at, n - at);
+                System.arraycopy(ends[d], at + 1, ends[d], at, n - at);
+                System.arraycopy(campuses[d], at + 1, campuses[d], at, n - at);
+                sizes[d] = n;
+            }
+            excess = undo[--depth];
+            transfers = undo[--depth];
+        }
     }
 }
