@@ -7,7 +7,8 @@
 #   ./deploy.sh compose ARGS    run docker compose with the deployed settings and images:
 #                               ./deploy.sh compose logs app proxy
 #                               ./deploy.sh compose --profile tools run --rm ingest grades
-# The first three start the stack and wait for HTTPS health. Flyway migrates at startup.
+# The first three run the one-shot migration as the schema owner, start the app with only the
+# read-only role's credentials, and wait for HTTPS health.
 # PLANNER_ENV_FILE selects another settings file.
 set -eu
 cd "$(dirname "$0")"
@@ -22,8 +23,14 @@ setting() {
 }
 
 [ -f "$env_file" ] || fail "missing $env_file; copy .env.example and fill it in"
-[ -z "$(find "$env_file" -perm -004)" ] || fail "$env_file is world-readable; run chmod 600 $env_file"
+case $(ls -ld "$env_file") in
+-???------*) ;;
+*) fail "$env_file must not be accessible to group or others; run chmod 600 $env_file" ;;
+esac
 docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is required"
+# Docker 27 enables ip6tables and allocates IPv6 subnets for the Compose network by default.
+engine=$(docker version --format '{{.Server.Version}}' 2>/dev/null) || fail "cannot reach the Docker daemon"
+[ "${engine%%.*}" -ge 27 ] 2>/dev/null || fail "Docker Engine 27 or later is required, found $engine"
 compose() { docker compose --env-file "$env_file" "$@"; }
 
 # Passwords left blank in the settings file come from SSM Parameter Store. Only those are
@@ -91,6 +98,7 @@ elif [ -z "${1:-}" ]; then
 else
   fail "unknown argument $1"
 fi
+compose --profile tools run --rm migrate
 compose up -d --wait --remove-orphans app proxy
 printf 'PLANNER_IMAGE=%s\nINGEST_IMAGE=%s\n' "$PLANNER_IMAGE" "$INGEST_IMAGE" >"$state"
 

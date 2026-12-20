@@ -7,29 +7,32 @@ resources incurs charges and is a separate, manual step.
 
 ```text
 browser / extension ──HTTPS──▶ EC2: Caddy :443 ──▶ planner :8080 ──TLS (verify-full)──▶ RDS PostgreSQL
-                                     (Let's Encrypt)    (Flyway at startup)                 (private subnets)
+                                     (Let's Encrypt)    (planner_app,                       (private subnets)
+                                                         read only)
+                               deploy.sh ──▶ migrate (one-shot, planner_owner) ──TLS──▶ RDS PostgreSQL
 ```
 
 ## Resources
 
 | Resource                     | Settings                                                                                                                                                                                                                                                                                                                                     |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| EC2                          | Ubuntu 24.04 LTS. Graviton (`t4g.small` or larger) or x86. 20 GiB gp3. Public subnet with an Elastic IP.                                                                                                                                                                                                                                     |
+| EC2                          | Ubuntu 24.04 LTS. Graviton (`t4g.small` or larger) or x86. 20 GiB gp3. Public subnet with an Elastic IP. Docker Engine 27 or later (see [Client addresses and IPv6](#client-addresses-and-ipv6)).                                                                                                                                            |
 | Security group `planner-web` | Inbound 80 and 443 from anywhere. No SSH; use Session Manager.                                                                                                                                                                                                                                                                               |
 | RDS                          | PostgreSQL 17, `db.t4g.micro` or larger, storage encrypted, automated backups, **not** publicly accessible, DB subnet group across two private subnets, initial database `planner`. Keep `rds.force_ssl=1` (the default for PostgreSQL 15 and later).                                                                                        |
 | Security group `planner-db`  | Inbound 5432 only from `planner-web`.                                                                                                                                                                                                                                                                                                        |
 | IAM instance profile         | `AmazonSSMManagedInstanceCore`, which covers Session Manager and already allows `ssm:GetParameter` on every parameter. To limit reads to `parameter/unt-planner/*`, attach a copy of that policy without the parameter actions plus a grant scoped to that path. Add `AmazonEC2ContainerRegistryReadOnly` only when pulling images from ECR. |
-| DNS                          | An A record for the planner hostname pointing at the Elastic IP. Caddy needs it before it can obtain a certificate.                                                                                                                                                                                                                          |
+| DNS                          | An A record for the planner hostname pointing at the Elastic IP, and an AAAA record if the instance has an IPv6 address. Caddy needs them before it can obtain a certificate.                                                                                                                                                                |
 
 ## First deployment
 
 1. From a workstation or AWS CloudShell with permission to write parameters, store three
    generated passwords as SecureString parameters. The instance role can only read them.
+   The value travels through a pipe, not the `aws` command line.
 
    ```sh
    for name in owner app ingest; do
-     aws ssm put-parameter --type SecureString --name "/unt-planner/db/$name-password" \
-       --value "$(openssl rand -hex 24)"
+     openssl rand -hex 24 | tr -d '\n' | aws ssm put-parameter --type SecureString \
+       --name "/unt-planner/db/$name-password" --value file:///dev/stdin
    done
    ```
 
@@ -41,26 +44,36 @@ browser / extension ──HTTPS──▶ EC2: Caddy :443 ──▶ planner :8080
    ```
 
 3. Copy `infrastructure/aws/.env.example` to `infrastructure/aws/.env`, set the hostname and
-   RDS endpoint, and run `chmod 600 .env`. Leave the passwords blank to read them from the
+   RDS endpoint, and run `chmod 600 .env`. `deploy.sh` refuses a settings file that its
+   group or other users can access. Leave the passwords blank to read them from the
    parameters named there.
 
-4. Create the least-privilege roles once, as the RDS master user. `planner_owner` owns the
-   schema and runs Flyway, `planner_app` can only read, and `planner_ingest` imports data.
-   Replace `postgres` with the master user name chosen when the database was created; `psql`
-   prompts for its password.
+4. Create the least-privilege roles once, as the RDS master user, with `psql` 15 or later
+   (Ubuntu 24.04 installs 16). `planner_owner` owns the schema and is used only by the
+   one-shot migration, `planner_app` can only read, and `planner_ingest` reads and writes
+   rows but cannot change the schema or Flyway's history table. `roles.sql` reads the three
+   passwords from the environment, so they never appear in process listings, and stops
+   without changing anything if a password is missing or the roles already exist. Replace
+   `postgres` with the master user name chosen when the database was created; `psql` prompts
+   for its password.
 
    ```sh
    cd infrastructure/aws && mkdir -p certs
    curl -fsSL https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem -o certs/rds-global-bundle.pem
    DB_HOST=$(sed -n 's/^DB_HOST=//p' .env) MASTER_USER=postgres
    get() { aws ssm get-parameter --with-decryption --name "/unt-planner/db/$1" --query Parameter.Value --output text; }
-   psql "host=$DB_HOST dbname=planner user=$MASTER_USER sslmode=verify-full sslrootcert=certs/rds-global-bundle.pem" \
-     -v owner_password="$(get owner-password)" -v app_password="$(get app-password)" \
-     -v ingest_password="$(get ingest-password)" -f roles.sql
+   PLANNER_OWNER_PASSWORD=$(get owner-password) PLANNER_APP_PASSWORD=$(get app-password) \
+     PLANNER_INGEST_PASSWORD=$(get ingest-password) \
+     psql "host=$DB_HOST dbname=planner user=$MASTER_USER sslmode=verify-full sslrootcert=certs/rds-global-bundle.pem" \
+     -f roles.sql
    ```
 
-5. Run `./deploy.sh`. It builds both images from the checkout, tags them with the commit,
-   starts the stack, lets Flyway migrate as `planner_owner`, and waits for
+5. Run `./deploy.sh`. It builds both images from the checkout and tags them with the
+   commit. It then runs the `migrate` service, a one-shot container of the planner image
+   that applies Flyway migrations as `planner_owner` and exits without starting the web
+   server. Only then does it start the planner as `planner_app` with
+   `PLANNER_FLYWAY_MODE=validate`, which refuses to start unless every migration in the image
+   has been applied and never changes the schema, and it waits for
    `https://HOST/api/v1/health` through Caddy. It records the deployed image tags in
    `.deployed` beside the script.
 
@@ -78,10 +91,13 @@ browser / extension ──HTTPS──▶ EC2: Caddy :443 ──▶ planner :8080
 
 ## Updates and rollback
 
-Run `git pull && infrastructure/aws/deploy.sh`. Earlier images stay on the host under their
-commit tags, so `./deploy.sh --revision OLDSHA` rolls back without rebuilding. Flyway
-migrations only move forward, so roll back across a schema change by restoring an RDS
-snapshot taken before the deployment.
+Run `git pull && infrastructure/aws/deploy.sh`. Each deployment runs the migration step
+before replacing the running planner, so a failed migration leaves the previous container
+serving. Earlier images stay on the host under their commit tags, so
+`./deploy.sh --revision OLDSHA` rolls back without rebuilding. An older image validates
+against a schema with newer migrations, but Flyway migrations only move forward, so roll
+back across an incompatible schema change by restoring an RDS snapshot taken before the
+deployment. To migrate without deploying, run `./deploy.sh compose --profile tools run --rm migrate`.
 
 To run images built elsewhere, push both to ECR from a machine with Docker Buildx, set
 `PLANNER_IMAGE` and `INGEST_IMAGE` in `.env`, and run `./deploy.sh --pull`, which logs in to
@@ -95,27 +111,115 @@ docker buildx build --platform linux/arm64,linux/amd64 -f ingestion/Dockerfile \
   -t "$registry/unt-planner-ingest:$tag" --push .
 ```
 
+### Updating Caddy
+
+`compose.yaml` pins the Caddy image by digest, so a deployment never picks up a changed
+tag unnoticed. The tag stays in the reference for readers; Docker resolves the digest. To
+move to a newer release, look up the digest of the multi-platform index and replace both
+the tag and the digest:
+
+```sh
+docker pull caddy:2.11-alpine
+docker image inspect --format '{{index .RepoDigests 0}}' caddy:2.11-alpine
+```
+
+Then run `verify-local.sh` before deploying.
+
 ## Operations
 
 - Logs: `./deploy.sh compose logs app proxy`. Container logs rotate at 5 × 10 MB.
   Caddy access logging is off, so client addresses are not recorded.
 - Containers run read-only without Linux capabilities, except `NET_BIND_SERVICE` for Caddy.
-  The application user cannot write to the database, and `planner_app` has a 5 s statement timeout.
+  The serving container has only `planner_app`'s credentials, which can read but not write
+  rows or change the schema, and `planner_app` has a 5 s statement timeout.
 - Backups come from RDS automated backups. Take a manual snapshot before migrations.
 - Security updates for the host install through `unattended-upgrades`. Rebuild images
   periodically to pick up base image fixes.
 
+### Database roles
+
+| Role             | Used by                        | Privileges                                                                                                                                     |
+| ---------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `planner_owner`  | `migrate`, during a deployment | Owns the schema objects; `CREATE` on schema `public`                                                                                           |
+| `planner_app`    | `app`, always running          | `SELECT` on every table, including Flyway's history for validation; 40 connections; 5 s statement timeout                                      |
+| `planner_ingest` | `ingest`, run by an operator   | `SELECT`, `INSERT`, `UPDATE`, `DELETE` on every table except Flyway's history, which it can only read; 4 connections; 10 min statement timeout |
+
+New tables get these privileges through default privileges for `planner_owner`. Those
+would also let `planner_ingest` rewrite Flyway's history table, so after every migration the
+planner revokes every privilege except `SELECT` on that table from roles other than its
+owner. Generated keys are identity columns, which need no grants on their sequences.
+
+### Secrets
+
+No password appears on a command line: `deploy.sh` reads SSM parameters through command
+substitution and passes them to Docker Compose in its environment, and `roles.sql` reads
+them with `\getenv`. What remains:
+
+- Each container receives its own role's password in its environment. Anyone who can run
+  `docker inspect` (root and members of the `docker` group) and processes inside that
+  container can read it. The owner's password is given only to the one-shot `migrate`
+  container, which is removed when it exits.
+- Passwords set literally in `.env` stay on disk there; leaving them blank keeps them in SSM.
+- `CREATE ROLE` sends the passwords to PostgreSQL over TLS. The server logs statement text
+  only for failing statements or with statement logging enabled, and `roles.sql` checks that
+  the passwords are set and the roles do not exist before creating them. Keep `log_statement`
+  below `ddl` while running it.
+
+### Browser headers
+
+The planner sets `Content-Security-Policy` (no inline scripts or styles, no framing),
+`Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`, `Permissions-Policy`,
+`Referrer-Policy` and `X-Content-Type-Options` on every response, including errors that
+Tomcat writes before the application runs, and `Cache-Control: no-store` on API responses.
+Caddy adds `Strict-Transport-Security` and `X-Content-Type-Options` to every HTTPS
+response. Its own error responses, such as 413 for a body over 512 KB or 502 while the
+planner restarts, get strict defaults for the other headers, including a policy that allows
+nothing. Requests too malformed for Caddy's HTTP server to parse receive a bare 400 without
+these headers.
+
+### Client addresses and IPv6
+
+Caddy has no trusted proxies, so it replaces any `X-Forwarded-For` header from a client
+with the address of the connection, and the planner keys its scheduling rate limit on that
+address. Docker forwards published IPv4 ports with NAT, which keeps client addresses. When
+the Compose network has no IPv6, Docker's userland proxy (`docker-proxy`) accepts IPv6
+connections instead and opens a new IPv4 connection from the bridge gateway, so every IPv6
+client appears as one private address and all of them share one rate limit.
+`compose.yaml` therefore enables IPv6 on its network. Docker Engine 27 and later then
+allocate a private IPv6 subnet and forward IPv6 with ip6tables NAT, which keeps client
+addresses; `deploy.sh` refuses older engines. Do not turn off the daemon's `ip6tables`
+option. Measured with Docker Engine 29.5 on Ubuntu 24.04 from a separate network namespace
+on the Docker host: a client at `fd5e:d4::2` reached a published port as `172.20.0.1` on an
+IPv4-only network and as `fd5e:d4::2` on an IPv6-enabled one, while an IPv4 client kept its
+address on both. Connections to the host's own loopback address always pass through
+`docker-proxy`, so local checks such as the health probe in `deploy.sh` appear to come from
+the bridge gateway. To serve IPv6 clients, also give the instance an IPv6 address, allow 80
+and 443 from `::/0` in `planner-web` and publish an AAAA record.
+
 ## Local rehearsal
 
 Run `infrastructure/aws/verify-local.sh` with Docker running. It creates a disposable
-Compose project with a PostgreSQL 17 container that rejects connections without TLS and
-presents a certificate from a throwaway CA. The settings file leaves every password blank
-and quotes some values, and a stub `aws` command answers the SSM reads. The script applies
-`roles.sql` as a non-superuser administrator, runs `deploy.sh` with
-`PLANNER_DOMAIN=localhost` (Caddy's local CA) on port 18443, imports the demo as
-`planner_ingest` through `deploy.sh compose`, and redeploys with `--revision`. It then
-checks that follow-up commands use the deployed images, HTTPS search and schedule
-generation, the HSTS header, TLS on every application session, that `planner_app` cannot
-insert, that `planner_ingest` cannot create tables, and that plaintext connections are
-refused. It removes the project and its volumes on exit. ECR login and real SSM access are
-not covered.
+Compose project (`planner-deploy-verify`, or `VERIFY_PROJECT`) with a PostgreSQL 17
+container that rejects connections without TLS and presents a certificate from a throwaway
+CA. The settings file leaves every password blank and quotes some values, and a stub `aws`
+command answers the SSM reads. The script checks that `deploy.sh` refuses the settings file
+while it is group-readable, applies `roles.sql` as a non-superuser administrator with the
+passwords in the environment, runs `deploy.sh` with `PLANNER_DOMAIN=localhost` (Caddy's
+local CA) on port 18443 (`VERIFY_HTTPS_PORT`; HTTP on 18480, `VERIFY_HTTP_PORT`), imports the
+demo as `planner_ingest` through `deploy.sh compose`, and redeploys with `--revision`. The
+rehearsal sets a one-hour refill interval for the per-client scheduling limit so that the
+limit checks are deterministic.
+
+It then checks that follow-up commands use the deployed images, HTTPS search and schedule
+generation, that the planner container's configuration holds only `planner_app`'s
+credentials and selects validate mode, that every migration was installed by
+`planner_owner`, that `planner_app` can read meeting dates and credit ranges, TLS on every
+application session, the table privileges of both roles against the table above, that
+`planner_app` cannot insert, that `planner_ingest` can neither create tables nor update
+Flyway's history, that plaintext connections are refused, that the Compose network has IPv6
+enabled, that the planner container publishes no port, that a client rotating
+`X-Forwarded-For` through Caddy still gets 429 after its burst of 30, that spoofed public
+and private `X-Forwarded-For` values do not reset the limit, that the browser headers appear
+once each on 200, 404, Tomcat's own 400, 429 and Caddy's own 413 responses, and that the
+planner page keeps the planner's policy. It removes the project and its volumes on exit.
+ECR login, real SSM access and IPv6 client addresses are not covered.

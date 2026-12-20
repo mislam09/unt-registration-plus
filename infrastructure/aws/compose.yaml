@@ -1,30 +1,49 @@
 # Single-host production stack for an EC2 instance with PostgreSQL on RDS.
 # Values come from .env beside this file. See docs/deployment.md.
 name: unt-planner-prod
+x-jdbc-url: &jdbc-url jdbc:postgresql://${DB_HOST:?set DB_HOST}:${DB_PORT:-5432}/${DB_NAME:-planner}?sslmode=${PGSSLMODE:-verify-full}&sslrootcert=/certs/${DB_CA_FILE:-rds-global-bundle.pem}
+x-hardening: &hardening
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "5" }
 services:
+  # deploy.sh runs this before starting the app. It is the only service with the owner's password.
+  migrate:
+    profiles: [tools]
+    image: ${PLANNER_IMAGE:-unt-planner-app:local}
+    command: [migrate]
+    environment:
+      JDBC_URL: *jdbc-url
+      DB_USER: ${MIGRATION_DB_USER:?set MIGRATION_DB_USER}
+      POSTGRES_PASSWORD: ${MIGRATION_DB_PASSWORD:?set MIGRATION_DB_PASSWORD}
+    volumes:
+      - ./certs:/certs:ro
+    healthcheck:
+      disable: true
+    <<: *hardening
+    logging: *logging
   app:
     image: ${PLANNER_IMAGE:-unt-planner-app:local}
     build:
       context: ../..
     restart: unless-stopped
     environment:
-      JDBC_URL: jdbc:postgresql://${DB_HOST:?set DB_HOST}:${DB_PORT:-5432}/${DB_NAME:-planner}?sslmode=${PGSSLMODE:-verify-full}&sslrootcert=/certs/${DB_CA_FILE:-rds-global-bundle.pem}
+      JDBC_URL: *jdbc-url
       DB_USER: ${APP_DB_USER:?set APP_DB_USER}
       POSTGRES_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD}
-      FLYWAY_USER: ${MIGRATION_DB_USER:?set MIGRATION_DB_USER}
-      FLYWAY_PASSWORD: ${MIGRATION_DB_PASSWORD:?set MIGRATION_DB_PASSWORD}
+      PLANNER_FLYWAY_MODE: validate
     volumes:
       - ./certs:/certs:ro
     expose: ["8080"]
-    read_only: true
-    tmpfs: [/tmp]
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
-    logging: &logging
-      driver: json-file
-      options: { max-size: 10m, max-file: "5" }
+    <<: *hardening
+    logging: *logging
   proxy:
-    image: caddy:2.11-alpine
+    # Pinned by digest; the tag is for readers. docs/deployment.md describes updating it.
+    image: caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     restart: unless-stopped
     depends_on:
       app:
@@ -38,11 +57,8 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
       - caddy-config:/config
-    read_only: true
-    tmpfs: [/tmp]
-    cap_drop: [ALL]
+    <<: *hardening
     cap_add: [NET_BIND_SERVICE]
-    security_opt: [no-new-privileges:true]
     logging: *logging
   ingest:
     profiles: [tools]
@@ -60,10 +76,12 @@ services:
       PGSSLROOTCERT: /certs/${DB_CA_FILE:-rds-global-bundle.pem}
     volumes:
       - ./certs:/certs:ro
-    read_only: true
-    tmpfs: [/tmp]
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
+    <<: *hardening
+networks:
+  # Without IPv6 on the network, Docker's userland proxy relays every IPv6 connection from the
+  # bridge gateway, so all IPv6 clients would share one address. See docs/deployment.md.
+  default:
+    enable_ipv6: true
 volumes:
   caddy-data:
   caddy-config:

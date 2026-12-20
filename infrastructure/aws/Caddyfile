@@ -1,13 +1,30 @@
 # TLS termination and compression in front of the planner. Caddy obtains and renews
 # certificates for PLANNER_DOMAIN automatically. Access logging stays off by default.
+# No trusted_proxies: Caddy replaces any X-Forwarded-For from clients with the peer address.
+
+# The planner sends its own browser headers. The ? defaults cover responses Caddy writes
+# itself, such as 413 for an oversized body or 502 while the app restarts.
+(browser_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		?Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+		?Cross-Origin-Opener-Policy same-origin
+		?Cross-Origin-Resource-Policy same-origin
+		?Permissions-Policy "camera=(), geolocation=(), microphone=(), payment=(), usb=()"
+		?Referrer-Policy no-referrer
+		-Server
+	}
+}
+
 {$PLANNER_DOMAIN} {
+	import browser_headers
 	encode zstd gzip
 	request_body {
 		max_size 512KB
 	}
-	header {
-		Strict-Transport-Security "max-age=31536000"
-		-Server
-	}
 	reverse_proxy app:8080
+	handle_errors {
+		import browser_headers
+	}
 }
