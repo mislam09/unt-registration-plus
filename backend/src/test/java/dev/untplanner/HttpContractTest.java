@@ -1,9 +1,12 @@
 package dev.untplanner;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 
 import java.io.ByteArrayInputStream;
@@ -23,10 +26,12 @@ class HttpContractTest {
 
     private HttpResponse<String> post(HttpRequest.BodyPublisher body) throws Exception {
         var uri = URI.create("http://127.0.0.1:" + port + "/api/v1/schedules/preview");
-        var request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(5))
-                .header("Content-Type", "application/json").POST(body).build();
+        return send(HttpRequest.newBuilder(uri).header("Content-Type", "application/json").POST(body));
+    }
+
+    private HttpResponse<String> send(HttpRequest.Builder request) throws Exception {
         try (var client = HttpClient.newHttpClient()) {
-            return client.send(request, HttpResponse.BodyHandlers.ofString());
+            return client.send(request.timeout(Duration.ofSeconds(5)).build(), HttpResponse.BodyHandlers.ofString());
         }
     }
 
@@ -65,5 +70,22 @@ class HttpContractTest {
         assertThat(result.headers().firstValue("Cache-Control")).contains("no-store");
         assertThat(result.headers().firstValue("Content-Security-Policy")).hasValueSatisfying(
                 value -> assertThat(value).contains("frame-ancestors 'none'"));
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void logsNoAddressesQueriesOrBodiesForRejectedRequests(CapturedOutput output) throws Exception {
+        var base = "http://127.0.0.1:" + port + "/api/v1/";
+        var body = post(BodyPublishers.ofString("{\"unrecognized\":\"private-value\"}"));
+        var method = send(HttpRequest.newBuilder(URI.create(base + "terms?private-query=1"))
+                .header("X-Forwarded-For", "203.0.113.7").DELETE());
+        var path = send(HttpRequest.newBuilder(URI.create(base + "private-path?private-query=2"))
+                .header("X-Forwarded-For", "203.0.113.7"));
+        assertThat(body.statusCode()).isEqualTo(400);
+        assertThat(method.statusCode()).isEqualTo(405);
+        assertThat(path.statusCode()).isEqualTo(404);
+        assertThat(path.body()).contains("/api/v1/private-path").doesNotContain("private-query");
+        assertThat(output).contains("Request method 'DELETE' is not supported")
+                .doesNotContain("private-value", "private-query", "private-path", "203.0.113.7");
     }
 }

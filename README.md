@@ -220,8 +220,9 @@ catalog, historical grades and listings that students save from public myUNT pag
   against that production bundle.
 - **Catalog API.** Search filters, course details and batches, grade history, health
   checks and problem details for invalid input and database outages: `CatalogTest` and
-  `DatabaseTest` in `./mvnw verify`. `HttpContractTest` covers request size limits and
-  response headers.
+  `DatabaseTest` in `./mvnw verify`. `HttpContractTest` covers request size limits,
+  response headers and the absence of client addresses, query strings and bodies from the
+  log for rejected requests.
 - **Schedule search.** The optimized solver returns the same ordered plans, scores and
   explanations as exhaustive enumeration on 464 seeded synthetic inputs
   (`SchedulerComparisonTest`). `SchedulerTest` covers conflict rules, the documented

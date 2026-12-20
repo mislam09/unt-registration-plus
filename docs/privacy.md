@@ -109,16 +109,22 @@ The API receives:
 - the connecting address and HTTP headers, like any web server.
 
 It only reads the catalog database and stores nothing from requests. In the AWS layout its
-database role can only read (see [deployment](deployment.md)). Rate limiting keeps the
-next allowed request time for the 4,096 most recently seen client addresses, with IPv6
-addresses grouped by /64 network, and counts requests in flight. This state lives in
-memory and is lost on restart. API responses are sent with `Cache-Control: no-store`.
+database role can only read (see [deployment](deployment.md)). For schedule requests, rate
+limiting keeps the next allowed request time for the 4,096 most recently seen client
+addresses by default, with IPv6 addresses grouped by /64 network, and counts requests in
+flight. This state lives in memory and is lost on restart. API responses are sent with
+`Cache-Control: no-store`.
 
 The API writes no access log. It does not log client addresses, query strings or request
-bodies, and validation errors do not echo the submitted values. Its log records startup,
-database migrations and connection pool events, a warning that names the database error
-when the catalog is unavailable, and unexpected server errors with their exception. In the
-AWS layout Caddy's access logging is off and container logs rotate at five files of 10 MB.
+bodies. Its log records startup, database migrations and connection pool events, a warning
+that names the database error when the catalog is unavailable, a warning that names the
+HTTP method when a route does not support it, and unexpected server errors with their
+exception. Error responses name the request path but repeat no query string or request
+body, except that a schedule request pinning a class number that its courses do not list
+gets a 400 naming that number, so the student can unpin it.
+[HttpContractTest](../backend/src/test/java/dev/untplanner/HttpContractTest.java) checks
+the log and responses for rejected requests. In the AWS layout Caddy's access logging is
+off and container logs rotate at five files of 10 MB.
 
 ## What the planner never does
 
