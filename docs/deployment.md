@@ -121,15 +121,20 @@ serving the schema it was built for. Earlier images stay on the host under their
 tags, so `./deploy.sh --revision OLDSHA` rolls back without rebuilding. An older image
 validates against a schema with newer migrations, but Flyway migrations only move forward,
 so roll back across an incompatible schema change by restoring an RDS snapshot taken before
-the deployment. To migrate without deploying, run
-`./deploy.sh compose --profile tools run --rm migrate`.
+the deployment.
+
+To apply an image's migrations without deploying it, name the image:
+`PLANNER_IMAGE=unt-planner-app:SHA ./deploy.sh compose --profile tools run --rm migrate`.
+Without `PLANNER_IMAGE` the command uses the deployed image, whose migrations are already
+applied. Only images labelled `dev.untplanner.migrate-command` have the command.
 
 Images built before the planner had a `migrate` command ignore that argument and start the
-web server, so the migration step would never finish. They lack the image label
-`dev.untplanner.migrate-command`, and `deploy.sh` skips the step for them, with
-`--revision` and `--pull` alike, and says so. Such an image is only fit as a rollback
-target: it ignores `PLANNER_FLYWAY_MODE` and migrates at startup as `planner_app`, which
-succeeds only because the later image already applied every migration it contains.
+web server, so the migration step would never finish, and the web server would run with the
+owner's credentials. They lack the image label `dev.untplanner.migrate-command`, and
+`deploy.sh` skips the step for them, with `--revision` and `--pull` alike, and says so.
+Such an image is only fit as a rollback target: it ignores `PLANNER_FLYWAY_MODE` and
+migrates at startup as `planner_app`, which succeeds only because the later image already
+applied every migration it contains.
 
 To run images built elsewhere, push both to ECR from a machine with Docker Buildx, set
 `PLANNER_IMAGE` and `INGEST_IMAGE` in `.env`, and run `./deploy.sh --pull`, which logs in to
@@ -265,12 +270,14 @@ second run is refused and keeps the passwords. It runs `deploy.sh` with
 `deploy.sh compose`. With `PLANNER_METADATA_URL` pointing at a stand-in metadata service on
 the Compose network, it checks that `deploy.sh` stops when a container can obtain a token or
 metadata without one, and deploys when both are refused. It then redeploys with
-`--revision` a copy of the planner image that lacks the migrate label and starts the web
-server for any argument, as images from before the `migrate` command do, requires
-`deploy.sh` to skip the migration step and finish within five minutes, and redeploys the
-revision it built. The rehearsal uses a 30-request burst and a
-one-hour refill interval for deterministic client limit checks. Production defaults are
-listed in the [API reference](api.md).
+`--revision` a copy of the planner image that lacks the migrate label, starts the web server
+for any argument and selects migrate mode on its command line, as images from before the
+`migrate` command do, requires `deploy.sh` to skip the migration step and finish within five
+minutes, and checks that the image ran Flyway's migrate at startup as `planner_app`. While
+that image is deployed, it applies the migrations of the revision it built through
+`PLANNER_IMAGE` and the `migrate` service, and then redeploys that revision. The rehearsal
+uses a 30-request burst and a one-hour refill interval for deterministic client limit
+checks. Production defaults are listed in the [API reference](api.md).
 
 It then checks that follow-up commands use the deployed images, HTTPS search and schedule
 generation, that the planner container's configuration holds only `planner_app`'s

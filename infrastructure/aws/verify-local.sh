@@ -237,18 +237,29 @@ PLANNER_METADATA_URL=http://metadata/required ./deploy.sh --revision "$revision"
   >"$work/metadata.log" 2>&1 || failed "refused a service that requires tokens: $(tail -n 3 "$work/metadata.log")"
 echo ok
 
-# Images built before the migrate command ignore their arguments and start the web server.
-# A copy of this revision that drops its arguments and lacks the label stands in for one.
+# Images built before the migrate command ignore their arguments, start the web server and
+# migrate at startup as the app role whatever PLANNER_FLYWAY_MODE says. A copy of this
+# revision that drops its arguments, selects migrate mode on its command line, which takes
+# precedence over the environment, and lacks the label stands in for one.
 echo "Redeploying an image that predates the migrate command"
 container=$(docker create "unt-planner-app:$revision")
 docker commit --change 'LABEL dev.untplanner.migrate-command=""' \
-  --change 'ENTRYPOINT ["sh", "-c", "exec java -XX:MaxRAMPercentage=70 -jar /app/planner.jar"]' \
+  --change 'ENTRYPOINT ["sh", "-c", "exec java -XX:MaxRAMPercentage=70 -jar /app/planner.jar --planner.flyway.mode=migrate"]' \
   "$container" "unt-planner-app:$unlabelled" >/dev/null
 docker rm "$container" >/dev/null
 docker tag "unt-planner-ingest:$revision" "unt-planner-ingest:$unlabelled"
 within 300 "$work/unlabelled.log" ./deploy.sh --revision "$unlabelled"
 grep -q 'predates the migrate command; skipping the migration step' "$work/unlabelled.log" ||
   failed "deploy.sh did not skip the migration step"
+check "the older image migrated at startup as planner_app"
+compose logs --no-log-prefix app 2>&1 | grep -q 'is up to date. No migration necessary' ||
+  failed "the app did not run Flyway migrate"
+echo ok
+check "the migrate service runs the image named by PLANNER_IMAGE"
+within 120 "$work/migrate.log" env PLANNER_IMAGE="unt-planner-app:$revision" \
+  ./deploy.sh compose --profile tools run --rm migrate
+grep -q 'is up to date. No migration necessary' "$work/migrate.log" || failed "no migration run"
+echo ok
 
 echo "Redeploying revision $revision without building"
 ./deploy.sh --revision "$revision"
