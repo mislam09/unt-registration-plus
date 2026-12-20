@@ -6,7 +6,7 @@
 # an image without the migrate command and then the revision it built, and checks HTTPS
 # reads, schedule generation, credentials, database privileges, that no password reaches the
 # database server, rate limiting through the proxy and browser headers on error responses.
-# Needs python3.
+# Needs Docker Engine 27 or later and python3.
 # The disposable Compose project and its volumes are removed on exit. VERIFY_PROJECT,
 # VERIFY_HTTP_PORT and VERIFY_HTTPS_PORT choose the project name and host ports.
 set -eu
@@ -349,6 +349,16 @@ done
 echo ok
 check "a spoofed X-Forwarded-For does not reset the limit"
 [ "$(preview 203.0.113.9)" = 429 ] && [ "$(preview 10.1.2.3)" = 429 ] || failed "spoofed client admitted"
+echo ok
+check "another client reaching Caddy has its own limit"
+# Over IPv6 this container and connections forwarded from the host can share the network's
+# one /64, which the planner counts as one client.
+code=$(docker run --rm --network "${COMPOSE_PROJECT_NAME}_default" -v "$cacert:/ca.crt:ro" \
+  -v "$work/preview.json:/preview.json:ro" --entrypoint curl "unt-planner-app:$revision" -4 -sS \
+  -o /dev/null -w '%{http_code}' --connect-to localhost:443:proxy:443 --cacert /ca.crt \
+  -H 'Content-Type: application/json' --data-binary @/preview.json \
+  https://localhost/api/v1/schedules/preview)
+[ "$code" = 200 ] || failed "got $code"
 echo ok
 check "browser headers on success and error responses"
 headers 200 "$base/health"

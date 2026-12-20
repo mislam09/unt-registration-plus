@@ -210,11 +210,13 @@ IPv4-only network and as `fd5e:d4::2` on an IPv6-enabled one, while an IPv4 clie
 address on both. Connections to the host's own loopback address always pass through
 `docker-proxy`, so local checks such as the health probe in `deploy.sh` appear to come from
 the bridge gateway. To serve IPv6 clients, also give the instance an IPv6 address, allow 80
-and 443 from `::/0` in `planner-web` and publish an AAAA record.
+and 443 from `::/0` in `planner-web` and publish an AAAA record. The planner counts all
+IPv6 addresses in one /64 network as one client (see [API](api.md)), so a client that
+controls a larger prefix gets several limits, as a client with several IPv4 addresses does.
 
 ## Local rehearsal
 
-Run `infrastructure/aws/verify-local.sh` with Docker running and `python3` installed. It
+Run `infrastructure/aws/verify-local.sh` with Docker Engine 27 or later and `python3`. It
 creates a disposable Compose project (`planner-deploy-verify`, or `VERIFY_PROJECT`) with a
 PostgreSQL 17 container that rejects connections without TLS, presents a certificate from a
 throwaway CA, logs every statement and loads `pg_stat_statements`. The settings file leaves
@@ -241,8 +243,9 @@ Flyway's history, that no password appears in the server log or `pg_stat_stateme
 although both recorded `roles.sql`, that plaintext connections are refused, that the
 Compose network has IPv6 enabled, that the planner container publishes no port, that a
 client rotating `X-Forwarded-For` through Caddy still gets 429 after its burst of 30, that
-spoofed public and private `X-Forwarded-For` values do not reset the limit, that the browser
-headers appear once each on 200, 404, Tomcat's own 400, 429 and Caddy's own 413 responses,
-and that the planner page keeps the planner's policy. It removes the project, its volumes
-and the copied image on exit. ECR login, real SSM access and IPv6 client addresses are not
-covered.
+spoofed public and private `X-Forwarded-For` values do not reset the limit, that a client
+in another container on the Compose network, connecting to Caddy over IPv4, still gets 200
+and so has its own limit, that the browser headers appear once each on 200, 404, Tomcat's
+own 400, 429 and Caddy's own 413 responses, and that the planner page keeps the planner's
+policy. It removes the project, its volumes and the copied image on exit. ECR login, real
+SSM access and IPv6 client addresses are not covered.
