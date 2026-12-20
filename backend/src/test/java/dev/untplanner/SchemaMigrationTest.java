@@ -86,4 +86,13 @@ class SchemaMigrationTest {
         assertThat(publicPrivileges("flyway_schema_history")).containsExactly("SELECT");
         assertThat(publicPrivileges("offering")).containsExactly("DELETE", "INSERT", "SELECT", "TRUNCATE", "UPDATE");
     }
+
+    @Test
+    void migratingAnExistingSchemaAgainRevokesLaterWriteGrantsOnItsHistory() {
+        PlannerApplication.migrate(inProbe()).close();
+        db.execute("grant select, insert, update, delete on " + PROBE + ".flyway_schema_history to public");
+        assertThat(probe().info().pending()).isEmpty();
+        PlannerApplication.migrate(inProbe()).close();
+        assertThat(publicPrivileges("flyway_schema_history")).containsExactly("SELECT");
+    }
 }
