@@ -102,6 +102,35 @@ class ClientLimitsTest {
     }
 
     @Test
+    void clientsCountAsChargedForAMinute() {
+        long[] now = {0};
+        var limits = new ClientLimits(100, SECOND, 5, 2, () -> now[0]);
+        for (int i = 0; i < 50; i++) {
+            assertThat(limits.acquire("a")).isZero();
+            limits.release("a");
+        }
+        // Requests alone are not charges, however many tokens they took.
+        assertThat(limits.charged("a")).isFalse();
+        limits.charge("a", 0);
+        assertThat(limits.charged("a")).isFalse();
+        limits.charge("a", 2);
+        assertThat(limits.charged("a")).isTrue();
+        assertThat(limits.charged("b")).isFalse();
+        now[0] += 30 * SECOND;
+        limits.charge("a", 1);
+        now[0] += 60 * SECOND - 1;
+        assertThat(limits.charged("a")).isTrue();
+        now[0] += 1;
+        assertThat(limits.charged("a")).isFalse();
+        // Only the most recently seen charges are remembered.
+        limits.charge("a", 1);
+        limits.charge("b", 1);
+        limits.charge("c", 1);
+        assertThat(limits.charged("a")).isFalse();
+        assertThat(limits.charged("c")).isTrue();
+    }
+
+    @Test
     void remembersOnlyRecentClients() {
         var limits = new ClientLimits(1, 60 * SECOND, 1, 2, () -> 0);
         assertThat(limits.acquire("a")).isZero();
@@ -169,6 +198,43 @@ class ClientLimitsTest {
             release.countDown();
             for (Future<Scheduler.Result> result : running) assertThat(result.get(10, SECONDS).plans()).hasSize(1);
             assertThat(controller.schedule("d",slow,1,defaults(),1).plans()).hasSize(1);
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void chargedAddressesLeaveOneSlotFree() throws Exception {
+        var controller = new ScheduleController(null, 100, Duration.ofHours(1), 1, 4096, 2, Duration.ofMillis(200),
+                Duration.ofMillis(100), Duration.ofMillis(10));
+        var crafted = SearchLimitsTest.crafted(20, 12, true);
+        Supplier<Offerings.Term> costly = () -> new Offerings.Term(crafted.courses(),null,null);
+        Supplier<Offerings.Term> one = () -> new Offerings.Term(List.of(course("A",section("1",at(600)))),null,null);
+        for (var client : List.of("a", "b")) {
+            assertThat(controller.schedule(client,costly,10,crafted.preferences(),crafted.limit()).truncated()).isTrue();
+        }
+        var release = new CountDownLatch(1);
+        var started = new CountDownLatch(1);
+        Supplier<Offerings.Term> slow = () -> {
+            started.countDown();
+            try {
+                release.await(10, SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return one.get();
+        };
+        var pool = Executors.newSingleThreadExecutor();
+        try {
+            var running = pool.submit(() -> controller.schedule("a",slow,1,defaults(),1));
+            assertThat(started.await(10, SECONDS)).isTrue();
+            // "b" was charged for its search, and "a" holds the slot that charged addresses share.
+            assertBusy(() -> controller.schedule("b",one,1,defaults(),1),"Scheduling is busy");
+            assertThat(controller.schedule("c",one,1,defaults(),1).plans()).hasSize(1);
+            release.countDown();
+            assertThat(running.get(10, SECONDS).plans()).hasSize(1);
+            assertThat(controller.schedule("b",one,1,defaults(),1).plans()).hasSize(1);
         } finally {
             release.countDown();
             pool.shutdownNow();

@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.Semaphore;
@@ -21,7 +22,8 @@ import java.util.function.Supplier;
 @RequestMapping("/api/v1/schedules")
 class ScheduleController {
     private final Offerings offerings;
-    private final Semaphore slots;
+    /** Every search takes a slot, and one from a recently charged address first takes a shared one. */
+    private final Semaphore slots, shared;
     private final ClientLimits clients;
     private final long slotWait, tokenTime;
     private final Scheduler.Limits limits;
@@ -32,8 +34,9 @@ class ScheduleController {
      * are slots, so that it cannot hold all of them: by default three, or one less than the slots
      * if that is fewer. Startup fails on settings that break this. A request costs one token from
      * its address's bucket, plus one for each whole {@code token-solver-time} its search ran.
-     * A request waits up to {@code slot-wait} in all for its address's earlier requests and for
-     * a slot.
+     * For a minute after such a charge, the address's searches share all but one slot with other
+     * charged addresses, so the last slot stays free for the rest. A request waits up to
+     * {@code slot-wait} in all for its address's earlier requests and for a slot.
      */
     ScheduleController(Offerings offerings, @Value("${planner.schedule.client-burst:60}") int burst,
                        @Value("${planner.schedule.client-interval:250ms}") Duration interval,
@@ -56,6 +59,7 @@ class ScheduleController {
         }
         this.offerings = offerings;
         slots = new Semaphore(slotCount);
+        shared = new Semaphore(slotCount - 1);
         clients = new ClientLimits(burst, nanos("client-interval", interval), perClient, tracked, System::nanoTime);
         this.slotWait = nanos("slot-wait", slotWait);
         limits = Scheduler.Limits.timed(nanos("time-limit", timeLimit));
@@ -98,7 +102,8 @@ class ScheduleController {
         long wait = clients.acquire(client, slotWait);
         if (wait > 0) throw busy("Too many schedule requests from this address. Try again shortly.", wait);
         try {
-            if (!acquireSlot(deadline)) throw busy("Scheduling is busy. Try again.", 1);
+            var held = acquireSlots(clients.charged(client), deadline);
+            if (held == null) throw busy("Scheduling is busy. Try again.", 1);
             try {
                 var term = load.get();
                 if (term.courses().size() != count) {
@@ -113,20 +118,31 @@ class ScheduleController {
             } catch (IllegalArgumentException error) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, error.getMessage());
             } finally {
-                slots.release();
+                held.forEach(Semaphore::release);
             }
         } finally {
             clients.release(client);
         }
     }
 
-    private boolean acquireSlot(long deadline) {
+    /**
+     * Takes a slot, first taking a shared one for a charged address, and returns what it took, or
+     * returns null if they were not all free by the deadline.
+     */
+    private List<Semaphore> acquireSlots(boolean charged, long deadline) {
+        var wanted = charged ? List.of(shared, slots) : List.of(slots);
+        var held = new ArrayList<Semaphore>(wanted.size());
         try {
-            return slots.tryAcquire(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+            for (var semaphore : wanted) {
+                if (!semaphore.tryAcquire(deadline - System.nanoTime(), TimeUnit.NANOSECONDS)) break;
+                held.add(semaphore);
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return false;
         }
+        if (held.size() == wanted.size()) return held;
+        held.forEach(Semaphore::release);
+        return null;
     }
 
     private static ErrorResponseException busy(String detail, long seconds) {

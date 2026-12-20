@@ -138,10 +138,12 @@ two-processor host that is one at a time. A request over its address's limit in 
 for one of them to finish and then for a free slot, up to 200 ms in all, so students sharing
 an address, or a planner that replaces a request still running, take turns when searches
 are short. As many requests per address may wait as may run, and further ones are refused at
-once. A request over its address's rate, refused, or still waiting after 200 ms returns 429
-with a `Retry-After` header in seconds. The API keeps request rates for the 4,096 most
-recently seen clients and counts every request in flight or waiting, in memory only, and
-does not log addresses. Behind a proxy on a loopback or private address, the client address
+once. For a minute after an address is charged for search time, its searches share all but
+one slot with other such addresses, so the last slot stays free for the rest. A request over
+its address's rate, refused, or still waiting after 200 ms returns 429 with a `Retry-After`
+header in seconds. The API keeps request rates and the time of the last charge for the 4,096
+most recently seen clients and counts every request in flight or waiting, in memory only,
+and does not log addresses. Behind a proxy on a loopback or private address, the client address
 comes from `X-Forwarded-For`. The header is ignored from other peers.
 
 The properties `planner.schedule.client-burst`, `planner.schedule.client-interval` (for

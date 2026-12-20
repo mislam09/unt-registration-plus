@@ -29,7 +29,18 @@ The planner runs as many searches at once as the container has processors, and a
 two. Each client address may have fewer requests in flight than that, so a two-vCPU
 `t4g.small` runs two searches and admits one request per address at a time. A second
 request from the address, such as another student's behind the same campus address, waits up
-to 200 ms for the first to finish and otherwise returns 429. The
+to 200 ms for the first to finish and otherwise returns 429.
+
+Each address pays rate-limit tokens for its search time, which holds it to about a fifth of
+one slot over time, so about ten addresses sending costly searches could keep both slots
+busy. For a minute after such a charge, an address's searches share one slot, which keeps
+the other free for everyone else. In a one-minute test of a two-slot planner, ten IPv6 /64
+networks each sent a crafted one-second search whenever allowed, while ordinary requests
+came every 0.3 s from changing addresses. After the first 10 s, in which each network ran
+its first search, 1 of 161 ordinary requests got 429, against 65 of 107 without the shared
+slot. An address can still take the free slot once a minute, so about 60 addresses, or a new
+one every second, could keep both slots busy. More processors add slots, and a smaller
+`token-solver-time` lowers each address's share. The
 [API reference](api.md#generate-schedules) lists these limits and the variables that
 change them.
 

@@ -12,15 +12,17 @@ import java.util.function.LongSupplier;
 
 /**
  * Per-client admission: a token bucket kept as its next due time, plus a cap on requests in
- * flight. Only the most recently seen buckets are remembered, so memory stays bounded. Counts in
- * flight and waiting are never evicted and are bounded by the server's request threads. Waits
- * run on the system clock; the supplied clock times the buckets.
+ * flight. Only the most recently seen buckets and charges are remembered, so memory stays
+ * bounded. Counts in flight and waiting are never evicted and are bounded by the server's
+ * request threads. Waits run on the system clock; the supplied clock times the buckets.
  */
 final class ClientLimits {
+    /** How long a client counts as charged after tokens were last charged to it. */
+    static final long CHARGED_NANOS = 60_000_000_000L;
     private final int burst, concurrent;
     private final long interval;
     private final LongSupplier clock;
-    private final Map<String,Long> due;
+    private final Map<String,Long> due, charged;
     private final Map<String,Integer> active = new HashMap<>(), waiting = new HashMap<>();
 
     ClientLimits(int burst, long intervalNanos, int concurrent, int tracked, LongSupplier clock) {
@@ -28,7 +30,12 @@ final class ClientLimits {
         this.interval = intervalNanos;
         this.concurrent = concurrent;
         this.clock = clock;
-        due = new LinkedHashMap<>(64, 0.75f, true) {
+        due = recent(tracked);
+        charged = recent(tracked);
+    }
+
+    private static Map<String,Long> recent(int tracked) {
+        return new LinkedHashMap<>(64, 0.75f, true) {
             @Override
             protected boolean removeEldestEntry(Map.Entry<String,Long> eldest) {
                 return size() > tracked;
@@ -98,6 +105,13 @@ final class ClientLimits {
         if (tokens <= 0) return;
         long now = clock.getAsLong();
         due.compute(client, (key, last) -> (last != null && last - now > 0 ? last : now) + tokens * interval);
+        charged.put(client, now);
+    }
+
+    /** Whether further tokens were charged to the client within the last {@link #CHARGED_NANOS}. */
+    synchronized boolean charged(String client) {
+        Long last = charged.get(client);
+        return last != null && clock.getAsLong() - last < CHARGED_NANOS;
     }
 
     synchronized void release(String client) {
