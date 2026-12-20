@@ -4,10 +4,16 @@ import type { Choice } from './calendar'
 import { listedCredits } from './credits'
 import { times } from './Week'
 
+/**
+ * An iCalendar TEXT value. Line breaks of any kind become an escaped newline, tabs become spaces
+ * and other control characters, which could end or corrupt the content line, are dropped.
+ */
 function escapeText(text: string) {
   return text
     .replaceAll('\\', '\\\\')
-    .replaceAll(/\r?\n/g, '\\n')
+    .replaceAll(/\r\n|[\r\n\u2028\u2029]/g, '\\n')
+    .replaceAll('\t', ' ')
+    .replaceAll(/[\0-\x1f\x7f-\x9f]/g, '')
     .replaceAll(/([;,])/g, '\\$1')
 }
 
@@ -62,7 +68,9 @@ export function calendarFile(items: Choice[], term: Term) {
       const prefix = term.kind === 'synthetic' ? '[Demo] ' : ''
       lines.push(
         'BEGIN:VEVENT',
-        'UID:' + term.id + '-' + section.classNumber + '-' + m.day + '-' + m.start + '@untplanner.local',
+        'UID:' +
+          escapeText(term.id + '-' + section.classNumber + '-' + m.day + '-' + m.start) +
+          '@untplanner.local',
         'DTSTAMP:' + stamp,
         'DTSTART;TZID=America/Chicago:' + localDate(first + m.start * 60000),
         'DTEND;TZID=America/Chicago:' + localDate(first + m.end * 60000),
