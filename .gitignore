@@ -29,5 +29,6 @@ raw/
 
 # Deployment settings and CA bundles
 infrastructure/aws/certs/
+infrastructure/aws/compose.override.yaml
 infrastructure/aws/.verify.*/
 infrastructure/aws/.deployed

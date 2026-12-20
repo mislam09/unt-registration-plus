@@ -40,9 +40,20 @@ came every 0.3 s from changing addresses. After the first 10 s, in which each ne
 its first search, 1 of 161 ordinary requests got 429, against 65 of 107 without the shared
 slot. An address can still take the free slot once a minute, so about 60 addresses, or a new
 one every second, could keep both slots busy. More processors add slots, and a smaller
-`token-solver-time` lowers each address's share. The
-[API reference](api.md#generate-schedules) lists these limits and the variables that
-change them.
+`token-solver-time` lowers each address's share.
+
+The [API reference](api.md#generate-schedules) lists these limits and the variables that
+change them. The `.env` file only fills in values in `compose.yaml` and does not reach the
+planner, so set them on the `app` service in a `compose.override.yaml` beside
+`compose.yaml`. Docker Compose merges that file into every command `deploy.sh` runs, Git
+ignores it, and `verify-local.sh` does not read it.
+
+```yaml
+services:
+  app:
+    environment:
+      PLANNER_SCHEDULE_SOLVER_SLOTS: '4'
+```
 
 ### Instance metadata
 
