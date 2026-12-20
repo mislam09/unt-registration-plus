@@ -27,7 +27,9 @@ browser / extension ──HTTPS──▶ EC2: Caddy :443 ──▶ planner :8080
 
 The planner runs as many searches at once as the container has processors, and at least
 two. Each client address may have fewer requests in flight than that, so a two-vCPU
-`t4g.small` runs two searches and admits one request per address at a time. The
+`t4g.small` runs two searches and admits one request per address at a time. A second
+request from the address, such as another student's behind the same campus address, waits up
+to 200 ms for the first to finish and otherwise returns 429. The
 [API reference](api.md#generate-schedules) lists these limits and the variables that
 change them.
 

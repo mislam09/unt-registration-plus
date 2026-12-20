@@ -32,6 +32,8 @@ class ScheduleController {
      * are slots, so that it cannot hold all of them: by default three, or one less than the slots
      * if that is fewer. Startup fails on settings that break this. A request costs one token from
      * its address's bucket, plus one for each whole {@code token-solver-time} its search ran.
+     * A request waits up to {@code slot-wait} in all for its address's earlier requests and for
+     * a slot.
      */
     ScheduleController(Offerings offerings, @Value("${planner.schedule.client-burst:60}") int burst,
                        @Value("${planner.schedule.client-interval:250ms}") Duration interval,
@@ -92,10 +94,11 @@ class ScheduleController {
     Scheduler.Result schedule(String address, Supplier<Offerings.Term> load, int count, Preferences prefs,
                               int limit) {
         String client = ClientLimits.key(address);
-        long wait = clients.acquire(client);
+        long deadline = System.nanoTime() + slotWait;
+        long wait = clients.acquire(client, slotWait);
         if (wait > 0) throw busy("Too many schedule requests from this address. Try again shortly.", wait);
         try {
-            if (!acquireSlot()) throw busy("Scheduling is busy. Try again.", 1);
+            if (!acquireSlot(deadline)) throw busy("Scheduling is busy. Try again.", 1);
             try {
                 var term = load.get();
                 if (term.courses().size() != count) {
@@ -117,9 +120,9 @@ class ScheduleController {
         }
     }
 
-    private boolean acquireSlot() {
+    private boolean acquireSlot(long deadline) {
         try {
-            return slots.tryAcquire(slotWait, TimeUnit.NANOSECONDS);
+            return slots.tryAcquire(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return false;

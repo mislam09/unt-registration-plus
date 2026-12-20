@@ -132,26 +132,30 @@ request uses one of these, plus one more for each whole 50 ms its search ran, so
 searches delay an address's later requests. The burst leaves room for students behind one
 campus address. IPv6 addresses in the same /64 network count as one client. Both scheduling
 endpoints share these limits. Searches run in solver slots shared by all clients, one per
-processor and at least two, and a request waits up to 200 ms for a free slot. One address
-may have fewer requests in flight than there are slots, three or one less than the slots if
-that is fewer, so it cannot hold every slot. A request over its address's limits, or still
-without a slot after the wait, returns 429 with a `Retry-After` header in seconds. The API
-keeps request rates for the 4,096 most recently seen clients and counts every request in
-flight, in memory only, and does not log addresses. Behind a proxy on a loopback or private
-address, the client address comes from `X-Forwarded-For`. The header is ignored from other
-peers.
+processor and at least two. One address may have fewer requests in flight than there are
+slots, three or one less than the slots if that is fewer, so it cannot hold every slot. On a
+two-processor host that is one at a time. A request over its address's limit in flight waits
+for one of them to finish and then for a free slot, up to 200 ms in all, so students sharing
+an address, or a planner that replaces a request still running, take turns when searches
+are short. As many requests per address may wait as may run, and further ones are refused at
+once. A request over its address's rate, refused, or still waiting after 200 ms returns 429
+with a `Retry-After` header in seconds. The API keeps request rates for the 4,096 most
+recently seen clients and counts every request in flight or waiting, in memory only, and
+does not log addresses. Behind a proxy on a loopback or private address, the client address
+comes from `X-Forwarded-For`. The header is ignored from other peers.
 
 The properties `planner.schedule.client-burst`, `planner.schedule.client-interval` (for
 example `250ms`), `planner.schedule.client-concurrency` and
 `planner.schedule.tracked-clients` change the per-client limits, and
 `planner.schedule.token-solver-time` the search time charged as one more request.
 `planner.schedule.solver-slots`, `planner.schedule.slot-wait` and
-`planner.schedule.time-limit` change the solver slots, the wait for one and the time limit.
-The matching `PLANNER_SCHEDULE_*` environment variables, such as
-`PLANNER_SCHEDULE_SOLVER_SLOTS`, work too. The service does not start unless requests in
-flight per address are at least one and fewer than the solver slots, the time limit and the
-charged search time are positive, the slot wait is not negative, and every duration is under
-about 292 years, the most nanoseconds a signed 64-bit count can hold.
+`planner.schedule.time-limit` change the solver slots, the wait for an address's earlier
+requests and a slot, and the time limit. The matching `PLANNER_SCHEDULE_*` environment
+variables, such as `PLANNER_SCHEDULE_SOLVER_SLOTS`, work too. The service does not start
+unless requests in flight per address are at least one and fewer than the solver slots, the
+time limit and the charged search time are positive, the slot wait is not negative, and
+every duration is under about 292 years, the most nanoseconds a signed 64-bit count can
+hold.
 
 ## Preview saved public listings
 

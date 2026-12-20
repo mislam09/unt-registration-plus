@@ -47,10 +47,15 @@ class SolverSlotsTest {
             var running = IntStream.range(0, slots).mapToObj(i -> i < perClient ? "campus" : "other " + i)
                     .map(client -> pool.submit(() -> controller.schedule(client,slow,1,defaults(),1))).toList();
             assertThat(started.await(10, SECONDS)).isTrue();
-            assertBusy(() -> controller.schedule("campus",one,1,defaults(),1),"this address");
+            // Requests wait up to 200 ms for their address's earlier requests and for a slot.
             long waiting = System.nanoTime();
+            assertBusy(() -> controller.schedule("campus",one,1,defaults(),1),"this address");
+            assertThat(Duration.ofNanos(System.nanoTime() - waiting))
+                    .isGreaterThanOrEqualTo(Duration.ofMillis(200)).isLessThan(Duration.ofSeconds(1));
+            waiting = System.nanoTime();
             assertBusy(() -> controller.schedule("elsewhere",one,1,defaults(),1),"Scheduling is busy");
-            assertThat(Duration.ofNanos(System.nanoTime() - waiting)).isGreaterThanOrEqualTo(Duration.ofMillis(200));
+            assertThat(Duration.ofNanos(System.nanoTime() - waiting))
+                    .isGreaterThanOrEqualTo(Duration.ofMillis(200)).isLessThan(Duration.ofSeconds(1));
             release.countDown();
             for (Future<Scheduler.Result> result : running) assertThat(result.get(10, SECONDS).plans()).hasSize(1);
         } finally {

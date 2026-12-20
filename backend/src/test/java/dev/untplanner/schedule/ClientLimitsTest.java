@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.function.Supplier;
 
 import static dev.untplanner.schedule.SchedulerTest.*;
@@ -73,6 +74,31 @@ class ClientLimitsTest {
         assertThat(limits.acquire("b")).isZero();
         limits.release("a");
         assertThat(limits.acquire("a")).isZero();
+    }
+
+    @Test
+    void waitsForTheClientsRequestsInFlight() throws Exception {
+        var limits = new ClientLimits(2, 3600 * SECOND, 1, 10, () -> 0);
+        assertThat(limits.acquire("a")).isZero();
+        var waiter = new FutureTask<>(() -> limits.acquire("a", 10 * SECOND));
+        var thread = new Thread(waiter);
+        thread.start();
+        while (thread.getState() != Thread.State.TIMED_WAITING && !waiter.isDone()) Thread.onSpinWait();
+        assertThat(waiter.isDone()).isFalse();
+        // As many requests per client may wait as may run, and further ones are refused at once.
+        long refused = System.nanoTime();
+        assertThat(limits.acquire("a", 10 * SECOND)).isEqualTo(1);
+        assertThat(Duration.ofNanos(System.nanoTime() - refused)).isLessThan(Duration.ofSeconds(1));
+        assertThat(limits.acquire("b")).isZero();
+        limits.release("a");
+        assertThat(waiter.get(10, SECONDS)).isZero();
+        // A wait that ends first refuses the request without taking a token.
+        long waiting = System.nanoTime();
+        assertThat(limits.acquire("a", 100_000_000)).isEqualTo(1);
+        assertThat(Duration.ofNanos(System.nanoTime() - waiting)).isGreaterThanOrEqualTo(Duration.ofMillis(100));
+        limits.release("a");
+        assertThat(limits.acquire("a")).isEqualTo(3600);
+        assertThat(limits.acquire("c", 10 * SECOND)).isZero();
     }
 
     @Test

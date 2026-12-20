@@ -7,19 +7,21 @@ import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 
 /**
  * Per-client admission: a token bucket kept as its next due time, plus a cap on requests in
  * flight. Only the most recently seen buckets are remembered, so memory stays bounded. Counts in
- * flight are never evicted and are bounded by the server's request threads.
+ * flight and waiting are never evicted and are bounded by the server's request threads. Waits
+ * run on the system clock; the supplied clock times the buckets.
  */
 final class ClientLimits {
     private final int burst, concurrent;
     private final long interval;
     private final LongSupplier clock;
     private final Map<String,Long> due;
-    private final Map<String,Integer> active = new HashMap<>();
+    private final Map<String,Integer> active = new HashMap<>(), waiting = new HashMap<>();
 
     ClientLimits(int burst, long intervalNanos, int concurrent, int tracked, LongSupplier clock) {
         this.burst = burst;
@@ -52,8 +54,35 @@ final class ClientLimits {
     }
 
     /** Admits a request and returns 0, or returns the whole seconds to wait before retrying. */
-    synchronized long acquire(String client) {
-        if (active.getOrDefault(client, 0) >= concurrent) return 1;
+    long acquire(String client) {
+        return acquire(client, 0);
+    }
+
+    /**
+     * As above, but a request over its client's limit in flight first waits up to
+     * {@code waitNanos} for one of them to finish. At most that limit of requests per client wait
+     * at once, and further ones are refused at once.
+     */
+    synchronized long acquire(String client, long waitNanos) {
+        long deadline = System.nanoTime() + waitNanos;
+        boolean queued = false;
+        try {
+            while (active.getOrDefault(client, 0) >= concurrent) {
+                if (!queued) {
+                    if (waiting.getOrDefault(client, 0) >= concurrent) return 1;
+                    waiting.merge(client, 1, Integer::sum);
+                    queued = true;
+                }
+                long left = deadline - System.nanoTime();
+                if (left <= 0) return 1;
+                TimeUnit.NANOSECONDS.timedWait(this, left);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return 1;
+        } finally {
+            if (queued) waiting.computeIfPresent(client, (key, n) -> n > 1 ? n - 1 : null);
+        }
         long now = clock.getAsLong();
         Long last = due.get(client);
         long next = last != null && last - now > 0 ? last : now;
@@ -73,5 +102,6 @@ final class ClientLimits {
 
     synchronized void release(String client) {
         active.computeIfPresent(client, (key, n) -> n > 1 ? n - 1 : null);
+        notifyAll();
     }
 }

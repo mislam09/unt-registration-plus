@@ -11,6 +11,8 @@ import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
 import static dev.untplanner.schedule.ClientLimitsTest.assertBusy;
@@ -29,14 +31,29 @@ class ConfiguredLimitsTest {
     @Autowired ScheduleController controller;
 
     @Test
-    void propertiesReplaceTheDefaultLimits() {
+    void propertiesReplaceTheDefaultLimits() throws Exception {
         Supplier<Offerings.Term> one = () -> new Offerings.Term(List.of(course("A",section("1",at(600)))),null,null);
-        Supplier<Offerings.Term> nested = () -> {
+        var firstDone = new AtomicBoolean();
+        var second = new FutureTask<>(() -> controller.schedule("a",() -> {
+            assertThat(firstDone).isTrue();
+            return one.get();
+        },1,defaults(),1));
+        Supplier<Offerings.Term> first = () -> {
+            // One request per address runs at a time. The next one waits for this one, and while
+            // it waits, another is refused at once.
+            var thread = new Thread(second);
+            thread.start();
+            while (thread.getState() != Thread.State.TIMED_WAITING && !second.isDone()) Thread.onSpinWait();
+            assertThat(second.isDone()).isFalse();
+            long refused = System.nanoTime();
             assertBusy(() -> controller.schedule("a",one,1,defaults(),1),"this address");
+            assertThat(Duration.ofNanos(System.nanoTime() - refused)).isLessThan(Duration.ofSeconds(1));
+            firstDone.set(true);
             return one.get();
         };
-        assertThat(controller.schedule("a",nested,1,defaults(),1).plans()).hasSize(1);
-        assertThat(controller.schedule("a",one,1,defaults(),1).plans()).hasSize(1);
+        assertThat(controller.schedule("a",first,1,defaults(),1).plans()).hasSize(1);
+        assertThat(second.get(10, SECONDS).plans()).hasSize(1);
+        // The two admitted requests used the burst, and the refused one took no token.
         assertBusy(() -> controller.schedule("a",one,1,defaults(),1),"this address",3600);
         assertThat(controller.schedule("b",one,1,defaults(),1).plans()).hasSize(1);
         assertThat(controller.schedule("a",one,1,defaults(),1).plans()).hasSize(1);

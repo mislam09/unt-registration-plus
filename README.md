@@ -302,8 +302,8 @@ tests that each entry names.
   time limit, including one whose options are costly to place and score.
   `ScheduleApiTest`, `ClientLimitsTest`, `ForwardedClientTest`, `DefaultLimitsTest`,
   `ConfiguredLimitsTest` and `SolverSlotsTest` cover request validation, rate limits,
-  charges for search time, solver slots and the startup checks on their settings. All run
-  in `./mvnw verify`.
+  waits for an address's earlier requests, charges for search time, solver slots and the
+  startup checks on their settings. All run in `./mvnw verify`.
 - **Catalog import.** Snapshot validation, transactional replacement, replays, change
   counts, meeting dates and variable credits: `test_catalog.py` and `test_database.py` in
   `python -m pytest`.
