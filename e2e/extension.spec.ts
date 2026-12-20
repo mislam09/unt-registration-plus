@@ -130,6 +130,18 @@ function injected(target: Page) {
     }
     return results
   }
+  /** Text the accessibility tree exposes in each panel, CSS generated content included. */
+  async function spoken() {
+    const texts: string[] = []
+    for (const { root } of (await scan()).panels)
+      for (const child of root.children ?? [])
+        if (child.nodeName === 'DIV') {
+          const query = { backendNodeId: child.backendNodeId, role: 'StaticText' }
+          const { nodes } = await (await cdp()).send('Accessibility.queryAXTree', query)
+          texts.push(...nodes.filter((n) => !n.ignored).map((n) => words(n.name?.value)))
+        }
+    return texts
+  }
   const read = (selector: string) =>
     each<{ text: string; visible: boolean }>(
       'function (s) { return [...this.querySelectorAll(s)].map((e) => ({ text: e.innerText, visible: e.checkVisibility() })) }',
@@ -155,6 +167,7 @@ function injected(target: Page) {
     },
     /** Text and visibility of each element that matches the selector in any panel. */
     read,
+    spoken,
     status: async () => (await read('[role=status]')).map((s) => s.text).join('\n'),
     details: async () => (await read('.details'))[0],
     modes: async () => (await scan()).panels.map((p) => p.root.shadowRootType),
@@ -231,13 +244,13 @@ test('keeps the closed panel usable by keyboard and its text away from page scri
   await expect.poll(async () => (await ui.state(history))?.focused).toBe(true)
   await page.keyboard.press('Space')
   await expect.poll(async () => (await ui.state(history))?.expanded).toBe(true)
-  await expect
-    .poll(async () => (await ui.details())?.text)
-    .toContain('Saved on this device · snapshot dated')
+  const today = await page.evaluate(() => new Date().toLocaleDateString())
+  const sentence = 'Saved on this device · snapshot dated ' + today + '.'
+  await expect.poll(ui.spoken).toContain(sentence)
   await page.keyboard.press('Tab')
   await expect.poll(async () => (await ui.state('Open planner'))?.focused).toBe(true)
 
-  const seen = await page.evaluate(() => {
+  const seen = await page.evaluate((sentence) => {
     const host = [...document.querySelectorAll('*')].find((e) =>
       e.localName.startsWith('unt-planner-'),
     ) as HTMLElement
@@ -246,8 +259,10 @@ test('keeps the closed panel usable by keyboard and its text away from page scri
       (window as unknown as { find(...args: unknown[]): boolean }).find(text, false, false, true)
     const selection = getSelection()!
     selection.removeAllRanges()
-    const found = find('snapshot dated')
+    // Generated content is not searched, so neither the saved state nor its date can be tested.
+    const found = [sentence, 'Saved on this device', 'snapshot dated'].map(find)
     const selected = selection.toString()
+    const label = find('Open planner')
     selection.removeAllRanges()
     find('COMPUTER SCIENCE I')
     selection.modify('extend', 'forward', 'documentboundary')
@@ -257,14 +272,22 @@ test('keeps the closed panel usable by keyboard and its text away from page scri
       focus,
       found,
       selected,
+      label,
       across,
       text: [host.innerText, host.textContent, document.body.innerText, document.body.textContent],
       events: [...new Set((window as unknown as { events: string[] }).events)],
     }
-  })
+  }, sentence)
   // A page script sees the host element, focus and input that reach it, and can test whether a
-  // phrase is displayed. It cannot reach the root or read or select the panel's text.
-  expect(seen).toMatchObject({ root: null, focus: 'host', found: true, selected: '' })
+  // label is displayed. It cannot reach the root, read or select the panel's text, or test the
+  // saved state.
+  expect(seen).toMatchObject({
+    root: null,
+    focus: 'host',
+    found: [false, false, false],
+    selected: '',
+    label: true,
+  })
   expect(seen.events).toEqual(expect.arrayContaining(['focusin host', 'keydown host', 'click host']))
   const panel = /Course Planner|Saved|Grade history|snapshot|Open planner|outcomes/
   expect(seen.text.slice(0, 2)).toEqual(['', ''])
@@ -415,15 +438,13 @@ test('reads multi-line fields and seat states in Chromium and discloses unread r
   const history = 'Grade history for CSCE 1030'
   await ui.click(history)
   await expect.poll(async () => (await ui.state(history))?.expanded).toBe(true)
-  await expect.poll(async () => (await ui.details())?.text).toContain('Not saved on this device yet.')
+  await expect.poll(ui.spoken).toContain('Not saved on this device yet.')
   expect(await ui.count('Save 5 options')).toBe(1)
   expect(context.pages()).toHaveLength(tabs)
   await ui.click('Save 5 options')
   await expect.poll(ui.status).toContain('Saved on this device')
   const today = await page.evaluate(() => new Date().toLocaleDateString())
-  await expect
-    .poll(async () => (await ui.details())?.text)
-    .toContain('Saved on this device · snapshot dated ' + today + '.')
+  await expect.poll(ui.spoken).toContain('Saved on this device · snapshot dated ' + today + '.')
 
   const view = await popup()
   const sections = Object.fromEntries(

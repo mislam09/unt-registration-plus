@@ -122,9 +122,11 @@ reveal grade and saved details through them. Keyboard focus, Enter, Space and sc
 readers reach the controls as before. A page script can still detect the host element and
 its size and position, which change when details expand. It can tell when focus moves to
 the host and, with capture-phase listeners, when clicks and key presses reach it, because
-those events are retargeted to the host. It can also test whether an exact phrase is
-displayed with `window.find`, for example whether the panel reports a course as saved on
-this device. Page styles can hide or move the host.
+those events are retargeted to the host. It can also test with `window.find` whether an
+exact phrase from the controls' labels, status line or grade details is displayed, such as
+**Saved** after a save on that page. The details' saved state and snapshot date are drawn as
+CSS generated content, which `window.find` does not search. Page styles can hide or move
+the host.
 
 A history request sends a public course code. For a captured schedule the browser replaces
 course and section identifiers with request-local ordinals. The solver receives meeting
@@ -139,8 +141,8 @@ are separate actions. Uninstalling clears the extension's local data.
 Run `npm run build && npm run test:e2e` with the API and demo available. Tests load the
 MV3 distribution in a disposable Chromium profile against sanitized public structures.
 The tests read the closed shadow roots through the DevTools protocol, taking roles, names,
-descriptions and states from the browser's accessibility tree, and click with real input
-events. Run `LIVE_MYUNT=1 npm run test:e2e -- e2e/extension.spec.ts -g signed-out` for a
+descriptions, states and text, including generated content, from the browser's
+accessibility tree, and click with real input events. Run `LIVE_MYUNT=1 npm run test:e2e -- e2e/extension.spec.ts -g signed-out` for a
 single public smoke test. It uses no login and saves CSCE 1030 from the first listed term
 in a disposable profile. It checks that every saved component appears on the grid under
 its section number, that a fully read grid saves every listed component, and that saved

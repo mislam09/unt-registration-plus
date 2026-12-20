@@ -7,7 +7,8 @@ import { readOptions, searchRows } from './parser'
 import type { Capture } from '../../shared/public'
 
 // Unselectable text keeps a page script from reading the panel through a text selection, which
-// window.find and Selection.modify can otherwise extend into a closed shadow root.
+// window.find and Selection.modify can otherwise extend into a closed shadow root. window.find still
+// matches displayed text, so the saved state is drawn as generated content, which it does not search.
 const css = `
 :host {display:block;position:relative;z-index:1}
 .bar {display:flex;align-items:center;flex-wrap:wrap;gap:6px;font:13px/1.4 system-ui,sans-serif;color:#183b30;padding:5px 0;-webkit-user-select:none;user-select:none}
@@ -24,6 +25,7 @@ b {margin-right:6px}
 .details ul {display:flex;flex-wrap:wrap;gap:2px 12px;list-style:none;margin:2px 0;padding:0}
 .details b {margin-right:3px}
 .details p {margin:4px 0 0;color:#36564b}
+.drawn::after {content:attr(data-text)}
 `
 
 type Click = { nativeEvent: Event }
@@ -147,13 +149,16 @@ function Enrichment({
             details && <p>No verified grade history for {code}.</p>
           )}
           {details?.saved !== undefined && (
-            <p>
-              {details.saved
-                ? 'Saved on this device · snapshot dated ' +
-                  new Date(details.saved).toLocaleDateString() +
-                  '.'
-                : 'Not saved on this device yet.'}
-            </p>
+            <p
+              className="drawn"
+              data-text={
+                details.saved
+                  ? 'Saved on this device · snapshot dated ' +
+                    new Date(details.saved).toLocaleDateString() +
+                    '.'
+                  : 'Not saved on this device yet.'
+              }
+            />
           )}
         </div>
       </div>
