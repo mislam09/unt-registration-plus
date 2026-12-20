@@ -32,8 +32,9 @@ referrer. The pages load no third-party scripts or fonts.
 ## Chrome extension
 
 The extension requests the `storage` permission and host access to one API origin,
-`http://127.0.0.1:8080` unless it was built with another `VITE_API_BASE`. It does not
-request access to cookies, history or other sites.
+`http://127.0.0.1:8080` unless it was built with another `VITE_API_BASE`. Apart from the two
+myUNT class search pages its content script runs on (below), it requests no access to other
+sites, cookies or history.
 
 ### What it reads
 
@@ -46,11 +47,13 @@ Its content script runs only in the top frame of two public class search pages u
   class and section numbers, meeting days and times, rooms, meeting date ranges, instructor
   names, open seats and capacity, and class status.
 
-The script reads these fields to label its buttons. It does not read form fields, the
-student's name or ID, carts, enrollment or academic records. It never clicks, fills or submits
-myUNT controls. Nothing is stored or sent until the student selects **Save options**,
-**Grade history** or **Open planner**. The buttons ignore clicks that the browser does not
-mark as user input, so scripts on the page cannot trigger them.
+The script reads these fields each time the page changes, to prepare the listing and show
+how many options **Save options** would store. They stay in the page until the student
+selects **Save options**. It does not read form fields, the student's name or ID, carts,
+enrollment or academic records. It never clicks, fills or submits myUNT controls. Nothing
+is stored or sent until the student selects **Save options**, **Grade history** or
+**Open planner**. The buttons ignore clicks that the browser does not mark as user input,
+so scripts on the page cannot trigger them.
 
 ### What it stores
 
@@ -71,7 +74,12 @@ and the plans of its planner.
 All requests go to the configured API without cookies (`credentials: 'omit'`).
 
 - **Grade history** sends the course code to `GET /api/v1/grades`.
-- When the extension's planner opens, it requests the list of catalog terms.
+- When the extension's planner opens, it requests the list of catalog terms and lists them
+  after any saved terms. With nothing saved, it opens a catalog term, such as the
+  synthetic demo.
+- For a catalog term, the planner sends the same search, batch and schedule generation
+  requests as the browser planner, including search text, course codes, pinned and
+  excluded class numbers and preferred instructor IDs (see [API](#api)).
 - Opening a course's details in the planner requests its grade history by course code.
 - Schedules for saved listings use `POST /api/v1/schedules/preview`. Each course becomes
   an unnamed group. Each section becomes a numbered slot with its open-seat and
@@ -84,8 +92,10 @@ A preview request contains no course codes, titles, class or section numbers, in
 names, rooms, campus names, meeting dates, terms or seat counts. The browser maps the
 results back to its own records. The test
 `sends only ordinal references, meeting constraints and preferences` in
-[shared/public.test.ts](../shared/public.test.ts) checks this. The extension sends nothing
-to myUNT or any other host.
+[shared/public.test.ts](../shared/public.test.ts) checks this. Apart from links the student
+follows, such as the popup's link to myUNT class search and the planner's external links
+described under [Browser planner](#browser-planner), the extension sends nothing to myUNT
+or any other host.
 
 ## API
 

@@ -276,6 +276,31 @@ test('keeps eight-week dates from the listing in the planner and its calendar ex
   expect(calendar).toContain('RRULE:FREQ=WEEKLY;COUNT=8;BYDAY=TH')
 })
 
+test('opens the demo catalog term when nothing is saved and loads it from the API', async () => {
+  const sent: string[] = []
+  context.on('request', (request) => {
+    const url = new URL(request.url())
+    if (url.pathname.startsWith('/api/v1/')) sent.push(request.method() + ' ' + url.pathname)
+  })
+  const view = await popup()
+  await expect(view.getByText(/Open a course/)).toBeVisible()
+  const opened = context.waitForEvent('page')
+  await view.getByRole('button', { name: 'Open planner' }).click()
+  const planner = await opened
+  await expect(planner.getByLabel('Academic term')).toHaveValue('demo-2027')
+  await expect(planner.locator('.course-row')).toHaveCount(12)
+  await expect(planner.locator('.event').first()).toBeVisible()
+  expect(sent).toEqual(
+    expect.arrayContaining([
+      'GET /api/v1/terms',
+      'GET /api/v1/courses',
+      'GET /api/v1/courses/batch',
+      'POST /api/v1/schedules/generate',
+    ]),
+  )
+  expect(sent).not.toContain('POST /api/v1/schedules/preview')
+})
+
 test('never injects outside the supported page paths', async () => {
   await fixture(directory + 'UNSUPPORTED.GBL', 'class-options')
   await expect(page.locator('tr')).toHaveCount(3)

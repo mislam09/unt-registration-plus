@@ -64,7 +64,9 @@ the public class search page and stores them only when the student selects
 stores it, and only extension pages can read the storage. The planner bundled in the
 extension reads the saved listings, groups them by term and maps each section to a number
 that exists only in that request. Preview requests carry no course codes, class numbers,
-names, rooms or dates. [Privacy](privacy.md) lists exactly what is sent.
+names, rooms or dates. The same planner also lists the API's catalog terms, and for those
+it sends the same search, batch and generate requests as the web planner.
+[Privacy](privacy.md) lists exactly what is sent.
 
 ## Scheduling
 

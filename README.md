@@ -241,10 +241,10 @@ catalog, historical grades and listings that students save from public myUNT pag
   `npm run test:e2e`, with unit tests in `npm test`.
 - **Extension.** Capturing visible options from sanitized copies of public myUNT pages,
   multi-line fields, seat states, unreadable rows, storage validation, opening the planner
-  in the right term, schedules for saved listings through the anonymous preview endpoint
-  and staying off unsupported pages: `e2e/extension.spec.ts` in `npm run test:e2e` after
-  `npm run build`. Unit tests in `npm test` cover the parser, messages and the preview
-  payload.
+  in the right term, schedules for saved listings through the anonymous preview endpoint,
+  the catalog requests for the demo term when nothing is saved and staying off unsupported
+  pages: `e2e/extension.spec.ts` in `npm run test:e2e` after `npm run build`. Unit tests in
+  `npm test` cover the parser, messages and the preview payload.
 - **Deployment configuration.** TLS-only PostgreSQL, least-privilege database roles,
   HTTPS through Caddy, imports with the deployed settings and rollback to an earlier
   revision, rehearsed on one machine: `infrastructure/aws/verify-local.sh`.
