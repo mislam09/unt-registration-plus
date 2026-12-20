@@ -47,7 +47,7 @@ grep -oE '[^ ]+:jar:[^ :]+' backend/target/dependencies.txt | while IFS=: read -
     jq -r --arg dep "$group:$artifact:$version" '.vulns[]? | "\($dep) \(.id) \(.summary)"'
 done
 
-grep -hoE '^[A-Za-z0-9_.-]+==[^ ]+' ingestion/requirements*.txt | while IFS='=' read -r name _ version; do
+grep -hoE '^[A-Za-z0-9_.-]+==[^ ;]+' ingestion/requirements*.txt | while IFS='=' read -r name _ version; do
   curl -fsS https://api.osv.dev/v1/query -d "{\"version\":\"$version\",
     \"package\":{\"ecosystem\":\"PyPI\",\"name\":\"$name\"}}" |
     jq -r --arg dep "$name==$version" '.vulns[]? | "\($dep) \(.id) \(.summary)"'
@@ -82,7 +82,9 @@ run `docker compose build app ingest`. A newer digest of the same tag usually ca
 distribution's security updates.
 
 For Python packages, edit the `name==version` pins, then regenerate the hashes from the PyPI
-JSON API by running this from the repository root. It keeps comments and `-r` lines.
+JSON API by running this from the repository root. It keeps environment markers, comments
+and `-r` lines, and moves a comment that follows a pin to the line above it, because pip
+would otherwise read the hashes on the following lines as part of the comment.
 
 ```sh
 python3 - ingestion/requirements-runtime.txt ingestion/requirements.txt <<'EOF'
@@ -91,18 +93,24 @@ import json, re, sys, urllib.request
 for path in sys.argv[1:]:
     out = []
     for line in open(path).read().replace("\\\n", " ").splitlines():
-        pin = re.match(r"([A-Za-z0-9_.-]+)==(\S+)", line)
+        pin = re.match(r"([A-Za-z0-9_.-]+)==([^\s;]+)", line)
         if not pin:
             out.append(line)
             continue
+        requirement, _, comment = line.partition("#")
+        if comment.strip():
+            out.append("# " + comment.strip())
+        requirement = re.sub(r"\s+--hash=\S+", "", requirement).rstrip()
         url = "https://pypi.org/pypi/{}/{}/json".format(*pin.groups())
         files = json.load(urllib.request.urlopen(url, timeout=30))["urls"]
         hashes = sorted(f["digests"]["sha256"] for f in files)
-        out.append(" \\\n".join([pin.group(0)] + ["    --hash=sha256:" + h for h in hashes]))
+        out.append(" \\\n".join([requirement] + ["    --hash=sha256:" + h for h in hashes]))
     open(path, "w").write("\n".join(out) + "\n")
 EOF
 ```
 
 Once any requirement has a hash, pip requires hashes for all of them. A new transitive
-dependency therefore needs its own hashed pin before `pip install -r` succeeds. The ingestion
-image installs with `--require-hashes`.
+dependency therefore needs its own hashed pin before `pip install -r` succeeds, including one
+that applies only on some platforms. Such a pin keeps the dependency's environment marker, as
+`colorama` (for pytest) and `tzdata` (for psycopg) do for Windows. The ingestion image
+installs with `--require-hashes`.
