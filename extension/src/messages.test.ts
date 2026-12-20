@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { accepts, gradeDetails, gradeSummary, supported, validMessage } from './messages'
+import { accepts, gradeDetails, gradeSummary, listingLimit, supported, validMessage } from './messages'
 import { readCourse } from './parser'
 import grid from '../fixtures/class-options.html?raw'
+import { unverifiedCampus } from '../../shared/public'
 import type { History } from '../../shared/model'
 
 it('limits adapters to known PeopleSoft search pages', () => {
@@ -92,7 +93,49 @@ describe('saved listings', () => {
     expect(validMessage({ type: 'save', capture: value })).toBe(false)
   })
   it('bounds the stored size of the whole listing', () => {
-    expect(validMessage({ type: 'save', capture: { ...capture, note: 'x'.repeat(100000) } })).toBe(false)
+    expect(validMessage({ type: 'save', capture: { ...capture, note: 'x'.repeat(listingLimit) } })).toBe(
+      false,
+    )
+    const padded = (length: number) => {
+      const copy = { ...capture, note: '' }
+      copy.note = 'x'.repeat(length - JSON.stringify(copy).length)
+      expect(JSON.stringify(copy)).toHaveLength(length)
+      return copy
+    }
+    expect(validMessage({ type: 'save', capture: padded(listingLimit) })).toBe(true)
+    expect(validMessage({ type: 'save', capture: padded(listingLimit + 1) })).toBe(false)
+  })
+  it('fits a listing at the section and option limits with dated meetings and credit ranges', () => {
+    const [monday] = section.meetings
+    expect(monday).toMatchObject({ starts: '2027-01-11', ends: '2027-05-07' })
+    const week = [1, 2, 3, 4, 5].map((day) => ({
+      ...monday,
+      day,
+      room: 'NTDP B185 / NTDP B190',
+      campus: unverifiedCampus,
+    }))
+    const sections = Array.from({ length: 150 }, (_, i) => {
+      const classNumber = String(92000 + i)
+      return {
+        ...section,
+        classNumber,
+        number: String(i + 1).padStart(3, '0'),
+        status: 'Waitlist',
+        seats: null,
+        capacity: null,
+        meetings: week,
+        instructors: [0, 1, 2].map((n) => ({
+          id: classNumber + '-' + n,
+          name: 'Instructor Sample-Example',
+        })),
+      }
+    })
+    const options = Array.from({ length: 120 }, (_, i) =>
+      [0, 25, 50, 75, 100, 125].map((k) => sections[(i + k) % 150].classNumber),
+    )
+    const maximal = listing({ credits: 1, creditsMax: 6, sections, options })
+    expect(JSON.stringify(maximal).length).toBeGreaterThan(150000)
+    expect(validMessage({ type: 'save', capture: maximal })).toBe(true)
   })
 })
 

@@ -94,12 +94,12 @@ The extension uses local storage and host access for one configured API origin. 
 neither browser history nor cookies. Content scripts are limited to the two search paths,
 run in the top frame, and observe page changes without driving native controls. Only an
 explicit save stores visible academic fields. Changing filters and saving again replaces
-that course's snapshot. The extension stores up to 120 options and 150 sections per
-listing. Every field of a listing is checked for type and range before it is stored and
-again when it is read, and a malformed stored entry is skipped. The injected controls act
-only on clicks the browser marks as user input, so page scripts cannot save, open the
-planner or reveal grade and saved details through them. Without the API, you can still
-save listings and use myUNT.
+that course's snapshot. The extension stores up to 120 options, 150 sections and 200,000
+characters of JSON per listing. Every field of a listing is checked for type and range
+before it is stored and again when it is read, and a malformed stored entry is skipped.
+The injected controls act only on clicks the browser marks as user input, so page scripts
+cannot save, open the planner or reveal grade and saved details through them. Without the
+API, you can still save listings and use myUNT.
 
 A history request sends a public course code. For a captured schedule the browser replaces
 course and section identifiers with request-local ordinals. The solver receives meeting

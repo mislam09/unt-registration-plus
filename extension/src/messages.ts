@@ -20,6 +20,10 @@ export type Grades = {
 export type Reply =
   { ok: true; grades?: Grades | null; saved?: string | null } | { ok: false; error: string }
 
+// A 150-section listing whose sections meet five days a week with dates, in two rooms, with three
+// instructors each and 120 six-component options measures about 160,000 characters.
+export const listingLimit = 200000
+
 export function supported(url: string) {
   try {
     const target = new URL(url)
@@ -53,7 +57,7 @@ export function validMessage(value: unknown): value is Message {
         (m.code === undefined || (typeof m.code === 'string' && coursePattern.test(m.code)))
       )
     case 'save':
-      return validCapture(m.capture) && JSON.stringify(m.capture).length <= 100000
+      return validCapture(m.capture) && JSON.stringify(m.capture).length <= listingLimit
     default:
       return false
   }
