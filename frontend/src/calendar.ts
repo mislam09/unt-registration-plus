@@ -50,6 +50,10 @@ export function choices(courses: Course[], plan?: Plan): Choice[] {
 export function partTerm(items: Choice[], term: Pick<Term, 'starts' | 'ends'>) {
   return items.some(({ section }) => section.meetings.some((m) => partialDates(m, term)))
 }
+/** Weekdays on which any of the plan's meetings is held, in any part of the term. */
+export function classDays(items: Choice[]) {
+  return new Set(items.flatMap(({ section }) => section.meetings.map((m) => m.day))).size
+}
 
 export function place(events: Event[]): Positioned[] {
   const ordered = [...events].sort((a, b) => a.start - b.start || b.end - a.end)

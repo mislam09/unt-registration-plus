@@ -639,36 +639,46 @@ test('a first-half session still conflicts with a weekly class and explains aver
   await page.getByRole('button', { name: 'Start empty' }).click()
   const search = page.getByLabel('Find courses')
   const dialog = page.getByRole('dialog')
-  const pin = async (code: string, number: string) => {
+  const pin = async (code: string, title: string, number: string) => {
     await search.fill(code)
-    await page.getByRole('button', { name: new RegExp('Inspect ' + code) }).click()
+    await courseRow(page, code, title).click()
     await dialog.getByRole('button', { name: 'Pin section ' + number }).click()
     await page.keyboard.press('Escape')
   }
+  const note =
+    'Some sessions meet for part of the term, so penalties and figures are averaged over the term’s weeks. The longest day is the longest in any week.'
+  // The first option is the online section 002, but the comparison also lists the half-term sections.
+  await search.fill('PSYC 1630')
+  await page.getByRole('button', { name: 'Save PSYC 1630' }).click()
+  await page.getByRole('button', { name: 'Compare schedules' }).click()
+  await expect(dialog.locator('.compare-line')).toContainText('002')
+  await expect(dialog.locator('tbody tr')).toHaveCount(4)
+  await expect(dialog.getByText(note)).toBeVisible()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+
   // Demo PSYC 1630 801 meets Monday and Wednesday 1:00–3:40 PM from January 11 to March 5.
-  await pin('PSYC 1630', '801')
+  await pin('PSYC 1630', 'General Psychology', '801')
   await expect(
     page.getByRole('button', {
       name: /^PSYC 1630 · Lecture 801 · Monday · 1:00–3:40 PM · Jan 11 – Mar 5/,
     }),
   ).toBeVisible()
+  await expect(page.locator('.schedule-head p')).toHaveText('1 course · 3 credits · 2 class days')
   const summary = page.locator('.option-bar .summary')
   await expect(summary).toContainText('(averaged over the term’s weeks)')
   await page.getByRole('button', { name: 'Compare schedules' }).click()
-  const note =
-    'Some sessions meet for part of the term, so penalties and figures are averaged over the term’s weeks. The longest day is the longest in any week.'
   await expect(dialog.getByText(note)).toBeVisible()
   await dialog.getByRole('button', { name: 'Cancel' }).click()
 
   // HIST 2610 002 meets Monday and Wednesday 2:00–3:20 PM all term, so it overlaps the first half.
-  await pin('HIST 2610', '002')
+  await pin('HIST 2610', 'United States History to 1865', '002')
   await expect(page.getByRole('heading', { name: 'No compatible schedule' })).toBeVisible()
   await expect(
     page.getByText('HIST 2610 and PSYC 1630 overlap in every combination of eligible options.'),
   ).toBeVisible()
 
   // Section 001 meets all term, so the plan's figures are weekly.
-  await pin('PSYC 1630', '001')
+  await pin('PSYC 1630', 'General Psychology', '001')
   await expect(page.locator('.arrows')).toContainText('Option 1')
   await expect(summary).toContainText('in gaps')
   await expect(summary).not.toContainText('averaged')

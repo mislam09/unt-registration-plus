@@ -184,11 +184,14 @@ planner generates up to five ranked schedules as you edit. Compare alternatives 
 the registration list from the selected option. Meetings that run for only part of the
 term, such as eight-week sessions, show their dates in the calendar, list, course details,
 comparison and registration list. Calendar exports repeat each meeting through its own
-dates. Sessions in different parts of the term can meet at the same time. When a plan
-includes part-of-term meetings, the summary bar and the comparison note that its penalty
-and figures are averages over the term's weeks and that its longest day is the longest in
-any week. A variable-credit course shows its range, such as 1–6 credits, and the plan's
-credit total becomes a range when it includes one.
+dates. Sessions in different parts of the term can meet at the same time. The class-day
+count above the calendar includes every weekday with a meeting in any part of the term.
+When the shown plan includes part-of-term meetings, the summary bar, which wide windows
+show beside the option arrows, notes that its gap and campus-change figures are averaged
+over the term's weeks. When any compared plan includes them, the comparison notes that
+penalties and figures are averaged and that the longest day is the longest in any week. A
+variable-credit course shows its range, such as 1–6 credits, and the plan's credit total
+becomes a range when it includes one.
 
 Run `npm test` for unit tests and `npm run build` for a type-checked production bundle in
 `dist/web` and the extension in `dist/extension`. `npm run test:e2e` runs the Chromium

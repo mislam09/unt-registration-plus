@@ -331,7 +331,7 @@ test('schedules first- and second-half sections at the same time through preview
   await expect(planner.getByRole('button', { name: 'Remove CSCE 1040' })).toBeVisible()
   const dialog = planner.getByRole('dialog')
   const pin = async (code: string, number: string) => {
-    await planner.getByRole('button', { name: new RegExp('Inspect ' + code) }).click()
+    await planner.getByRole('button', { name: new RegExp('^' + code + ' COMPUTER SCIENCE I ') }).click()
     await dialog.getByRole('button', { name: 'Pin section ' + number }).click()
     await dialog.getByRole('button', { name: 'Close' }).click()
   }

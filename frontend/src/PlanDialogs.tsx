@@ -92,7 +92,7 @@ export function Compare({
           <b>{plan.penalty} penalty points</b>{' '}
           {reasons.length ? ' · ' + reasons.join(' · ') : ' · All preferences met'}
         </p>
-        {partTerm(choices(courses, plan), term) && (
+        {plans.some((p) => partTerm(choices(courses, p), term)) && (
           <p className="muted">
             Some sessions meet for part of the term, so penalties and figures are averaged over the
             term’s weeks. The longest day is the longest in any week.

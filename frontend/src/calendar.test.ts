@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clock, layout, partialDates, partTerm, place, range, sectionDates } from './calendar'
+import { classDays, clock, layout, partialDates, partTerm, place, range, sectionDates } from './calendar'
 import { calendarFile, classList } from './export'
 import { times } from './Week'
 import type { Choice } from './calendar'
@@ -106,6 +106,12 @@ describe('part-of-term meetings', () => {
     expect(partTerm([full, spanning], term)).toBe(false)
     const async = choice('ZZ 1050', '003', [])
     expect(partTerm([async], term)).toBe(false)
+  })
+  it('counts the weekdays a plan meets in any part of the term', () => {
+    expect(classDays([eight])).toBe(2)
+    expect(classDays([eight, later])).toBe(2)
+    expect(classDays([eight, later, full])).toBe(3)
+    expect(classDays([choice('ZZ 1050', '003', [])])).toBe(0)
   })
   it('places meetings in different parts of the term side by side when their times overlap', () => {
     const tuesday = layout([eight, later], []).columns[1].events

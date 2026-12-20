@@ -16,7 +16,7 @@ import {
 import { api } from '../../shared/api'
 import { captures, collections, preview } from '../../shared/public'
 import type { Course, Term, Results } from '../../shared/model'
-import { choices, duration, partTerm } from './calendar'
+import { choices, classDays, duration, partTerm } from './calendar'
 import { creditTotal } from './credits'
 import {
   initial,
@@ -144,6 +144,7 @@ function Planner({
   const index = Math.min(ws.option, Math.max(0, plans.length - 1))
   const plan = plans[index]
   const items = choices(courses, plan)
+  const days = classDays(items)
   const credits = creditTotal(courses)
   const pending = (saved.loading || result.loading) && !shown
   const problem = saved.error || result.error
@@ -247,7 +248,7 @@ function Planner({
               <p>
                 {codes.length} {codes.length === 1 ? 'course' : 'courses'}
                 {codes.length > 0 && courses.length === codes.length && credits && ' · ' + credits}
-                {plan && ' · ' + plan.days + ' class ' + (plan.days === 1 ? 'day' : 'days')}
+                {plan && ' · ' + days + ' class ' + (days === 1 ? 'day' : 'days')}
               </p>
             </div>
             <div className="segment" role="group" aria-label="Schedule view">
