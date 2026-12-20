@@ -25,6 +25,7 @@
 !ingestion/requirements-runtime.txt
 !ingestion/planner_etl/
 !ingestion/planner_etl/*.py
+**/*.md
 **/.env*
 **/.local
 **/node_modules
