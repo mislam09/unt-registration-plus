@@ -93,11 +93,15 @@ function Enrichment({
               aria-describedby={unread ? 'unread' : undefined}
               onClick={store}
             >
-              {saved
-                ? 'Saved ✓'
-                : 'Save ' +
-                  (unread ? options + ' of ' + (options + unread) : options) +
-                  (options + unread === 1 ? ' option' : ' options')}
+              {saved ? (
+                <>
+                  Saved <span aria-hidden="true">✓</span>
+                </>
+              ) : (
+                'Save ' +
+                (unread ? options + ' of ' + (options + unread) : options) +
+                (options + unread === 1 ? ' option' : ' options')
+              )}
             </button>
             {unread > 0 && (
               <span className="warn" id="unread">
@@ -116,7 +120,9 @@ function Enrichment({
         >
           Grade history
         </button>
-        <button onClick={open}>Open planner ↗</button>
+        <button onClick={open}>
+          Open planner <span aria-hidden="true">↗</span>
+        </button>
         <span role="status">{status}</span>
         <div className="details" id="details" hidden={!expanded || !details}>
           {details?.grades ? (

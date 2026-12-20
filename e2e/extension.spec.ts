@@ -95,11 +95,12 @@ test('preserves public options offline and opens the right term with a real solv
   await context.setOffline(true)
   await save.click()
   await expect(page.getByRole('status')).toContainText('Saved on this device')
-  await expect(page.getByRole('button', { name: 'Saved ✓' })).toBeFocused()
+  // The check mark is decorative, so the button is announced as "Saved".
+  await expect(page.getByRole('button', { name: 'Saved', exact: true })).toBeFocused()
   await context.setOffline(false)
   await expect(page.locator('tr')).toHaveCount(3)
   const opened = context.waitForEvent('page')
-  await page.getByRole('button', { name: 'Open planner' }).click()
+  await page.getByRole('button', { name: 'Open planner', exact: true }).click()
   const planner = await opened
   await expect(planner.getByLabel('Academic term')).toHaveValue('public-2027-Spring')
   // The online lecture listed as "None" is asynchronous, so all three options can be scheduled.
@@ -118,8 +119,10 @@ test('preserves public options offline and opens the right term with a real solv
   await planner.close()
   const view = await popup()
   await expect(view.getByRole('button', { name: 'CSCE 1030 · 2027 Spring' })).toBeVisible()
+  // Arrows mark new tabs visually and are left out of the announced names.
+  await expect(view.getByRole('link', { name: 'Public class search', exact: true })).toBeVisible()
   const reopened = context.waitForEvent('page')
-  await view.getByRole('button', { name: 'Open planner' }).click()
+  await view.getByRole('button', { name: 'Open planner', exact: true }).click()
   const fresh = await reopened
   await expect(fresh.getByLabel('Academic term')).toHaveValue('public-2027-Spring')
   await expect(fresh.getByRole('heading', { name: 'Build your week' })).toBeVisible()
@@ -133,7 +136,7 @@ test('reuses the planner tab and drops pins for a removed listing', async () => 
   await page.getByRole('button', { name: 'Save 3 options' }).click()
   await expect(page.getByRole('status')).toContainText('Saved on this device')
   const opened = context.waitForEvent('page')
-  await page.getByRole('button', { name: 'Open planner' }).click()
+  await page.getByRole('button', { name: 'Open planner', exact: true }).click()
   const planner = await opened
   await planner.getByRole('button', { name: /Inspect CSCE 1030/ }).click()
   await planner.getByRole('dialog').getByRole('button', { name: 'Pin section 002' }).click()
@@ -146,7 +149,7 @@ test('reuses the planner tab and drops pins for a removed listing', async () => 
   )
   await page.getByRole('button', { name: 'Save 3 options' }).click()
   await expect(page.getByRole('status')).toContainText('Saved on this device')
-  await page.getByRole('button', { name: 'Open planner' }).click()
+  await page.getByRole('button', { name: 'Open planner', exact: true }).click()
   await expect(planner.getByRole('button', { name: 'Remove CSCE 1040' })).toBeVisible()
   await expect(planner.getByRole('button', { name: 'Remove CSCE 1030' })).toBeVisible()
   await expect(planner.locator('.event')).toHaveCount(4)
@@ -250,7 +253,7 @@ test('keeps eight-week dates from the listing in the planner and its calendar ex
   ])
   await view.close()
   const opened = context.waitForEvent('page')
-  await page.getByRole('button', { name: 'Open planner' }).click()
+  await page.getByRole('button', { name: 'Open planner', exact: true }).click()
   const planner = await opened
   await planner.getByRole('button', { name: /Inspect CSCE 1030/ }).click()
   const dialog = planner.getByRole('dialog')
@@ -330,7 +333,7 @@ test('signed-out public myUNT class search', async () => {
   await save.click()
   await expect(page.locator('unt-planner').getByRole('status')).toContainText('Saved on this device')
   const opened = context.waitForEvent('page')
-  await page.getByRole('button', { name: 'Open planner' }).click()
+  await page.getByRole('button', { name: 'Open planner', exact: true }).click()
   const planner = await opened
   await expect(planner.getByLabel('Academic term')).toHaveValue(/^public-/)
   await expect(planner.getByRole('button', { name: /Inspect CSCE 1030/ })).toBeVisible()

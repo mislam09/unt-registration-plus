@@ -32,7 +32,7 @@ function Popup() {
         UNT Course Planner
       </h1>
       <button className="primary" onClick={() => open()}>
-        Open planner ↗
+        Open planner <span aria-hidden="true">↗</span>
       </button>
       <h2>Saved from myUNT</h2>
       {!list.length && <p>Open a course in public class search, then save its visible options here.</p>}
@@ -52,7 +52,7 @@ function Popup() {
         target="_blank"
         rel="noreferrer"
       >
-        Public class search ↗
+        Public class search <span aria-hidden="true">↗</span>
       </a>
       <small>
         Independent tool. Saved options stay in this browser. Verify seats before registering.
