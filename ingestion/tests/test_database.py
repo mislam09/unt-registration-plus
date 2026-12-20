@@ -1,6 +1,7 @@
 import hashlib
 import os
 from datetime import date, timedelta
+from decimal import Decimal
 
 import psycopg
 import pytest
@@ -134,6 +135,27 @@ def test_meeting_dates_are_stored_and_their_changes_counted(db):
     assert db.execute(dated).fetchall() == [
         ("19003", 1, *first),
         ("19003", 3, first[0], date(2027, 3, 3)),
+    ]
+
+
+def test_credit_ranges_are_stored_and_their_changes_counted(db):
+    data = demo()
+    import_catalog(db, data)
+    stored = """select course_code, credits, credits_max from offering
+        where term_id='demo-2027' and course_code in ('CSCE 1030', 'PHYS 1710') order by 1"""
+    assert db.execute(stored).fetchall() == [
+        ("CSCE 1030", Decimal("3.0"), None),
+        ("PHYS 1710", Decimal("3.0"), Decimal("4.0")),
+    ]
+    courses = {c.code: c for c in data.courses}
+    courses["PHYS 1710"].credits_max = Decimal(6)
+    assert import_catalog(db, data)["changes"] == {"added": 0, "removed": 0, "changed": 2}
+    courses["CSCE 1030"].credits = Decimal(4)
+    courses["PHYS 1710"].credits_max = None
+    assert import_catalog(db, data)["changes"] == {"added": 0, "removed": 0, "changed": 8}
+    assert db.execute(stored).fetchall() == [
+        ("CSCE 1030", Decimal("4.0"), None),
+        ("PHYS 1710", Decimal("3.0"), None),
     ]
 
 

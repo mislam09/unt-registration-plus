@@ -4,9 +4,17 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
-public record Course(String code, String title, BigDecimal credits, String description,
-                     String prerequisites, String corequisites, List<Section> sections,
+/** {@code credits} is the lowest credit count and {@code creditsMax} the highest, or null when fixed. */
+public record Course(String code, String title, BigDecimal credits, BigDecimal creditsMax,
+                     String description, String prerequisites, String corequisites, List<Section> sections,
                      List<List<String>> options, List<String> matches) {
+    /** A course with fixed credits. */
+    public Course(String code, String title, BigDecimal credits, String description, String prerequisites,
+                  String corequisites, List<Section> sections, List<List<String>> options,
+                  List<String> matches) {
+        this(code, title, credits, null, description, prerequisites, corequisites, sections, options, matches);
+    }
+
     public record Instructor(String id, String name) {}
 
     /** Inclusive {@code starts} and {@code ends} are both null when the meeting spans the whole term. */

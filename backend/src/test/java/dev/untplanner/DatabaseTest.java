@@ -15,8 +15,10 @@ import org.springframework.test.context.NestedTestConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -93,6 +95,27 @@ class DatabaseTest {
         assertThatThrownBy(() -> db.update(
                 "insert into meeting values ('T','1',1,600,650,null,null,date '2027-03-15',date '2027-05-07')"))
                 .isInstanceOf(DuplicateKeyException.class);
+    }
+
+    @Test
+    void creditMaximumIsOptionalAndMayReachThirty() {
+        insertSection();
+        var maximums = "select credits_max from offering where term_id = 'T' order by course_code";
+        assertThat(db.queryForList(maximums, BigDecimal.class)).containsExactly(null, null);
+        db.update("update offering set credits = 0, credits_max = 30 where term_id = 'T' and course_code = 'ZZ 1'");
+        db.update("update offering set credits_max = 3.5 where term_id = 'T' and course_code = 'ZZ 2'");
+        assertThat(db.queryForList(maximums, BigDecimal.class))
+                .containsExactly(new BigDecimal("30.0"), new BigDecimal("3.5"));
+    }
+
+    // ZZ 2 has 3 credits.
+    @ParameterizedTest
+    @ValueSource(strings = {"3", "2.5", "0", "-1", "30.5", "31"})
+    void creditMaximumMustExceedTheMinimumAndStayWithinBounds(String max) {
+        insertSection();
+        assertThatThrownBy(() -> db.update("update offering set credits_max = " + max
+                + " where term_id = 'T' and course_code = 'ZZ 2'"))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     private void insertSection() {

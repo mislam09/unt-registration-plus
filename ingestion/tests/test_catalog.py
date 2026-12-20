@@ -2,6 +2,7 @@ import json
 import subprocess
 import sys
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -182,6 +183,54 @@ def test_meeting_dates_must_be_iso(value):
     raw = {"day": 1, "start": 600, "end": 650, "starts": value, "ends": "2027-03-05"}
     with pytest.raises(ValidationError, match="valid date"):
         Meeting.model_validate_json(json.dumps(raw))
+
+
+def variable(data, value):
+    """Give CSCE 1030, which has 3 credits, this maximum."""
+    data["courses"][0]["credits_max"] = value
+
+
+def test_demo_lists_one_variable_credit_course():
+    ranges = {c.code: (c.credits, c.credits_max) for c in demo().courses if c.credits_max}
+    assert ranges == {"PHYS 1710": (Decimal(3), Decimal(4))}
+
+
+@pytest.mark.parametrize("value", [4, "4.5", 30, Decimal("6.0")])
+def test_variable_credits_keep_their_maximum(value):
+    data = demo().model_dump()
+    variable(data, value)
+    course = Catalog.model_validate(data).courses[0]
+    assert (course.credits, course.credits_max) == (3, Decimal(value))
+    assert '"credits":"3","credits_max"' in course.model_dump_json()
+
+
+@pytest.mark.parametrize("value", [3, "3.0", None])
+def test_fixed_credits_serialize_as_before(value):
+    data = demo().model_dump()
+    variable(data, value)
+    snapshot = Catalog.model_validate(data)
+    assert snapshot.courses[0].credits_max is None
+    assert snapshot.model_dump_json() == demo().model_dump_json()
+    fixed = snapshot.courses[1].model_dump_json()
+    assert fixed.startswith('{"code":"MATH 1710","title":"Calculus I","credits":"4","description":')
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        (2, "CSCE 1030: maximum credits must exceed the minimum"),
+        (0, "CSCE 1030: maximum credits must exceed the minimum"),
+        ("30.5", "less than or equal to 30"),
+        (-1, "greater than or equal to 0"),
+        ("4.25", "no more than 1 decimal place"),
+        ("four", "valid decimal"),
+    ],
+)
+def test_invalid_credit_maximum(value, message):
+    data = demo().model_dump()
+    variable(data, value)
+    with pytest.raises(ValidationError, match=message):
+        Catalog.model_validate(data)
 
 
 @pytest.mark.parametrize("start,end", [(540, 540), (600, 540), (-5, 10), (1400, 1450)])

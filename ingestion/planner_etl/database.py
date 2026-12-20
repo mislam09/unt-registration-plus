@@ -81,7 +81,8 @@ def stored_sections(db: Connection, term: str) -> dict[str, tuple]:
         staff[number].append(instructor)
     rows = db.execute(
         """SELECT class_number,course_code,section_number,component,mode,status,seats,capacity,
-        timing FROM section WHERE term_id=%s""",
+        timing,credits,credits_max FROM section JOIN offering USING (term_id,course_code)
+        WHERE term_id=%s""",
         (term,),
     )
     return {n: (*row, sorted(meetings[n]), sorted(staff[n])) for n, *row in rows}
@@ -99,6 +100,7 @@ def compare(previous: dict[str, tuple], current: dict[str, tuple]) -> dict:
 def import_catalog(db: Connection, catalog: Catalog) -> dict:
     checksum = hashlib.sha256(catalog.model_dump_json().encode()).hexdigest()
     sections = [(c.code, s) for c in catalog.courses for s in c.sections]
+    credits = {c.code: (c.credits, c.credits_max) for c in catalog.courses}
     report = catalog.summary()
     term = catalog.term
     with db.transaction():
@@ -135,6 +137,7 @@ def import_catalog(db: Connection, catalog: Catalog) -> dict:
                     s.seats,
                     s.capacity,
                     s.timing,
+                    *credits[code],
                     sorted(
                         (m.day, m.start, m.end, m.campus, m.room, m.starts, m.ends)
                         for m in s.meetings
@@ -153,9 +156,19 @@ def import_catalog(db: Connection, catalog: Catalog) -> dict:
         ensure_courses(db, [c.code for c in catalog.courses])
         copy_rows(
             db,
-            "COPY offering FROM STDIN",
+            """COPY offering (term_id,course_code,title,credits,credits_max,description,
+            prerequisites,corequisites) FROM STDIN""",
             (
-                (term, c.code, c.title, c.credits, c.description, c.prerequisites, c.corequisites)
+                (
+                    term,
+                    c.code,
+                    c.title,
+                    c.credits,
+                    c.credits_max,
+                    c.description,
+                    c.prerequisites,
+                    c.corequisites,
+                )
                 for c in catalog.courses
             ),
         )
@@ -214,7 +227,7 @@ def import_catalog(db: Connection, catalog: Catalog) -> dict:
         )
     log.info(
         "Term %s: imported %d sections (%d added, %d removed, %d with changed section fields, "
-        "meetings or instructor assignments)",
+        "credits, meetings or instructor assignments)",
         term,
         len(sections),
         *changes.values(),

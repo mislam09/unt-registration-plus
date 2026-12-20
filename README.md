@@ -18,7 +18,8 @@ docker compose run --rm ingest demo
 ```
 
 Open [the planner](http://127.0.0.1:8080). The sample term has 12 courses and 37 fictional
-sections, including first- and second-half eight-week sections of PSYC 1630. To add
+sections, including first- and second-half eight-week sections of PSYC 1630, and PHYS 1710
+offers a variable 3–4 credits. To add
 [historical grade distributions](docs/data.md), run
 `docker compose run --rm ingest grades`. This optional import downloads two public CSVs.
 The [extension guide](docs/extension.md) covers saving real course options from myUNT.
@@ -91,6 +92,12 @@ source, so give each source a URL that stays valid across terms. Each option lis
 class numbers that must be taken together. Meetings use ISO weekdays (Monday is 1) and
 local minutes from midnight. Placeholder instructors such as Staff or TBA are dropped.
 
+A course with variable credits, such as independent study listed as 1 - 6 units, gives its
+lowest count in `credits` and its highest in `credits_max`. Both range from 0 to 30 with at
+most one decimal place, and `credits_max` must not be below `credits`. A `credits_max` equal
+to `credits`, or an omitted one, means fixed credits and is stored as null, so such a
+snapshot keeps the checksum it had without the field.
+
 A meeting held for only part of the term, such as an eight-week session, gives inclusive
 `starts` and `ends` dates in `YYYY-MM-DD` form. Give both or neither. They must be
 ordered, lie within the term and include at least one date on the meeting's weekday;
@@ -105,10 +112,11 @@ prints the input format. Progress and errors go to stderr. A catalog summary cou
 courses, sections, meetings and instructors, along with sections that lack an instructor,
 seat counts or known timing and meetings without a location. After an import it also
 counts the sections added, removed or changed since the term's previous snapshot. A
-section counts as changed when its course, number, component, mode, status, seats,
-capacity, timing, meetings (including their dates) or instructor IDs differ. Changes that
-touch only a course's title, credits, description, requisites or options, or an
-instructor's name, are not counted.
+section counts as changed when its course, the course's credits or credit range, number,
+component, mode, status, seats, capacity, timing, meetings (including their dates) or
+instructor IDs differ, so a credit change counts every section of that course. Changes that
+touch only a course's title, description, requisites or options, or an instructor's name,
+are not counted.
 
 See the [API reference](docs/api.md) for filters and examples.
 

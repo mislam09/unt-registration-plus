@@ -53,7 +53,8 @@ public class Catalog {
         if (filters.credits() != null) {
             where.append("""
                      and s.course_code in (
-                        select course_code from offering where term_id=:term and credits=:credits)
+                        select course_code from offering where term_id=:term
+                          and :credits between credits and coalesce(credits_max, credits))
                     """);
             // Validation allows one decimal place, but zero can arrive with a scale PostgreSQL rejects.
             params.put("credits", filters.credits().setScale(1, RoundingMode.UNNECESSARY));
@@ -197,7 +198,8 @@ public class Catalog {
                 """).params(args).query((rs, n) -> {
             var code = rs.getString("course_code");
             return new Course(code, rs.getString("title"), rs.getBigDecimal("credits"),
-                    rs.getString("description"), rs.getString("prerequisites"), rs.getString("corequisites"),
+                    rs.getBigDecimal("credits_max"), rs.getString("description"),
+                    rs.getString("prerequisites"), rs.getString("corequisites"),
                     sections.getOrDefault(code, List.of()), options.getOrDefault(code, List.of()),
                     matches.getOrDefault(code, List.of()));
         }).list();

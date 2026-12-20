@@ -74,12 +74,14 @@ def course(
     corequisites="",
     options=None,
     credits=3,
+    credits_max=None,
 ):
     return {
         "code": code,
         "title": title,
         "sections": sections,
         "credits": credits,
+        "credits_max": credits_max,
         "description": description,
         "prerequisites": prerequisites,
         "corequisites": corequisites,
@@ -206,6 +208,7 @@ def demo() -> Catalog:
                 section(21001, "001", "ep", "24", 1100, 80, "PHYS 101"),
                 section(21002, "002", "kn", "13", 1230, 80, "PHYS 102"),
             ],
+            credits_max=4,
         ),
         course(
             "TECM 2700",

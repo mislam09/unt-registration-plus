@@ -20,6 +20,7 @@ Identifier = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,64}$")]
 ClassNumber = Annotated[str, StringConstraints(pattern=r"^\d{1,8}$")]
 # Omitted when unset so snapshots without meeting dates keep their checksums.
 MeetingDate = Annotated[date | None, Field(strict=True, exclude_if=lambda v: v is None)]
+Credits = Annotated[Decimal, Field(ge=0, le=30, decimal_places=1)]
 
 
 class Record(BaseModel):
@@ -116,7 +117,10 @@ class Section(Record):
 class Offering(Record):
     code: str = Field(pattern=r"^[A-Z]{2,8} [0-9]{1,6}[A-Z]?$")
     title: Text
-    credits: Decimal = Field(ge=0, le=30, decimal_places=1)
+    credits: Credits
+    # The highest count for variable credits, whose lowest is credits. Omitted when fixed, like
+    # meeting dates, so earlier snapshots keep their checksums.
+    credits_max: Annotated[Credits | None, Field(exclude_if=lambda v: v is None)] = None
     description: str = ""
     prerequisites: str = ""
     corequisites: str = ""
@@ -127,6 +131,14 @@ class Offering(Record):
     @classmethod
     def normalize(cls, value: str) -> str:
         return " ".join(value.upper().split()) if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def check_credits(self) -> Self:
+        if self.credits_max == self.credits:
+            self.credits_max = None
+        elif self.credits_max is not None and self.credits_max < self.credits:
+            raise ValueError(f"{self.code}: maximum credits must exceed the minimum")
+        return self
 
     @model_validator(mode="after")
     def check_options(self) -> Self:

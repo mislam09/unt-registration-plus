@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -109,6 +110,31 @@ class CatalogTest {
     void zeroCreditsInAnyNotationMatchNothing(String query) throws Exception {
         http.perform(get(URI.create("/api/v1/courses?term=fixture&" + query)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
+    }
+
+    // ZZ 1 has 3 credits and ZZ 2 here takes 4 to 6.
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {"3|ZZ 1", "3.9|", "4|ZZ 2", "5.5|ZZ 2", "6|ZZ 2", "6.0|ZZ 2",
+            "6.1|", "30|"})
+    void creditsFilterMatchesAnyValueInAVariableRange(String credits, String code) throws Exception {
+        db.update("update offering set credits_max = 6 where term_id = 'fixture' and course_code = 'ZZ 2'");
+        http.perform(get("/api/v1/courses?term=fixture&credits=" + credits)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].code").value(
+                        equalTo(code == null ? List.of() : List.of(code))));
+    }
+
+    @Test
+    void creditMaximumIsNullForFixedCredits() throws Exception {
+        db.update("update offering set credits_max = 6 where term_id = 'fixture' and course_code = 'ZZ 2'");
+        http.perform(get("/api/v1/courses/batch").param("term", "fixture").param("codes", "ZZ 1,ZZ 2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].credits").value(equalTo(List.of(3.0, 4.0))))
+                .andExpect(jsonPath("$[*].creditsMax").value(equalTo(Arrays.asList(null, 6.0))));
+        http.perform(get("/api/v1/courses/{code}", "ZZ 2").param("term", "fixture"))
+                .andExpect(jsonPath("$.creditsMax").value(6.0));
+        http.perform(get("/api/v1/courses/{code}", "ZZ 2").param("term", "later"))
+                .andExpect(jsonPath("$.credits").value(3.0))
+                .andExpect(jsonPath("$.creditsMax").value(nullValue()));
     }
 
     @Test

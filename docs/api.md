@@ -28,13 +28,17 @@ whole values, all ignoring case. `day` keeps sections that meet on that day. `fr
 `to`. `campus` keeps sections whose every meeting is at that campus, so a meeting with
 no recorded campus excludes its section. Sections without meetings, such as asynchronous
 ones, never satisfy `day`, `from`, `to` or `campus`.
+`credits` keeps courses with exactly that many fixed credits, or whose variable range from
+`credits` to `creditsMax` includes it.
 Use `offset` and `limit` (default 15, maximum 40). Invalid filters return 400.
 The `matches` array identifies sections satisfying every filter. All sections stay
 available for inspecting linked options. Each nested `options` array is an indivisible
 selection of class numbers.
 
-A course has `code`, `title`, `credits`, `description`, `prerequisites`, `corequisites`,
-`sections`, `options` and `matches`. A section has `classNumber`, `number`, `component`,
+A course has `code`, `title`, `credits`, `creditsMax`, `description`, `prerequisites`,
+`corequisites`, `sections`, `options` and `matches`. `creditsMax` is null for fixed credits.
+For variable credits, such as independent study, `credits` is the lowest count and
+`creditsMax` the highest. A section has `classNumber`, `number`, `component`,
 `mode`, `status`, `seats` and `capacity` (null when unknown), `timing` (scheduled, async or
 unknown), `instructors` with `id` and `name`, and `meetings`. A meeting has `day`, `start`,
 `end`, `campus` and `room` (null when unrecorded), and inclusive `starts` and `ends` dates
