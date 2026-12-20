@@ -47,8 +47,8 @@ failed() {
   echo "failed: $*" >&2
   exit 1
 }
-# Runs a command with its output in a file and fails unless it succeeds within the limit.
-within() {
+# Runs a command with its output in a file, stops it after the limit and returns its status.
+limited() {
   limit=$1 log=$2
   shift 2
   "$@" >"$log" 2>&1 &
@@ -62,7 +62,13 @@ within() {
   status=0
   wait "$pid" || status=$?
   kill "$watchdog" 2>/dev/null || true
-  [ "$status" = 0 ] || failed "$* did not succeed within $limit s: $(tail -n 5 "$log")"
+  return "$status"
+}
+# Fails unless the command succeeds within the limit.
+within() {
+  limited "$@" && return
+  shift 2
+  failed "$* did not succeed within $limit s: $(tail -n 5 "$log")"
 }
 command -v python3 >/dev/null || failed "python3 is required"
 
@@ -295,6 +301,13 @@ grep -q 'predates the migrate command; skipping the migration step' "$work/unlab
 check "the older image migrated at startup as planner_app"
 compose logs --no-log-prefix app 2>&1 | grep -q 'is up to date. No migration necessary' ||
   failed "the app did not run Flyway migrate"
+echo ok
+check "deploy.sh compose refuses it as the migrate service"
+if limited 60 "$work/migrate.log" ./deploy.sh compose --profile tools run --rm migrate; then
+  failed "ran the migrate service"
+fi
+grep -q "unt-planner-app:$unlabelled predates the migrate command" "$work/migrate.log" ||
+  failed "unexpected deploy.sh output: $(tail -n 3 "$work/migrate.log")"
 echo ok
 check "the migrate service runs the image named by PLANNER_IMAGE"
 within 120 "$work/migrate.log" env PLANNER_IMAGE="unt-planner-app:$revision" \

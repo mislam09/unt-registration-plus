@@ -135,7 +135,10 @@ the deployment.
 To apply an image's migrations without deploying it, name the image:
 `PLANNER_IMAGE=unt-planner-app:SHA ./deploy.sh compose --profile tools run --rm migrate`.
 Without `PLANNER_IMAGE` the command uses the deployed image, whose migrations are already
-applied. Only images labelled `dev.untplanner.migrate-command` have the command.
+applied. Only images labelled `dev.untplanner.migrate-command` have the command. An image
+without the label would ignore it and start a web server that holds the owner's password and
+never exits, so `deploy.sh compose` refuses any arguments that include `migrate` while the
+image it would use, `PLANNER_IMAGE` or else the deployed one, lacks the label.
 
 Images built before the planner had a `migrate` command ignore that argument and start the
 web server, so the migration step would never finish, and the web server would run with the
@@ -313,12 +316,13 @@ including one that arrives after 3 s, or metadata without one, and that it deplo
 are refused and warns on standard error that `PLANNER_METADATA_URL` is set. It checks that
 `deploy.sh` stops with `cannot run the instance metadata check` for a copy of the planner
 image without `curl` and when the stand-in closes connections without answering, and that
-the revision it built keeps running. It then redeploys with
-`--revision` a copy of the planner image that lacks the migrate label, starts the web server
-for any argument and selects migrate mode on its command line, as images from before the
-`migrate` command do, requires `deploy.sh` to skip the migration step and finish within five
-minutes, and checks that the image ran Flyway's migrate at startup as `planner_app`. While
-that image is deployed, it applies the migrations of the revision it built through
+the revision it built keeps running. It then redeploys with `--revision` a copy of the
+planner image that lacks the migrate label, starts the web server for any argument and
+selects migrate mode on its command line, as images from before the `migrate` command do,
+requires `deploy.sh` to skip the migration step and finish within five minutes, and checks
+that the image ran Flyway's migrate at startup as `planner_app`. While that image is
+deployed, it checks that `deploy.sh compose` refuses to run the `migrate` service without
+`PLANNER_IMAGE` within a minute, and applies the migrations of the revision it built through
 `PLANNER_IMAGE` and the `migrate` service. It redeploys that revision, checks that
 `rotate-role.sql` refuses a password or another role, rotates `planner_app`'s password,
 checks that only the new one works, redeploys again and checks that the planner container

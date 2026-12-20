@@ -9,7 +9,8 @@
 #                               ./deploy.sh compose --profile tools run --rm ingest grades
 # The first three check that containers cannot reach the instance metadata service, run the
 # one-shot migration as the schema owner (unless the image predates it), start the app with
-# only the read-only role's credentials, and wait for HTTPS health.
+# only the read-only role's credentials, and wait for HTTPS health. compose refuses to start
+# the migrate service from an image that predates the migrate command.
 # PLANNER_ENV_FILE selects another settings file.
 set -eu
 cd "$(dirname "$0")"
@@ -33,6 +34,13 @@ docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is required"
 engine=$(docker version --format '{{.Server.Version}}' 2>/dev/null) || fail "cannot reach the Docker daemon"
 [ "${engine%%.*}" -ge 27 ] 2>/dev/null || fail "Docker Engine 27 or later is required, found $engine"
 compose() { docker compose --env-file "$env_file" "$@"; }
+# Images built before the migrate command lack this label. They ignore the argument and start
+# the web server, so a migrate container would serve with the owner's password and never exit.
+has_migrate_command() {
+  label=$(docker image inspect --format '{{index .Config.Labels "dev.untplanner.migrate-command"}}' "$1") ||
+    fail "cannot inspect $1"
+  [ "$label" = 1 ]
+}
 
 # Passwords left blank in the settings file come from SSM Parameter Store. Only those are
 # exported; literal values stay in the file for Compose to parse.
@@ -60,6 +68,12 @@ if [ "${1:-}" = compose ]; then
   shift
   [ -z "$PLANNER_IMAGE" ] || export PLANNER_IMAGE
   [ -z "$INGEST_IMAGE" ] || export INGEST_IMAGE
+  for arg in "$@"; do
+    [ "$arg" = migrate ] || continue
+    image=${PLANNER_IMAGE:-unt-planner-app:local}
+    has_migrate_command "$image" ||
+      fail "$image predates the migrate command; name a later image with PLANNER_IMAGE"
+  done
   compose "$@"
   exit
 fi
@@ -133,12 +147,9 @@ case $status in
 esac
 [ "$reach" = unreachable ] ||
   fail "containers can reach the instance metadata service at $metadata; require IMDSv2 with a hop limit of 1 (docs/deployment.md)"
-# Images built before the migrate command ignore the argument and start the web server, so
-# the step would never finish. They can only be rollback targets, whose migrations the later
-# image already applied.
-migrate=$(docker image inspect --format '{{index .Config.Labels "dev.untplanner.migrate-command"}}' \
-  "$PLANNER_IMAGE") || fail "cannot inspect $PLANNER_IMAGE"
-if [ "$migrate" = 1 ]; then
+# Images that predate the migrate command can only be rollback targets, whose migrations the
+# later image already applied.
+if has_migrate_command "$PLANNER_IMAGE"; then
   compose --profile tools run --rm migrate
 else
   echo "deploy: $PLANNER_IMAGE predates the migrate command; skipping the migration step"
