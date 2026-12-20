@@ -63,8 +63,9 @@ selects **Save options**. It does not read form fields, the student's name or ID
 enrollment or academic records. It never clicks, fills or submits myUNT controls. Nothing
 is stored or sent until the student selects **Save options**, **Grade history** or
 **Open planner**. The buttons ignore clicks that the browser does not mark as user input,
-so synthetic clicks do not trigger them. The panel uses a closed shadow root. The host
-page can still observe its size and input events during capture. See the
+so synthetic clicks do not trigger them. The panel, labeled **Independent Course Planner**,
+uses a closed shadow root. The host page can still observe its size and input events during
+capture. See the
 [extension guide](extension.md#data-handling) for the limits of this isolation.
 
 ### What it stores

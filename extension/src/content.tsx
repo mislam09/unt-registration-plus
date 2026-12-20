@@ -106,9 +106,9 @@ function Enrichment({
     <>
       <style>{css}</style>
       <div className={capture ? 'bar full' : 'bar'}>
+        <b>Independent Course Planner</b>
         {capture && (
           <>
-            <b>Course Planner</b>
             <button
               className="primary"
               aria-disabled={busy || saved}

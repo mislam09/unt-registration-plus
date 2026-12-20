@@ -168,6 +168,11 @@ function injected(target: Page) {
     /** Text and visibility of each element that matches the selector in any panel. */
     read,
     spoken,
+    /** Each link in any panel with the attributes that decide where and how it opens. */
+    links: () =>
+      each<{ text: string; href: string | null; rel: string; target: string }>(
+        'function () { return [...this.querySelectorAll("a")].map((a) => ({ text: a.innerText, href: a.getAttribute("href"), rel: a.rel, target: a.target })) }',
+      ),
     status: async () => (await read('[role=status]')).map((s) => s.text).join('\n'),
     details: async () => (await read('.details'))[0],
     modes: async () => (await scan()).panels.map((p) => p.root.shadowRootType),
@@ -182,6 +187,8 @@ test('injects once through PeopleSoft re-renders without changing the native lis
   const ui = injected(page)
   const history = 'Grade history for CSCE 1030'
   await expect.poll(() => ui.count(history)).toBe(1)
+  // The bar names the product, so its controls and grade summary do not read as part of myUNT.
+  expect(await ui.spoken()).toEqual(['Independent Course Planner', 'Grade history', 'Open planner'])
   // The live region is exposed before its first message so the result is announced.
   await expect.poll(async () => (await ui.roles('status')).length).toBe(1)
   expect(await ui.status()).toBe('')
@@ -219,6 +226,50 @@ test('reports unavailable grade history without disturbing myUNT', async () => {
   await expect.poll(async () => (await ui.state(history))?.expanded).toBe(false)
   await expect(page.locator('a[id^=PTS_LIST_TITLE]')).toHaveText('CSCE 1030')
   await expect(page.getByText('2 Class Options Available')).toBeVisible()
+})
+
+test('summarizes the newest grade series and links its source only at a safe address', async () => {
+  // Synthetic records from two sources. The newest period belongs to release A.
+  let url = ''
+  const record = (source: string, link: string, period: string, counts: Record<string, number>) => ({
+    period,
+    instructor: 'Synthetic Instructor',
+    source,
+    url: link,
+    convention: 'Synthetic codes',
+    counts,
+    sample: Object.values(counts).reduce((a, b) => a + b, 0),
+  })
+  await context.route('**/api/v1/grades*', (route) =>
+    route.fulfill({
+      json: [
+        record('Synthetic release A', url, '2025 Fall', { A: 6, B: 4 }),
+        record('Synthetic release A', url, '2025 Fall', { A: 2, C: 3 }),
+        record('Synthetic release A', url, '2024 Spring', { A: 5 }),
+        record('Synthetic release B', 'https://grades.example/synthetic-b', '2017 Fall', { A: 9, B: 1 }),
+      ],
+    }),
+  )
+  const ui = injected(page)
+  const history = 'Grade history for CSCE 1030'
+  for (const [link, safe] of [
+    ['https://grades.example/synthetic-a', true],
+    ['http://grades.example/synthetic-a', false],
+    ['https://reader@grades.example/synthetic-a', false],
+  ] as const) {
+    url = link
+    await fixture(search, 'search')
+    await ui.click(history)
+    await expect.poll(ui.status).toBe('2025 Fall · A grades 53.3% of 15 outcomes · Synthetic release A')
+    expect((await ui.read('.details li')).map((g) => g.text)).toEqual(['A53.3%', 'B26.7%', 'C20.0%'])
+    expect((await ui.read('.details p')).map((p) => p.text)).toEqual([
+      '15 outcomes in 2025 Fall from Synthetic release A. This series starts in 2024 Spring. ' +
+        'Past grades do not predict a future section.',
+    ])
+    expect(await ui.links()).toEqual(
+      safe ? [{ text: 'Synthetic release A', href: link, rel: 'noreferrer', target: '_blank' }] : [],
+    )
+  }
 })
 
 test('keeps the closed panel usable by keyboard and its text away from page scripts', async () => {
