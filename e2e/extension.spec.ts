@@ -195,8 +195,13 @@ test('injects once through PeopleSoft re-renders without changing the native lis
   const ui = injected(page)
   const history = 'Grade history for CSCE 1030'
   await expect.poll(() => ui.count(history)).toBe(1)
-  // The bar names the product, so its controls and grade summary do not read as part of myUNT.
-  expect(await ui.spoken()).toEqual(['Independent Course Planner', 'Grade history', 'Open planner'])
+  // The bar names the installed extension as independent, so its controls and grade summary do not
+  // read as part of myUNT.
+  expect(await ui.spoken()).toEqual([
+    'UNT Course Planner (independent extension)',
+    'Grade history',
+    'Open planner',
+  ])
   // The live region is exposed before its first message so the result is announced.
   await expect.poll(async () => (await ui.roles('status')).length).toBe(1)
   expect(await ui.status()).toBe('')

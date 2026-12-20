@@ -13,17 +13,17 @@ covers only that origin.
 
 1. Open [Public Class Search](https://my.unt.edu/psc/ps/EMPLOYEE/SA/c/NUI_FRAMEWORK.PT_LANDINGPAGE.GBL)
    from the popup. Choose **Search for Classes**, a term, and a course such as CSCE 1030.
-2. Select **Grade history** in the **Independent Course Planner** bar beside a course for a
-   dated summary. It expands the newest period's grade shares and sample size for one
-   source and grading convention, links that source, and says when its series starts. The
-   planner's Grade history tab lists every semester and source. On the class options it
-   also shows whether that course and term are saved on this device. Open the native title
-   link to see the class options. Expand **Course Information** to include credits and the
-   course description. A section link opens **Class Information**. Visit **Class Details**
-   for its instruction mode and **Enrollment Information** for its requirements, then close
-   the dialog. Select **Save options** to copy the visible options and details you opened.
-   If a shown option cannot be read, the button reads, for example, **Save 2 of 3 options**
-   and a note asks you to review the skipped option in myUNT.
+2. Select **Grade history** in the **UNT Course Planner (independent extension)** bar beside
+   a course for a dated summary. It expands the newest period's grade shares and sample size
+   for one source and grading convention, links that source, and says when its series
+   starts. The planner's Grade history tab lists every semester and source. On the class
+   options it also shows whether that course and term are saved on this device. Open the
+   native title link to see the class options. Expand **Course Information** to include
+   credits and the course description. A section link opens **Class Information**. Visit
+   **Class Details** for its instruction mode and **Enrollment Information** for its
+   requirements, then close the dialog. Select **Save options** to copy the visible options
+   and details you opened. If a shown option cannot be read, the button reads, for example,
+   **Save 2 of 3 options** and a note asks you to review the skipped option in myUNT.
 3. Choose **Open planner**. The myUNT term contains your captured listings. Repeat for other
    courses. After a save, **Open planner** adds that course and reloads an open planner tab
    in its term instead of opening another tab. The popup's main **Open planner** button only
