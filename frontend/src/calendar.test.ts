@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clock, layout, partialDates, place, range, sectionDates } from './calendar'
+import { clock, layout, partialDates, partTerm, place, range, sectionDates } from './calendar'
 import { calendarFile, classList } from './export'
 import { times } from './Week'
 import type { Choice } from './calendar'
@@ -94,6 +94,18 @@ describe('part-of-term meetings', () => {
     const mixed = { meetings: [...eight.section.meetings, ...later.section.meetings] } as Section
     expect(sectionDates(mixed, term)).toBe('Jan 11 – Mar 5, Mar 8 – May 7')
     expect(sectionDates(full.section, term)).toBe('')
+  })
+  it('marks plans whose figures the scheduler averages over the term', () => {
+    expect(partTerm([full, eight], term)).toBe(true)
+    expect(partTerm([later], term)).toBe(true)
+    expect(partTerm([full], term)).toBe(false)
+    expect(partTerm([], term)).toBe(false)
+    const spanning = choice('ZZ 1040', '002', [
+      meeting(1, 540, 590, { starts: term.starts, ends: term.ends }),
+    ])
+    expect(partTerm([full, spanning], term)).toBe(false)
+    const async = choice('ZZ 1050', '003', [])
+    expect(partTerm([async], term)).toBe(false)
   })
   it('places meetings in different parts of the term side by side when their times overlap', () => {
     const tuesday = layout([eight, later], []).columns[1].events

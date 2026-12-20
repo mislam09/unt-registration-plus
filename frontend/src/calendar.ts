@@ -46,6 +46,10 @@ export function choices(courses: Course[], plan?: Plan): Choice[] {
       .map((section) => ({ course, section, color: color % 10 })),
   )
 }
+/** Whether a plan has meetings held for only part of the term, so its scores average the term's weeks. */
+export function partTerm(items: Choice[], term: Pick<Term, 'starts' | 'ends'>) {
+  return items.some(({ section }) => section.meetings.some((m) => partialDates(m, term)))
+}
 
 export function place(events: Event[]): Positioned[] {
   const ordered = [...events].sort((a, b) => a.start - b.start || b.end - a.end)

@@ -633,6 +633,49 @@ test('comparisons, registration lists and exports carry part-of-term dates', asy
     'MATH 1100 · 3 credits · Lecture · 081 · #5081 · Tue / Thu · 10:00–11:50 AM · Jan 11 – Mar 5',
   )
 })
+test('a first-half session still conflicts with a weekly class and explains averaged figures', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: 'Start empty' }).click()
+  const search = page.getByLabel('Find courses')
+  const dialog = page.getByRole('dialog')
+  const pin = async (code: string, number: string) => {
+    await search.fill(code)
+    await page.getByRole('button', { name: new RegExp('Inspect ' + code) }).click()
+    await dialog.getByRole('button', { name: 'Pin section ' + number }).click()
+    await page.keyboard.press('Escape')
+  }
+  // Demo PSYC 1630 801 meets Monday and Wednesday 1:00–3:40 PM from January 11 to March 5.
+  await pin('PSYC 1630', '801')
+  await expect(
+    page.getByRole('button', {
+      name: /^PSYC 1630 · Lecture 801 · Monday · 1:00–3:40 PM · Jan 11 – Mar 5/,
+    }),
+  ).toBeVisible()
+  const summary = page.locator('.option-bar .summary')
+  await expect(summary).toContainText('(averaged over the term’s weeks)')
+  await page.getByRole('button', { name: 'Compare schedules' }).click()
+  const note =
+    'Some sessions meet for part of the term, so penalties and figures are averaged over the term’s weeks. The longest day is the longest in any week.'
+  await expect(dialog.getByText(note)).toBeVisible()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+
+  // HIST 2610 002 meets Monday and Wednesday 2:00–3:20 PM all term, so it overlaps the first half.
+  await pin('HIST 2610', '002')
+  await expect(page.getByRole('heading', { name: 'No compatible schedule' })).toBeVisible()
+  await expect(
+    page.getByText('HIST 2610 and PSYC 1630 overlap in every combination of eligible options.'),
+  ).toBeVisible()
+
+  // Section 001 meets all term, so the plan's figures are weekly.
+  await pin('PSYC 1630', '001')
+  await expect(page.locator('.arrows')).toContainText('Option 1')
+  await expect(summary).toContainText('in gaps')
+  await expect(summary).not.toContainText('averaged')
+  await page.getByRole('button', { name: 'Compare schedules' }).click()
+  await expect(dialog.locator('.ranking')).toBeVisible()
+  await expect(dialog.getByText(/averaged over/)).toHaveCount(0)
+})
 test('a variable-credit course shows its range and turns the plan total into one', async ({ page }) => {
   const summary = page.locator('.schedule-head p')
   await expect(summary).toHaveText(/^4 courses · 13 credits · \d class days$/)

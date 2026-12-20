@@ -16,7 +16,7 @@ import {
 import { api } from '../../shared/api'
 import { captures, collections, preview } from '../../shared/public'
 import type { Course, Term, Results } from '../../shared/model'
-import { choices, duration } from './calendar'
+import { choices, duration, partTerm } from './calendar'
 import { creditTotal } from './credits'
 import {
   initial,
@@ -294,6 +294,7 @@ function Planner({
                       <span>
                         {plan.transfers} campus {plan.transfers === 1 ? 'change' : 'changes'}
                       </span>
+                      {partTerm(items, term) && <small>(averaged over the term’s weeks)</small>}
                     </>
                   )}
                 </div>

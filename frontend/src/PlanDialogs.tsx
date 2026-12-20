@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Check, Clipboard, Download, ExternalLink } from 'lucide-react'
 import type { Plan, Term, Course } from '../../shared/model'
-import { duration } from './calendar'
+import { choices, duration, partTerm } from './calendar'
 import type { Choice } from './calendar'
 import { listedCredits } from './credits'
 import { calendarFile, classList, saveFile } from './export'
@@ -92,6 +92,12 @@ export function Compare({
           <b>{plan.penalty} penalty points</b>{' '}
           {reasons.length ? ' · ' + reasons.join(' · ') : ' · All preferences met'}
         </p>
+        {partTerm(choices(courses, plan), term) && (
+          <p className="muted">
+            Some sessions meet for part of the term, so penalties and figures are averaged over the
+            term’s weeks. The longest day is the longest in any week.
+          </p>
+        )}
       </div>
       <div className="dialog-actions">
         <button onClick={close}>Cancel</button>
