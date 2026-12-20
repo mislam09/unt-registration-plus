@@ -3,7 +3,10 @@
 Run `npm ci && npm run build`. In Chrome, open `chrome://extensions`, enable Developer
 mode, choose **Load unpacked** and select `dist/extension`. The development build uses
 `http://127.0.0.1:8080/api/v1`. Start the API before requesting schedules or grades.
-Use `VITE_API_BASE=https://your-host.example/api/v1 npm run build` for an HTTPS host.
+Use `VITE_API_BASE=https://your-host.example/api/v1 npm run build` for an HTTPS host, or
+the loopback form `VITE_API_BASE=http://127.0.0.1:8081/api/v1 npm run build` for a local
+API on another port. Plain HTTP is accepted only for `127.0.0.1`, so `localhost` is
+refused, and the path must be exactly `/api/v1`, without credentials, a query or a fragment.
 The same setting controls the bundle and its host permission, which covers only that origin.
 
 1. Open [Public Class Search](https://my.unt.edu/psc/ps/EMPLOYEE/SA/c/NUI_FRAMEWORK.PT_LANDINGPAGE.GBL)
