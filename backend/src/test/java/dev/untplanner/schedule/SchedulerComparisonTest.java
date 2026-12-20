@@ -394,6 +394,49 @@ class SchedulerComparisonTest {
         Files.write(Path.of(path).resolveSibling("scheduler-scaling.csv"), lines);
     }
 
+    /**
+     * Crafted previews at the request limits that no bound prunes, under the node budget alone,
+     * under both budgets, and with the default one-second time limit as well.
+     */
+    @Test
+    void stopsCraftedSearches() throws IOException {
+        String path = System.getProperty("planner.report");
+        assumeTrue(path != null, "benchmark runs only when a report path is set");
+        var limits = new LinkedHashMap<String,Scheduler.Limits>();
+        limits.put("nodes", new Scheduler.Limits(Scheduler.MAX_NODES, Long.MAX_VALUE, Long.MAX_VALUE));
+        limits.put("nodes and plans", Scheduler.Limits.UNTIMED);
+        limits.put("1 s", new Scheduler.Limits(Scheduler.MAX_NODES, Scheduler.MAX_PLANS, 1_000_000_000L));
+        var lines = new ArrayList<String>();
+        lines.add("options,meetings_per_option,periods,limits,nodes,completed,truncated,runs,median_ms");
+        for (int[] shape : new int[][]{{48, 5, 0}, {48, 5, 1}, {20, 12, 1}}) {
+            var preview = SearchLimitsTest.crafted(shape[0], shape[1], shape[2] == 1);
+            var courses = preview.courses();
+            var meetings = courses.stream().flatMap(c -> c.sections().stream()).flatMap(x -> x.meetings().stream())
+                    .toList();
+            for (int i = 0; i < 2; i++) {
+                Scheduler.solve(courses, preview.preferences(), preview.limit(), limits.get("1 s"));
+            }
+            for (var entry : limits.entrySet()) {
+                int runs = entry.getKey().equals("nodes") ? 1 : 3;
+                long[] nanos = new long[runs];
+                Scheduler.Result result = null;
+                for (int i = 0; i < runs; i++) {
+                    long start = System.nanoTime();
+                    result = Scheduler.solve(courses, preview.preferences(), preview.limit(), entry.getValue());
+                    nanos[i] = System.nanoTime() - start;
+                }
+                assertThat(result.truncated()).isTrue();
+                Arrays.sort(nanos);
+                lines.add(String.join(",", String.valueOf(10 * shape[0]), String.valueOf(shape[1]),
+                        String.valueOf(Segments.of(null, null, meetings).count()), entry.getKey(),
+                        String.valueOf(result.explored()), String.valueOf(result.completed()),
+                        String.valueOf(result.truncated()), String.valueOf(runs),
+                        String.format(Locale.ROOT, "%.1f", nanos[runs / 2] / 1e6)));
+            }
+        }
+        Files.write(Path.of(path).resolveSibling("scheduler-limits.csv"), lines);
+    }
+
     private static String penalty(Scheduler.Result result) {
         return result.plans().isEmpty() ? "" : String.valueOf(result.plans().getFirst().penalty());
     }

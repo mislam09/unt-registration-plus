@@ -2,8 +2,9 @@
 
 ## Schedule search
 
-From `backend`, run the following on Java 21. It writes [scheduler.csv](scheduler.csv) and
-[scheduler-scaling.csv](scheduler-scaling.csv) and takes about 90 seconds.
+From `backend`, run the following on Java 21. It writes [scheduler.csv](scheduler.csv),
+[scheduler-scaling.csv](scheduler-scaling.csv) and [scheduler-limits.csv](scheduler-limits.csv)
+and takes about three minutes.
 
 ```sh
 ./mvnw -Dtest=SchedulerComparisonTest -Dplanner.report=../benchmarks/scheduler.csv test
@@ -123,10 +124,51 @@ The one truncated input has ten courses with preferred instructors. It needs 2,0
 nodes, and within the budget its best plan scores 1,610 against an optimum of 865. A
 250,000-node budget would have stopped 8 of the 400 searches and a 500,000-node budget 3.
 
-Gap minutes can fall when another course fills a gap, so they never bound a branch. The
-same test adds five gaps-only inputs with ten courses and 465–474 options, where every
-lower bound is zero and only conflicts prune. Each used the full budget, taking 41–128 ms.
-That is the cost of the budget on this machine when no bound applies.
+Gap minutes can fall when another course fills a gap, so they never bound a branch. The same
+test adds five gaps-only inputs with ten courses and 465–474 options, where every lower
+bound is zero and only conflicts prune. Each used the full node budget, taking 41–128 ms,
+and completed at most 169,497 plans, so the plan cap stopped none of the 405 searches. These
+are the slowest searches in scheduler-scaling.csv. The run that produced
+[scheduler-limits.csv](scheduler-limits.csv) repeated this test with a load average between
+3.5 and 4.4. Every node count, penalty and truncation flag in both CSV files matched, and
+the gaps-only inputs took 49–202 ms.
+
+### Crafted worst cases
+
+`stopsCraftedSearches` writes [scheduler-limits.csv](scheduler-limits.csv). Its three
+synthetic previews are built by `crafted` in
+[SearchLimitsTest](../backend/src/test/java/dev/untplanner/schedule/SearchLimitsTest.java)
+and pass the endpoint's request validation. Each has ten groups whose options never clash,
+so every combination is a plan, with the gap, day, campus-change and long-day penalties on
+in an all-day window. Gaps keep each plan above the bounds, so nothing is pruned. Options
+have one slot with five twenty-minute meetings a week, or twelve in the 200-option input,
+which makes 2,400 meeting blocks, the request limit. Dated meetings start on one of 32
+Mondays and run to day offset 400, which gives the 32 ranking periods the API accepts.
+Scoring a plan visits every meeting in every period, so these plans are the most expensive
+to score. Rows limited by nodes alone show the solver without the plan cap and the time
+limit, and are single runs. The others are medians of three after two warmups, and their
+time limit is the one-second default.
+
+| Options × meetings | Periods | Limits | Nodes | Completed plans | Median ms |
+| --- | ---: | --- | ---: | ---: | ---: |
+| 480 × 5 | 1 | Nodes | 1,000,000 | 979,160 | 2,245.8 |
+| 480 × 5 | 1 | Nodes and plans | 204,263 | 200,000 | 424.6 |
+| 480 × 5 | 1 | Nodes, plans and time | 204,263 | 200,000 | 422.8 |
+| 480 × 5 | 32 | Nodes | 1,000,000 | 979,160 | 5,133.7 |
+| 480 × 5 | 32 | Nodes and plans | 204,263 | 200,000 | 1,095.6 |
+| 480 × 5 | 32 | Nodes, plans and time | 131,072 | 128,334 | 1,002.2 |
+| 200 × 12 | 32 | Nodes | 1,000,000 | 949,995 | 17,847.2 |
+| 200 × 12 | 32 | Nodes and plans | 210,536 | 200,000 | 3,791.5 |
+| 200 × 12 | 32 | Nodes, plans and time | 69,632 | 66,143 | 1,002.4 |
+
+Every crafted search was truncated. Each completed plan cost about 19 µs on the 200 × 12
+input, against 0.04–0.2 µs per node, completed plans included, for the gaps-only inputs
+above. The clock is read every 1,024 nodes, and the timed medians of 1,002.2 and 1,002.4 ms
+include setup. The default limit assumes a production core about half as fast as this one.
+There the slowest searches in the scaling table would take at most about 0.4 s, well inside
+the limit, while a crafted search that would run for about 36 s under the node budget alone
+stops after about one second. The plan cap would still end the weekly crafted search first,
+after about 0.85 s.
 
 This measures in-process search including setup and ranking. It excludes SQL, HTTP and
 rendering. Results are sensitive to JIT warmup, hardware and conflict density. Separate unit
