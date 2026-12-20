@@ -97,9 +97,12 @@ explicit save stores visible academic fields. Changing filters and saving again 
 that course's snapshot. The extension stores up to 120 options, 150 sections and 200,000
 characters of JSON per listing. Every field of a listing is checked for type and range
 before it is stored and again when it is read, and a malformed stored entry is skipped.
-The injected controls act only on clicks the browser marks as user input, so page scripts
-cannot save, open the planner or reveal grade and saved details through them. Without the
-API, you can still save listings and use myUNT.
+Stored text refuses control characters, U+0000 to U+001F and U+007F to U+009F. The adapter
+reads them as spaces, except line breaks, which separate the entries of a field such as its
+rooms, instructors, meeting patterns and date ranges. The injected controls act only on
+clicks the browser marks as user input, so page scripts cannot save, open the planner or
+reveal grade and saved details through them. Without the API, you can still save listings
+and use myUNT.
 
 A history request sends a public course code. For a captured schedule the browser replaces
 course and section identifiers with request-local ordinals. The solver receives meeting

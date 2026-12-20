@@ -12,8 +12,10 @@ function visible(node: Element) {
   return !node.checkVisibility || node.checkVisibility({ visibilityProperty: true })
 }
 
+// Line breaks separate the entries of a field. Saved listings refuse every control character.
 function text(node: Element | null) {
-  return node && visible(node) ? ((node as HTMLElement).innerText ?? node.textContent ?? '').trim() : ''
+  if (!node || !visible(node)) return ''
+  return ((node as HTMLElement).innerText ?? node.textContent ?? '').replace(/[^\P{Cc}\n]/gu, ' ').trim()
 }
 
 function normalized(node: Element | null) {

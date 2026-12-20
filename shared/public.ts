@@ -23,7 +23,10 @@ export const campusNames = ['Denton', 'Discovery Park', 'Frisco', 'Inspire Park'
 
 // RegExp.test converts its argument to a string, so ['CSCE 1030'] would pass a bare test.
 const match = (pattern: RegExp, value: unknown) => typeof value === 'string' && pattern.test(value)
-const text = (value: unknown, max: number) => typeof value === 'string' && value.length <= max
+// Saved text reaches the planner and its calendar export, so control characters such as line breaks
+// (U+0000 to U+001F and U+007F to U+009F) are refused.
+const text = (value: unknown, max: number) =>
+  typeof value === 'string' && value.length <= max && !/\p{Cc}/u.test(value)
 const whole = (value: unknown) => Number.isInteger(value) && (value as number) >= 0
 
 function isoDate(value: unknown): value is string {

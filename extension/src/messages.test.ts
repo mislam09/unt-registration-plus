@@ -54,6 +54,27 @@ describe('saved listings', () => {
     ['section outside every option', spare('91009')],
     ['six-component option', bundle(6)],
     ['match of a known section', listing({ matches: ['90002'] })],
+    [
+      'accented instructor name with a non-breaking space',
+      edit({ instructors: [{ id: '90002-0', name: 'José\u00a0Núñez' }] }),
+    ],
+    ['room with a non-control symbol', meeting({ room: 'GAB 105 · Annex' })],
+  ]
+  // Control characters, U+0000 to U+001F and U+007F to U+009F, in each free-text field.
+  const controls: [string, unknown][] = [
+    ['null in the title', listing({ title: 'COMPUTER\u0000SCIENCE I' })],
+    ['line break in the description', listing({ description: 'Intro\nto programming' })],
+    ['carriage return in the prerequisites', listing({ prerequisites: 'CSCE 1025\r' })],
+    ['tab in the corequisites', listing({ corequisites: '\tCSCE 1035' })],
+    ['escape in the component', edit({ component: 'Lecture\u001b[2J' })],
+    ['delete in the mode', edit({ mode: 'Online\u007f' })],
+    ['line break in the room', meeting({ room: 'NTDP\nB185' })],
+    ['next-line control in the campus', meeting({ campus: 'Denton\u0085' })],
+    [
+      'last C1 control in an instructor id',
+      edit({ instructors: [{ id: '90002-0\u009f', name: 'A B' }] }),
+    ],
+    ['bell in an instructor name', edit({ instructors: [{ id: '90002-0', name: 'Instructor\u0007' }] })],
   ]
   const variants: [string, unknown][] = [
     ['missing collection time', { ...capture, collected: undefined }],
@@ -90,6 +111,9 @@ describe('saved listings', () => {
     expect(validMessage({ type: 'save', capture: value })).toBe(true)
   })
   it.each(variants)('%s is rejected', (_, value) => {
+    expect(validMessage({ type: 'save', capture: value })).toBe(false)
+  })
+  it.each(controls)('%s is rejected', (_, value) => {
     expect(validMessage({ type: 'save', capture: value })).toBe(false)
   })
   it('bounds the stored size of the whole listing', () => {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it } from 'vitest'
 import { readCourse, readOptions, searchRows, meetings } from './parser'
-import { unverifiedCampus } from '../../shared/public'
+import { unverifiedCampus, validCapture } from '../../shared/public'
 import grid from '../fixtures/class-options.html?raw'
 import states from '../fixtures/class-states.html?raw'
 import results from '../fixtures/search.html?raw'
@@ -113,6 +113,19 @@ describe('public PeopleSoft pages', () => {
       meetings: [],
       instructors: [],
     })
+  })
+  it('replaces control characters in read text so the listing can be saved', () => {
+    document.body.innerHTML = grid
+    document.getElementById('SSR_CLSRCH_F_WK_SSR_INSTR_LONG_2$161$$0')!.innerHTML =
+      'Sample,\u0007Instructor\u007f<br />\u001bExample,Teacher'
+    document.getElementById('SSR_CLSRCH_F_WK_SSR_MTG_LOC_LONG_2$0')!.textContent = 'NTDP\u0085F218'
+    document.getElementById('SSR_CRSE_INFO_V_COURSE_TITLE_LONG')!.textContent = 'COMPUTER\u0000SCIENCE I'
+    const capture = readCourse(document)!
+    const section = capture.course.sections.find((s) => s.classNumber === '90002')!
+    expect(capture.course.title).toBe('COMPUTER SCIENCE I')
+    expect(section.instructors.map((i) => i.name)).toEqual(['Instructor Sample', 'Teacher Example'])
+    expect(section.meetings.map((m) => [m.room, m.campus])).toEqual([['NTDP F218', 'Discovery Park']])
+    expect(validCapture(capture)).toBe(true)
   })
   it('joins repeated field spans instead of reading only the first', () => {
     document.body.innerHTML = grid
