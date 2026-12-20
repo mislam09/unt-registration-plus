@@ -224,6 +224,22 @@ class SchedulerTest {
     }
 
     @Test
+    void interchangeableSectionsCountTowardThePlanCap() {
+        // One branch holds all six combinations of three and two interchangeable sections.
+        var a = course("A",section("9",at(600)),section("100",at(600)),section("10",at(600)));
+        var b = course("B",section("2",at(720)),section("11",at(720)));
+        var capped = Scheduler.solve(List.of(b,a),none(),5,new Scheduler.Limits(Scheduler.MAX_NODES,4,Long.MAX_VALUE));
+        assertThat(capped.truncated()).isTrue();
+        assertThat(capped.completed()).isEqualTo(4);
+        assertThat(capped.plans()).extracting(p -> p.classes().toString()).containsExactly(
+                "{A=[100], B=[11]}","{A=[100], B=[2]}","{A=[10], B=[11]}","{A=[10], B=[2]}");
+        var exact = Scheduler.solve(List.of(b,a),none(),5,new Scheduler.Limits(Scheduler.MAX_NODES,6,Long.MAX_VALUE));
+        assertThat(exact.truncated()).isFalse();
+        assertThat(exact.completed()).isEqualTo(6);
+        assertThat(exact.plans()).isEqualTo(Scheduler.solve(List.of(b,a),none(),5).plans());
+    }
+
+    @Test
     void equalPenaltiesResolveWithoutVisitingEveryTie() {
         var courses = new ArrayList<Course>();
         for (int i=0; i<9; i++) {

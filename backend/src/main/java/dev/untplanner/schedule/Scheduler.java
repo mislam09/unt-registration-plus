@@ -475,7 +475,8 @@ public final class Scheduler {
      * Offers every member combination of the chosen options. They share one score, and the plan
      * order compares class lists course by course in code order. Class numbers are digits, so no
      * list's string is a prefix of another's. Counting through the members like an odometer
-     * therefore yields increasing plans, and the first rejection rules out the rest.
+     * therefore yields increasing plans, and the first rejection rules out the rest. Each
+     * combination counts as a completed plan, so the plan cap can end the search between them.
      */
     private void offerMembers() {
         Plan plan = Ranking.score(chosen, prefs, segments);
@@ -484,6 +485,10 @@ public final class Scheduler {
             int k = byCode.length - 1;
             while (k >= 0 && ++at[k] == chosen.get(byCode[k]).members.size()) at[k--] = 0;
             if (k < 0) return;
+            if (completed >= limits.plans()) {
+                truncated = true;
+                return;
+            }
             var classes = new TreeMap<>(plan.classes());
             for (int j = k; j < byCode.length; j++) {
                 Option o = chosen.get(byCode[j]);
