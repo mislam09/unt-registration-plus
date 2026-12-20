@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from .catalog import Catalog
 from .database import connect, import_catalog
 from .demo import demo
-from .grades import RELEASES, import_release
+from .grades import RELEASES, import_releases
 
 
 def main():
@@ -29,8 +29,8 @@ def main():
     started = time.perf_counter()
     if args.command == "grades":
         files = [(release, release.fetch(args.directory)) for release in RELEASES]
-        with connect() as db, db.transaction():
-            reports = [import_release(db, release, data) for release, data in files]
+        with connect() as db:
+            reports = import_releases(db, files)
         print(json.dumps({"releases": reports, "seconds": round(time.perf_counter() - started, 3)}))
         return
     if args.command == "example":

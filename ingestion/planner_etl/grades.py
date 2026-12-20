@@ -147,8 +147,9 @@ def import_release(db: Connection, release: Release, data: bytes) -> dict:
     log.info(
         "%s: %d sections accepted, %d excluded", release.filename, len(records), rejected.total()
     )
+    semesters = sorted(set(release.terms.values()))
     with db.transaction():
-        batch_id, created = batch(
+        batch_id, _ = batch(
             db,
             SOURCE,
             "UNT Grade Distributions",
@@ -158,13 +159,21 @@ def import_release(db: Connection, release: Release, data: bytes) -> dict:
             date.today(),
             len(records),
         )
-        if not created:
+        # A batch from earlier rules may exist without rows after another batch replaced
+        # it, so only stored rows that all came from this batch make the run a replay.
+        own, other = db.execute(
+            """SELECT count(*) FILTER (WHERE d.batch_id=%s), count(*) FILTER (WHERE d.batch_id<>%s)
+            FROM distribution d JOIN import_batch b ON b.id=d.batch_id
+            WHERE b.source_id=%s AND d.period=ANY(%s)""",
+            (batch_id, batch_id, SOURCE, semesters),
+        ).fetchone()
+        if own == len(records) and not other:
             log.info("%s: already imported under the current rules", release.filename)
             return {**report, "imported": 0, "replaced": 0}
         replaced = db.execute(
             """DELETE FROM distribution d USING import_batch b
             WHERE b.id=d.batch_id AND b.source_id=%s AND d.period=ANY(%s)""",
-            (SOURCE, list(periods)),
+            (SOURCE, semesters),
         ).rowcount
         ensure_courses(db, [d.course for d in records])
         copy_rows(
@@ -204,3 +213,9 @@ def import_release(db: Connection, release: Release, data: bytes) -> dict:
         )
     log.info("%s: imported %d sections, replaced %d", release.filename, len(records), replaced)
     return {**report, "imported": len(records), "replaced": replaced}
+
+
+def import_releases(db: Connection, files: list[tuple[Release, bytes]]) -> list[dict]:
+    """Import every release in one transaction, so a failure keeps the earlier data."""
+    with db.transaction():
+        return [import_release(db, release, data) for release, data in files]

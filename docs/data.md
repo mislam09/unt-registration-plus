@@ -4,10 +4,13 @@ Run `python -m planner_etl grades` from the activated ingestion environment afte
 the API has applied migrations. Alternatively, pass `--directory PATH` containing
 both original CSV files. SHA-256 checksums and the release commit are pinned in
 [grades.py](../ingestion/planner_etl/grades.py). The command writes both files in
-one transaction. A rerun changes nothing unless the files or the cohort rules change. Each
-batch checksum includes a rules version, so after a rules change the rerun replaces the
-earlier distributions for the same semesters instead of adding to them. Progress goes to
-stderr. The JSON summary on stdout reports accepted sections and outcomes per semester,
+one transaction. Each batch checksum includes a rules version. A rerun changes nothing
+while the stored distributions come from the current rules. Otherwise, including after a
+return to earlier rules, it replaces every distribution stored for the semesters a file
+covers instead of adding to them. The source URL names the pinned release commit and a
+source keeps the URL of its first import, so the importer refuses another commit under the
+same source id. A new id would not replace the distributions stored under the old one.
+Progress goes to stderr. The JSON summary on stdout reports accepted sections and outcomes per semester,
 team-taught sections, exclusions by reason and replaced rows.
 
 For the Compose setup, run `docker compose run --rm ingest grades`. If downloads from

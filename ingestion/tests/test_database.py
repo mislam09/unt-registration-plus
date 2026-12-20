@@ -7,7 +7,7 @@ import pytest
 from planner_etl import grades
 from planner_etl.database import connect, import_catalog
 from planner_etl.demo import demo
-from planner_etl.grades import Release, import_release
+from planner_etl.grades import Release, import_release, import_releases
 
 
 @pytest.fixture
@@ -116,22 +116,38 @@ def test_source_metadata_is_kept(db):
 
 
 CODE = "ZZGRADE 1010"
+FALL = {"2017 Fall": "2017 Fall"}
+SPRING = {"2018 Spring": "2018 Spring"}
 
 
-def grade_file(*sections):
-    lines = ["Term,Session,Subject,Catalog,Section,Name,Tot Enrl,Grade,Actual Count"]
+@pytest.fixture
+def grade_db(db, monkeypatch):
+    # The replacement covers a whole source and semester, so keep away from real grade rows.
+    monkeypatch.setattr(grades, "SOURCE", "test-grades")
+    return db
+
+
+def grade_lines(term, sections):
     for number, name, counts in sections:
         total = sum(counts.values())
-        lines += [
-            f'2017 Fall,1,ZZGRADE,1010,{number},"{name}",{total},{g},{n}' for g, n in counts.items()
-        ]
-    return "\n".join(lines).encode("mac_roman")
+        for g, n in counts.items():
+            yield f'{term},1,ZZGRADE,1010,{number},"{name}",{total},{g},{n}'
+
+
+def grade_file(*sections, term="2017 Fall"):
+    return to_csv(*grade_lines(term, sections))
+
+
+def to_csv(*lines):
+    header = "Term,Session,Subject,Catalog,Section,Name,Tot Enrl,Grade,Actual Count"
+    return "\n".join([header, *lines]).encode("mac_roman")
 
 
 SECTIONS = (
     ("001", "Reed, Avery", {"A": 6, "B": 4}),
     ("002", "Chen, Mina", {"A": 2, "C": 3, "W": 1}),
 )
+LATER = (("004", "Park, Sam", {"B": 5}),)
 
 
 def stored_grades(db):
@@ -142,16 +158,30 @@ def stored_grades(db):
     ).fetchall()
 
 
-def release_for(data):
-    return Release(
-        "synthetic.csv",
-        hashlib.sha256(data).hexdigest(),
-        "Actual Count",
-        {"2017 Fall": "2017 Fall"},
+def stored_batches(db):
+    return db.execute(
+        """select distinct b.id, b.checksum from distribution d
+        join import_batch b on b.id=d.batch_id where d.course_code=%s""",
+        (CODE,),
+    ).fetchall()
+
+
+def stored_periods(db):
+    return dict(
+        db.execute(
+            """select period, count(*) from distribution where course_code=%s
+            group by period order by period""",
+            (CODE,),
+        ).fetchall()
     )
 
 
-def test_grade_import_maps_counts_and_skips_replays(db):
+def release_for(data, terms=FALL):
+    return Release("synthetic.csv", hashlib.sha256(data).hexdigest(), "Actual Count", terms)
+
+
+def test_grade_import_maps_counts_and_skips_replays(grade_db):
+    db = grade_db
     data = grade_file(*SECTIONS)
     release = release_for(data)
     first = import_release(db, release, data)
@@ -173,7 +203,20 @@ def test_grade_import_maps_counts_and_skips_replays(db):
     assert stored_grades(db) == expected
 
 
-def test_rule_change_replaces_earlier_distributions(db, monkeypatch):
+def test_team_taught_section_is_stored_once(grade_db):
+    team = (("003", "Lee, Jordan", {"A": 3, "B": 2}), ("003", "Park, Sam", {"A": 3, "B": 2}))
+    data = grade_file(*SECTIONS, *team)
+    report = import_release(grade_db, release_for(data), data)
+    assert (report["imported"], report["multiple_instructors"]) == (3, 1)
+    assert report["periods"]["2017 Fall"] == {"sections": 3, "outcomes": 21}
+    assert stored_grades(grade_db)[-2:] == [
+        ("003", "Jordan Lee; Sam Park", "A", 3),
+        ("003", "Jordan Lee; Sam Park", "B", 2),
+    ]
+
+
+def test_rule_change_replaces_earlier_distributions(grade_db, monkeypatch):
+    db = grade_db
     data = grade_file(*SECTIONS)
     release = release_for(data)
     import_release(db, release, data)
@@ -184,11 +227,56 @@ def test_rule_change_replaces_earlier_distributions(db, monkeypatch):
     assert len(stored_grades(db)) == 5
 
 
-def test_failed_release_rolls_back_the_run(db):
+def test_reverting_rules_restores_the_earlier_batch(grade_db, monkeypatch):
+    db = grade_db
+    rules = grades.RULES
+    data = grade_file(*SECTIONS)
+    release = release_for(data)
+    import_release(db, release, data)
+    original = stored_batches(db)
+    assert [checksum for _, checksum in original] == [
+        hashlib.sha256(f"{release.digest}:{rules}".encode()).hexdigest()
+    ]
+    monkeypatch.setattr(grades, "RULES", "test")
+    import_release(db, release, data)
+    assert stored_batches(db) != original
+    monkeypatch.setattr(grades, "RULES", rules)
+    restored = import_release(db, release, data)
+    assert (restored["imported"], restored["replaced"]) == (2, 2)
+    assert stored_batches(db) == original
+    assert len(stored_grades(db)) == 5
+    assert import_release(db, release, data)["imported"] == 0
+
+
+def test_replacement_covers_every_semester_a_file_declares(grade_db):
+    db = grade_db
+    terms = FALL | SPRING
+    data = to_csv(*grade_lines("2017 Fall", SECTIONS), *grade_lines("2018 Spring", LATER))
+    import_release(db, release_for(data, terms), data)
+    assert stored_periods(db) == {"2017 Fall": 2, "2018 Spring": 1}
+    fall_only = grade_file(*SECTIONS)
+    again = import_release(db, release_for(fall_only, terms), fall_only)
+    assert (again["imported"], again["replaced"]) == (2, 3)
+    assert stored_periods(db) == {"2017 Fall": 2}
+
+
+def test_rerun_keeps_semesters_of_other_files(grade_db, monkeypatch):
+    db = grade_db
+    fall = grade_file(*SECTIONS)
+    spring = grade_file(*LATER, term="2018 Spring")
+    files = [(release_for(fall), fall), (release_for(spring, SPRING), spring)]
+    assert [r["imported"] for r in import_releases(db, files)] == [2, 1]
+    monkeypatch.setattr(grades, "RULES", "test")
+    again = import_release(db, *files[1])
+    assert (again["imported"], again["replaced"]) == (1, 1)
+    assert stored_periods(db) == {"2017 Fall": 2, "2018 Spring": 1}
+
+
+def test_failed_release_rolls_back_the_run(grade_db):
+    db = grade_db
     data = grade_file(*SECTIONS)
     tiny = grade_file(("003", "Lee, Jordan", {"A": 2}))
-    with pytest.raises(ValueError, match="no validated"), db.transaction():
-        import_release(db, release_for(data), data)
-        import_release(db, release_for(tiny), tiny)
+    with pytest.raises(ValueError, match="no validated"):
+        import_releases(db, [(release_for(data), data), (release_for(tiny), tiny)])
     assert stored_grades(db) == []
     assert count(db, "select count(*) from course where code=%s", CODE) == 0
