@@ -269,9 +269,9 @@ catalog, historical grades and listings that students save from public myUNT pag
   `e2e/extension.spec.ts` in `npm run test:e2e` after `npm run build`. Unit tests in
   `npm test` cover the parser, the building directory, messages and the preview payload.
 - **Deployment configuration.** TLS-only PostgreSQL, least-privilege database roles
-  created without sending their passwords to the server, HTTPS through Caddy, imports with
-  the deployed settings, refusing to deploy while containers can reach an instance
-  metadata service, and redeploying through `--revision`, the rollback command,
+  created and rotated without sending their passwords to the server, HTTPS through Caddy,
+  imports with the deployed settings, refusing to deploy while containers can reach an
+  instance metadata service, and redeploying through `--revision`, the rollback command,
   without rebuilding, both the revision just built and an image without the `migrate`
   command, which runs Flyway's migrate at startup as the read-only role.
   `infrastructure/aws/verify-local.sh` rehearses these on one machine. A failed migration

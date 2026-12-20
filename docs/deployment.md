@@ -73,7 +73,8 @@ either succeeds.
    each password into a SCRAM-SHA-256 verifier on the instance, and `roles.sql` creates the
    roles from those verifiers, so no password reaches PostgreSQL (see [Secrets](#secrets)).
    `roles.sql` reads the verifiers from the environment and stops without changing anything
-   if one is missing or is not a verifier, or if the roles already exist. Replace `postgres`
+   if one is missing or is not a verifier, or if the roles already exist; change passwords
+   later as described in [Rotating passwords](#rotating-passwords). Replace `postgres`
    with the master user name chosen when the database was created; `psql` prompts for its
    password.
 
@@ -220,6 +221,34 @@ refused without being sent. What remains:
 - Readers of the server logs or `pg_stat_statements` see the verifiers. A verifier lets them
   test password guesses offline, which the 192-bit random passwords above resist.
 
+### Rotating passwords
+
+Store a new value in the role's parameter, apply its verifier with `rotate-role.sql` as the
+master user, then redeploy. `rotate-role.sql` checks on the client, as `roles.sql` does,
+that the role is one of the three planner roles and that the value is a verifier, so no
+password reaches PostgreSQL. For example, to rotate `planner_app`'s password, store a new
+one from a workstation or AWS CloudShell, as in step 1 of the
+[first deployment](#first-deployment):
+
+```sh
+openssl rand -hex 24 | tr -d '\n' | aws ssm put-parameter --overwrite --type SecureString \
+  --name /unt-planner/db/app-password --value file:///dev/stdin
+```
+
+Then, on the instance in `infrastructure/aws`, define `DB_HOST`, `MASTER_USER` and `verifier`
+as in step 4 and run:
+
+```sh
+PLANNER_ROLE=planner_app PLANNER_VERIFIER=$(verifier app) \
+  psql "host=$DB_HOST dbname=planner user=$MASTER_USER sslmode=verify-full sslrootcert=certs/rds-global-bundle.pem" \
+  -f rotate-role.sql
+```
+
+The running planner keeps its open connections but cannot open new ones until it receives
+the new password, so redeploy at once with `./deploy.sh --revision SHA` for the deployed
+commit, or `./deploy.sh --pull`. Compose recreates the containers whose settings changed.
+New passwords for `planner_owner` and `planner_ingest` apply from their next use.
+
 ### Browser headers
 
 The planner sets `Content-Security-Policy` (no inline scripts or styles, no framing),
@@ -275,9 +304,12 @@ for any argument and selects migrate mode on its command line, as images from be
 `migrate` command do, requires `deploy.sh` to skip the migration step and finish within five
 minutes, and checks that the image ran Flyway's migrate at startup as `planner_app`. While
 that image is deployed, it applies the migrations of the revision it built through
-`PLANNER_IMAGE` and the `migrate` service, and then redeploys that revision. The rehearsal
-uses a 30-request burst and a one-hour refill interval for deterministic client limit
-checks. Production defaults are listed in the [API reference](api.md).
+`PLANNER_IMAGE` and the `migrate` service. It redeploys that revision, checks that
+`rotate-role.sql` refuses a password or another role, rotates `planner_app`'s password,
+checks that only the new one works, redeploys again and checks that the planner container
+received the new password. The rehearsal uses a 30-request burst and a one-hour refill
+interval for deterministic client limit checks. Production defaults are listed in the
+[API reference](api.md).
 
 It then checks that follow-up commands use the deployed images, HTTPS search and schedule
 generation, that the planner container's configuration holds only `planner_app`'s
@@ -286,13 +318,14 @@ credentials and selects validate mode, that every migration was installed by
 application session, the table privileges of both roles against the table above, that
 `planner_app` cannot insert, that neither role can execute a function `planner_owner`
 creates, that `planner_ingest` can neither create tables nor update Flyway's history, that
-no password appears in the server log or `pg_stat_statements` although both recorded
-`roles.sql`, that plaintext connections are refused, that the Compose network has IPv6
-enabled, that the planner container publishes no port, that a
-client rotating `X-Forwarded-For` through Caddy still gets 429 after its burst of 30, that
-spoofed public and private `X-Forwarded-For` values do not reset the limit, that a client
-in another container on the Compose network, connecting to Caddy over IPv4, still gets 200
-and so has its own limit, that the browser headers appear once each on 200, 404, Tomcat's
-own 400, 429 and Caddy's own 413 responses, and that the planner page keeps the planner's
-policy. It removes the project, its volumes and the copied image on exit. ECR login, real
-SSM access, the real instance metadata service and IPv6 client addresses are not covered.
+no password, old or new, appears in the server log or `pg_stat_statements` although both
+recorded `roles.sql` and the log recorded `rotate-role.sql`, that plaintext connections are
+refused, that the Compose network has IPv6 enabled, that the planner container publishes no
+port, that a client rotating `X-Forwarded-For` through Caddy still gets 429 after its burst
+of 30, that spoofed public and private `X-Forwarded-For` values do not reset the limit, that
+a client in another container on the Compose network, connecting to Caddy over IPv4, still
+gets 200 and so has its own limit, that the browser headers appear once each on 200, 404,
+Tomcat's own 400, 429 and Caddy's own 413 responses, and that the planner page keeps the
+planner's policy. It removes the project, its volumes and the copied image on exit. ECR
+login, real SSM access, the real instance metadata service and IPv6 client addresses are not
+covered.

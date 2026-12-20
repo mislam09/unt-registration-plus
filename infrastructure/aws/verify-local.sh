@@ -4,9 +4,10 @@
 # The script applies roles.sql as a non-superuser administrator, runs deploy.sh behind
 # Caddy's local CA, imports the demo as the ingest role through deploy.sh compose, checks that
 # deploy.sh refuses a reachable instance metadata service, redeploys an image without the
-# migrate command and then the revision it built, and checks HTTPS reads, schedule
-# generation, credentials, database privileges, that no password reaches the database
-# server, rate limiting through the proxy and browser headers on error responses.
+# migrate command, rotates the app role's password and redeploys the revision it built. It
+# checks HTTPS reads, schedule generation, credentials, database privileges, that no password
+# reaches the database server, rate limiting through the proxy and browser headers on error
+# responses.
 # Needs Docker Engine 27 or later and python3.
 # The disposable Compose project and its volumes are removed on exit. VERIFY_PROJECT,
 # VERIFY_HTTP_PORT and VERIFY_HTTPS_PORT choose the project prefix and host ports.
@@ -195,24 +196,30 @@ roles() (
     -e PLANNER_INGEST_VERIFIER db psql -X -q \
     "host=db dbname=planner user=rds_admin sslmode=verify-full sslrootcert=/tls/ca.pem" -f - <roles.sql
 )
-# Applies roles.sql with the given verifiers and fails unless it exits with the message.
+# Changes one role's password with rotate-role.sql, as an operator would.
+rotate() (
+  export PGPASSWORD="$admin_password" PLANNER_ROLE="$1" PLANNER_VERIFIER="$2"
+  compose exec -T -e PGPASSWORD -e PLANNER_ROLE -e PLANNER_VERIFIER db psql -X -q \
+    "host=db dbname=planner user=rds_admin sslmode=verify-full sslrootcert=/tls/ca.pem" -f - <rotate-role.sql
+)
+# Runs roles or rotate with the given arguments and fails unless it exits with the message.
 refuses() {
   message=$1
   shift
-  if roles "$@" >"$work/roles.log" 2>&1; then failed "roles.sql succeeded"; fi
-  grep -q "$message" "$work/roles.log" || failed "unexpected roles.sql output: $(cat "$work/roles.log")"
+  if "$@" >"$work/sql.log" 2>&1; then failed "$1 succeeded"; fi
+  grep -q "$message" "$work/sql.log" || failed "unexpected $1 output: $(cat "$work/sql.log")"
 }
 owner_verifier=$(verifier "$owner_password") app_verifier=$(verifier "$app_password")
 ingest_verifier=$(verifier "$ingest_password")
 check "roles.sql refuses a blank verifier or a password"
-refuses 'to the output of scram-verifier.py' "$owner_verifier" "" "$ingest_verifier"
-refuses 'to the output of scram-verifier.py' "$owner_verifier" "$app_password" "$ingest_verifier"
+refuses 'to the output of scram-verifier.py' roles "$owner_verifier" "" "$ingest_verifier"
+refuses 'to the output of scram-verifier.py' roles "$owner_verifier" "$app_password" "$ingest_verifier"
 [ "$(psql_as rds_admin "$admin_password" -At -c \
   "select count(*) from pg_roles where rolname like 'planner%'")" = 0 ] || failed "roles created"
 echo ok
 roles "$owner_verifier" "$app_verifier" "$ingest_verifier"
 check "roles.sql refuses to run again and keeps the passwords"
-refuses 'the planner roles already exist' "$(verifier "$(secret)")" "$(verifier "$(secret)")" \
+refuses 'the planner roles already exist' roles "$(verifier "$(secret)")" "$(verifier "$(secret)")" \
   "$(verifier "$(secret)")"
 psql_as planner_app "$app_password" -c 'select 1' >/dev/null
 echo ok
@@ -263,6 +270,27 @@ echo ok
 
 echo "Redeploying revision $revision without building"
 ./deploy.sh --revision "$revision"
+
+check "rotate-role.sql refuses a password or another role"
+refuses 'to the output of scram-verifier.py' rotate planner_app "$app_password"
+refuses 'to the output of scram-verifier.py' rotate rds_admin "$(verifier "$(secret)")"
+echo ok
+check "rotate-role.sql replaces the app role's password"
+previous_app_password=$app_password app_password=$(secret)
+printf %s "$app_password" >"$work/ssm/app-password"
+rotate planner_app "$(verifier "$app_password")"
+if psql_as planner_app "$previous_app_password" -c 'select 1' >/dev/null 2>&1; then
+  failed "the previous password still works"
+fi
+psql_as planner_app "$app_password" -c 'select 1' >/dev/null
+echo ok
+
+echo "Redeploying revision $revision with the new app password"
+./deploy.sh --revision "$revision"
+check "the redeployed app received the new password"
+docker inspect "$(compose ps -q app)" | grep -qF "\"POSTGRES_PASSWORD=$app_password\"" ||
+  failed "the app kept the previous password"
+echo ok
 
 cacert="$work/caddy-root.crt"
 compose exec -T proxy cat /data/caddy/pki/authorities/local/root.crt >"$cacert"
@@ -377,8 +405,11 @@ statements=$(compose exec -T db psql -X -q -At -U postgres -d postgres \
 printf '%s\n' "$statements" | grep -q '^CREATE ROLE planner_app LOGIN PASSWORD' ||
   failed "pg_stat_statements did not record roles.sql"
 server_log=$(compose logs --no-log-prefix db 2>&1)
-printf '%s\n' "$server_log" | grep -q 'statement: CREATE ROLE planner_app' || failed "roles.sql was not logged"
-for password in "$owner_password" "$app_password" "$ingest_password"; do
+# grep reads all of its input here, so printf never writes to a closed pipe.
+printf '%s\n' "$server_log" | grep 'statement: CREATE ROLE planner_app' >/dev/null || failed "roles.sql was not logged"
+printf '%s\n' "$server_log" | grep 'statement: ALTER ROLE "planner_app" PASSWORD' >/dev/null ||
+  failed "rotate-role.sql was not logged"
+for password in "$owner_password" "$previous_app_password" "$app_password" "$ingest_password"; do
   if printf '%s\n%s\n' "$statements" "$server_log" | grep -qF -e "$password"; then
     failed "a password appears in pg_stat_statements or the server log"
   fi
