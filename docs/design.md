@@ -130,8 +130,15 @@ placements and removals, because an overestimated bound would prune the best pla
   release. Spring 2019 is excluded pending verification. Instructor names are labels from
   the source, not identities, and a renumbered course shows no history from its old code.
   Past grades do not predict a future section.
-- **Instructors.** Grade history is not matched to current instructors. The student picks
-  a historical instructor label, and names may be shared by different people. The planner
-  links to a Rate My Professors search by name and does not scrape rating sites.
+- **Instructors.** In terms that are not synthetic, a section instructor whose name equals
+  a grade label, after Unicode compatibility normalization and ignoring letter case and
+  spacing, gets a link to that label's grades. Grade files can spell one name in different
+  case, so the link covers every such label and the grade history names the semesters of
+  each. Both say that the match is by name only and the records may belong to a different
+  person. A team-taught label never matches one of its instructors, similar spellings such
+  as an added initial never match, and the demo's fictional instructors are never matched.
+  Nothing is stored or merged. Otherwise the student picks a historical instructor label
+  for each semester. The planner links to a Rate My Professors search by name and does not
+  scrape rating sites.
 - **Enrollment.** The planner never enrolls a student or changes a university record.
   Students check each option in myUNT and register there.

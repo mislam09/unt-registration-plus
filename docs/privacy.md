@@ -21,6 +21,12 @@ origins, so each keeps its own plans. Clearing the site's data in the browser re
 `TERM` is the API's term ID, such as `demo-2027`, or `public-YEAR-SEASON`, such as
 `public-2027-Spring`, for listings saved from myUNT.
 
+For terms that are not synthetic, including saved listings, opening a course's details
+requests its grade history by course code. The browser compares the section instructors'
+names with the grade labels to offer grades recorded under the same name, and sends and
+stores nothing about the comparison. For the synthetic demo, the request is sent only when
+the student opens the **Grade history** tab.
+
 Calendar files and registration lists are built in the browser and saved as downloads.
 **Copy numbers** writes the selected class numbers to the clipboard. External links, such
 as myUNT, the grade data source and an instructor search on Rate My Professors, open only
@@ -80,7 +86,10 @@ All requests go to the configured API without cookies (`credentials: 'omit'`).
 - For a catalog term, the planner sends the same search, batch and schedule generation
   requests as the browser planner, including search text, course codes, pinned and
   excluded class numbers and preferred instructor IDs (see [API](#api)).
-- Opening a course's details in the planner requests its grade history by course code.
+- In the planner, opening a course's details requests its grade history by course code
+  for terms that are not synthetic, including saved listings, as in the
+  [browser planner](#browser-planner). For the synthetic demo, only the **Grade history**
+  tab requests it.
 - Schedules for saved listings use `POST /api/v1/schedules/preview`. Each course becomes
   an unnamed group. Each section becomes a numbered slot with its open-seat and
   preferred-instructor flags, its timing kind and its meeting days, start and end times.
