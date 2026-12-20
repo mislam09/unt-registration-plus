@@ -71,7 +71,10 @@ public final class Scheduler {
         this.budget = budget;
     }
 
-    /** Ranks over the span from the earliest dated meeting to the latest, or weekly if none is dated. */
+    /**
+     * Ranks over the span from the earliest dated meeting to the latest, at least seven days long,
+     * or weekly if none is dated.
+     */
     public static Result solve(List<Course> courses, Preferences prefs, int limit) {
         return solve(courses, null, null, prefs, limit);
     }
