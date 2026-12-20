@@ -140,7 +140,7 @@ events. Run `LIVE_MYUNT=1 npm run test:e2e -- e2e/extension.spec.ts -g signed-ou
 single public smoke test. It uses no login and saves CSCE 1030 from the first listed term
 in a disposable profile. It checks that every saved component appears on the grid under
 its section number, that a fully read grid saves every listed component, and that saved
-meeting dates come from the ranges the grid shows. Meetings are dated exactly when the grid
-shows ranges, and all of them carry the range when every row shows the same one. The test
-depends on the active term and course availability. A change in those conditions may
-require a different public example.
+meeting dates come from the ranges the grid shows. The saved listing has dated meetings
+exactly when the grid shows ranges, and every meeting carries the range when every row
+shows the same one. The test depends on the active term and course availability. A change
+in those conditions may require a different public example.
