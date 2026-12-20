@@ -7,9 +7,10 @@ numbers are strings scoped to a term. Times use local minutes after midnight, wi
 numbered 1 and Sunday 7. Surrounding spaces in text parameters and in the `term` and
 `courses` of a generate request are ignored. These values must not contain control
 characters, including tabs and line breaks. Parameter validation errors return 400 with
-`application/problem+json`. When the database is unreachable or a query times out,
-requests that read the catalog return 503 with `application/problem+json`. Problem
-responses carry `title`, `status` and `detail`.
+`application/problem+json`. So does a query string to a course or grade endpoint with more
+than 1,000 parameters or with percent-encoding that is malformed or not UTF-8. When the
+database is unreachable or a query times out, requests that read the catalog return 503
+with `application/problem+json`. Problem responses carry `title`, `status` and `detail`.
 
 | Method and path | Parameters and response |
 | --- | --- |

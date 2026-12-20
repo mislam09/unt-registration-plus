@@ -108,6 +108,28 @@ class HttpContractTest {
                 .doesNotContain("private-value", "private-query", "private-path", "203.0.113.7");
     }
 
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void rejectsUndecodableOrExcessParametersWithoutRepeatingThem(CapturedOutput output) throws Exception {
+        for (var path : List.of("/api/v1/courses?term=fixture&q=private-value%E9",
+                "/api/v1/grades?code=private-grade%FF", "/api/v1/courses/batch?term=fixture&codes=ZZ%201&private-name%E9=1",
+                "/api/v1/courses/ZZ%201?term=private-term%C3", "/api/v1/grades?code=ZZ%201" + "&x=1".repeat(1000))) {
+            var result = send("GET", path);
+            assertThat(result.statusCode()).isEqualTo(400);
+            assertThat(result.body()).isEqualTo("""
+                    {"title":"Bad Request","status":400,"detail":"Query parameters must be UTF-8 \
+                    percent-encoded, at most 1,000 in all."}""");
+            assertThat(result.headers().firstValue("Content-Type")).hasValueSatisfying(
+                    value -> assertThat(value).startsWith("application/problem+json"));
+            BROWSER_HEADERS.forEach((name, value) -> assertThat(result.headers().allValues(name)).containsExactly(value));
+            assertThat(result.headers().allValues("Cache-Control")).containsExactly("no-store");
+        }
+        var limit = send("GET", "/api/v1/grades?code=ZZ%201" + "&x=1".repeat(999));
+        assertThat(limit.statusCode()).isEqualTo(200);
+        assertThat(limit.body()).isEqualTo("[]");
+        assertThat(output).doesNotContain("private-", "InvalidParameterException", "Parameter [");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"OPTIONS", "GET", "POST"})
     void grantsNoCrossOriginAccess(String method) throws Exception {
