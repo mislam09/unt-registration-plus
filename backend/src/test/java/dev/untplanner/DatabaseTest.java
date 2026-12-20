@@ -38,9 +38,11 @@ class DatabaseTest {
                 .andExpect(jsonPath("$.status").value("up"));
     }
 
+    // The driver waits forever by default if something on port 1 accepts but never answers.
     @Nested
     @NestedTestConfiguration(NestedTestConfiguration.EnclosingConfiguration.OVERRIDE)
-    @SpringBootTest(properties = {"spring.datasource.url=jdbc:postgresql://127.0.0.1:1/planner",
+    @SpringBootTest(properties = {
+            "spring.datasource.url=jdbc:postgresql://127.0.0.1:1/planner?connectTimeout=1&socketTimeout=1",
             "spring.flyway.enabled=false"})
     @AutoConfigureMockMvc
     class Unreachable {
