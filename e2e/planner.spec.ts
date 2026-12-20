@@ -54,6 +54,9 @@ test('filters, empty results and recoverable failures', async ({ page }) => {
     'Frisco',
     'Inspire Park',
   ])
+  await expect(page.getByLabel('Subject')).toHaveAttribute('placeholder', 'Any subject')
+  await expect(page.getByLabel('Subject')).toHaveAttribute('title', 'Letters only, such as CSCE')
+  await expect(page.getByLabel('Instructor')).toHaveAttribute('placeholder', 'Any instructor')
   await page.getByLabel('Subject').fill('BIOL')
   await page.getByRole('button', { name: 'Apply filters' }).click()
   await expect(page.locator('.course-row')).toHaveCount(1)
@@ -109,6 +112,13 @@ test('basic WCAG checks, keyboard focus and course drawer', async ({ page }) => 
   const pinned = page.getByRole('dialog').locator('.section-row', { hasText: '#11002' })
   await expect(pinned.getByRole('button', { name: 'Pin section 002', pressed: true })).toHaveText('Pin')
   await expect(pinned.locator('.match')).toContainText('Pinned')
+  const excluded = page.getByRole('dialog').locator('.section-row', { hasText: '#11001' })
+  await expect(excluded.locator('.match')).toHaveCount(0)
+  await excluded.getByRole('button', { name: 'Exclude section 001' }).click()
+  await expect(excluded.getByRole('button', { name: 'Exclude section 001', pressed: true })).toHaveText(
+    'Exclude',
+  )
+  await expect(excluded.locator('.match')).toHaveText('Excluded')
   await audit(page)
   await page.getByRole('dialog').getByRole('button', { name: 'Grade history' }).click()
   await expect(page.getByRole('dialog').getByText(/recorded outcomes|No verified/)).toBeVisible()
