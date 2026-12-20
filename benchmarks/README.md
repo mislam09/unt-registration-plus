@@ -4,7 +4,7 @@
 
 From `backend`, run the following on Java 21. It writes [scheduler.csv](scheduler.csv),
 [scheduler-scaling.csv](scheduler-scaling.csv) and [scheduler-limits.csv](scheduler-limits.csv)
-and takes about three minutes.
+and takes about five minutes.
 
 ```sh
 ./mvnw -Dtest=SchedulerComparisonTest -Dplanner.report=../benchmarks/scheduler.csv test
@@ -128,46 +128,58 @@ Gap minutes can fall when another course fills a gap, so they never bound a bran
 test adds five gaps-only inputs with ten courses and 465–474 options, where every lower
 bound is zero and only conflicts prune. Each used the full node budget, taking 41–128 ms,
 and completed at most 169,497 plans, so the plan cap stopped none of the 405 searches. These
-are the slowest searches in scheduler-scaling.csv. The run that produced
-[scheduler-limits.csv](scheduler-limits.csv) repeated this test with a load average between
-3.5 and 4.4. Every node count, penalty and truncation flag in both CSV files matched, and
-the gaps-only inputs took 49–202 ms.
+are the slowest searches in scheduler-scaling.csv. A rerun with a load average between 3.5
+and 4.4 matched every node count, penalty and truncation flag in scheduler.csv and
+scheduler-scaling.csv, and the gaps-only inputs took 49–202 ms. A rerun of this test after
+the clock change below, with a load average between 2.4 and 2.9, matched
+scheduler-scaling.csv again, and the gaps-only inputs took 48–168 ms.
 
 ### Crafted worst cases
 
-`stopsCraftedSearches` writes [scheduler-limits.csv](scheduler-limits.csv). Its three
-synthetic previews are built by `crafted` in
+`stopsCraftedSearches` writes [scheduler-limits.csv](scheduler-limits.csv). Its four
+synthetic previews are built by `crafted` and `bundled` in
 [SearchLimitsTest](../backend/src/test/java/dev/untplanner/schedule/SearchLimitsTest.java)
 and pass the endpoint's request validation. Each has ten groups whose options never clash,
 so every combination is a plan, with the gap, day, campus-change and long-day penalties on
-in an all-day window. Gaps keep each plan above the bounds, so nothing is pruned. Options
-have one slot with five twenty-minute meetings a week, or twelve in the 200-option input,
-which makes 2,400 meeting blocks, the request limit. Dated meetings start on one of 32
-Mondays and run to day offset 400, which gives the 32 ranking periods the API accepts.
-Scoring a plan visits every meeting in every period, so these plans are the most expensive
-to score. Rows limited by nodes alone show the solver without the plan cap and the time
-limit, and are single runs. The others are medians of three after two warmups, and their
-time limit is the one-second default.
+in an all-day window. Gaps keep each plan above the bounds, so nothing is pruned. In the
+`crafted` inputs, options have one slot with five twenty-minute meetings a week, or twelve
+in the 200-option input, which makes 2,400 meeting blocks, the request limit. Dated meetings
+start on one of 32 Mondays and run to day offset 400, which gives the 32 ranking periods the
+API accepts. The `bundled` input has three options per group, each of six slots with twelve
+one-minute Monday meetings, 2,160 blocks in all, so a plan holds 720 meetings on one day.
+Two meetings of each option start on one of 32 Mondays and the rest on offset 0, and all run
+to offset 400, which again gives 32 periods. Placing one of its options shifts every meeting
+already on the day, and scoring a plan visits each of its 720 meetings in every period, so
+its nodes cost the most. Rows without a time limit are single runs. The others are medians
+of three after two warmups, with the one-second default limit. The run had a load average
+between 2.9 and 3.8.
 
 | Options × meetings | Periods | Limits | Nodes | Completed plans | Median ms |
 | --- | ---: | --- | ---: | ---: | ---: |
-| 480 × 5 | 1 | Nodes | 1,000,000 | 979,160 | 2,245.8 |
-| 480 × 5 | 1 | Nodes and plans | 204,263 | 200,000 | 424.6 |
-| 480 × 5 | 1 | Nodes, plans and time | 204,263 | 200,000 | 422.8 |
-| 480 × 5 | 32 | Nodes | 1,000,000 | 979,160 | 5,133.7 |
-| 480 × 5 | 32 | Nodes and plans | 204,263 | 200,000 | 1,095.6 |
-| 480 × 5 | 32 | Nodes, plans and time | 131,072 | 128,334 | 1,002.2 |
-| 200 × 12 | 32 | Nodes | 1,000,000 | 949,995 | 17,847.2 |
-| 200 × 12 | 32 | Nodes and plans | 210,536 | 200,000 | 3,791.5 |
-| 200 × 12 | 32 | Nodes, plans and time | 69,632 | 66,143 | 1,002.4 |
+| 480 × 5 | 1 | Nodes | 1,000,000 | 979,160 | 2,089.0 |
+| 480 × 5 | 1 | Nodes and plans | 204,263 | 200,000 | 429.5 |
+| 480 × 5 | 1 | Nodes, plans and time | 204,263 | 200,000 | 429.2 |
+| 480 × 5 | 32 | Nodes | 1,000,000 | 979,160 | 5,263.3 |
+| 480 × 5 | 32 | Nodes and plans | 204,263 | 200,000 | 1,079.7 |
+| 480 × 5 | 32 | Nodes, plans and time | 175,342 | 171,681 | 1,000.1 |
+| 200 × 12 | 32 | Nodes | 1,000,000 | 949,995 | 14,731.5 |
+| 200 × 12 | 32 | Nodes and plans | 210,536 | 200,000 | 3,105.4 |
+| 200 × 12 | 32 | Nodes, plans and time | 63,696 | 60,503 | 1,000.1 |
+| 30 × 72 | 32 | Nodes | 88,572 | 59,049 | 77,640.3 |
+| 30 × 72 | 32 | Nodes and plans | 88,572 | 59,049 | 74,536.1 |
+| 30 × 72 | 32 | Nodes, plans and time | 1,255 | 832 | 1,002.1 |
 
-Every crafted search was truncated. Each completed plan cost about 19 µs on the 200 × 12
-input, against 0.04–0.2 µs per node, completed plans included, for the gaps-only inputs
-above. The timed medians of 1,002.2 and 1,002.4 ms include setup. The default limit assumes a production core about half as fast as this one.
-There the slowest searches in the scaling table would take at most about 0.4 s, well inside
-the limit, while a crafted search that would run for about 36 s under the node budget alone
-stops after about one second. The plan cap would still end the weekly crafted search first,
-after about 0.85 s.
+Every search of the `crafted` inputs was truncated. The bundled input has only 3^10 =
+59,049 plans, so it finished within both budgets, after about 75 s, and only the time limit
+bounds it. Each of its nodes cost about 0.8 ms, against about 16 µs per completed plan on the
+200 × 12 input and 0.04–0.2 µs per node, completed plans included, for the gaps-only inputs
+above. The search reads the clock after a fixed amount of work rather than a fixed number of
+nodes, so every timed median was within 2.1 ms of the limit, setup included. The default
+limit assumes a production core about half as fast as this one. There the slowest searches
+in the scaling table would take at most about 0.4 s, well inside the limit, while the
+bundled search, which would run for about two and a half minutes within both budgets, stops
+after about one second. The plan cap would still end the weekly crafted search first, after
+about 0.86 s.
 
 This measures in-process search including setup and ranking. It excludes SQL, HTTP and
 rendering. Results are sensitive to JIT warmup, hardware and conflict density. Separate unit

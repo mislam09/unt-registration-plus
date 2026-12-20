@@ -396,7 +396,8 @@ class SchedulerComparisonTest {
 
     /**
      * Crafted previews at the request limits that no bound prunes, under the node budget alone,
-     * under both budgets, and with the default one-second time limit as well.
+     * under both budgets, and with the default one-second time limit as well. Untimed rows are
+     * single runs, and timed rows are medians of three after two warmups.
      */
     @Test
     void stopsCraftedSearches() throws IOException {
@@ -405,19 +406,22 @@ class SchedulerComparisonTest {
         var limits = new LinkedHashMap<String,Scheduler.Limits>();
         limits.put("nodes", new Scheduler.Limits(Scheduler.MAX_NODES, Long.MAX_VALUE, Long.MAX_VALUE));
         limits.put("nodes and plans", Scheduler.Limits.UNTIMED);
-        limits.put("1 s", new Scheduler.Limits(Scheduler.MAX_NODES, Scheduler.MAX_PLANS, 1_000_000_000L));
+        limits.put("1 s", Scheduler.Limits.timed(1_000_000_000L));
         var lines = new ArrayList<String>();
         lines.add("options,meetings_per_option,periods,limits,nodes,completed,truncated,runs,median_ms");
-        for (int[] shape : new int[][]{{48, 5, 0}, {48, 5, 1}, {20, 12, 1}}) {
-            var preview = SearchLimitsTest.crafted(shape[0], shape[1], shape[2] == 1);
+        var bundled = SearchLimitsTest.bundled();
+        for (var preview : List.of(SearchLimitsTest.crafted(48, 5, false), SearchLimitsTest.crafted(48, 5, true),
+                SearchLimitsTest.crafted(20, 12, true), bundled)) {
             var courses = preview.courses();
             var meetings = courses.stream().flatMap(c -> c.sections().stream()).flatMap(x -> x.meetings().stream())
                     .toList();
+            int options = courses.stream().mapToInt(c -> c.options().size()).sum();
             for (int i = 0; i < 2; i++) {
                 Scheduler.solve(courses, preview.preferences(), preview.limit(), limits.get("1 s"));
             }
             for (var entry : limits.entrySet()) {
-                int runs = entry.getKey().equals("nodes") ? 1 : 3;
+                boolean timed = entry.getKey().equals("1 s");
+                int runs = timed ? 3 : 1;
                 long[] nanos = new long[runs];
                 Scheduler.Result result = null;
                 for (int i = 0; i < runs; i++) {
@@ -425,9 +429,10 @@ class SchedulerComparisonTest {
                     result = Scheduler.solve(courses, preview.preferences(), preview.limit(), entry.getValue());
                     nanos[i] = System.nanoTime() - start;
                 }
-                assertThat(result.truncated()).isTrue();
+                // The bundled preview has few enough plans to finish within both budgets.
+                assertThat(result.truncated()).isEqualTo(timed || preview != bundled);
                 Arrays.sort(nanos);
-                lines.add(String.join(",", String.valueOf(10 * shape[0]), String.valueOf(shape[1]),
+                lines.add(String.join(",", String.valueOf(options), String.valueOf(meetings.size() / options),
                         String.valueOf(Segments.of(null, null, meetings).count()), entry.getKey(),
                         String.valueOf(result.explored()), String.valueOf(result.completed()),
                         String.valueOf(result.truncated()), String.valueOf(runs),
