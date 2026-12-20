@@ -209,7 +209,8 @@ def import_catalog(db: Connection, catalog: Catalog) -> dict:
             ),
         )
     log.info(
-        "Term %s: imported %d sections (%d added, %d removed, %d changed)",
+        "Term %s: imported %d sections (%d added, %d removed, %d with changed section fields, "
+        "meetings or instructor assignments)",
         term,
         len(sections),
         *changes.values(),

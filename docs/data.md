@@ -10,8 +10,8 @@ return to earlier rules, it replaces every distribution stored for the semesters
 covers instead of adding to them. The source URL names the pinned release commit and a
 source keeps the URL of its first import, so the importer refuses another commit under the
 same source id. A new id would not replace the distributions stored under the old one.
-Progress goes to stderr. The JSON summary on stdout reports accepted sections and outcomes per semester,
-team-taught sections, exclusions by reason and replaced rows.
+Progress goes to stderr. The JSON summary on stdout reports accepted sections and outcomes
+per semester, team-taught sections, exclusions by reason and replaced rows.
 
 For the Compose setup, run `docker compose run --rm ingest grades`. If downloads from
 the container are unavailable, put the original CSVs in a local `raw` directory and run
@@ -33,10 +33,11 @@ and liability. Only the data are used here.
 
 The 2017–18 CSV reports both a count ID and an actual count. The importer uses the
 latter. The Fall 2018 file uses Count. Both are decoded as Mac Roman. Course, semester,
-session and section define a cohort. Exclude sections without a named instructor (blank or
-a placeholder such as Staff or TBA), unrecognized or zero-count codes, duplicate grades,
-discrepancies against total enrollment and groups under five. Excluded sections are also
-missing from course totals. Keep withdrawals and incomplete grades in the denominator.
+session and section define a cohort. Exclude a section when any of its copies has a blank
+or placeholder instructor (such as Staff or TBA), even if another copy names one, and
+sections with unrecognized or zero-count codes, duplicate grades, discrepancies against
+total enrollment or groups under five. Excluded sections are also missing from course
+totals. Keep withdrawals and incomplete grades in the denominator.
 
 Instructor names are source labels and do not establish identity across terms. `Last,First`
 becomes `First Last`, a suffix such as PhD moves after the name (`Marlowe,PhD,Quentin D`

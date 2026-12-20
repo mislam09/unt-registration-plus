@@ -77,10 +77,15 @@ source, so give each source a URL that stays valid across terms. Each option lis
 class numbers that must be taken together. Meetings use ISO weekdays (Monday is 1) and
 local minutes from midnight. Placeholder instructors such as Staff or TBA are dropped.
 
-Commands print a JSON summary on stdout and progress or errors on stderr. A catalog
-summary counts courses, sections, meetings and instructors, along with sections that lack
-an instructor, seat counts or known timing and meetings without a location. After an import
-it also counts the sections added, removed or changed since the term's previous snapshot.
+The `demo`, `catalog` and `grades` commands print a JSON summary on stdout, and `example`
+prints the input format. Progress and errors go to stderr. A catalog summary counts
+courses, sections, meetings and instructors, along with sections that lack an instructor,
+seat counts or known timing and meetings without a location. After an import it also
+counts the sections added, removed or changed since the term's previous snapshot. A
+section counts as changed when its course, number, component, mode, status, seats,
+capacity, timing, meetings or instructor IDs differ. Changes that touch only a course's
+title, credits, description, requisites or options, or an instructor's name, are not
+counted.
 
 See the [API reference](docs/api.md) for filters and examples.
 
