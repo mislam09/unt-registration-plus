@@ -17,6 +17,8 @@
   --line: #dce3e0;
   --soft: #f5f8f7;
   --hover: #eef5f2;
+  /* Text field and select borders, at least 3:1 against white and the page background. */
+  --field: #7f8f89;
   accent-color: var(--green);
   background: var(--soft);
 }
@@ -29,6 +31,10 @@ h2,
 h3,
 p {
   margin: 0;
+}
+/* Extension pages get a smaller system font on body from the browser; keep the page's own. */
+body {
+  font: inherit;
 }
 button,
 input,
@@ -130,7 +136,7 @@ svg {
 input:not([type='checkbox']),
 select {
   background: white;
-  border: 1px solid #cbd5d0;
+  border: 1px solid var(--field);
   border-radius: 7px;
   padding: 9px 10px;
   font-weight: 450;
@@ -305,7 +311,7 @@ button.brand:hover:not(:disabled) {
   display: flex;
   align-items: center;
   gap: 9px;
-  border: 1px solid #ccd6d1;
+  border: 1px solid var(--field);
   padding: 0 11px;
   border-radius: 8px;
   color: #61716a;
@@ -774,7 +780,7 @@ button.event:hover:not(:disabled) {
   border-radius: 6px;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: safe center;
   align-items: flex-start;
   border-left: 3px solid var(--accent);
   background: var(--tint);
@@ -809,15 +815,39 @@ button.event:hover:not(:disabled) {
 .event-box .flag {
   font-size: 10.5px;
 }
-/* Dates wrap rather than truncate when overlapping meetings share a column. */
-.event-box .event-dates {
+/* The flag follows the course code on screen but ends the accessible name. */
+.event-box > strong,
+.event-box > .flag {
+  order: -1;
+}
+.event-box .event-when {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 6px;
   white-space: normal;
 }
+.event-when > span:first-child {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Short events keep one line for the time and show dates beside it only when they fit. */
+.event-when.single {
+  max-height: 1lh;
+}
+/* Tall events have a spare line, so a narrow column wraps the time after its dash. */
+.event-when.wraps > span:first-child {
+  white-space: normal;
+}
+/* Dates wrap rather than truncate when overlapping meetings share a column. */
+.event-dates,
 .event-room {
   display: flex;
   align-items: center;
   gap: 3px;
 }
+.event-dates svg,
 .event-room svg {
   width: 12px;
   height: 12px;
@@ -1031,6 +1061,9 @@ dialog.drawer {
   align-items: center;
   gap: 3px;
 }
+.match .excluded {
+  color: #862a23;
+}
 .fact {
   color: #4d5e57;
   gap: 6px;
@@ -1119,10 +1152,23 @@ summary {
   border-bottom: 1px solid #e4ebe7;
 }
 .block-input {
-  margin-top: 14px;
+  margin: 14px 0 0;
+  padding: 0;
+  border: none;
+  min-width: 0;
+  align-items: end;
 }
-.block-input select {
-  max-width: 82px;
+.block-input label {
+  display: grid;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.block-input label:first-of-type {
+  flex: none;
+  width: 82px;
 }
 .table-scroll {
   overflow-x: auto;
@@ -1404,11 +1450,23 @@ dialog .ranking {
     display: grid;
     grid-template-columns: 1fr 1fr;
   }
-  .block-input select {
-    max-width: none;
+  .block-input label:first-of-type {
+    width: auto;
   }
   .compare-line {
     flex-wrap: wrap;
+  }
+  /* Every comparison column fits a phone without scrolling sideways. */
+  .comparison {
+    font-size: 12px;
+  }
+  .comparison th {
+    white-space: normal;
+    font-size: 11px;
+  }
+  .comparison th,
+  .comparison td {
+    padding: 5px 4px;
   }
   .sample-note {
     padding: 13px 18px;
@@ -1423,6 +1481,8 @@ dialog .ranking {
   }
   .calendar-scroll {
     scroll-snap-type: x proximity;
+    /* Snapped days start beside the sticky time axis instead of under it. */
+    scroll-padding-left: 68px;
   }
   .day {
     scroll-snap-align: start;

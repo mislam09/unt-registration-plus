@@ -7,12 +7,22 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Weekly schedule' })).toBeVisible()
 })
+async function audit(page: Page) {
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze()
+  expect(results.violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([])
+}
+// A course row is named by its visible text: code, title, then credits and open sections.
+const courseRow = (page: Page, code: string, title: string) =>
+  page.getByRole('button', { name: new RegExp('^' + code + ' ' + title + ' ') })
 test('search, inspect, pin, save, compare and persist a new plan', async ({ page }) => {
   await page.getByRole('button', { name: 'Start empty' }).click()
   await expect(page.getByText('Build your week')).toBeVisible()
+  await expect(page.locator('.schedule-head p')).toHaveText('0 courses')
   const search = page.getByLabel('Find courses')
   await search.fill('csce1030')
-  await page.getByRole('button', { name: /Inspect CSCE 1030/ }).click()
+  await courseRow(page, 'CSCE 1030', 'Computer Science I').click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText(/Linked with Lab/).first()).toBeVisible()
   await dialog.getByRole('button', { name: 'Pin section 001' }).click()
@@ -58,7 +68,8 @@ test('filters, empty results and recoverable failures', async ({ page }) => {
 })
 test('blocked time disqualifies the pinned sample lecture', async ({ page }) => {
   await page.getByRole('button', { name: 'Preferences' }).click()
-  await page.getByLabel('Block start').fill('09:00')
+  await page.getByLabel('From', { exact: true }).fill('09:00')
+  await expect(page.getByLabel('Until', { exact: true })).toHaveValue('13:00')
   await page.getByRole('button', { name: 'Add', exact: true }).click()
   await page.getByRole('button', { name: 'Apply preferences' }).click()
   await expect(page.getByText('No compatible schedule')).toBeVisible()
@@ -76,18 +87,58 @@ test('calendar aligns to the minute and switches to a list', async ({ page }) =>
 })
 test('basic WCAG checks, keyboard focus and course drawer', async ({ page }) => {
   await expect(page.locator('.event')).toHaveCount(11)
-  const audit = async () => {
-    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
-    expect(results.violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([])
-  }
-  await audit()
-  const button = page.getByRole('button', { name: /Inspect CSCE 1030/ })
+  await audit(page)
+  const button = courseRow(page, 'CSCE 1030', 'Computer Science I')
+  await expect(button).toHaveAccessibleName('CSCE 1030 Computer Science I 3 credits · 5 open sections')
   await button.focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('dialog')).toBeVisible()
-  await audit()
+  // A pinned section's toggle keeps its name; the pressed state and a visible label show the pin.
+  const pinned = page.getByRole('dialog').locator('.section-row', { hasText: '#11002' })
+  await expect(pinned.getByRole('button', { name: 'Pin section 002', pressed: true })).toHaveText('Pin')
+  await expect(pinned.locator('.match')).toContainText('Pinned')
+  await audit(page)
+  await page.getByRole('dialog').getByRole('button', { name: 'Grade history' }).click()
+  await expect(page.getByRole('dialog').getByText(/recorded outcomes|No verified/)).toBeVisible()
+  await audit(page)
   await page.keyboard.press('Escape')
   await expect(button).toBeFocused()
+  await page.getByRole('button', { name: 'List', exact: true }).click()
+  await audit(page)
+  for (const dialog of ['Compare schedules', 'Registration list', 'Preferences']) {
+    await page.getByRole('button', { name: dialog }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await audit(page)
+    await page.keyboard.press('Escape')
+  }
+  await page.getByRole('button', { name: 'Filters' }).click()
+  await audit(page)
+})
+test('text fields and selects have borders of at least 3:1 contrast', async ({ page }) => {
+  await page.getByRole('button', { name: 'Filters' }).click()
+  const ratios = await page.evaluate(() => {
+    const luminance = (color: string) => {
+      const [r, g, b] = color
+        .match(/[\d.]+/g)!
+        .slice(0, 3)
+        .map((v) => +v / 255)
+      const linear = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+      return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+    }
+    const fields = [...document.querySelectorAll('dialog input, dialog select, .search')]
+    return fields.map((field) => {
+      const border = luminance(getComputedStyle(field).borderTopColor)
+      // Fields sit on white dialogs and panels; the page background is the darkest neighbour.
+      return Math.min(
+        ...['rgb(255, 255, 255)', 'rgb(245, 248, 247)'].map((bg) => {
+          const other = luminance(bg)
+          return (Math.max(border, other) + 0.05) / (Math.min(border, other) + 0.05)
+        }),
+      )
+    })
+  })
+  expect(ratios.length).toBeGreaterThan(8)
+  for (const ratio of ratios) expect(ratio).toBeGreaterThanOrEqual(3)
 })
 test('narrow screens support both panels without document overflow', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
@@ -96,6 +147,23 @@ test('narrow screens support both panels without document overflow', async ({ pa
   await page.getByRole('button', { name: 'Courses (4)' }).click()
   await expect(page.getByLabel('Find courses')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  // Days snap beside the sticky time axis, so Monday starts fully visible.
+  await page.getByRole('button', { name: 'Schedule', exact: true }).click()
+  await page.getByRole('button', { name: 'Week', exact: true }).click()
+  await expect(page.getByRole('button', { name: /^CSCE 1030 · Lecture 002 · Monday/ })).toBeVisible()
+  const covered = await page.locator('.calendar-scroll').evaluate(async (scroller) => {
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+    const [axis, monday] = [...scroller.querySelectorAll('.week-head span')]
+    return axis.getBoundingClientRect().right - monday.getBoundingClientRect().left
+  })
+  expect(covered).toBeLessThanOrEqual(1)
+  await audit(page)
+  await page.getByRole('button', { name: 'Compare', exact: true }).click()
+  await expect(page.getByRole('columnheader', { name: 'Penalty' })).toBeVisible()
+  expect(
+    await page.locator('.table-scroll').evaluate((table) => table.scrollWidth <= table.clientWidth),
+  ).toBe(true)
+  await audit(page)
 })
 test('keeps the current schedule visible while new options load', async ({ page }) => {
   await expect(page.locator('.event')).toHaveCount(11)
@@ -105,7 +173,7 @@ test('keeps the current schedule visible while new options load', async ({ page 
     await held
     await route.continue()
   })
-  await page.getByRole('button', { name: /Inspect HIST 2610/ }).click()
+  await courseRow(page, 'HIST 2610', 'United States History to 1865').click()
   await page.getByRole('dialog').getByRole('button', { name: 'Pin section 001' }).click()
   await page.keyboard.press('Escape')
   await expect(page.getByText('Updating…')).toBeVisible()
@@ -264,7 +332,7 @@ test('grade history shows the distribution for the chosen instructor', async ({ 
       ],
     }),
   )
-  await page.getByRole('button', { name: /Inspect CSCE 1030/ }).click()
+  await courseRow(page, 'CSCE 1030', 'Computer Science I').click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Grade history' }).click()
   await expect(dialog.getByRole('heading', { name: '100 recorded outcomes' })).toBeVisible()
@@ -284,7 +352,7 @@ test('grade history shows the distribution for the chosen instructor', async ({ 
 })
 test('closing the drawer after pinning from the calendar keeps keyboard focus', async ({ page }) => {
   const event = page.getByRole('button', { name: /^HIST 2610 · Lecture/ }).first()
-  const before = await event.getAttribute('aria-label')
+  const before = await event.getAttribute('title')
   await event.click()
   const dialog = page.getByRole('dialog')
   const current = before!.match(/Lecture (\d+)/)![1]
@@ -301,7 +369,7 @@ test('closing the drawer after pinning from the calendar keeps keyboard focus', 
       body: el === document.body,
       id: el?.id,
       course: el?.closest('[data-course]')?.getAttribute('data-course'),
-      label: el?.getAttribute('aria-label'),
+      label: el?.getAttribute('title'),
     }
   })
   expect(focused.body).toBe(false)
@@ -366,6 +434,8 @@ async function partialTerm(page: Page) {
       meeting(1, 540, 590, [null, null]),
       meeting(3, 540, 590, [term.starts, term.ends]),
     ]),
+    course('BIOL 1710', '083', [meeting(5, 540, 590, first)]),
+    course('CHEM 1410', '084', [meeting(3, 640, 810, [null, null])]),
   ]
   const plan = {
     classes: Object.fromEntries(courses.map((c) => [c.code, [c.sections[0].classNumber]])),
@@ -419,18 +489,14 @@ test('meetings for part of the term show their dates side by side in each view',
   for (const event of [math, english])
     expect(
       await event.locator('.event-dates').evaluate((dates) => {
-        const box = dates.parentElement!.getBoundingClientRect(),
+        const box = dates.closest('.event-box')!.getBoundingClientRect(),
           own = dates.getBoundingClientRect()
         return dates.scrollWidth <= dates.clientWidth && own.top >= box.top && own.bottom <= box.bottom
       }),
     ).toBe(true)
   await expect(page.getByRole('button', { name: /^HIST 2610 · Lecture 001 · / })).toHaveCount(2)
   await expect(page.getByRole('button', { name: /^HIST 2610 .*(Jan|May)/ })).toHaveCount(0)
-  const audit = async () => {
-    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
-    expect(results.violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([])
-  }
-  await audit()
+  await audit(page)
 
   await page.getByRole('button', { name: 'List', exact: true }).click()
   const row = (code: string) => page.locator('.agenda-row', { hasText: code })
@@ -443,13 +509,79 @@ test('meetings for part of the term show their dates side by side in each view',
   await expect(dialog.locator('.section-row')).toContainText(
     'Tue / Thu · 10:30 AM–12:30 PM · Mar 8 – May 7',
   )
-  await audit()
+  await audit(page)
   await page.keyboard.press('Escape')
 
   await page.setViewportSize({ width: 390, height: 844 })
   await page.reload()
   await expect(row('MATH 1100')).toContainText('Jan 11 – Mar 5')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+})
+test('short meetings show their time like full-term ones and name every detail', async ({ page }) => {
+  await partialTerm(page)
+  const short = page.getByRole('button', {
+    name: 'BIOL 1710 · Lecture 083 · Friday · 9:00–9:50 AM · Jan 11 – Mar 5 · GAB 105 · Instructor 083',
+  })
+  const full = page.getByRole('button', {
+    name: 'HIST 2610 · Lecture 001 · Monday · 9:00–9:50 AM · GAB 105 · Instructor 001',
+  })
+  for (const event of [short, full]) {
+    const shown = await event
+      .locator('.event-when > span')
+      .first()
+      .evaluate((time) => {
+        const box = time.closest('.event-box')!.getBoundingClientRect(),
+          own = time.getBoundingClientRect()
+        return {
+          text: time.textContent,
+          hidden: !!time.closest('.visually-hidden'),
+          whole: time.scrollWidth <= time.clientWidth,
+          inside: own.top >= box.top && own.bottom <= box.bottom && own.width > 30,
+        }
+      })
+    expect(shown).toEqual({ text: '9:00–9:50 AM', hidden: false, whole: true, inside: true })
+  }
+  // Dates either fit whole beside the time or stay out of view; they are never cut off.
+  const dates = await short.locator('.event-dates').evaluate((dates) => {
+    const row = dates.parentElement!.getBoundingClientRect(),
+      own = dates.getBoundingClientRect()
+    return own.bottom <= row.bottom ? 'beside' : own.top >= row.bottom ? 'out of view' : 'cut off'
+  })
+  expect(['beside', 'out of view']).toContain(dates)
+  await page.setViewportSize({ width: 1920, height: 1000 })
+  await expect
+    .poll(() =>
+      short.locator('.event-dates').evaluate((dates) => {
+        const row = dates.parentElement!.getBoundingClientRect()
+        return dates.getBoundingClientRect().bottom <= row.bottom
+      }),
+    )
+    .toBe(true)
+  // Every event's accessible name starts with its visible text and matches its tooltip.
+  const events = await page.locator('button.event').all()
+  expect(events).toHaveLength(8)
+  for (const event of events)
+    await expect(event).toHaveAccessibleName((await event.getAttribute('title'))!)
+  await audit(page)
+
+  // A long event in a narrow column wraps its time after the dash instead of cutting it off.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.reload()
+  await page.getByRole('button', { name: 'Week', exact: true }).click()
+  const long = page.getByRole('button', { name: /^CHEM 1410 · Lecture 084 · Wednesday · / })
+  const time = await long
+    .locator('.event-when > span')
+    .first()
+    .evaluate((time) => {
+      const box = time.closest('.event-box')!.getBoundingClientRect(),
+        own = time.getBoundingClientRect()
+      return {
+        text: time.textContent,
+        lines: Math.round(own.height / parseFloat(getComputedStyle(time).lineHeight)),
+        whole: time.scrollWidth <= time.clientWidth && own.bottom <= box.bottom,
+      }
+    })
+  expect(time).toEqual({ text: '10:40\u00a0AM–1:30\u00a0PM', lines: 2, whole: true })
 })
 test('comparisons, registration lists and exports carry part-of-term dates', async ({ page }) => {
   await partialTerm(page)
@@ -484,7 +616,9 @@ test('a variable-credit course shows its range and turns the plan total into one
   await expect(summary).toHaveText(/^4 courses · 13 credits · \d class days$/)
   await page.getByLabel('Find courses').fill('PHYS 1710')
   await expect(page.locator('.course-row', { hasText: 'PHYS 1710' })).toContainText('3–4 credits')
-  await page.getByRole('button', { name: /Inspect PHYS 1710/ }).click()
+  const row = courseRow(page, 'PHYS 1710', 'Mechanics')
+  await expect(row).toHaveAccessibleName('PHYS 1710 Mechanics 3–4 credits · 2 open sections')
+  await row.click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.locator('.drawer-title p')).toHaveText(
     '3–4 credits · 2 options · Synthetic catalog',

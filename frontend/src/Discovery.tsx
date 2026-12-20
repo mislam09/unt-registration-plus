@@ -59,7 +59,12 @@ function FilterDialog({
         <div className="dialog-body form-grid">
           <label>
             Subject
-            <input placeholder="CSCE" pattern="[A-Za-z]{2,8}" {...field('subject')} />
+            <input
+              placeholder="Any subject"
+              pattern="[A-Za-z]{2,8}"
+              title="Letters only, such as CSCE"
+              {...field('subject')}
+            />
           </label>
           <label>
             Credits
@@ -67,7 +72,7 @@ function FilterDialog({
           </label>
           <label>
             Instructor
-            <input placeholder="Name" maxLength={80} {...field('instructor')} />
+            <input placeholder="Any instructor" maxLength={80} {...field('instructor')} />
           </label>
           <label>
             Availability
@@ -274,11 +279,7 @@ export function Discovery({
               data-course={c.code}
               key={c.code}
             >
-              <button
-                className="course-link"
-                aria-label={'Inspect ' + c.code + ' ' + c.title}
-                onClick={() => open(c)}
-              >
+              <button className="course-link" onClick={() => open(c)}>
                 <strong>
                   {index >= 0 && <i />}
                   {c.code}

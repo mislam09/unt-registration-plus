@@ -246,7 +246,7 @@ function Planner({
               </h1>
               <p>
                 {codes.length} {codes.length === 1 ? 'course' : 'courses'}
-                {courses.length === codes.length && credits && ' · ' + credits}
+                {codes.length > 0 && courses.length === codes.length && credits && ' · ' + credits}
                 {plan && ' · ' + plan.days + ' class ' + (plan.days === 1 ? 'day' : 'days')}
               </p>
             </div>
@@ -341,7 +341,9 @@ function Planner({
                     result.retry()
                   }}
                 />
-                <button onClick={() => setDialog('reset')}>Clear saved selections</button>
+                <button className="text" onClick={() => setDialog('reset')}>
+                  Clear saved selections
+                </button>
               </div>
             ) : pending ? (
               <div className="empty" role="status">

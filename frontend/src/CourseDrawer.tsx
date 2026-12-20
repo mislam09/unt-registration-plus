@@ -6,7 +6,7 @@ import type { Workspace } from './state'
 import { changeSection, toggleCourse } from './state'
 import { creditText } from './credits'
 import { Failure, Modal, useResource } from './ui'
-import { times, instructorNames, locations, seatSummary } from './Week'
+import { times, instructorNames, knownMode, locations, seatSummary } from './Week'
 
 function Distribution({ records }: { records: History[] }) {
   const periods = [...new Set(records.map((r) => r.period))]
@@ -194,12 +194,27 @@ export function CourseDrawer({
                     <span>#{id}</span>
                     <strong className={s.status === 'Open' ? 'open' : ''}>{seatSummary(s)}</strong>
                   </div>
-                  {(selected.includes(id) || (filtered && c.matches.includes(id))) && (
+                  {(selected.includes(id) ||
+                    pinned ||
+                    excluded ||
+                    (filtered && c.matches.includes(id))) && (
                     <div className="match">
                       {selected.includes(id) && (
                         <span>
                           <Check />
                           In this schedule
+                        </span>
+                      )}
+                      {pinned && (
+                        <span>
+                          <Pin />
+                          Pinned
+                        </span>
+                      )}
+                      {excluded && (
+                        <span className="excluded">
+                          <X />
+                          Excluded
                         </span>
                       )}
                       {filtered && c.matches.includes(id) && <span>Search match</span>}
@@ -209,7 +224,9 @@ export function CourseDrawer({
                   <div className="fact">
                     <MapPin />
                     {locations(s)}
-                    {s.meetings.length > 0 ? ' · ' + s.mode : ''}
+                    {s.meetings.length > 0
+                      ? ' · ' + (knownMode(s) || 'Instruction mode unconfirmed')
+                      : ''}
                   </div>
                   <div className="fact">
                     <UsersRound />
@@ -244,7 +261,7 @@ export function CourseDrawer({
                       onClick={() => update(changeSection(ws, c, id, 'pinned'))}
                     >
                       <Pin />
-                      {pinned ? 'Pinned' : 'Pin'}
+                      Pin
                     </button>
                     <button
                       aria-pressed={excluded}
@@ -253,7 +270,7 @@ export function CourseDrawer({
                       onClick={() => update(changeSection(ws, c, id, 'excluded'))}
                     >
                       <X />
-                      {excluded ? 'Excluded' : 'Exclude'}
+                      Exclude
                     </button>
                   </div>
                 </section>

@@ -105,26 +105,27 @@ export function PreferencesDialog({
               </button>
             </div>
           ))}
-          <div className="block-input">
-            <select
-              aria-label="Unavailable day"
-              value={block.day}
-              onChange={(e) => setBlock({ ...block, day: +e.target.value })}
-            >
-              {days.map((d, i) => (
-                <option key={d} value={i + 1}>
-                  {d.slice(0, 3)}
-                </option>
-              ))}
-            </select>
+          <fieldset className="block-input">
+            <legend className="visually-hidden">Add an unavailable time</legend>
+            <label>
+              Day
+              <select value={block.day} onChange={(e) => setBlock({ ...block, day: +e.target.value })}>
+                {days.map((d, i) => (
+                  <option key={d} value={i + 1}>
+                    {d.slice(0, 3)}
+                  </option>
+                ))}
+              </select>
+            </label>
             {(['start', 'end'] as const).map((k) => (
-              <input
-                type="time"
-                key={k}
-                aria-label={'Block ' + k}
-                value={timeValue(block[k])}
-                onChange={(e) => setBlock({ ...block, [k]: toMinutes(e.target.value) })}
-              />
+              <label key={k}>
+                {k === 'start' ? 'From' : 'Until'}
+                <input
+                  type="time"
+                  value={timeValue(block[k])}
+                  onChange={(e) => setBlock({ ...block, [k]: toMinutes(e.target.value) })}
+                />
+              </label>
             ))}
             <button
               type="button"
@@ -141,7 +142,7 @@ export function PreferencesDialog({
               <Plus />
               Add
             </button>
-          </div>
+          </fieldset>
           {!(block.start < block.end) && (
             <p className="warning">End time must be later than start time.</p>
           )}

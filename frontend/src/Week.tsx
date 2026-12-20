@@ -1,6 +1,7 @@
-import { CalendarDays, CircleAlert, Clock3, MapPin } from 'lucide-react'
+import { CalendarDays, CalendarRange, CircleAlert, Clock3, MapPin } from 'lucide-react'
+import type { CSSProperties, ReactNode } from 'react'
 import { clock, days, layout, partialDates, range, sectionDates } from './calendar'
-import type { Choice } from './calendar'
+import type { Choice, Positioned } from './calendar'
 import type { Block, Course, Section, Term } from '../../shared/model'
 
 export function times(s: Section, term: Term) {
@@ -17,13 +18,18 @@ export function instructorNames(s: Section) {
   return s.instructors.map((i) => i.name).join(', ') || 'Instructor to be announced'
 }
 
+/** The instruction mode, or '' when the listing did not confirm it. */
+export function knownMode(s: Section) {
+  return s.mode === 'Unconfirmed' ? '' : s.mode
+}
+
 export function locations(s: Section) {
   const places = [
     ...new Set(s.meetings.map((m) => [m.room, m.campus].filter(Boolean).join(' · ')).filter(Boolean)),
   ].join(', ')
   if (places) return places
   if (s.timing === 'async' || /online|internet|web|remote/i.test(s.mode)) return s.mode
-  return (s.mode ? s.mode + ' · ' : '') + 'Location to be announced'
+  return (knownMode(s) ? s.mode + ' · ' : '') + 'Location to be announced'
 }
 
 /** Seat status for sections a student could not simply enroll in. Text, not just color. */
@@ -77,6 +83,106 @@ export function Agenda({
         </button>
       ))}
     </div>
+  )
+}
+
+const hidden = (text: string) => <span className="visually-hidden">{text}</span>
+
+/**
+ * One meeting in the week grid. Its accessible name comes from its content, which keeps every
+ * detail as visually hidden text when the event is too short to show it, so the visible text is
+ * always part of the name.
+ */
+function Event({
+  event: e,
+  choice: { course, section: s, color },
+  day,
+  term,
+  style,
+  open,
+}: {
+  event: Positioned
+  choice: Choice
+  day: string
+  term: Term
+  style: CSSProperties
+  open: (c: Course) => void
+}) {
+  const length = e.end - e.start
+  const when = e.meeting ? partialDates(e.meeting, term) : ''
+  const place = e.meeting?.room || knownMode(s)
+  const flagged = s.status === 'Closed' || s.status === 'Waitlist'
+  // Part-of-term dates take their own line when they do not fit beside the time.
+  const extra = when ? 25 : 0
+  // From 45 minutes the time has a line, as a single line below 70 and free to wrap once
+  // every other line fits.
+  const layout = length < 70 ? ' single' : length >= 125 + extra ? ' wraps' : ''
+  const abbreviation = ['Lecture', 'Section'].includes(s.component)
+    ? ''
+    : s.component === 'Recitation'
+      ? 'Rec'
+      : s.component
+  const detail = [
+    course.code,
+    s.component + ' ' + s.number,
+    day,
+    range(e),
+    when,
+    place,
+    instructorNames(s),
+    flagged ? s.status : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const part = (shown: boolean, className: string, content: ReactNode) => (
+    <>
+      {hidden(' · ')}
+      <span className={shown ? className : 'visually-hidden'}>{content}</span>
+    </>
+  )
+  return (
+    <button className={'event c' + color} style={style} title={detail} onClick={() => open(course)}>
+      <span className={'event-box ' + s.status.toLowerCase()}>
+        <strong>
+          {course.code}
+          {abbreviation && <small aria-hidden="true"> {abbreviation}</small>}
+        </strong>
+        {hidden(' · ' + s.component + ' ' + s.number + ' · ' + day)}
+        {part(
+          length >= 45,
+          'event-when' + layout,
+          <>
+            {/* Wrapped times break after the dash, never inside "10:40 AM". */}
+            <span>{layout === ' wraps' ? range(e).replaceAll(' ', '\u00a0') : range(e)}</span>
+            {when && (
+              <>
+                {hidden(' · ')}
+                <span className="event-dates">
+                  <CalendarRange />
+                  {when}
+                </span>
+              </>
+            )}
+          </>,
+        )}
+        {place &&
+          part(
+            length >= 70 + extra,
+            'event-room',
+            <>
+              <MapPin />
+              {place}
+            </>,
+          )}
+        {part(length >= 100 + extra, '', instructorNames(s))}
+        {flagged && (
+          <>
+            {hidden(' · ')}
+            <StatusFlag section={s} />
+          </>
+        )}
+      </span>
+    </button>
   )
 }
 
@@ -142,53 +248,18 @@ export function Week({
                         <span>Busy</span>
                       </div>
                     )
-                  const { course, section: s, color } = e.choice
-                  const when = e.meeting ? partialDates(e.meeting, term) : ''
-                  // Dates take the place of the time in short events, and push later lines down.
-                  const length = e.end - e.start,
-                    extra = when ? 25 : 0
-                  const detail = [
-                    course.code,
-                    s.component + ' ' + s.number,
-                    label,
-                    range(e),
-                    when,
-                    e.meeting?.room,
-                    instructorNames(s),
-                    s.status === 'Closed' || s.status === 'Waitlist' ? s.status : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')
                   return (
-                    <button
-                      className={'event c' + color}
+                    <Event
                       // Keyed by meeting, not position, so a dialog opened from this event
                       // never returns focus to a different course's event after re-rendering.
-                      key={s.classNumber + '-' + e.start}
+                      key={e.choice.section.classNumber + '-' + e.start}
+                      event={e}
+                      choice={e.choice}
+                      day={label}
+                      term={term}
                       style={position}
-                      title={detail}
-                      aria-label={detail}
-                      onClick={() => open(course)}
-                    >
-                      <span className={'event-box ' + s.status.toLowerCase()}>
-                        <strong>
-                          {course.code}
-                          {s.component !== 'Lecture' && (
-                            <small> {s.component === 'Recitation' ? 'Rec' : s.component}</small>
-                          )}
-                        </strong>
-                        <StatusFlag section={s} />
-                        {length >= 45 + extra && <span>{range(e)}</span>}
-                        {when && length >= 45 && <span className="event-dates">{when}</span>}
-                        {length >= 70 + extra && (
-                          <span className="event-room">
-                            <MapPin />
-                            {e.meeting?.room || s.mode}
-                          </span>
-                        )}
-                        {length >= 100 + extra && <span>{instructorNames(s)}</span>}
-                      </span>
-                    </button>
+                      open={open}
+                    />
                   )
                 })}
               </div>

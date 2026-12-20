@@ -135,7 +135,7 @@ test('reuses the planner tab and drops pins for a removed listing', async () => 
   const opened = context.waitForEvent('page')
   await page.getByRole('button', { name: 'Open planner' }).click()
   const planner = await opened
-  await planner.getByRole('button', { name: /Inspect CSCE 1030/ }).click()
+  await planner.getByRole('button', { name: /^CSCE 1030 COMPUTER SCIENCE I / }).click()
   await planner.getByRole('dialog').getByRole('button', { name: 'Pin section 002' }).click()
   await planner.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
   await expect(planner.locator('.event')).toHaveCount(3)
@@ -252,7 +252,16 @@ test('keeps eight-week dates from the listing in the planner and its calendar ex
   const opened = context.waitForEvent('page')
   await page.getByRole('button', { name: 'Open planner' }).click()
   const planner = await opened
-  await planner.getByRole('button', { name: /Inspect CSCE 1030/ }).click()
+  const course = planner.getByRole('button', { name: /^CSCE 1030 COMPUTER SCIENCE I / })
+  await expect(course).toBeVisible()
+  // Extension pages default to a smaller system font, which the planner overrides.
+  expect(
+    await planner.evaluate(() => {
+      const body = getComputedStyle(document.body)
+      return [body.fontSize, body.fontFamily.split(',')[0]]
+    }),
+  ).toEqual(['14px', 'Inter'])
+  await course.click()
   const dialog = planner.getByRole('dialog')
   const row = (number: string) => dialog.locator('.section-row', { hasText: 'Section ' + number })
   await expect(row('081')).toContainText('Tue / Thu · 10:00–11:50 AM · Jan 11 – Mar 5')
@@ -333,7 +342,7 @@ test('signed-out public myUNT class search', async () => {
   await page.getByRole('button', { name: 'Open planner' }).click()
   const planner = await opened
   await expect(planner.getByLabel('Academic term')).toHaveValue(/^public-/)
-  await expect(planner.getByRole('button', { name: /Inspect CSCE 1030/ })).toBeVisible()
+  await expect(planner.getByRole('button', { name: /^CSCE 1030 Computer Science I /i })).toBeVisible()
   await expect(planner.locator('.event').first()).toBeVisible()
   await page.locator('a[id^="SSR_CLSRCH_F_WK_SSR_CMPNT_DESCR_"]').first().click()
   await expect(
