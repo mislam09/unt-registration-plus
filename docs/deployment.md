@@ -101,6 +101,9 @@ docker buildx build --platform linux/arm64,linux/amd64 -f ingestion/Dockerfile \
   Caddy access logging is off, so client addresses are not recorded.
 - Containers run read-only without Linux capabilities, except `NET_BIND_SERVICE` for Caddy.
   The application user cannot write to the database, and `planner_app` has a 5 s statement timeout.
+- The API waits at most 3 s to connect to the database and 10 s for each reply, so requests
+  return 503 when the database stops responding. Migrations have the same connection limit,
+  so startup fails instead of waiting.
 - Backups come from RDS automated backups. Take a manual snapshot before migrations.
 - Security updates for the host install through `unattended-upgrades`. The images build from
   base images pinned by digest, so rebuilding alone picks up no fixes. At least monthly and

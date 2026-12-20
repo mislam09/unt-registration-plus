@@ -2,20 +2,33 @@ package dev.untplanner;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.WebApplicationType;
+import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.NestedTestConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.time.Duration;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -38,11 +51,14 @@ class DatabaseTest {
                 .andExpect(jsonPath("$.status").value("up"));
     }
 
-    // The driver waits forever by default if something on port 1 accepts but never answers.
+    @Test
+    void pooledConnectionsStopWaitingOnStalledReads() {
+        assertThat(db.execute((ConnectionCallback<Integer>) Connection::getNetworkTimeout)).isEqualTo(10_000);
+    }
+
     @Nested
     @NestedTestConfiguration(NestedTestConfiguration.EnclosingConfiguration.OVERRIDE)
-    @SpringBootTest(properties = {
-            "spring.datasource.url=jdbc:postgresql://127.0.0.1:1/planner?connectTimeout=1&socketTimeout=1",
+    @SpringBootTest(properties = {"spring.datasource.url=jdbc:postgresql://127.0.0.1:1/planner",
             "spring.flyway.enabled=false"})
     @AutoConfigureMockMvc
     class Unreachable {
@@ -68,6 +84,56 @@ class DatabaseTest {
                 down.perform(request).andExpect(status().isServiceUnavailable())
                         .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                         .andExpect(jsonPath("$.detail").value(containsString("temporarily unavailable")));
+            }
+        }
+    }
+
+    // The listener completes connections but never answers, like a stalled database server.
+    @Nested
+    @NestedTestConfiguration(NestedTestConfiguration.EnclosingConfiguration.OVERRIDE)
+    @SpringBootTest(properties = "spring.flyway.enabled=false")
+    @AutoConfigureMockMvc
+    @Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    class Unresponsive {
+        static final ServerSocket silent = listen();
+        static final String url = "jdbc:postgresql://127.0.0.1:" + silent.getLocalPort() + "/planner";
+
+        @DynamicPropertySource
+        static void database(DynamicPropertyRegistry properties) {
+            properties.add("spring.datasource.url", () -> url);
+        }
+
+        @Autowired MockMvc down;
+
+        @Test
+        void healthReportsUnavailableWithinSeconds() throws Exception {
+            var started = System.nanoTime();
+            down.perform(get("/api/v1/health")).andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.status").value("unavailable"));
+            assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(10));
+        }
+
+        @Test
+        void catalogReadReturnsProblemDetails() throws Exception {
+            down.perform(get("/api/v1/terms")).andExpect(status().isServiceUnavailable())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.detail").value(containsString("temporarily unavailable")));
+        }
+
+        @Test
+        void startupFailsWhenMigrationsCannotConnect() {
+            var started = System.nanoTime();
+            var app = new SpringApplicationBuilder(PlannerApplication.class).web(WebApplicationType.NONE);
+            assertThatThrownBy(() -> app.run("--spring.datasource.url=" + url))
+                    .hasRootCauseInstanceOf(SQLException.class);
+            assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(20));
+        }
+
+        private static ServerSocket listen() {
+            try {
+                return new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
             }
         }
     }
