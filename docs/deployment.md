@@ -38,8 +38,16 @@ aws ec2 modify-instance-metadata-options --instance-id INSTANCE_ID --http-tokens
 ```
 
 Before each deployment `deploy.sh` tries to obtain a token, and metadata without one, from a
-container on the planner's network, and stops before migrating or replacing any container if
-either succeeds.
+container of the planner image on the planner's network, waiting up to 5 s for each answer,
+and stops before migrating or replacing any container if either succeeds. Only a failed
+connection, an HTTP error or no answer within 5 s counts as unreachable. If the image has no
+`curl`, or `curl` fails in any other way, `deploy.sh` stops with `cannot run the instance
+metadata check`.
+
+`PLANNER_METADATA_URL` replaces the address that `deploy.sh` checks, so that the
+[local rehearsal](#local-rehearsal) can point it at a stand-in service, and the real service
+then goes unchecked. It is for rehearsals only; never set it on the instance. Whenever it is
+not empty, `deploy.sh` prints a warning that names it to standard error.
 
 ## First deployment
 
@@ -300,8 +308,12 @@ second run is refused and keeps the passwords. It runs `deploy.sh` with
 `PLANNER_DOMAIN=localhost` (Caddy’s local CA) on loopback ports 18443 and 18480
 (`VERIFY_HTTPS_PORT` and `VERIFY_HTTP_PORT`) and imports the demo as `planner_ingest` through
 `deploy.sh compose`. With `PLANNER_METADATA_URL` pointing at a stand-in metadata service on
-the Compose network, it checks that `deploy.sh` stops when a container can obtain a token or
-metadata without one, and deploys when both are refused. It then redeploys with
+the Compose network, it checks that `deploy.sh` stops when a container can obtain a token,
+including one that arrives after 3 s, or metadata without one, and that it deploys when both
+are refused and warns on standard error that `PLANNER_METADATA_URL` is set. It checks that
+`deploy.sh` stops with `cannot run the instance metadata check` for a copy of the planner
+image without `curl` and when the stand-in closes connections without answering, and that
+the revision it built keeps running. It then redeploys with
 `--revision` a copy of the planner image that lacks the migrate label, starts the web server
 for any argument and selects migrate mode on its command line, as images from before the
 `migrate` command do, requires `deploy.sh` to skip the migration step and finish within five
@@ -329,6 +341,6 @@ of 30, that spoofed public and private `X-Forwarded-For` values do not reset the
 a client in another container on the Compose network, connecting to Caddy over IPv4, still
 gets 200 and so has its own limit, that the browser headers appear once each on 200, 404,
 Tomcat's own 400, 429 and Caddy's own 413 responses, and that the planner page keeps the
-planner's policy. It removes the project, its volumes and the copied image on exit. ECR
+planner's policy. It removes the project, its volumes and the copied images on exit. ECR
 login, real SSM access, the real instance metadata service and IPv6 client addresses are not
 covered.

@@ -278,9 +278,9 @@ catalog, historical grades and listings that students save from public myUNT pag
 - **Deployment configuration.** TLS-only PostgreSQL, least-privilege database roles
   created and rotated without sending their passwords to the server, HTTPS through Caddy,
   imports with the deployed settings, refusing to deploy while containers can reach an
-  instance metadata service, and redeploying through `--revision`, the rollback command,
-  without rebuilding, both the revision just built and an image without the `migrate`
-  command, which runs Flyway's migrate at startup as the read-only role.
+  instance metadata service or cannot check it, and redeploying through `--revision`, the
+  rollback command, without rebuilding, both the revision just built and an image without
+  the `migrate` command, which runs Flyway's migrate at startup as the read-only role.
   `infrastructure/aws/verify-local.sh` rehearses these on one machine. A failed migration
   run applies none of its pending migrations, leaves Flyway's history writable only by its
   owner and reports its own error even when a revocation fails: `SchemaMigrationTest` in

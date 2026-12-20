@@ -102,13 +102,35 @@ fi
 # The instance role can read the database passwords in SSM, the owner's included, so
 # containers must not reach the instance metadata service for its credentials. With IMDSv2
 # required and a hop limit of 1, token responses expire before they reach a container and
-# requests without a token are refused. Off EC2 nothing answers. PLANNER_METADATA_URL names
-# another endpoint to probe.
-metadata=${PLANNER_METADATA_URL:-http://169.254.169.254}
-probe='if curl -fs -m 2 -o /dev/null -X PUT -H "X-aws-ec2-metadata-token-ttl-seconds: 60" "$1/latest/api/token" ||
-  curl -fs -m 2 -o /dev/null "$1/latest/meta-data/"; then echo reachable; else echo unreachable; fi'
-reach=$(compose run --rm --no-deps -T --entrypoint sh app -c "$probe" sh "$metadata" </dev/null) ||
-  fail "cannot run the instance metadata check"
+# requests without a token are refused. Off EC2 nothing answers. Only a failed connection
+# (curl exit 7), an HTTP error (22) or no answer within 5 s (28) counts as unreachable; the
+# probe exits 3 without curl and 4 after any other curl failure.
+# PLANNER_METADATA_URL replaces the address for the local rehearsal.
+metadata=http://169.254.169.254
+if [ -n "${PLANNER_METADATA_URL:-}" ]; then
+  metadata=$PLANNER_METADATA_URL
+  echo "deploy: warning: checking PLANNER_METADATA_URL=$metadata instead of the instance metadata service; set it only for rehearsals" >&2
+fi
+probe='command -v curl >/dev/null || exit 3
+try() {
+  status=0
+  curl -fs -m 5 -o /dev/null "$@" || status=$?
+  case $status in
+  0) echo reachable && exit 0 ;;
+  7 | 22 | 28) ;;
+  *) echo "curl exited with $status for $1" >&2 && exit 4 ;;
+  esac
+}
+try "$1/latest/api/token" -X PUT -H "X-aws-ec2-metadata-token-ttl-seconds: 60"
+try "$1/latest/meta-data/"
+echo unreachable'
+status=0
+reach=$(compose run --rm --no-deps -T --entrypoint sh app -c "$probe" sh "$metadata" </dev/null) || status=$?
+case $status in
+0) ;;
+3) fail "cannot run the instance metadata check: $PLANNER_IMAGE has no curl" ;;
+*) fail "cannot run the instance metadata check" ;;
+esac
 [ "$reach" = unreachable ] ||
   fail "containers can reach the instance metadata service at $metadata; require IMDSv2 with a hop limit of 1 (docs/deployment.md)"
 # Images built before the migrate command ignore the argument and start the web server, so

@@ -25,7 +25,7 @@ export COMPOSE_FILE="$here/compose.yaml:$work/db.yaml"
 export PLANNER_ENV_FILE="$work/verify.env" PLANNER_STATE_FILE="$work/deployed"
 https_port=${VERIFY_HTTPS_PORT:-18443}
 ca_name=$revision-ca.pem
-unlabelled=$COMPOSE_PROJECT_NAME-unlabelled
+unlabelled=$COMPOSE_PROJECT_NAME-unlabelled nocurl=$COMPOSE_PROJECT_NAME-nocurl
 
 # Through deploy.sh, so every Compose call resolves the SSM passwords the way operators do.
 compose() { "$here/deploy.sh" compose "$@"; }
@@ -34,6 +34,7 @@ cleanup() {
   [ "$status" -eq 0 ] || compose logs --tail 30 app proxy >&2 2>/dev/null || true
   compose --profile tools down -v --remove-orphans >/dev/null 2>&1 || true
   docker image rm "unt-planner-app:$unlabelled" "unt-planner-ingest:$unlabelled" \
+    "unt-planner-app:$nocurl" "unt-planner-ingest:$nocurl" \
     "unt-planner-app:$revision" "unt-planner-ingest:$revision" >/dev/null 2>&1 || true
   rm -rf "$work" "certs/$ca_name"
   exit "$status"
@@ -123,7 +124,8 @@ mkdir -p "$work/tls" certs
 cp "$work/tls/ca.pem" "certs/$ca_name"
 
 # Stands in for an instance metadata service that containers can reach: /imdsv1 answers
-# without a token, /imdsv2 hands out tokens, and everything else is refused.
+# without a token, /imdsv2 hands out tokens, /slow hands them out after about 3 s, /broken
+# closes connections without answering, and everything else is refused.
 cat >"$work/metadata.caddy" <<'CADDY'
 :80 {
 	respond /imdsv1/latest/meta-data/ "ami-id" 200
@@ -132,7 +134,17 @@ cat >"$work/metadata.caddy" <<'CADDY'
 		path /imdsv2/latest/api/token
 	}
 	respond @token "token" 200
+	# Retrying a closed port for 3 s delays the error that handle_errors answers with a token.
+	handle /slow/latest/api/token {
+		reverse_proxy 127.0.0.1:9 {
+			lb_try_duration 3s
+		}
+	}
+	abort /broken/*
 	respond 401
+	handle_errors {
+		respond /slow/latest/api/token "token" 200
+	}
 }
 CADDY
 chmod 644 "$work/metadata.caddy"
@@ -232,7 +244,7 @@ echo "Importing the demo catalog as planner_ingest through deploy.sh compose"
 
 check "deploy.sh stops while containers reach instance metadata"
 compose up -d metadata >/dev/null 2>&1
-for endpoint in imdsv1 imdsv2; do
+for endpoint in imdsv1 imdsv2 slow; do
   if PLANNER_METADATA_URL=http://metadata/$endpoint ./deploy.sh --revision "$revision" \
     >"$work/metadata.log" 2>&1; then
     failed "deployed while $endpoint metadata was reachable"
@@ -241,7 +253,29 @@ for endpoint in imdsv1 imdsv2; do
     failed "unexpected deploy.sh output: $(tail -n 3 "$work/metadata.log")"
 done
 PLANNER_METADATA_URL=http://metadata/required ./deploy.sh --revision "$revision" \
-  >"$work/metadata.log" 2>&1 || failed "refused a service that requires tokens: $(tail -n 3 "$work/metadata.log")"
+  >"$work/metadata.log" 2>"$work/metadata.err" ||
+  failed "refused a service that requires tokens: $(tail -n 3 "$work/metadata.err")"
+grep -q '^deploy: warning: checking PLANNER_METADATA_URL=http://metadata/required instead' \
+  "$work/metadata.err" || failed "no warning about PLANNER_METADATA_URL on standard error"
+echo ok
+check "deploy.sh stops when it cannot run the metadata check"
+printf 'FROM unt-planner-app:%s\nUSER 0\nRUN rm /usr/bin/curl\nUSER 10001:10001\n' "$revision" |
+  docker build -q -t "unt-planner-app:$nocurl" - >/dev/null
+docker tag "unt-planner-ingest:$revision" "unt-planner-ingest:$nocurl"
+if ./deploy.sh --revision "$nocurl" >"$work/metadata.log" 2>&1; then
+  failed "deployed an image without curl"
+fi
+grep -q "cannot run the instance metadata check: unt-planner-app:$nocurl has no curl" "$work/metadata.log" ||
+  failed "unexpected deploy.sh output: $(tail -n 3 "$work/metadata.log")"
+if PLANNER_METADATA_URL=http://metadata/broken ./deploy.sh --revision "$revision" \
+  >"$work/metadata.log" 2>&1; then
+  failed "deployed although curl failed"
+fi
+grep -q 'curl exited with 52 for http://metadata/broken/latest/api/token' "$work/metadata.log" &&
+  grep -q 'cannot run the instance metadata check' "$work/metadata.log" ||
+  failed "unexpected deploy.sh output: $(tail -n 3 "$work/metadata.log")"
+[ "$(docker inspect --format '{{.Config.Image}}' "$(compose ps -q app)")" = "unt-planner-app:$revision" ] ||
+  failed "the deployed app changed"
 echo ok
 
 # Images built before the migrate command ignore their arguments, start the web server and
