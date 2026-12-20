@@ -25,6 +25,12 @@ browser / extension ──HTTPS──▶ EC2: Caddy :443 ──▶ planner :8080
 | IAM instance profile         | `AmazonSSMManagedInstanceCore`, which covers Session Manager and already allows `ssm:GetParameter` on every parameter. To limit reads to `parameter/unt-planner/*`, attach a copy of that policy without the parameter actions plus a grant scoped to that path. Add `AmazonEC2ContainerRegistryReadOnly` only when pulling images from ECR. |
 | DNS                          | An A record for the planner hostname pointing at the Elastic IP, and an AAAA record if the instance has an IPv6 address. Caddy needs them before it can obtain a certificate.                                                                                                                                                                |
 
+The planner runs as many searches at once as the container has processors, and at least
+two. Each client address may have fewer requests in flight than that, so a two-vCPU
+`t4g.small` runs two searches and admits one request per address at a time. The
+[API reference](api.md#generate-schedules) lists these limits and the variables that
+change them.
+
 ### Instance metadata
 
 The instance role can read the database passwords in SSM, the schema owner's included, so

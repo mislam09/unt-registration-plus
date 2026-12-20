@@ -298,9 +298,11 @@ tests that each entry names.
   rules, the documented weights, bound totals, truncation and explanations, and
   `PartTermTest` covers conflicts by date, scores weighted by each weekday's dates, which
   other sections' date ranges leave unchanged, and spans taken from meeting dates.
-  `ScheduleApiTest`, `ClientLimitsTest`, `ForwardedClientTest`, `DefaultLimitsTest` and
-  `ConfiguredLimitsTest` cover request validation and rate limits. All run in
-  `./mvnw verify`.
+  `SearchLimitsTest` stops a crafted search that no bound prunes at its time limit.
+  `ScheduleApiTest`, `ClientLimitsTest`, `ForwardedClientTest`, `DefaultLimitsTest`,
+  `ConfiguredLimitsTest` and `SolverSlotsTest` cover request validation, rate limits,
+  charges for search time, solver slots and the startup checks on their settings. All run
+  in `./mvnw verify`.
 - **Catalog import.** Snapshot validation, transactional replacement, replays, change
   counts, meeting dates and variable credits: `test_catalog.py` and `test_database.py` in
   `python -m pytest`.

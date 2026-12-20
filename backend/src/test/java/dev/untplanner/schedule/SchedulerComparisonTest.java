@@ -209,7 +209,7 @@ class SchedulerComparisonTest {
         int infeasible = 0, favorites = 0, linked = 0, changes = 0, longDays = 0;
         for (var c : cases()) {
             String label = c.tier() + " " + c.seed();
-            var full = Scheduler.baseline(c.courses(), c.prefs(), c.limit(), Long.MAX_VALUE);
+            var full = Scheduler.baseline(c.courses(), c.prefs(), c.limit(), Scheduler.Limits.NONE);
             var top = Scheduler.solve(c.courses(), c.prefs(), c.limit());
             assertThat(full.truncated()).as(label).isFalse();
             assertThat(top.truncated()).as(label).isFalse();
@@ -325,8 +325,8 @@ class SchedulerComparisonTest {
         for (int seed = 0; seed < 300; seed++) {
             var c = partTerm(seed);
             String label = "part-term " + seed;
-            var full = Scheduler.baseline(c.courses(), c.starts(), c.ends(), c.prefs(), c.limit(), Long.MAX_VALUE);
-            var top = Scheduler.solve(c.courses(), c.starts(), c.ends(), c.prefs(), c.limit(), Scheduler.MAX_NODES);
+            var full = Scheduler.baseline(c.courses(), c.starts(), c.ends(), c.prefs(), c.limit(), Scheduler.Limits.NONE);
+            var top = Scheduler.solve(c.courses(), c.starts(), c.ends(), c.prefs(), c.limit(), Scheduler.Limits.UNTIMED);
             assertThat(full.truncated()).as(label).isFalse();
             assertThat(top.truncated()).as(label).isFalse();
             assertThat(top.plans()).as(label).isEqualTo(full.plans());
@@ -383,7 +383,7 @@ class SchedulerComparisonTest {
         for (var c : cases) {
             var top = Scheduler.solve(c.courses(), c.prefs(), c.limit());
             boolean rerun = top.truncated() && !c.profile().equals("gaps");
-            var exact = rerun ? Scheduler.solve(c.courses(), c.prefs(), c.limit(), Long.MAX_VALUE) : top;
+            var exact = rerun ? Scheduler.solve(c.courses(), c.prefs(), c.limit(), Scheduler.Limits.NONE) : top;
             assertThat(exact.plans().isEmpty()).isEqualTo(top.plans().isEmpty());
             lines.add(String.join(",", c.tier().replace('x', ','), c.profile(), String.valueOf(c.seed()),
                     String.valueOf(c.courses().stream().mapToInt(x -> x.options().size()).sum()),
@@ -406,7 +406,7 @@ class SchedulerComparisonTest {
                 int index = (i + j) & 1;
                 if (index == 0 && !baseline) continue;
                 long start = System.nanoTime();
-                var result = index == 0 ? Scheduler.baseline(c.courses(), c.prefs(), c.limit(), Long.MAX_VALUE)
+                var result = index == 0 ? Scheduler.baseline(c.courses(), c.prefs(), c.limit(), Scheduler.Limits.NONE)
                         : Scheduler.solve(c.courses(), c.prefs(), c.limit());
                 long elapsed = System.nanoTime() - start;
                 if (baseline) assertThat(result.truncated()).isFalse();

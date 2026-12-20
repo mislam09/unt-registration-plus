@@ -50,8 +50,8 @@ read-only transactions. Invalid parameters return `application/problem+json`, an
 unreachable database returns 503. The two schedule endpoints share one solver.
 `/schedules/generate` loads the requested offerings from the database.
 `/schedules/preview` builds anonymous courses from the request itself and reads no table.
-Request bodies are capped at 256 KiB, and per-client and global limits bound the solver's
-work.
+Request bodies are capped at 256 KiB. Per-client rate limits that charge for search time,
+solver slots sized to the processors and a time limit on each search bound the solver's work.
 
 **Planner.** The planner keeps each term's plan in `localStorage` and asks for new
 schedules as the plan changes. For a catalog term it calls the search, batch and generate
@@ -143,10 +143,12 @@ between them.
    its bound cannot beat the plans already kept. Bounds are weighted by period and weekday
    like the final score. Because no bound overestimates, pruning never discards one of the
    best plans.
-5. **Budget.** A request may try at most 1,000,000 options. When a search reaches that
-   budget, the response sets `truncated`, its plans are provisional, and an empty result
-   does not prove that no schedule exists. Requests are limited to ten courses and 480
-   eligible options.
+5. **Budget.** A request may try at most 1,000,000 options and complete at most 200,000
+   plans, because scoring a complete plan costs far more than trying an option. A time
+   limit, one second by default, also stops the search. When a search reaches any of these,
+   the response sets `truncated`, its plans are the best found so far and provisional, and
+   an empty result does not prove that no schedule exists. Requests are limited to ten
+   courses and 480 eligible options.
 6. **Explanations.** When no plan exists, the solver looks for a small set of courses that
    cannot be combined and says whether the travel buffer is the cause.
 

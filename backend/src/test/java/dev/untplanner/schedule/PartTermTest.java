@@ -77,7 +77,7 @@ class PartTermTest {
         var b = course("B", section("3", dated(1, 600, 660, 0, 55)));
         var plans = Scheduler.solve(List.of(a, b), defaults(), 5).plans();
         assertThat(plans).extracting(p -> p.classes().toString()).containsExactly("{A=[2], B=[3]}");
-        assertThat(plans).isEqualTo(Scheduler.baseline(List.of(a, b), defaults(), 5, Long.MAX_VALUE).plans());
+        assertThat(plans).isEqualTo(Scheduler.baseline(List.of(a, b), defaults(), 5, Scheduler.Limits.NONE).plans());
     }
 
     @Test

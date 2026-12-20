@@ -10,11 +10,12 @@ From `backend`, run the following on Java 21. It writes [scheduler.csv](schedule
 ```
 
 [SchedulerComparisonTest](../backend/src/test/java/dev/untplanner/schedule/SchedulerComparisonTest.java)
-compares the optimized solver with exhaustive enumeration, which has no node budget. Both
-share eligibility, time-conflict, meeting-date and scoring rules. The ordered plans, scores
-and `reasons` must match exactly. Without a report path the same comparison runs as an
-ordinary test. Every input is synthetic. The test generates the courses, sections and
-preferences from fixed seeds, so each run sees the same inputs.
+compares the optimized solver with exhaustive enumeration, which has no budget. Neither has
+a time limit in the comparison. Both share eligibility, time-conflict, meeting-date and
+scoring rules. The ordered plans, scores and `reasons` must match exactly. Without a report
+path the same comparison runs as an ordinary test. Every input is synthetic. The test
+generates the courses, sections and preferences from fixed seeds, so each run sees the same
+inputs.
 
 - **Seeded**: the original 120 inputs, 3–6 courses with 3–5 options of two meetings each.
 - **Varied**: 120 inputs with 2–5 courses, linked lecture and lab bundles, sections that
@@ -89,11 +90,11 @@ The seeded tier needs 67,611 optimized nodes, down from 88,546 in the CSV commit
 enumeration, by about 4 µs at the median. Enumeration of a 6 × 15 input took up to 4.4 s.
 The optimized solver finished every larger input in under 0.6 ms.
 
-`scalesTowardRequestLimits` runs only the optimized solver, with its 1,000,000-node budget,
-on 3, 4, 6, 8 and 10 courses with 5, 10, 20 and 40 options each, four profiles and five
-seeds. A truncated search is rerun without a budget to find the best penalty. Times are
-medians of five runs. With 20 inputs per row, a median falls between two inputs and is
-their mean.
+`scalesTowardRequestLimits` runs only the optimized solver, with its budgets of 1,000,000
+nodes and 200,000 completed plans but no time limit, on 3, 4, 6, 8 and 10 courses with 5,
+10, 20 and 40 options each, four profiles and five seeds. A truncated search is rerun
+without a budget to find the best penalty. Times are medians of five runs. With 20 inputs
+per row, a median falls between two inputs and is their mean.
 
 | Courses × options | Inputs | No schedule | Median nodes | Max nodes | Truncated | Median ms | Max ms |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

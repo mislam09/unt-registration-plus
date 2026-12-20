@@ -113,23 +113,42 @@ eligible option is named with the rules that removed its options. Otherwise the 
 reason names a small set of courses that cannot be combined. It blames the travel buffer
 only when those courses would fit without it. Each named course that also lost options to
 a rule gets another line, such as
-`ART 1300 also has options ruled out. Check unconfirmed times.` If `truncated` is true the
-1,000,000-node budget was reached. The returned plans are provisional and an empty result
-does not prove infeasibility. At most 480 eligible options are accepted. Missing offerings
-return 422.
+`ART 1300 also has options ruled out. Check unconfirmed times.`
 
-Each client address may send a burst of 60 scheduling requests, then one per 250 ms, with
-at most three in flight. The burst leaves room for students behind one campus address. IPv6
-addresses in the same /64 network count as one client. Both scheduling endpoints share
-these limits. At most four solver requests run at once across all clients, so with the
-default limits one address cannot hold every solver slot. A request over either limit
-returns 429 with a `Retry-After` header in seconds. The API keeps request rates for the
-4,096 most recently seen clients and counts every request in flight, in memory only, and
-does not log addresses. Behind a proxy on a loopback or private address, the client address
-comes from `X-Forwarded-For`. The header is ignored from other peers. The properties
-`planner.schedule.client-burst`, `planner.schedule.client-interval` (for example `250ms`),
-`planner.schedule.client-concurrency` and `planner.schedule.tracked-clients`, or the
-matching `PLANNER_SCHEDULE_*` environment variables, change the per-client limits.
+A search stops early after trying 1,000,000 options, after completing 200,000 plans, which
+cost far more to score, or when its time limit has passed. The limit is one second by
+default and counts from the start of the search. The clock is read after every 1,024 tried
+options, so a search can run a few milliseconds past it. In the
+[measurements](../benchmarks/README.md#schedule-search), synthetic searches that are not
+crafted to defeat the bounds took at most a fifth of the limit, even with the whole node
+budget. A stopped search sets `truncated` and returns the best plans found so far. They are
+provisional, and an empty result does not prove infeasibility. At most 480 eligible options
+are accepted. Missing offerings return 422.
+
+Each client address may send a burst of 60 scheduling requests, then one per 250 ms. A
+request uses one of these, plus one more for each whole 50 ms its search ran, so expensive
+searches delay an address's later requests. The burst leaves room for students behind one
+campus address. IPv6 addresses in the same /64 network count as one client. Both scheduling
+endpoints share these limits. Searches run in solver slots shared by all clients, one per
+processor and at least two, and a request waits up to 200 ms for a free slot. One address
+may have fewer requests in flight than there are slots, three or one less than the slots if
+that is fewer, so it cannot hold every slot. A request over its address's limits, or still
+without a slot after the wait, returns 429 with a `Retry-After` header in seconds. The API
+keeps request rates for the 4,096 most recently seen clients and counts every request in
+flight, in memory only, and does not log addresses. Behind a proxy on a loopback or private
+address, the client address comes from `X-Forwarded-For`. The header is ignored from other
+peers.
+
+The properties `planner.schedule.client-burst`, `planner.schedule.client-interval` (for
+example `250ms`), `planner.schedule.client-concurrency` and
+`planner.schedule.tracked-clients` change the per-client limits, and
+`planner.schedule.token-solver-time` the search time charged as one more request.
+`planner.schedule.solver-slots`, `planner.schedule.slot-wait` and
+`planner.schedule.time-limit` change the solver slots, the wait for one and the time limit.
+The matching `PLANNER_SCHEDULE_*` environment variables, such as
+`PLANNER_SCHEDULE_SOLVER_SLOTS`, work too. The service does not start unless requests in
+flight per address are at least one and fewer than the solver slots, the time limit and the
+charged search time are positive, and the slot wait is not negative.
 
 ## Preview saved public listings
 

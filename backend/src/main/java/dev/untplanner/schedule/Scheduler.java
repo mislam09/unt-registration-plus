@@ -5,6 +5,7 @@ import dev.untplanner.catalog.Course;
 import dev.untplanner.catalog.Course.Meeting;
 import dev.untplanner.catalog.Course.Section;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.function.Function;
@@ -40,13 +41,27 @@ public final class Scheduler {
             .thenComparing(Meeting::campus, Comparator.nullsFirst(Comparator.naturalOrder()))
             .thenComparing(Meeting::starts, Comparator.nullsFirst(Comparator.naturalOrder()))
             .thenComparing(Meeting::ends, Comparator.nullsFirst(Comparator.naturalOrder()));
-    static final long MAX_NODES = 1_000_000;
+    static final long MAX_NODES = 1_000_000, MAX_PLANS = 200_000;
+    /** The clock is read when the node count is a multiple of this, which keeps the check cheap. */
+    static final int CLOCK_NODES = 1024;
     private static final int MAX_OPTIONS = 480;
     private static final int EXPLAIN_NODES = 10_000;
 
+    /**
+     * A search stops after {@code nodes} attempted options or {@code plans} completed plans, or
+     * once {@code nanos} have elapsed since it started. Each completed plan is scored, which
+     * costs far more than an attempted option, so plans have their own cap.
+     */
+    record Limits(long nodes, long plans, long nanos) {
+        /** The node and plan budgets without a time limit. */
+        static final Limits UNTIMED = new Limits(MAX_NODES, MAX_PLANS, Long.MAX_VALUE);
+        static final Limits NONE = new Limits(Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE);
+    }
+
     private final Preferences prefs;
     private final int limit;
-    private final long budget;
+    private final Limits limits;
+    private final long started = System.nanoTime();
     private final PriorityQueue<Plan> best = new PriorityQueue<>(ORDER.reversed());
     private final List<List<Option>> domains = new ArrayList<>();
     private final List<Set<String>> removed = new ArrayList<>();
@@ -65,47 +80,56 @@ public final class Scheduler {
     private long explored, completed, pruned;
     private boolean truncated;
 
-    private Scheduler(Preferences prefs, int limit, long budget) {
+    private Scheduler(Preferences prefs, int limit, Limits limits) {
         this.prefs = prefs;
         this.limit = limit;
-        this.budget = budget;
+        this.limits = limits;
     }
 
     /**
      * Ranks over the span from the earliest dated meeting to the latest, at least seven days long,
-     * or weekly if none is dated.
+     * or weekly if none is dated, within the node and plan budgets and without a time limit.
      */
     public static Result solve(List<Course> courses, Preferences prefs, int limit) {
         return solve(courses, null, null, prefs, limit);
     }
 
-    /** Ranks over the inclusive span from {@code starts} to {@code ends}, or as above if they are null. */
+    /**
+     * Ranks over the inclusive span from {@code starts} to {@code ends}, or as above if they are
+     * null, within the node and plan budgets and without a time limit.
+     */
     public static Result solve(List<Course> courses, LocalDate starts, LocalDate ends, Preferences prefs,
                                int limit) {
-        return solve(courses, starts, ends, prefs, limit, MAX_NODES);
+        return solve(courses, starts, ends, prefs, limit, Limits.UNTIMED);
     }
 
-    static Result solve(List<Course> courses, Preferences prefs, int limit, long budget) {
-        return solve(courses, null, null, prefs, limit, budget);
+    /** As above, and also stops once {@code timeLimit} has elapsed since the call. */
+    public static Result solve(List<Course> courses, LocalDate starts, LocalDate ends, Preferences prefs,
+                               int limit, Duration timeLimit) {
+        return solve(courses, starts, ends, prefs, limit, new Limits(MAX_NODES, MAX_PLANS, timeLimit.toNanos()));
+    }
+
+    static Result solve(List<Course> courses, Preferences prefs, int limit, Limits limits) {
+        return solve(courses, null, null, prefs, limit, limits);
     }
 
     static Result solve(List<Course> courses, LocalDate starts, LocalDate ends, Preferences prefs, int limit,
-                        long budget) {
-        return run(courses, starts, ends, prefs, limit, true, budget);
+                        Limits limits) {
+        return run(courses, starts, ends, prefs, limit, true, limits);
     }
 
-    static Result baseline(List<Course> courses, Preferences prefs, int limit, long budget) {
-        return baseline(courses, null, null, prefs, limit, budget);
+    static Result baseline(List<Course> courses, Preferences prefs, int limit, Limits limits) {
+        return baseline(courses, null, null, prefs, limit, limits);
     }
 
     static Result baseline(List<Course> courses, LocalDate starts, LocalDate ends, Preferences prefs, int limit,
-                           long budget) {
-        return run(courses, starts, ends, prefs, limit, false, budget);
+                           Limits limits) {
+        return run(courses, starts, ends, prefs, limit, false, limits);
     }
 
     private static Result run(List<Course> courses, LocalDate starts, LocalDate ends, Preferences prefs,
-                              int limit, boolean optimized, long budget) {
-        var search = new Scheduler(prefs, limit, budget);
+                              int limit, boolean optimized, Limits limits) {
+        var search = new Scheduler(prefs, limit, limits);
         search.prepare(courses, starts, ends);
         if (search.reasons.isEmpty()) {
             if (optimized) {
@@ -307,7 +331,7 @@ public final class Scheduler {
 
     private void visit(int level, BitSet blocked, long bound) {
         if (level == domains.size()) {
-            offerMembers();
+            if (!finished()) offerMembers();
             return;
         }
         boolean tracked = prefs.fewerDays() || prefs.fewerTransfers() || prefs.shorterDays();
@@ -400,8 +424,11 @@ public final class Scheduler {
         return false;
     }
 
+    /** Counts an attempted option, or returns true once the search has to stop. */
     private boolean exhausted() {
-        if (explored == budget) {
+        if (truncated) return true;
+        if (explored == limits.nodes()
+                || explored % CLOCK_NODES == 0 && System.nanoTime() - started > limits.nanos()) {
             truncated = true;
             return true;
         }
@@ -409,8 +436,15 @@ public final class Scheduler {
         return false;
     }
 
+    /** Returns true, ending the search, if another completed plan would exceed the plan cap. */
+    private boolean finished() {
+        if (completed >= limits.plans()) truncated = true;
+        return truncated;
+    }
+
     private void enumerate(int level) {
         if (level == domains.size()) {
+            if (finished()) return;
             for (int i = 0; i < chosen.size(); i++) {
                 for (int j = 0; j < i; j++) {
                     if (overlap(chosen.get(i), chosen.get(j), prefs.travelMinutes())) return;

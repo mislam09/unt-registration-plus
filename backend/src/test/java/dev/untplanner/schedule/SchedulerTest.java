@@ -111,7 +111,7 @@ class SchedulerTest {
         var r = course("R",section("1",new Meeting(1,600,657,"B",null)),section("2",new Meeting(1,620,680,"A",null)));
         var prefs = new Preferences(0,0,1440,true,true,false,true,false,Set.of(),Set.of(),Set.of(),List.of());
         var plans = Scheduler.solve(List.of(p,q,r),prefs,1).plans();
-        assertThat(plans).isEqualTo(Scheduler.baseline(List.of(p,q,r),prefs,1,Long.MAX_VALUE).plans());
+        assertThat(plans).isEqualTo(Scheduler.baseline(List.of(p,q,r),prefs,1,Scheduler.Limits.NONE).plans());
         assertThat(plans.getFirst().classes().get("R")).containsExactly("2");
         assertThat(plans.getFirst().penalty()).isEqualTo(85);
     }
@@ -185,10 +185,20 @@ class SchedulerTest {
             }
             courses.add(course("C"+i,sections));
         }
-        var result = Scheduler.solve(courses,prefs,3);
+        var nodes = new Scheduler.Limits(Scheduler.MAX_NODES,Long.MAX_VALUE,Long.MAX_VALUE);
+        var result = Scheduler.solve(courses,prefs,3,nodes);
         assertThat(result.truncated()).isTrue();
         assertThat(result.explored()).isEqualTo(Scheduler.MAX_NODES);
         assertThat(result.plans()).hasSize(3);
+        // Nearly every option completes a plan, so the cap on scored plans ends the search sooner.
+        var capped = Scheduler.solve(courses,prefs,3);
+        assertThat(capped.truncated()).isTrue();
+        assertThat(capped.completed()).isEqualTo(Scheduler.MAX_PLANS);
+        assertThat(capped.explored()).isLessThan(Scheduler.MAX_NODES / 2);
+        assertThat(capped.plans()).hasSize(3);
+        var enumerated = Scheduler.baseline(courses,prefs,3,new Scheduler.Limits(Long.MAX_VALUE,1000,Long.MAX_VALUE));
+        assertThat(enumerated.truncated()).isTrue();
+        assertThat(enumerated.completed()).isEqualTo(1000);
     }
 
     @Test
@@ -210,7 +220,7 @@ class SchedulerTest {
         var plans = Scheduler.solve(List.of(b,a),none(),5).plans();
         assertThat(plans).extracting(p -> p.classes().toString()).containsExactly(
                 "{A=[100], B=[11]}","{A=[100], B=[2]}","{A=[10], B=[11]}","{A=[10], B=[2]}","{A=[9], B=[11]}");
-        assertThat(plans).isEqualTo(Scheduler.baseline(List.of(b,a),none(),5,Long.MAX_VALUE).plans());
+        assertThat(plans).isEqualTo(Scheduler.baseline(List.of(b,a),none(),5,Scheduler.Limits.NONE).plans());
     }
 
     @Test

@@ -17,7 +17,9 @@ import static dev.untplanner.schedule.SchedulerTest.*;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest(classes = ScheduleController.class, webEnvironment = SpringBootTest.WebEnvironment.NONE)
+/** Fixes four solver slots, as on a four-processor host. Every other limit keeps its default. */
+@SpringBootTest(classes = ScheduleController.class, webEnvironment = SpringBootTest.WebEnvironment.NONE,
+        properties = "planner.schedule.solver-slots=4")
 class DefaultLimitsTest {
     @MockitoBean Offerings offerings;
     @Autowired ScheduleController controller;

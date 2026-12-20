@@ -64,6 +64,13 @@ final class ClientLimits {
         return 0;
     }
 
+    /** Takes further tokens from the client's bucket, which may leave it owing more than its burst. */
+    synchronized void charge(String client, long tokens) {
+        if (tokens <= 0) return;
+        long now = clock.getAsLong();
+        due.compute(client, (key, last) -> (last != null && last - now > 0 ? last : now) + tokens * interval);
+    }
+
     synchronized void release(String client) {
         active.computeIfPresent(client, (key, n) -> n > 1 ? n - 1 : null);
     }

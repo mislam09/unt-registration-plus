@@ -14,25 +14,50 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 @RestController
 @RequestMapping("/api/v1/schedules")
 class ScheduleController {
     private final Offerings offerings;
-    private final Semaphore slots = new Semaphore(4);
+    private final Semaphore slots;
     private final ClientLimits clients;
+    private final long slotWait, tokenTime;
+    private final Duration timeLimit;
 
     /**
-     * The burst leaves room for students behind one campus address, and the default number in
-     * flight stays below the solver slots so that one address cannot hold all of them.
+     * The burst leaves room for students behind one campus address. Solver slots default to the
+     * processor count, but at least two. One address may have fewer requests in flight than there
+     * are slots, so that it cannot hold all of them: by default three, or one less than the slots
+     * if that is fewer. Startup fails on settings that break this. A request costs one token from
+     * its address's bucket, plus one for each whole {@code token-solver-time} its search ran.
      */
     ScheduleController(Offerings offerings, @Value("${planner.schedule.client-burst:60}") int burst,
                        @Value("${planner.schedule.client-interval:250ms}") Duration interval,
-                       @Value("${planner.schedule.client-concurrency:3}") int concurrent,
-                       @Value("${planner.schedule.tracked-clients:4096}") int tracked) {
+                       @Value("${planner.schedule.client-concurrency:#{null}}") Integer concurrent,
+                       @Value("${planner.schedule.tracked-clients:4096}") int tracked,
+                       @Value("${planner.schedule.solver-slots:#{null}}") Integer solvers,
+                       @Value("${planner.schedule.slot-wait:200ms}") Duration slotWait,
+                       @Value("${planner.schedule.time-limit:1s}") Duration timeLimit,
+                       @Value("${planner.schedule.token-solver-time:50ms}") Duration tokenTime) {
+        int slotCount = solvers != null ? solvers : Math.max(2, Runtime.getRuntime().availableProcessors());
+        int perClient = concurrent != null ? concurrent : Math.min(3, slotCount - 1);
+        if (perClient < 1 || perClient >= slotCount) {
+            throw new IllegalArgumentException("planner.schedule.client-concurrency (" + perClient
+                    + ") must be at least 1 and below planner.schedule.solver-slots (" + slotCount + ")");
+        }
+        if (slotWait.isNegative()) throw new IllegalArgumentException("planner.schedule.slot-wait is negative");
+        if (!timeLimit.isPositive()) throw new IllegalArgumentException("planner.schedule.time-limit is not positive");
+        if (!tokenTime.isPositive()) {
+            throw new IllegalArgumentException("planner.schedule.token-solver-time is not positive");
+        }
         this.offerings = offerings;
-        clients = new ClientLimits(burst, interval.toNanos(), concurrent, tracked, System::nanoTime);
+        slots = new Semaphore(slotCount);
+        clients = new ClientLimits(burst, interval.toNanos(), perClient, tracked, System::nanoTime);
+        this.slotWait = slotWait.toNanos();
+        this.timeLimit = timeLimit;
+        this.tokenTime = tokenTime.toNanos();
     }
 
     record Request(@NotBlank @Size(max=64) String term,
@@ -62,13 +87,18 @@ class ScheduleController {
         long wait = clients.acquire(client);
         if (wait > 0) throw busy("Too many schedule requests from this address. Try again shortly.", wait);
         try {
-            if (!slots.tryAcquire()) throw busy("Scheduling is busy. Try again.", 1);
+            if (!acquireSlot()) throw busy("Scheduling is busy. Try again.", 1);
             try {
                 var term = load.get();
                 if (term.courses().size() != count) {
                     throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Course not offered in term");
                 }
-                return Scheduler.solve(term.courses(), term.starts(), term.ends(), prefs, limit);
+                long started = System.nanoTime();
+                try {
+                    return Scheduler.solve(term.courses(), term.starts(), term.ends(), prefs, limit, timeLimit);
+                } finally {
+                    clients.charge(client, (System.nanoTime() - started) / tokenTime);
+                }
             } catch (IllegalArgumentException error) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, error.getMessage());
             } finally {
@@ -76,6 +106,15 @@ class ScheduleController {
             }
         } finally {
             clients.release(client);
+        }
+    }
+
+    private boolean acquireSlot() {
+        try {
+            return slots.tryAcquire(slotWait, TimeUnit.NANOSECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
         }
     }
 

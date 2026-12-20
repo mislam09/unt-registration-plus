@@ -40,6 +40,31 @@ class ClientLimitsTest {
     }
 
     @Test
+    void chargesExtraTokensToTheClient() {
+        long[] now = {0};
+        var limits = new ClientLimits(3, SECOND, 5, 10, () -> now[0]);
+        assertThat(limits.acquire("a")).isZero();
+        limits.release("a");
+        limits.charge("a", 0);
+        assertThat(limits.acquire("a")).isZero();
+        limits.release("a");
+        limits.charge("a", 1);
+        assertThat(limits.acquire("a")).isEqualTo(1);
+        now[0] += SECOND;
+        assertThat(limits.acquire("a")).isZero();
+        limits.charge("a", 20);
+        assertThat(limits.acquire("a")).isEqualTo(21);
+        assertThat(limits.acquire("b")).isZero();
+        // A bucket forgotten or refilled since admission starts the charge from now.
+        now[0] += 100 * SECOND;
+        limits.charge("a", 4);
+        assertThat(limits.acquire("a")).isEqualTo(2);
+        limits.charge("new", 2);
+        assertThat(limits.acquire("new")).isZero();
+        assertThat(limits.acquire("new")).isEqualTo(1);
+    }
+
+    @Test
     void capsRequestsInFlightPerClient() {
         var limits = new ClientLimits(10, 1, 2, 10, () -> 0);
         assertThat(limits.acquire("a")).isZero();
@@ -95,7 +120,8 @@ class ClientLimitsTest {
 
     @Test
     void oneClientCannotHoldEverySolverSlot() throws Exception {
-        var controller = new ScheduleController(null, 30, Duration.ofMillis(250), 2, 4096);
+        var controller = new ScheduleController(null, 30, Duration.ofMillis(250), 2, 4096, 4, Duration.ofMillis(200),
+                Duration.ofSeconds(1), Duration.ofMillis(50));
         var release = new CountDownLatch(1);
         var started = new CountDownLatch(4);
         Supplier<Offerings.Term> slow = () -> {
