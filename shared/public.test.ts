@@ -38,7 +38,7 @@ it('filters only locally captured sections', () => {
   ])
 })
 
-const meetings = (...times: [number, number, number, string][]): Meeting[] =>
+const meetings = (...times: [number, number, number, string | null][]): Meeting[] =>
   times.map(([day, start, end, campus]) => ({ day, start, end, campus, room: null }))
 const section = (classNumber: string, mode: string, times: Meeting[]): Section => ({
   classNumber,
@@ -94,4 +94,19 @@ it.each<[Filters, string[]]>([
   ],
 ])('filters captured meetings like the catalog API: %o', (filters, classes) => {
   expect(filterLocal(sample, filters, 0).items.flatMap((c) => c.matches)).toEqual(classes)
+})
+const later = [
+  course('ZZ 1', [section('204', 'In person', meetings([1, 600, 650, 'Denton'], [3, 600, 650, null]))]),
+  course('ZZ 2', [section('202', 'Web', meetings([5, 900, 950, 'Frisco']))]),
+]
+it.each<[Filters, string[]]>([
+  [{ campus: 'Denton' }, []],
+  [{ day: '1', campus: 'Denton' }, []],
+  [{ campus: 'Frisco' }, ['202']],
+  [{ day: '1' }, ['204']],
+  [{ day: '3' }, ['204']],
+  [{ from: '600', to: '650' }, ['204']],
+  [{ to: '950' }, ['204', '202']],
+])('a meeting with an unknown campus fails only a campus filter: %o', (filters, classes) => {
+  expect(filterLocal(later, filters, 0).items.flatMap((c) => c.matches)).toEqual(classes)
 })

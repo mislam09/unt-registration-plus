@@ -24,8 +24,9 @@ are ignored. `q` matches part of a code, title or instructor name, or a whole cl
 number. `instructor` matches part of a name, while `subject`, `campus` and `mode` match
 whole values, all ignoring case. `day` keeps sections that meet on that day. `from` and
 `to` keep sections whose every meeting starts at or after `from` and ends at or before
-`to`. `campus` keeps sections whose every meeting is at that campus. Sections without
-meetings, such as asynchronous ones, never satisfy `day`, `from`, `to` or `campus`.
+`to`. `campus` keeps sections whose every meeting is at that campus, so a meeting with
+no recorded campus excludes its section. Sections without meetings, such as asynchronous
+ones, never satisfy `day`, `from`, `to` or `campus`.
 Use `offset` and `limit` (default 15, maximum 40). Invalid filters return 400.
 The `matches` array identifies sections satisfying every filter. All sections stay
 available for inspecting linked options. Each nested `options` array is an indivisible

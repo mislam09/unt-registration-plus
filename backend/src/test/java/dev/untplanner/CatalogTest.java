@@ -89,6 +89,15 @@ class CatalogTest {
     }
 
     @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {"campus=Denton|", "day=1&campus=Denton|", "campus=Frisco|202",
+            "day=1|204", "day=3|204", "from=600&to=650|204", "to=950|204 202"})
+    void meetingWithUnknownCampusFailsOnlyACampusFilter(String query, String classes) throws Exception {
+        http.perform(get(URI.create("/api/v1/courses?term=later&" + query))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].matches[*]").value(
+                        equalTo(classes == null ? List.of() : List.of(classes.split(" ")))));
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"credits=0", "credits=0e-20000", "credits=0E-16384", "credits=0E%2B5000"})
     void zeroCreditsInAnyNotationMatchNothing(String query) throws Exception {
         http.perform(get(URI.create("/api/v1/courses?term=fixture&" + query)))
