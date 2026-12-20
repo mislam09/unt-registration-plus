@@ -172,6 +172,63 @@ describe('public PeopleSoft pages', () => {
     own.textContent = span.textContent
     expect(dates('90005')).toEqual([[4, '2027-01-11', '2027-05-07']])
   })
+  it('leaves a component undated when the dates it borrows differ between rows', () => {
+    document.body.innerHTML = sessions
+    // Each row's only date field belongs to its first component, so a shared second component
+    // without a date field of its own borrows a different range in each row.
+    const lab = (row: number, own?: string) => {
+      const span = (name: string, value: string) =>
+        `<span id="SSR_CLSRCH_F_WK_SSR_${name}_2$${row}">${value}</span>`
+      document
+        .getElementById('SSR_CLS_DTLS_VW$0_row_' + row)!
+        .insertAdjacentHTML(
+          'beforeend',
+          `<td><a id="SSR_CLSRCH_F_WK_SSR_CMPNT_DESCR_2$295$$${row}">Section 101 - Class Nbr 92101</a>` +
+            span('MTG_SCHED_L', 'Friday 9:00AM to 9:50AM') +
+            span('MTG_LOC_LONG', 'GAB 105') +
+            (own ? span('MTG_DT_LONG', own) : '') +
+            '</td>',
+        )
+    }
+    const dates = () => {
+      const { capture, unread } = readOptions(document)
+      expect(unread).toBe(0)
+      if (!capture) return null
+      expect(capture.course.options).toHaveLength(3)
+      return capture.course.sections.map((s) => [
+        s.classNumber,
+        ...s.meetings.map((m) => m.starts + ' ' + m.ends),
+      ])
+    }
+    for (const row of [0, 1, 2]) lab(row)
+    const expected = [
+      ['92001', '2027-01-11 2027-05-07', '2027-01-11 2027-05-07'],
+      ['92101', 'null null'],
+      ['92081', '2027-01-11 2027-03-05', '2027-01-11 2027-03-05'],
+      ['92082', '2027-03-08 2027-05-07', '2027-03-08 2027-05-07'],
+    ]
+    expect(dates()).toEqual(expected)
+    // Row order does not decide the borrowed dates.
+    const body = document.querySelector('tbody')!
+    body.append(...[...body.children].reverse())
+    expect(dates()).toEqual([expected[3], expected[1], expected[2], expected[0]])
+    // The same borrowed range in every row is kept.
+    document.body.innerHTML = sessions.replaceAll(
+      /\d\d\/\d\d\/2027&nbsp;- \d\d\/\d\d\/2027/g,
+      '01/11/2027 - 05/07/2027',
+    )
+    for (const row of [0, 1, 2]) lab(row)
+    expect(dates()?.[1]).toEqual(['92101', '2027-01-11 2027-05-07'])
+    // A date field of its own in any row wins over borrowed dates; two that differ are inconsistent.
+    document.body.innerHTML = sessions
+    lab(0)
+    lab(1)
+    lab(2, '01/11/2027 - 03/05/2027')
+    expect(dates()?.[1]).toEqual(['92101', '2027-01-11 2027-03-05'])
+    document.getElementById('SSR_CLS_DTLS_VW$0_row_0')!.lastElementChild!.remove()
+    lab(0, '03/08/2027 - 05/07/2027')
+    expect(dates()).toBeNull()
+  })
   it('leaves unreadable dates or dates without the weekday unknown', () => {
     const dates = (raw: string, range: string) =>
       meetings(raw, 'GAB 105', range).map((m) => [m.day, m.starts, m.ends])

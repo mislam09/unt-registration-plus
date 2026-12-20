@@ -42,17 +42,25 @@ pattern repeated in another room or date range on the same campus is one meeting
 each room and spans each range.
 
 Each meeting keeps the date range the grid shows, such as 01/11/2027 - 03/05/2027 for a
-first eight-week session. A component without its own date field takes the row's date
-field when the row shows a single range. A field with one range per meeting pattern pairs
-them in order. Dates that cannot be read, or a range without the meeting's weekday, are
-left unknown. The planner shows a meeting's dates wherever its times appear unless they
-match the term's dates. A captured term runs from the earliest to the latest captured
-meeting date once every timed meeting has dates. Its calendar export then repeats each
-meeting through its own dates; until then, captured schedules export text only. Schedule
-generation still treats every meeting as weekly for the entire term, so sessions in
-different parts of the term that meet at the same time are reported as conflicts. Check
-short sessions, online requirements, campus changes and seat counts in the official
-listing. The adapter is not verified on authenticated pages.
+first eight-week session. A component reads its own date field first. A component without
+one borrows the row's date field when every date field in that row shows the same text, as
+when a row lists dates only beside its first component; otherwise it is left undated. A
+component listed in several rows keeps its own dates if any row shows them. If it only
+borrows and the borrowed dates differ between rows, its meetings are left undated, because
+those dates belong to the other components of each row. If a component's section number,
+times, rooms or own dates differ between rows, the course offers no save. A field with one
+range per meeting pattern pairs them in order. Dates that cannot be read, or a range
+without the meeting's weekday, are left unknown. The planner shows a meeting's dates
+wherever its times appear unless they match the term's dates. A captured term runs from
+the earliest to the latest captured meeting date once every timed meeting has dates. Its
+calendar export then repeats each meeting through its own dates; until then, captured
+schedules export text only. Meetings saved before meeting dates were captured have none
+until their listing is saved again from myUNT, and until then the captured term they
+belong to offers no calendar export. Schedule generation still treats every meeting as
+weekly for the entire term, so sessions in different parts of the term that meet at the
+same time are reported as conflicts. Check short sessions, online requirements, campus
+changes and seat counts in the official listing. The adapter is not verified on
+authenticated pages.
 
 ### Building directory
 
