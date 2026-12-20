@@ -1,7 +1,8 @@
+import calendar
 import itertools
 import re
 from collections import Counter
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Annotated, Literal, Self
 
@@ -17,6 +18,8 @@ from pydantic import (
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
 Identifier = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,64}$")]
 ClassNumber = Annotated[str, StringConstraints(pattern=r"^\d{1,8}$")]
+# Omitted when unset so snapshots without meeting dates keep their checksums.
+MeetingDate = Annotated[date | None, Field(strict=True, exclude_if=lambda v: v is None)]
 
 
 class Record(BaseModel):
@@ -56,6 +59,8 @@ class Meeting(Record):
     end: int = Field(gt=0, le=1440, strict=True)
     campus: Text | None = None
     room: Text | None = None
+    starts: MeetingDate = None
+    ends: MeetingDate = None
 
     @model_validator(mode="after")
     def check_interval(self) -> Self:
@@ -92,6 +97,14 @@ class Section(Record):
             raise ValueError(f"class {number}: timing disagrees with meeting list")
         if len({i.id for i in self.instructors}) != len(self.instructors):
             raise ValueError(f"class {number}: duplicate instructor")
+        for m in self.meetings:
+            if (m.starts is None) != (m.ends is None):
+                raise ValueError(f"class {number}: meeting needs both dates or neither")
+            if m.starts and m.starts > m.ends:
+                raise ValueError(f"class {number}: meeting dates are reversed")
+            if m.starts and m.starts + timedelta((m.day - m.starts.isoweekday()) % 7) > m.ends:
+                day = calendar.day_name[m.day - 1]
+                raise ValueError(f"class {number}: meeting dates include no {day}")
         meetings = sorted(self.meetings, key=lambda m: (m.day, m.start))
         for a, b in itertools.pairwise(meetings):
             if a.day == b.day and b.start < a.end:
@@ -165,6 +178,11 @@ class Catalog(Record):
                 for i in s.instructors:
                     if names.setdefault(i.id, i.name).casefold() != i.name.casefold():
                         raise ValueError(f"inconsistent instructor id {i.id}")
+                for m in s.meetings:
+                    if m.starts and (m.starts < self.starts or m.ends > self.ends):
+                        raise ValueError(f"class {s.class_number}: meeting runs outside the term")
+                    if (m.starts, m.ends) == (self.starts, self.ends):
+                        m.starts = m.ends = None
         return self
 
     def summary(self) -> dict:

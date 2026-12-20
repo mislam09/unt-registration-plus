@@ -1,10 +1,12 @@
 import hashlib
-from datetime import timedelta
+import os
+from datetime import date, timedelta
 
 import psycopg
 import pytest
 
 from planner_etl import grades
+from planner_etl.catalog import Catalog
 from planner_etl.database import connect, import_catalog
 from planner_etl.demo import demo
 from planner_etl.grades import Release, import_release, import_releases
@@ -12,14 +14,15 @@ from planner_etl.grades import Release, import_release, import_releases
 
 @pytest.fixture
 def db():
+    name = os.getenv("PLANNER_TEST_DB", "planner_test")
     try:
-        connection = connect(dbname="planner_test")
+        connection = connect(dbname=name)
     except psycopg.OperationalError as error:
         reason = str(error).strip().splitlines()[0]
-        pytest.skip(f"planner_test unavailable ({reason}); run scripts/test-db.sh and mvnw verify")
+        pytest.skip(f"{name} unavailable ({reason}); run scripts/test-db.sh and mvnw verify")
     with connection, connection.transaction(force_rollback=True):
         if connection.execute("SELECT to_regclass('public.distribution')").fetchone() == (None,):
-            pytest.skip("planner_test has no schema; run ./mvnw verify in backend first")
+            pytest.skip(f"{name} has no schema; run ./mvnw verify in backend first")
         yield connection
 
 
@@ -29,11 +32,11 @@ def count(db, query, *params):
 
 def test_repeat_and_replacement(db):
     data = demo()
-    assert import_catalog(db, data)["imported"] == 35
+    assert import_catalog(db, data)["imported"] == 37
     assert import_catalog(db, data)["duplicate"]
     data.courses.pop()
-    assert import_catalog(db, data)["imported"] == 33
-    assert db.execute("select count(*) from section where term_id='demo-2027'").fetchone() == (33,)
+    assert import_catalog(db, data)["imported"] == 35
+    assert db.execute("select count(*) from section where term_id='demo-2027'").fetchone() == (35,)
 
 
 def test_failed_copy_preserves_snapshot(db):
@@ -71,7 +74,7 @@ def test_earlier_snapshot_can_be_restored(db):
     import_catalog(db, first)
     import_catalog(db, second)
     restored = import_catalog(db, first)
-    assert restored["imported"] == 35 and not restored["duplicate"]
+    assert restored["imported"] == 37 and not restored["duplicate"]
     assert restored["changes"] == {"added": 0, "removed": 0, "changed": 1}
     assert db.execute("select seats from section where class_number='11001'").fetchone() == (12,)
     assert count(db, "select count(*) from import_batch where source_id='demo'") == 2
@@ -80,11 +83,11 @@ def test_earlier_snapshot_can_be_restored(db):
 def test_rows_and_changes(db):
     data = demo()
     first = import_catalog(db, data)
-    assert first["changes"] == {"added": 35, "removed": 0, "changed": 0}
-    assert (first["meetings"], first["instructors"]) == (60, 9)
-    assert count(db, "select count(*) from meeting where term_id='demo-2027'") == 60
-    assert count(db, "select count(*) from section_instructor where term_id='demo-2027'") == 35
-    assert count(db, "select count(*) from option_member where term_id='demo-2027'") == 40
+    assert first["changes"] == {"added": 37, "removed": 0, "changed": 0}
+    assert (first["meetings"], first["instructors"]) == (64, 9)
+    assert count(db, "select count(*) from meeting where term_id='demo-2027'") == 64
+    assert count(db, "select count(*) from section_instructor where term_id='demo-2027'") == 37
+    assert count(db, "select count(*) from option_member where term_id='demo-2027'") == 42
     assert db.execute(
         """select m.day, m.start_min, m.end_min, m.room, i.id, i.name from meeting m
         join section_instructor s using (term_id, class_number)
@@ -104,6 +107,37 @@ def test_rows_and_changes(db):
     assert db.execute("select name from instructor where id='demo:ar'").fetchone() == (
         "Avery Reed-Lee",
     )
+
+
+def test_meeting_dates_are_stored_and_their_changes_counted(db):
+    data = demo()
+    import_catalog(db, data)
+    dated = """select class_number, day, starts, ends from meeting
+        where term_id='demo-2027' and starts is not null order by 1, 2"""
+    first, second = (date(2027, 1, 11), date(2027, 3, 5)), (date(2027, 3, 15), date(2027, 5, 7))
+    assert db.execute(dated).fetchall() == [
+        ("19003", 1, *first),
+        ("19003", 3, *first),
+        ("19004", 1, *second),
+        ("19004", 3, *second),
+    ]
+    sections = {s.class_number: s for c in data.courses for s in c.sections}
+    sections["19003"].meetings[1].ends = date(2027, 3, 3)
+    for meeting in sections["19004"].meetings:
+        meeting.starts = meeting.ends = None
+    assert import_catalog(db, data)["changes"] == {"added": 0, "removed": 0, "changed": 2}
+    assert db.execute(dated).fetchall() == [
+        ("19003", 1, *first),
+        ("19003", 3, first[0], date(2027, 3, 3)),
+    ]
+
+
+def test_full_term_dates_replay_as_the_same_snapshot(db):
+    import_catalog(db, demo())
+    data = demo().model_dump()
+    meeting = data["courses"][0]["sections"][0]["meetings"][0]
+    meeting.update(starts=data["starts"], ends=data["ends"])
+    assert import_catalog(db, Catalog.model_validate(data))["duplicate"]
 
 
 def test_source_metadata_is_kept(db):

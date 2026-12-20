@@ -1,9 +1,14 @@
 """A fictional semester for local development and browser tests."""
 
+from datetime import date
+
 from .catalog import Catalog
 
 MAIN = "Denton"
 PARK = "Discovery Park"
+# Eight-week sessions on either side of a spring break.
+FIRST_HALF = (date(2027, 1, 11), date(2027, 3, 5))
+SECOND_HALF = (date(2027, 3, 15), date(2027, 5, 7))
 PEOPLE = {
     "ar": "Avery Reed",
     "mc": "Mina Chen",
@@ -30,8 +35,10 @@ def section(
     component="Lecture",
     timing="scheduled",
     mode=None,
+    dates=(None, None),
 ):
     minutes = start // 100 * 60 + start % 100
+    starts, ends = dates
     return {
         "class_number": str(number),
         "number": section_no,
@@ -49,6 +56,8 @@ def section(
                 "end": minutes + duration,
                 "room": room,
                 "campus": campus,
+                "starts": starts,
+                "ends": ends,
             }
             for day in days
         ],
@@ -178,6 +187,8 @@ def demo() -> Catalog:
             [
                 section(19001, "001", "nb", "24", 1700, 80, "WH 101"),
                 section(19002, "002", "ar", timing="async"),
+                section(19003, "801", "ms", "13", 1300, 160, "WH 116", seats=6, dates=FIRST_HALF),
+                section(19004, "802", "ms", "13", 1300, 160, "WH 116", seats=18, dates=SECOND_HALF),
             ],
         ),
         course(

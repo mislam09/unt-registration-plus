@@ -70,7 +70,8 @@ def ensure_courses(db: Connection, codes) -> None:
 def stored_sections(db: Connection, term: str) -> dict[str, tuple]:
     meetings, staff = defaultdict(list), defaultdict(list)
     for number, *meeting in db.execute(
-        "SELECT class_number,day,start_min,end_min,campus,room FROM meeting WHERE term_id=%s",
+        """SELECT class_number,day,start_min,end_min,campus,room,starts,ends FROM meeting
+        WHERE term_id=%s""",
         (term,),
     ):
         meetings[number].append(tuple(meeting))
@@ -134,7 +135,10 @@ def import_catalog(db: Connection, catalog: Catalog) -> dict:
                     s.seats,
                     s.capacity,
                     s.timing,
-                    sorted((m.day, m.start, m.end, m.campus, m.room) for m in s.meetings),
+                    sorted(
+                        (m.day, m.start, m.end, m.campus, m.room, m.starts, m.ends)
+                        for m in s.meetings
+                    ),
                     sorted(f"{catalog.source}:{i.id}" for i in s.instructors),
                 )
                 for code, s in sections
@@ -178,7 +182,7 @@ def import_catalog(db: Connection, catalog: Catalog) -> dict:
             db,
             "COPY meeting FROM STDIN",
             (
-                (term, s.class_number, m.day, m.start, m.end, m.campus, m.room)
+                (term, s.class_number, m.day, m.start, m.end, m.campus, m.room, m.starts, m.ends)
                 for _, s in sections
                 for m in s.meetings
             ),

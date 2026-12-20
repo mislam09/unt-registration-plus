@@ -17,8 +17,9 @@ docker compose up -d --wait app
 docker compose run --rm ingest demo
 ```
 
-Open [the planner](http://127.0.0.1:8080). The sample term has 12 courses and 35 fictional
-sections. To add [historical grade distributions](docs/data.md), run
+Open [the planner](http://127.0.0.1:8080). The sample term has 12 courses and 37 fictional
+sections, including first- and second-half eight-week sections of PSYC 1630. To add
+[historical grade distributions](docs/data.md), run
 `docker compose run --rm ingest grades`. This optional import downloads two public CSVs.
 The [extension guide](docs/extension.md) covers saving real course options from myUNT.
 
@@ -54,8 +55,10 @@ and `./mvnw verify` migrates (see Local development). They run inside rolled-bac
 transactions and are skipped with a message when that database or its schema is missing.
 The imports write to `planner`, so start the API first to apply migrations. Connection
 settings come from `DATABASE_URL`, or from `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and
-`POSTGRES_PASSWORD`. The tests replace the database name with `planner_test`. From the
-repository root, run
+`POSTGRES_PASSWORD`. The tests replace the database name with `PLANNER_TEST_DB`, which
+defaults to `planner_test`. To test against another database, create it, migrate it with
+`./mvnw verify -Dspring.datasource.url=jdbc:postgresql://127.0.0.1:5437/NAME` and set
+`PLANNER_TEST_DB=NAME`. From the repository root, run
 
 ```sh
 cd ingestion
@@ -77,15 +80,24 @@ source, so give each source a URL that stays valid across terms. Each option lis
 class numbers that must be taken together. Meetings use ISO weekdays (Monday is 1) and
 local minutes from midnight. Placeholder instructors such as Staff or TBA are dropped.
 
+A meeting held for only part of the term, such as an eight-week session, gives inclusive
+`starts` and `ends` dates in `YYYY-MM-DD` form. Give both or neither. They must be
+ordered, lie within the term and include at least one date on the meeting's weekday;
+errors name the class number. Omitted dates, or dates equal to the term's, mean the whole
+term and are stored as null, so a snapshot that repeats the term's dates imports as the
+same snapshot. A section's meetings on one weekday must not overlap, even in different
+date ranges. Schedule generation does not use these dates yet and treats every meeting
+as weekly for the whole term.
+
 The `demo`, `catalog` and `grades` commands print a JSON summary on stdout, and `example`
 prints the input format. Progress and errors go to stderr. A catalog summary counts
 courses, sections, meetings and instructors, along with sections that lack an instructor,
 seat counts or known timing and meetings without a location. After an import it also
 counts the sections added, removed or changed since the term's previous snapshot. A
 section counts as changed when its course, number, component, mode, status, seats,
-capacity, timing, meetings or instructor IDs differ. Changes that touch only a course's
-title, credits, description, requisites or options, or an instructor's name, are not
-counted.
+capacity, timing, meetings (including their dates) or instructor IDs differ. Changes that
+touch only a course's title, credits, description, requisites or options, or an
+instructor's name, are not counted.
 
 See the [API reference](docs/api.md) for filters and examples.
 

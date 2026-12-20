@@ -1,3 +1,6 @@
+import json
+from datetime import date
+
 import pytest
 from pydantic import ValidationError
 
@@ -12,8 +15,8 @@ def test_term_roundtrip():
     assert sample.summary() == {
         "term": "demo-2027",
         "courses": 12,
-        "sections": 35,
-        "meetings": 60,
+        "sections": 37,
+        "meetings": 64,
         "instructors": 9,
         "quality": {
             "sections_without_instructor": 1,
@@ -21,6 +24,12 @@ def test_term_roundtrip():
             "sections_with_unknown_timing": 1,
             "meetings_without_location": 0,
         },
+    }
+    ranges = {(m.starts, m.ends) for c in sample.courses for s in c.sections for m in s.meetings}
+    assert ranges == {
+        (None, None),
+        (date(2027, 1, 11), date(2027, 3, 5)),
+        (date(2027, 3, 15), date(2027, 5, 7)),
     }
 
 
@@ -86,6 +95,12 @@ def test_instructor_case_variants_are_consistent():
             "CSCE 1030: duplicate class number 11001",
         ),
         (lambda data: data["courses"][0]["options"].append(["99999"]), "unmatched 99999"),
+        (lambda data: dates(data, "2027-01-11", None), "class 11001: meeting needs both dates"),
+        (lambda data: dates(data, None, "2027-03-05"), "class 11001: meeting needs both dates"),
+        (lambda data: dates(data, "2027-03-05", "2027-01-11"), "class 11001: .* reversed"),
+        (lambda data: dates(data, "2027-01-13", "2027-01-18"), "class 11001: .* no Tuesday"),
+        (lambda data: dates(data, "2027-01-04", "2027-03-05"), "class 11001: .* outside the term"),
+        (lambda data: dates(data, "2027-03-15", "2027-05-14"), "class 11001: .* outside the term"),
     ],
 )
 def test_errors_identify_the_record(mutation, message):
@@ -93,6 +108,32 @@ def test_errors_identify_the_record(mutation, message):
     mutation(data)
     with pytest.raises(ValidationError, match=message):
         Catalog.model_validate(data)
+
+
+def dates(data, *values):
+    """Give the first meeting of class 11001, held on Tuesdays, these ISO dates or None."""
+    starts, ends = (value and date.fromisoformat(value) for value in values)
+    data["courses"][0]["sections"][0]["meetings"][0].update(starts=starts, ends=ends)
+
+
+def test_part_of_term_dates_are_kept_and_full_term_dates_dropped():
+    data = demo().model_dump()
+    dates(data, "2027-01-12", "2027-01-12")
+    assert Catalog.model_validate(data).courses[0].sections[0].meetings[0].ends == date(2027, 1, 12)
+    dates(data, "2027-01-11", "2027-05-07")
+    assert Catalog.model_validate(data).model_dump_json() == demo().model_dump_json()
+
+
+def test_snapshots_without_meeting_dates_serialize_as_before():
+    meeting = Meeting(day=1, start=600, end=650)
+    assert meeting.model_dump_json() == '{"day":1,"start":600,"end":650,"campus":null,"room":null}'
+
+
+@pytest.mark.parametrize("value", ["01/11/2027", "2027-1-11", "2027-01-11T00:00:00", 1799625600])
+def test_meeting_dates_must_be_iso(value):
+    raw = {"day": 1, "start": 600, "end": 650, "starts": value, "ends": "2027-03-05"}
+    with pytest.raises(ValidationError, match="valid date"):
+        Meeting.model_validate_json(json.dumps(raw))
 
 
 @pytest.mark.parametrize("start,end", [(540, 540), (600, 540), (-5, 10), (1400, 1450)])
