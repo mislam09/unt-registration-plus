@@ -51,11 +51,14 @@ when a row lists dates only beside its first component; otherwise it is left und
 component listed in several rows keeps its own dates if any row shows them. If it only
 borrows and the borrowed dates differ between rows, its meetings are left undated, because
 those dates belong to the other components of each row. If a component's section number,
-times, rooms or own dates differ between rows, the course offers no save. A field with one
-range per meeting pattern pairs them in order. Dates that cannot be read, or a range
-without the meeting's weekday, are left unknown. The planner shows a meeting's dates
-wherever its times appear unless they match the term's dates. A captured term runs from
-the earliest to the latest captured meeting date once every timed meeting has dates. Its
+times, rooms or own dates differ between rows, the course offers no save. Its status, seat
+counts, instructors and delivery mode are kept only when every row shows the same; otherwise
+its status is unknown, its seat counts and instructors are left blank and its delivery mode
+is unconfirmed, so row order never decides a component's fields. A field with one range per
+meeting pattern pairs them in order. Dates that cannot be read, or a range without the
+meeting's weekday, are left unknown. The planner shows a meeting's dates wherever its times
+appear unless they match the term's dates. A captured term runs from the earliest to the
+latest captured meeting date once every timed meeting has dates. Its
 calendar export then repeats each meeting through its own dates; until then, captured
 schedules export text only. Meetings saved before meeting dates were captured have none
 until their listing is saved again from myUNT, and until then the captured term they

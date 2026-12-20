@@ -10,6 +10,23 @@ import sessions from '../fixtures/class-sessions.html?raw'
 const spring = { starts: '2027-01-11', ends: '2027-05-07' }
 const undated = { starts: null, ends: null }
 
+/** Adds Section 101 as a second component of a class-sessions row, with these fields of its own. */
+function shared(row: number, fields: Record<string, string>) {
+  const spans = Object.entries({
+    MTG_SCHED_L: 'Friday 9:00AM to 9:50AM',
+    MTG_LOC_LONG: 'GAB 105',
+    ...fields,
+  }).map(([name, value]) => `<span id="SSR_CLSRCH_F_WK_SSR_${name}_2$${row}">${value}</span>`)
+  document
+    .getElementById('SSR_CLS_DTLS_VW$0_row_' + row)!
+    .insertAdjacentHTML(
+      'beforeend',
+      `<td><a id="SSR_CLSRCH_F_WK_SSR_CMPNT_DESCR_2$295$$${row}">Section 101 - Class Nbr 92101</a>` +
+        spans.join('') +
+        '</td>',
+    )
+}
+
 beforeAll(() => {
   // jsdom has no innerText. Chromium returns line breaks for <br> and collapses other whitespace.
   Object.defineProperty(HTMLElement.prototype, 'innerText', {
@@ -189,20 +206,7 @@ describe('public PeopleSoft pages', () => {
     document.body.innerHTML = sessions
     // Each row's only date field belongs to its first component, so a shared second component
     // without a date field of its own borrows a different range in each row.
-    const lab = (row: number, own?: string) => {
-      const span = (name: string, value: string) =>
-        `<span id="SSR_CLSRCH_F_WK_SSR_${name}_2$${row}">${value}</span>`
-      document
-        .getElementById('SSR_CLS_DTLS_VW$0_row_' + row)!
-        .insertAdjacentHTML(
-          'beforeend',
-          `<td><a id="SSR_CLSRCH_F_WK_SSR_CMPNT_DESCR_2$295$$${row}">Section 101 - Class Nbr 92101</a>` +
-            span('MTG_SCHED_L', 'Friday 9:00AM to 9:50AM') +
-            span('MTG_LOC_LONG', 'GAB 105') +
-            (own ? span('MTG_DT_LONG', own) : '') +
-            '</td>',
-        )
-    }
+    const lab = (row: number, own?: string) => shared(row, own ? { MTG_DT_LONG: own } : {})
     const dates = () => {
       const { capture, unread } = readOptions(document)
       expect(unread).toBe(0)
@@ -241,6 +245,46 @@ describe('public PeopleSoft pages', () => {
     document.getElementById('SSR_CLS_DTLS_VW$0_row_0')!.lastElementChild!.remove()
     lab(0, '03/08/2027 - 05/07/2027')
     expect(dates()).toBeNull()
+  })
+  it("keeps no single row's status, seats, instructors or mode for a component the rows disagree on", () => {
+    const read = () => {
+      const s = readCourse(document)!.course.sections.find((s) => s.classNumber === '92101')!
+      return [s.status, s.seats, s.capacity, s.mode, s.instructors.map((i) => i.name)]
+    }
+    const rows = (
+      fields: (row: number) => Record<string, string>,
+      statuses = ['Open', 'Open', 'Open'],
+    ) => {
+      document.body.innerHTML = sessions
+      for (const row of [0, 1, 2]) {
+        document.getElementById('SSR_DER_CS_GRP_SSR_DESCR$' + row)!.textContent = statuses[row]
+        shared(row, fields(row))
+      }
+    }
+    const reversed = () => {
+      const body = document.querySelector('tbody')!
+      body.append(...[...body.children].reverse())
+      return read()
+    }
+    // Without seats of its own the component takes each row's status, which differs here.
+    rows((row) => ({ INSTR_LONG: 'Row' + row + ',Teacher' }), ['Open', 'Closed', 'Wait List'])
+    expect(read()).toEqual(['Unknown', null, null, 'Unconfirmed', []])
+    expect(reversed()).toEqual(['Unknown', null, null, 'Unconfirmed', []])
+    rows(() => ({ INSTR_LONG: 'Example,Teacher' }), ['Closed', 'Closed', 'Closed'])
+    expect(read()).toEqual(['Closed', null, null, 'Unconfirmed', ['Teacher Example']])
+    expect(reversed()).toEqual(['Closed', null, null, 'Unconfirmed', ['Teacher Example']])
+    rows(() => ({ DESCR50: 'Open Seats 3 of 25' }))
+    expect(read()).toEqual(['Open', 3, 25, 'Unconfirmed', []])
+    rows((row) => ({ DESCR50: 'Open Seats ' + (row + 2) + ' of 25' }))
+    expect(read()).toEqual(['Open', null, null, 'Unconfirmed', []])
+    expect(reversed()).toEqual(['Open', null, null, 'Unconfirmed', []])
+    // A component without confirmed times keeps its delivery mode only when every row agrees.
+    const room = (row: number) => (row ? 'GAB 105' : 'UNT Internet Course')
+    rows((row) => ({ MTG_SCHED_L: 'TBA', MTG_LOC_LONG: room(row) }))
+    expect(read()).toEqual(['Open', null, null, 'Unconfirmed', []])
+    expect(reversed()).toEqual(['Open', null, null, 'Unconfirmed', []])
+    rows(() => ({ MTG_SCHED_L: 'TBA', MTG_LOC_LONG: 'UNT Internet Course' }))
+    expect(read()).toEqual(['Open', null, null, 'Online', []])
   })
   it('leaves unreadable dates or dates without the weekday unknown', () => {
     const dates = (raw: string, range: string) =>

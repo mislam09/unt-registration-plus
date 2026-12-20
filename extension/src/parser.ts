@@ -161,20 +161,29 @@ const shape = (s: Section) =>
   JSON.stringify([s.number, s.timing, s.meetings.map((m) => [m.day, m.start, m.end, m.room, m.campus])])
 
 /**
- * One section from every row that lists it, or null when the rows disagree. A component's own date
- * field wins over dates it borrows. Borrowed dates that differ between rows depend on which other
- * components share each row, so the section is left undated rather than dated by row order.
+ * One section from every row that lists it, or null when the rows disagree on its number, times,
+ * rooms or own dates. A component's own date field wins over dates it borrows. Borrowed dates that
+ * differ between rows depend on which other components share each row, so the meetings are left
+ * undated. Any other field that differs is left unknown, so row order never decides a value.
  */
 function settle(readings: Reading[]): Section | null {
-  const [first] = readings
-  if (readings.some((r) => shape(r.section) !== shape(first.section))) return null
-  const own = readings.filter((r) => !r.borrowed)
-  if (new Set(own.map((r) => dated(r.section))).size > 1) return null
-  if (own.length) return own[0].section
-  if (new Set(readings.map((r) => dated(r.section))).size === 1) return first.section
+  const sections = readings.map((r) => r.section)
+  const [first] = sections
+  if (sections.some((s) => shape(s) !== shape(first))) return null
+  const own = readings.filter((r) => !r.borrowed).map((r) => r.section)
+  if (new Set(own.map(dated)).size > 1) return null
+  const agreed = <T>(pick: (s: Section) => T, otherwise: T) =>
+    new Set(sections.map((s) => JSON.stringify(pick(s)))).size === 1 ? pick(first) : otherwise
+  const dates = own[0] ?? (new Set(sections.map(dated)).size === 1 ? first : null)
+  const [seats, capacity] = agreed((s) => [s.seats, s.capacity], [null, null])
   return {
-    ...first.section,
-    meetings: first.section.meetings.map((m) => ({ ...m, starts: null, ends: null })),
+    ...first,
+    mode: agreed((s) => s.mode, 'Unconfirmed'),
+    status: agreed((s) => s.status, 'Unknown'),
+    seats,
+    capacity,
+    meetings: dates?.meetings ?? first.meetings.map((m) => ({ ...m, starts: null, ends: null })),
+    instructors: agreed((s) => s.instructors, []),
   }
 }
 
