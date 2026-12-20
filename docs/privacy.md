@@ -1,0 +1,130 @@
+# Privacy
+
+The planner has no accounts and no sign-in. Plans stay in the student's browser, and the
+service answers catalog, grade and schedule requests without storing them. This page
+describes the code in this repository. Whoever runs a server or proxy in front of it
+controls that infrastructure's own logs.
+
+## Browser planner
+
+The planner keeps each plan in the `localStorage` of the origin that serves it. The
+development server, the packaged app and the planner inside the extension are separate
+origins, so each keeps its own plans. Clearing the site's data in the browser removes them.
+
+- `planner:v1:TERM` holds the plan for one term: up to ten saved course codes, the
+  selected schedule option, whether the demo example is still untouched, and the
+  preferences. These are the preferred earliest and latest times, travel minutes, the
+  open-seats, gaps, fewer-days, campus-change and long-day settings, blocked times, pinned
+  and excluded class numbers and preferred instructor IDs.
+- `planner:term` holds the ID of the term opened last.
+
+`TERM` is the API's term ID, such as `demo-2027`, or `public-YEAR-SEASON`, such as
+`public-2027-Spring`, for listings saved from myUNT.
+
+Calendar files and registration lists are built in the browser and saved as downloads.
+**Copy numbers** writes the selected class numbers to the clipboard. External links, such
+as myUNT, the grade data source and an instructor search on Rate My Professors, open only
+when selected. The instructor search sends the instructor's name and "University of North
+Texas" to Rate My Professors, and the planner offers it only for terms that are not
+synthetic. Links carry `rel="noreferrer"`, so the planner's address is not sent as the
+referrer. The pages load no third-party scripts or fonts.
+
+## Chrome extension
+
+The extension requests the `storage` permission and host access to one API origin,
+`http://127.0.0.1:8080` unless it was built with another `VITE_API_BASE`. It does not
+request access to cookies, history or other sites.
+
+### What it reads
+
+Its content script runs only in the top frame of two public class search pages under
+`https://my.unt.edu/psc/ps*/EMPLOYEE/SA/c/`: course search results and class options.
+
+- **Search results**: the course code in each visible result title, to place a
+  **Grade history** button beside it.
+- **Class options**: the term, course code and title, and from each visible option row the
+  class and section numbers, meeting days and times, rooms, meeting date ranges, instructor
+  names, open seats and capacity, and class status.
+
+The script reads these fields to label its buttons. It does not read form fields, the
+student's name or ID, carts, enrollment or academic records. It never clicks, fills or submits
+myUNT controls. Nothing is stored or sent until the student selects **Save options**,
+**Grade history** or **Open planner**. The buttons ignore clicks that the browser does not
+mark as user input, so scripts on the page cannot trigger them.
+
+### What it stores
+
+**Save options** stores one listing in `chrome.storage.local` under
+`listing:public-YEAR-SEASON:COURSE`. A listing holds the term, the time it was saved, the
+course code and title, and the fields above for each saved option. The extension derives
+a campus from known building codes, a delivery mode from the room and an instructor ID
+from the class number. It stores no credits, descriptions or requisites. A listing holds
+at most 120 options and 150 sections. Saving the same course and term again replaces it.
+
+Only the extension's own worker, popup and planner pages can read this storage. The
+content script asks the worker whether a course is saved and receives only the save date.
+**Remove** in the popup deletes a listing. Uninstalling the extension deletes its listings
+and the plans of its planner.
+
+### What it sends
+
+All requests go to the configured API without cookies (`credentials: 'omit'`).
+
+- **Grade history** sends the course code to `GET /api/v1/grades`.
+- When the extension's planner opens, it requests the list of catalog terms.
+- Opening a course's details in the planner requests its grade history by course code.
+- Schedules for saved listings use `POST /api/v1/schedules/preview`. Each course becomes
+  an unnamed group. Each section becomes a numbered slot with its open-seat and
+  preferred-instructor flags, its timing kind and its meeting days, start and end times.
+  Each meeting carries a campus number that is assigned per request, with 0 for an unknown
+  or unverified campus. Options list slot numbers. The preferences are sent with pins and
+  exclusions translated to slot numbers.
+
+A preview request contains no course codes, titles, class or section numbers, instructor
+names, rooms, campus names, meeting dates, terms or seat counts. The browser maps the
+results back to its own records. The test
+`sends only ordinal references, meeting constraints and preferences` in
+[shared/public.test.ts](../shared/public.test.ts) checks this. The extension sends nothing
+to myUNT or any other host.
+
+## API
+
+The API receives:
+
+- term IDs, search text, filters and course codes for catalog and grade reads;
+- for schedule generation over a catalog term, the term, up to ten course codes and the
+  preferences, including pinned and excluded class numbers, preferred instructor IDs and
+  blocked times;
+- the anonymous preview requests described above;
+- the connecting address and HTTP headers, like any web server.
+
+It only reads the catalog database and stores nothing from requests. In the AWS layout its
+database role can only read (see [deployment](deployment.md)). Rate limiting keeps the
+next allowed request time for the 4,096 most recently seen client addresses, with IPv6
+addresses grouped by /64 network, and counts requests in flight. This state lives in
+memory and is lost on restart. API responses are sent with `Cache-Control: no-store`.
+
+The API writes no access log. It does not log client addresses, query strings or request
+bodies, and validation errors do not echo the submitted values. Its log records startup,
+database migrations and connection pool events, a warning that names the database error
+when the catalog is unavailable, and unexpected server errors with their exception. In the
+AWS layout Caddy's access logging is off and container logs rotate at five files of 10 MB.
+
+## What the planner never does
+
+- It never asks for, receives or stores myUNT credentials, cookies or session data, and it
+  has no accounts of its own.
+- It never enrolls, adds classes to a cart or changes a university record. Students
+  register in myUNT themselves.
+- It has no analytics, advertising or tracking, and it sends nothing to third parties
+  except when a student follows an external link.
+
+## Grade data
+
+Historical grade distributions come from the data that the
+[UNT Grade Distributions](https://github.com/jeffw16/unt-grade-distributions) project
+released for Fall 2017, Spring 2018 and Fall 2018. That project credits a public
+information request to the UNT Registrar. The files hold grade counts per course section,
+not records of individual students, and the importer excludes sections with fewer than
+five grades. Instructor names are labels from the source. See
+[historical grade data](data.md) for the pinned files and import rules.

@@ -3,7 +3,8 @@
 An independent course planner for University of North Texas students. The planner helps
 students compare meeting times, linked sections and campus travel before registering
 through myUNT. It does not perform enrollment, modify university records or request a
-student login.
+student login. [Privacy](docs/privacy.md) lists what it stores and sends, and
+[design](docs/design.md) explains how it works.
 
 This project is unaffiliated with the University of North Texas.
 
@@ -203,3 +204,11 @@ privacy and verification.
 container behind Caddy on EC2, PostgreSQL on RDS with certificate-verified TLS, and
 separate owner, read-only and import database roles. `infrastructure/aws/verify-local.sh`
 rehearses that deployment on one machine.
+
+## Documentation
+
+- [Design](docs/design.md): components, data flow, scheduling and data provenance.
+- [Privacy](docs/privacy.md): what the planner, extension and API store, send and log.
+- [API reference](docs/api.md), [course and grade data](docs/data.md),
+  [extension guide](docs/extension.md) and [deployment](docs/deployment.md).
+- [Benchmarks](benchmarks/README.md): reproducible measurements.
