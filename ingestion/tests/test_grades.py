@@ -1,6 +1,11 @@
-import pytest
+from dataclasses import replace
+from hashlib import sha256
+from io import BytesIO
 
-from planner_etl.grades import RELEASES, parse
+import pytest
+from openpyxl import Workbook
+
+from planner_etl.grades import RELEASES, WORKBOOK, parse
 
 
 def sample(rows, total=10):
@@ -103,3 +108,78 @@ def test_rejects_unexpected_file(tmp_path):
 def test_rejects_unknown_term():
     with pytest.raises(ValueError, match="invalid term"):
         parse(RELEASES[0], sample([("A", "A", 10)]).replace(b"2017", b"2019"))
+
+
+COLUMNS = (
+    "Name",
+    "Term",
+    "Session",
+    "Subject",
+    "Catalog",
+    "Section",
+    "Descr",
+    "Tot Enrl",
+    "Grade",
+    "Count ID",
+)
+ROW = ["Kim, Alex", "1258", "1", "ACCT", "2010", "001", "Accounting", 8, "A", 8]
+
+
+def workbook(*rows, columns=COLUMNS, sheet="sheet1"):
+    file = BytesIO()
+    book = Workbook(write_only=True)
+    page = book.create_sheet(sheet)
+    page.append(columns)
+    for row in rows:
+        page.append(row)
+    book.save(file)
+    data = file.getvalue()
+    return replace(WORKBOOK, digest=sha256(data).hexdigest()), data
+
+
+def test_reads_workbook_terms_and_counts_once_per_section():
+    first = ROW[:1] + ["1231"] + ROW[2:]
+    team = ["Li, Lee", *ROW[1:]]
+    summer = ROW[:1] + ["1243"] + ROW[2:]
+    records, rejected = parse(*workbook(first, summer, ROW, team))
+    assert not rejected
+    assert [d.period for d in records] == ["2023 Spring", "2024 Summer", "2025 Fall"]
+    assert all(d.counts == {"A": 8} and d.section == "001" for d in records)
+    assert records[-1].instructor == "Alex Kim; Lee Li"
+
+
+@pytest.mark.parametrize(
+    ("index", "reason"),
+    [(0, "missing_instructor"), (8, "missing_or_unrecognized_grade")],
+)
+def test_blank_workbook_cell_excludes_the_section(index, reason):
+    partial = ROW[:-2] + ["P", 3]
+    partial[index] = None
+    records, rejected = parse(*workbook(ROW[:-1] + [5], partial))
+    assert not records
+    assert rejected == {reason: 1}
+
+
+@pytest.mark.parametrize(
+    ("index", "value", "message"),
+    [
+        (1, "1228", "invalid term"),
+        (7, 8.5, "invalid grade counts"),
+        (9, True, "invalid grade counts"),
+        (9, "=2+6", "invalid grade counts"),
+    ],
+)
+def test_rejects_invalid_workbook_values(index, value, message):
+    row = ROW.copy()
+    row[index] = value
+    with pytest.raises(ValueError, match=message):
+        parse(*workbook(row))
+
+
+def test_verifies_workbook_before_opening_and_checks_layout():
+    with pytest.raises(ValueError, match="checksum"):
+        parse(WORKBOOK, b"not a workbook")
+    with pytest.raises(ValueError, match="unexpected grade worksheets"):
+        parse(*workbook(ROW, sheet="Summary"))
+    with pytest.raises(ValueError, match="unexpected grade columns"):
+        parse(*workbook(ROW, columns=(*COLUMNS[:-1], "Count")))

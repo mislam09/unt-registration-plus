@@ -186,11 +186,14 @@ const row = (period: string, convention: string, counts: Record<string, number>)
   sample: Object.values(counts).reduce((a, b) => a + b, 0),
 })
 
-it('summarizes the newest period and grading convention only', () => {
+it('summarizes one source and grading convention in the newest period', () => {
   const grades = gradeDetails([
     row('2018 Fall', 'Letter grades', { A: 30, B: 10 }),
     row('2018 Fall', 'Letter grades', { A: 10, F: 50 }),
     row('2018 Fall', 'Pass/fail', { A: 100 }),
+    { ...row('2018 Fall', 'Letter grades', { B: 50 }), source: 'Another release' },
+    { ...row('2018 Fall', 'Letter grades', { C: 90 }), url: 'https://example.org/' },
+    { ...row('2016 Fall', 'Letter grades', { F: 5 }), source: 'Earlier release' },
     row('2017 Fall', 'Letter grades', { A: 100 }),
   ])
   expect(grades).toEqual({
@@ -211,7 +214,6 @@ it('summarizes the newest period and grading convention only', () => {
 })
 
 it('orders periods by season when the API lists one year by instructor', () => {
-  // The API puts Fall first in a year, then sorts other seasons by instructor label.
   const grades = gradeDetails([
     row('2019 Spring', 'Letter grades', { A: 10 }),
     row('2019 Summer', 'Letter grades', { A: 3, B: 1 }),
@@ -220,4 +222,12 @@ it('orders periods by season when the API lists one year by instructor', () => {
     row('2017 Summer', 'Letter grades', { A: 5 }),
   ])
   expect(grades).toMatchObject({ period: '2019 Summer', first: '2017 Spring', sample: 4 })
+})
+
+it('only links to secure grade sources without embedded credentials', () => {
+  const urlFor = (url: string) =>
+    gradeDetails([{ ...row('2025 Fall', 'Letter grades', { A: 12 }), url }])?.url
+  expect(urlFor('https://example.org/grades')).toBe('https://example.org/grades')
+  for (const url of ['https://test@example.org', 'http://example.org', 'javascript:void(0)', '/'])
+    expect(urlFor(url)).toBeUndefined()
 })

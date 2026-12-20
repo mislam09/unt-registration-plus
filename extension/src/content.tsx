@@ -15,7 +15,7 @@ const css = `
 .full {border:1px solid #c8dbd2;border-radius:6px;background:#f5fbf8;padding:10px 12px;margin:8px 0}
 button {display:inline-flex;gap:4px;align-items:center;border-radius:5px;background:white;color:#07583f;border:1px solid #9dbfb0;font:600 12px/1.3 system-ui,sans-serif;padding:6px 10px;cursor:pointer}
 button:hover {background:#ebf5f0}
-button:focus-visible {outline:3px solid #2769ac;outline-offset:2px}
+button:focus-visible, a:focus-visible {outline:3px solid #2769ac;outline-offset:2px}
 button[aria-disabled=true] {opacity:.6;cursor:default}
 button.primary {color:white;background:#07583f;border-color:#07583f}
 button.primary:hover {background:#134537}
@@ -24,6 +24,7 @@ b {margin-right:6px}
 .details {flex-basis:100%}
 .details ul {display:flex;flex-wrap:wrap;gap:2px 12px;list-style:none;margin:2px 0;padding:0}
 .details b {margin-right:3px}
+.details a {color:#075d48;text-decoration:underline}
 .details p {margin:4px 0 0;color:#36564b}
 .drawn::after {content:attr(data-text)}
 `
@@ -136,9 +137,18 @@ function Enrichment({
                 ))}
               </ul>
               <p>
-                {details.grades.sample} outcomes in {details.grades.period} from {details.grades.source}.
-                Records cover {details.grades.first} to {details.grades.period}. Past grades do not
-                predict a future section.
+                {details.grades.sample} outcomes in {details.grades.period} from{' '}
+                {details.grades.url ? (
+                  <a href={details.grades.url} target="_blank" rel="noreferrer">
+                    {details.grades.source}
+                  </a>
+                ) : (
+                  details.grades.source
+                )}
+                .
+                {details.grades.first !== details.grades.period &&
+                  ` This series starts in ${details.grades.first}.`}{' '}
+                Past grades do not predict a future section.
               </p>
             </>
           ) : (

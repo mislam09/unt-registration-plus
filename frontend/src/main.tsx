@@ -455,8 +455,8 @@ function Planner({
                 : 'The planner sends course selections and preferences to the scheduling service to calculate options.'}
             </p>
             <p>
-              Historical grades cover selected sections from Fall 2017 through Fall 2018. Check the
-              source in each course’s grade history.
+              Grade history covers selected sections in 2017–18 and 2023–25 when imported. Check the
+              source and semester in each course’s grade history.
             </p>
           </div>
         </Modal>

@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from .catalog import Catalog
 from .database import connect, import_catalog
 from .demo import demo
-from .grades import RELEASES, import_releases
+from .grades import SELECTIONS, import_releases
 
 
 def main():
@@ -19,7 +19,13 @@ def main():
     command = parser.add_subparsers(dest="command", required=True)
     command.add_parser("demo")
     grades = command.add_parser("grades")
-    grades.add_argument("--directory", type=Path)
+    grades.add_argument("--directory", type=Path, help="read the pinned files locally")
+    grades.add_argument(
+        "--release",
+        choices=SELECTIONS,
+        default="archive",
+        help="archive (2017–18, default), recent (2023–25) or all",
+    )
     catalog = command.add_parser("catalog")
     catalog.add_argument("path", type=Path)
     catalog.add_argument("--validate-only", action="store_true")
@@ -28,7 +34,7 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stderr)
     started = time.perf_counter()
     if args.command == "grades":
-        files = [(release, release.fetch(args.directory)) for release in RELEASES]
+        files = [(release, release.fetch(args.directory)) for release in SELECTIONS[args.release]]
         with connect() as db:
             reports = import_releases(db, files)
         print(json.dumps({"releases": reports, "seconds": round(time.perf_counter() - started, 3)}))

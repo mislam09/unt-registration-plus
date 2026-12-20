@@ -31,7 +31,9 @@ docker compose run --rm ingest demo
 Open [the planner](http://127.0.0.1:8080). The sample term has 12 courses and 37 fictional
 sections, including first- and second-half eight-week sections of PSYC 1630. PHYS 1710
 offers a variable 3–4 credits. To add [historical grade distributions](docs/data.md), run
-`docker compose run --rm ingest grades`. This optional import downloads two public CSVs.
+`docker compose run --rm ingest grades --release all`. This optional import downloads
+two 2017–18 CSVs and a 2023–25 workbook from
+[University of North Texas, via Grades LLC](https://foia.grades.llc/schools/unt/requests/2e79c251/dataset).
 The [extension guide](docs/extension.md) covers saving real course options from myUNT.
 
 The application and PostgreSQL bind to loopback, by default on ports 8080 and 5437.
@@ -249,7 +251,7 @@ catalog, historical grades and listings that students save from public myUNT pag
   `python -m pytest`.
 - **Grade import.** Exclusion rules, instructor labels, replays and rule changes:
   `test_grades.py` and `test_database.py` in `python -m pytest`. Importing the pinned files
-  with `python -m planner_etl grades` gives the per-term counts in [data.md](docs/data.md).
+  with `python -m planner_etl grades --release all` gives the per-term counts in [data.md](docs/data.md).
 - **Planner.** Search, course details with grade history, pins and exclusions, ranked
   comparisons, calendar and list views, part-of-term dates, variable credits, registration
   lists, calendar exports, persistence across reloads and tabs, recovery from failed
@@ -293,8 +295,8 @@ catalog, historical grades and listings that students save from public myUNT pag
   excluded from schedules rather than modeled.
 - **Saved listing details.** Saved listings carry no credits, descriptions or requisites,
   and myUNT can cap a broad search at 50 results.
-- **Grade history.** Covers Fall 2017, Spring 2018 and Fall 2018 only. A renumbered course
-  shows no history from its earlier code.
+- **Grade history.** Coverage varies across twelve terms in 2017–18 and 2023–25.
+  A renumbered course shows no history from its earlier code.
 - **Live myUNT pages.** The default tests use sanitized copies of public pages.
   `LIVE_MYUNT=1 npm run test:e2e -- e2e/extension.spec.ts -g signed-out` checks one course
   on the live site. It is opt-in and depends on the active term.

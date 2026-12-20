@@ -9,6 +9,7 @@ from datetime import date
 from pathlib import Path
 from urllib.request import urlopen
 
+from openpyxl import load_workbook
 from psycopg import Connection
 
 from .catalog import PLACEHOLDERS, display_name
@@ -20,8 +21,32 @@ log = logging.getLogger(__name__)
 RULES = "3"
 REVISION = "83dfcbae8a8fd0810584264149ebf99a22f258a7"
 REPOSITORY = "jeffw16/unt-grade-distributions"
-SOURCE = "unt-grade-distributions"
 GRADES = {"A", "B", "C", "D", "F", "I", "W", "WF", "P", "NP", "PR", "NPR", "Z"}
+
+
+@dataclass(frozen=True)
+class Source:
+    id: str
+    label: str
+    url: str
+    download: str
+    convention: str
+
+
+ARCHIVE = Source(
+    "unt-grade-distributions",
+    "UNT Grade Distributions",
+    f"https://github.com/{REPOSITORY}/tree/{REVISION}/static",
+    f"https://raw.githubusercontent.com/{REPOSITORY}/{REVISION}/static",
+    "UNT historical transcript codes",
+)
+RECENT = Source(
+    "unt-grades-2e79c251",
+    "University of North Texas, via Grades LLC",
+    "https://foia.grades.llc/schools/unt/requests/2e79c251/dataset",
+    "https://files.grades.llc/unt/2e79c251",
+    "UNT 2023–25 grade codes",
+)
 
 
 @dataclass(frozen=True)
@@ -30,19 +55,20 @@ class Release:
     digest: str
     count_column: str
     terms: dict[str, str]
+    source: Source = ARCHIVE
 
     def fetch(self, directory: Path | None) -> bytes:
         if directory:
             log.info("Reading %s from %s", self.filename, directory)
-            data = (directory / self.filename).read_bytes()
+            stream = (directory / self.filename).open("rb")
         else:
-            url = (
-                f"https://raw.githubusercontent.com/{REPOSITORY}/{REVISION}/static/{self.filename}"
-            )
+            url = f"{self.source.download}/{self.filename}"
             log.info("Downloading %s", url)
-            with urlopen(url, timeout=45) as response:
-                data = response.read(5_000_000)
-        if hashlib.sha256(data).hexdigest() != self.digest:
+            stream = urlopen(url, timeout=45)
+        limit = 8_000_000
+        with stream:
+            data = stream.read(limit + 1)
+        if len(data) > limit or hashlib.sha256(data).hexdigest() != self.digest:
             raise ValueError(f"checksum mismatch for {self.filename}")
         return data
 
@@ -62,6 +88,19 @@ RELEASES = (
     ),
 )
 
+WORKBOOK = Release(
+    "unt-2e79c251-2026-03-27-1.xlsx",
+    "2114ed4a2fe77f344e775f6e8d24aad8dcc6ac8a526189102ba832143b249897",
+    "Count ID",
+    {
+        f"1{year % 100}{digit}": f"{year} {season}"
+        for year in (2023, 2024, 2025)
+        for digit, season in ((1, "Spring"), (3, "Summer"), (8, "Fall"))
+    },
+    RECENT,
+)
+SELECTIONS = {"archive": RELEASES, "recent": (WORKBOOK,), "all": (*RELEASES, WORKBOOK)}
+
 
 @dataclass(frozen=True)
 class Distribution:
@@ -74,7 +113,49 @@ class Distribution:
     listed: int
 
 
-def parse(release: Release, data: bytes) -> tuple[list[Distribution], Counter]:
+def workbook_rows(data: bytes):
+    book = load_workbook(io.BytesIO(data), read_only=True, keep_links=False)
+    try:
+        if book.sheetnames != ["sheet1"]:
+            raise ValueError("unexpected grade worksheets")
+        rows = book.active.values
+        columns = next(rows, ())
+        expected = (
+            "Name",
+            "Term",
+            "Session",
+            "Subject",
+            "Catalog",
+            "Section",
+            "Descr",
+            "Tot Enrl",
+            "Grade",
+            "Count ID",
+        )
+        if columns != expected:
+            raise ValueError("unexpected grade columns")
+        for line, cells in enumerate(rows, 2):
+            row = dict(zip(columns, cells, strict=True))
+            if any(type(row[k]) is not int for k in ("Tot Enrl", "Count ID")):
+                raise ValueError(f"invalid grade counts on line {line}")
+            for key in ("Name", "Grade"):
+                if row[key] is None:
+                    row[key] = ""
+            for key in ("Term", "Session", "Subject", "Catalog", "Section", "Name", "Grade"):
+                if not isinstance(row[key], str):
+                    raise TypeError(f"invalid {key} on line {line}")
+            yield line, row
+    finally:
+        book.close()
+
+
+def grade_rows(release: Release, data: bytes):
+    if release.filename.endswith(".xlsx"):
+        # Only open the pinned workbook, even when called outside the CLI.
+        if hashlib.sha256(data).hexdigest() != release.digest:
+            raise ValueError(f"checksum mismatch for {release.filename}")
+        yield from workbook_rows(data)
+        return
     reader = csv.DictReader(io.StringIO(data.decode("mac_roman"), newline=""))
     fields = {
         "Term",
@@ -89,14 +170,19 @@ def parse(release: Release, data: bytes) -> tuple[list[Distribution], Counter]:
     }
     if not fields.issubset(reader.fieldnames or []):
         raise ValueError("unexpected grade columns")
+    for row in reader:
+        yield reader.line_num, row
+
+
+def parse(release: Release, data: bytes) -> tuple[list[Distribution], Counter]:
     # Each section's grade listings by instructor, and the first spelling of each name in
     # the file so that case variants share one label.
     groups, labels = defaultdict(lambda: defaultdict(list)), {}
-    for row in reader:
+    for line, row in grade_rows(release, data):
         term = release.terms.get(row["Term"])
         code = row["Subject"].strip().upper() + " " + row["Catalog"].strip().upper()
         if not term or not re.fullmatch(r"[A-Z]{2,8} [0-9]{1,6}[A-Z]?", code):
-            raise ValueError(f"invalid term or course on line {reader.line_num}")
+            raise ValueError(f"invalid term or course on line {line}")
         key = (term, code, row["Session"].strip(), row["Section"].strip())
         name = display_name(row["Name"])
         labels.setdefault(name.casefold(), name)
@@ -129,6 +215,7 @@ def parse(release: Release, data: bytes) -> tuple[list[Distribution], Counter]:
 
 
 def import_release(db: Connection, release: Release, data: bytes) -> dict:
+    source = release.source
     records, rejected = parse(release, data)
     if not records:
         raise ValueError("no validated grade distributions")
@@ -138,6 +225,8 @@ def import_release(db: Connection, release: Release, data: bytes) -> dict:
         periods[d.period]["outcomes"] += sum(d.counts.values())
     report = {
         "file": release.filename,
+        "source": source.label,
+        "url": source.url,
         "validated": len(records),
         "multiple_instructors": sum(d.listed > 1 for d in records),
         "excluded": dict(rejected),
@@ -150,10 +239,10 @@ def import_release(db: Connection, release: Release, data: bytes) -> dict:
     with db.transaction():
         batch_id, _ = batch(
             db,
-            SOURCE,
-            "UNT Grade Distributions",
+            source.id,
+            source.label,
             "external",
-            f"https://github.com/{REPOSITORY}/tree/{REVISION}/static",
+            source.url,
             hashlib.sha256(f"{release.digest}:{RULES}".encode()).hexdigest(),
             date.today(),
             len(records),
@@ -164,7 +253,7 @@ def import_release(db: Connection, release: Release, data: bytes) -> dict:
             """SELECT count(*) FILTER (WHERE d.batch_id=%s), count(*) FILTER (WHERE d.batch_id<>%s)
             FROM distribution d JOIN import_batch b ON b.id=d.batch_id
             WHERE b.source_id=%s AND d.period=ANY(%s)""",
-            (batch_id, batch_id, SOURCE, semesters),
+            (batch_id, batch_id, source.id, semesters),
         ).fetchone()
         if own == len(records) and not other:
             log.info("%s: already imported under the current rules", release.filename)
@@ -172,7 +261,7 @@ def import_release(db: Connection, release: Release, data: bytes) -> dict:
         replaced = db.execute(
             """DELETE FROM distribution d USING import_batch b
             WHERE b.id=d.batch_id AND b.source_id=%s AND d.period=ANY(%s)""",
-            (SOURCE, semesters),
+            (source.id, semesters),
         ).rowcount
         ensure_courses(db, [d.course for d in records])
         copy_rows(
@@ -188,7 +277,7 @@ def import_release(db: Connection, release: Release, data: bytes) -> dict:
                     d.session,
                     d.section,
                     d.instructor,
-                    "UNT historical transcript codes",
+                    source.convention,
                 )
                 for d in records
             ),

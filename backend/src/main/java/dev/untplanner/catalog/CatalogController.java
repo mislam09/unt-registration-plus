@@ -67,7 +67,10 @@ class CatalogController {
                 join import_batch b on b.id=d.batch_id join source s on s.id=b.source_id
                 where d.course_code=upper(:code) and s.kind in ('external','official')
                 group by d.period,d.instructor_label,s.label,s.url,d.convention,g.grade
-                order by left(d.period,4) desc, (d.period like '%Fall') desc, d.instructor_label, g.grade
+                order by left(d.period,4) desc,
+                    case split_part(d.period,' ',2)
+                        when 'Fall' then 3 when 'Summer' then 2 when 'Spring' then 1 else 0 end desc,
+                    d.period, s.label, s.url, d.convention, d.instructor_label, g.grade
                 """)
                 .param("code", code.strip()).query(rs -> {
                     while (rs.next()) {

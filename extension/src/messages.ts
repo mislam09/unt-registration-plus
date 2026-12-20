@@ -1,5 +1,6 @@
 import { coursePattern, termPattern, validCapture } from '../../shared/public'
 import type { Capture } from '../../shared/public'
+import { sameSeries, sourceLink } from '../../shared/grades'
 import type { History } from '../../shared/model'
 
 export type Message =
@@ -8,12 +9,13 @@ export type Message =
   | { type: 'save'; capture: Capture }
   | { type: 'open'; term?: string; code?: string }
 
-/** Grade shares in percent for the newest period and convention, summed across instructors. */
+/** Grade shares in percent for one source and convention in the newest period, summed across instructors. */
 export type Grades = {
   period: string
   first: string
   sample: number
   source: string
+  url?: string
   shares: [string, number][]
 }
 
@@ -73,11 +75,12 @@ export function accepts(sender: chrome.runtime.MessageSender, id: string, popup:
 const seasons = ['Winter', 'Spring', 'Summer', 'Fall']
 const ordinal = (period: string) => +period.slice(0, 4) * 4 + seasons.indexOf(period.slice(5))
 
-/** Orders periods by year and season. The API sorts seasons within a year only partly. */
 export function gradeDetails(history: History[]): Grades | null {
   const ordered = [...history].sort((a, b) => ordinal(b.period) - ordinal(a.period))
   const [newest] = ordered
-  const latest = ordered.filter((h) => h.period === newest?.period && h.convention === newest.convention)
+  if (!newest) return null
+  const series = ordered.filter((h) => sameSeries(h, newest))
+  const latest = series.filter((h) => h.period === newest.period)
   const sample = latest.reduce((total, r) => total + r.sample, 0)
   if (!sample) return null
   const counts = new Map<string, number>()
@@ -85,9 +88,10 @@ export function gradeDetails(history: History[]): Grades | null {
     for (const [grade, n] of Object.entries(r.counts)) counts.set(grade, (counts.get(grade) ?? 0) + n)
   return {
     period: newest.period,
-    first: ordered[ordered.length - 1].period,
+    first: series[series.length - 1].period,
     sample,
     source: newest.source,
+    url: sourceLink(newest.url),
     shares: [...counts].map(([grade, n]) => [grade, (100 * n) / sample]),
   }
 }

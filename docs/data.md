@@ -1,26 +1,43 @@
 # Historical grade data
 
-Run `python -m planner_etl grades` from the activated ingestion environment after
-the API has applied migrations. Alternatively, pass `--directory PATH` containing
-both original CSV files. SHA-256 checksums and the release commit are pinned in
-[grades.py](../ingestion/planner_etl/grades.py). The command writes both files in
-one transaction. Each batch checksum includes a rules version. A rerun changes nothing
-while the stored distributions come from the current rules. Otherwise, including after a
-return to earlier rules, it replaces every distribution stored for the semesters a file
-covers instead of adding to them. The source URL names the pinned release commit and a
-source keeps the URL of its first import, so the importer refuses another commit under the
-same source id. A new id would not replace the distributions stored under the old one.
-Progress goes to stderr. The JSON summary on stdout reports accepted sections and outcomes
-per semester, team-taught sections, exclusions by reason and replaced rows.
+After the API has applied migrations, choose a release in the activated ingestion environment.
 
-For the Compose setup, run `docker compose run --rm ingest grades`. If downloads from
-the container are unavailable, put the original CSVs in a local `raw` directory and run
+| Command | Coverage | Files |
+| --- | --- | --- |
+| `python -m planner_etl grades` | Fall 2017, Spring and Fall 2018 | Two archive CSVs |
+| `python -m planner_etl grades --release recent` | Spring, Summer and Fall 2023–25 | One workbook |
+| `python -m planner_etl grades --release all` | Both releases | All three files |
+
+The same options work with `docker compose run --rm ingest grades`. To reuse local
+downloads, put the selected files in `raw/` and add `--directory PATH`. For example
 
 ```sh
-docker compose run --rm -v "$PWD/raw:/data:ro" ingest grades --directory /data
+docker compose run --rm -v "$PWD/raw:/data:ro" ingest grades --release all --directory /data
 ```
 
-Use these exact files from the release tree linked below.
+[grades.py](../ingestion/planner_etl/grades.py) pins the filenames and SHA-256 hashes.
+A checksum failure stops the import before parsing. All selected files load in one
+transaction. Identical imports leave stored counts alone. A different file or rule version
+replaces the covered semesters for that source only. Source IDs retain their original URL
+and label. The command logs to stderr and writes a JSON report to stdout with source
+links, section and outcome counts, exclusions and replacements.
+
+## 2023–25 workbook
+
+The data come from [University of North Texas, via Grades LLC](https://foia.grades.llc/schools/unt/requests/2e79c251/dataset).
+The importer reads the single published file `unt-2e79c251-2026-03-27-1.xlsx`.
+See the [usage and attribution terms](https://grades.llc/terms). Keep a local copy for
+repeated imports.
+
+The [request](https://foia.grades.llc/schools/unt/requests/2e79c251) names Fall 2022
+through Summer 2025. The worksheet itself contains nine codes from 1231 through 1258.
+The importer uses the codes in the file, following [UNT's term numbering](https://registrar.unt.edu/online-degree-audit/course-information/)
+and published syllabi for [Spring 2023](https://class.unt.edu/anthropology/images/anthropology.unt.edu/files/anthropology/anth_4011_1231-1.pdf)
+and [Fall 2025](https://class.unt.edu/anthropology/resources/anth-4011.pdf).
+`Count ID` holds the count for each grade. The importer excludes cohorts with blank
+or unrecognized codes, including WA, WB and AU, without inferring their meaning.
+
+## 2017–18 archive
 
 - `UNT_Grade_Distribution_Request_2017-2018.csv`
 - `UNT_Grade_Distributions-Fall2018.csv`
@@ -32,8 +49,12 @@ The team credits a public information request to the UNT Registrar and disclaims
 and liability. Only the data are used here.
 
 The 2017–18 CSV reports both a count ID and an actual count. The importer uses the
-latter. The Fall 2018 file uses Count. Both are decoded as Mac Roman. Course, semester,
-session and section define a cohort. Exclude a section when any of its copies has a blank
+latter. The Fall 2018 file uses Count. Both are decoded as Mac Roman.
+
+## Validation and coverage
+
+Course, semester, session and section define a cohort within a source. Exclude a section
+when any of its copies has a blank
 or placeholder instructor (such as Staff or TBA), even if another copy names one, and
 sections with unrecognized or zero-count codes, duplicate grades, discrepancies against
 total enrollment or groups under five. Excluded sections are also missing from course
@@ -49,13 +70,22 @@ instructor's own sections. Sections whose copies differ are excluded as ambiguou
 are matched to the course code recorded at the time, so a renumbered course shows no
 history from its earlier code.
 
-Counts from importing the pinned files into an empty database:
+The pinned files yield the following counts after validation.
 
 | Term        | Accepted sections | Team-taught | Recorded outcomes |
 | ----------- | ----------------: | ----------: | ----------------: |
 | Fall 2017   |             4,116 |          68 |           152,300 |
 | Spring 2018 |             4,088 |          83 |           140,664 |
 | Fall 2018   |             4,236 |          70 |           153,774 |
+| Spring 2023 |             4,643 |          71 |           165,770 |
+| Summer 2023 |             1,121 |           7 |            34,988 |
+| Fall 2023   |             4,921 |          63 |           187,201 |
+| Spring 2024 |             4,774 |          58 |           171,777 |
+| Summer 2024 |             1,088 |          12 |            35,204 |
+| Fall 2024   |             4,960 |          67 |           182,599 |
+| Spring 2025 |             4,774 |          74 |           167,622 |
+| Summer 2025 |             1,019 |           9 |            34,794 |
+| Fall 2025   |             4,703 |         116 |           171,354 |
 
 All 6,702 Spring 2019 entries in the upstream combined JSON match the Fall 2018 entries
 after dropping the term. Both semester CSVs use term code 1188. Spring 2019 is excluded

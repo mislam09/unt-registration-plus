@@ -19,7 +19,7 @@ where the data comes from. The [API reference](api.md), [course and grade data](
 
 ```text
 catalog snapshot ──┐
-grade CSV files ───┴─▶ planner_etl ─▶ PostgreSQL ◀── Spring Boot API ◀──▶ planner (web)
+grade CSV/XLSX ────┴─▶ planner_etl ─▶ PostgreSQL ◀── Spring Boot API ◀──▶ planner (web)
                                                                 ▲
                                                                 │ API requests, with
                                                                 │ anonymous previews for
@@ -39,8 +39,9 @@ transaction, records a checksum so a replay changes nothing, and reports what ch
 the previous snapshot. The README's [course data](../README.md#course-data) section lists
 the rules.
 
-**Grade import.** `python -m planner_etl grades` downloads two CSV files from a pinned
-commit, checks their SHA-256 digests and stores per-section grade counts with their source.
+**Grade import.** `python -m planner_etl grades --release all` verifies two CSV files and a
+workbook against their SHA-256 digests and stores per-section counts with their source.
+The API and both interfaces group results by source, grading convention and semester.
 [data.md](data.md) describes the exclusions and instructor labels.
 
 **API.** The service only reads the database. Course searches and offering loads run in
@@ -137,7 +138,9 @@ placements and removals, because an overestimated bound would prune the best pla
   meeting with unknown dates counts as meeting all term.
 - **Grades.** Grade history covers Fall 2017, Spring 2018 and Fall 2018 from the
   [UNT Grade Distributions](https://github.com/jeffw16/unt-grade-distributions) data
-  release. Spring 2019 is excluded pending verification. Instructor names are labels from
+  release, plus 2023–25 data from
+  [University of North Texas, via Grades LLC](https://foia.grades.llc/schools/unt/requests/2e79c251/dataset).
+  Spring 2019 is excluded pending verification. Instructor names are labels from
   the source, not identities, and a renumbered course shows no history from its old code.
   Past grades do not predict a future section.
 - **Instructors.** In terms that are not synthetic, a section instructor whose name equals

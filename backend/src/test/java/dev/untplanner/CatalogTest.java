@@ -262,6 +262,21 @@ class CatalogTest {
     }
 
     @Test
+    void gradesOrderSemestersBeforeInstructorsAndKeepConventionsSeparate() throws Exception {
+        db.update("""
+                INSERT INTO distribution OVERRIDING SYSTEM VALUE VALUES
+                (-8,-2,'2017 Summer','ZZ 1','001','1','Zed','Letter'),
+                (-9,-2,'2017 Spring','ZZ 1','001','1','Alex','Letter'),
+                (-10,-2,'2017 Summer','ZZ 1','002','1','Zed','Pass/fail')
+                """);
+        db.update("INSERT INTO grade_count VALUES (-8,'A',7),(-9,'B',9),(-10,'P',8)");
+        http.perform(get("/api/v1/grades").param("code","ZZ 1"))
+                .andExpect(jsonPath("$[*].period").value(equalTo(List.of(
+                        "2017 Fall", "2017 Summer", "2017 Summer", "2017 Spring"))))
+                .andExpect(jsonPath("$[*].sample").value(equalTo(List.of(12, 7, 8, 9))));
+    }
+
+    @Test
     void gradesOmitSyntheticDataAndSumSectionsPerPeriodAndInstructor() throws Exception {
         http.perform(get("/api/v1/grades").param("code","ZZ 1"))
                 .andExpect(jsonPath("$[*].period").value(equalTo(List.of("2017 Fall"))));

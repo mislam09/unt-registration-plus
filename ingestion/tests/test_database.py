@@ -1,5 +1,6 @@
 import hashlib
 import os
+from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -181,13 +182,6 @@ FALL = {"2017 Fall": "2017 Fall"}
 SPRING = {"2018 Spring": "2018 Spring"}
 
 
-@pytest.fixture
-def grade_db(db, monkeypatch):
-    # The replacement covers a whole source and semester, so keep away from real grade rows.
-    monkeypatch.setattr(grades, "SOURCE", "test-grades")
-    return db
-
-
 def grade_lines(term, sections):
     for number, name, counts in sections:
         total = sum(counts.values())
@@ -238,11 +232,11 @@ def stored_periods(db):
 
 
 def release_for(data, terms=FALL):
-    return Release("synthetic.csv", hashlib.sha256(data).hexdigest(), "Actual Count", terms)
+    source = replace(grades.ARCHIVE, id="test-grades")
+    return Release("synthetic.csv", hashlib.sha256(data).hexdigest(), "Actual Count", terms, source)
 
 
-def test_grade_import_maps_counts_and_skips_replays(grade_db):
-    db = grade_db
+def test_grade_import_maps_counts_and_skips_replays(db):
     data = grade_file(*SECTIONS)
     release = release_for(data)
     first = import_release(db, release, data)
@@ -264,20 +258,19 @@ def test_grade_import_maps_counts_and_skips_replays(grade_db):
     assert stored_grades(db) == expected
 
 
-def test_team_taught_section_is_stored_once(grade_db):
+def test_team_taught_section_is_stored_once(db):
     team = (("003", "Lee, Jordan", {"A": 3, "B": 2}), ("003", "Park, Sam", {"A": 3, "B": 2}))
     data = grade_file(*SECTIONS, *team)
-    report = import_release(grade_db, release_for(data), data)
+    report = import_release(db, release_for(data), data)
     assert (report["imported"], report["multiple_instructors"]) == (3, 1)
     assert report["periods"]["2017 Fall"] == {"sections": 3, "outcomes": 21}
-    assert stored_grades(grade_db)[-2:] == [
+    assert stored_grades(db)[-2:] == [
         ("003", "Jordan Lee; Sam Park", "A", 3),
         ("003", "Jordan Lee; Sam Park", "B", 2),
     ]
 
 
-def test_rule_change_replaces_earlier_distributions(grade_db, monkeypatch):
-    db = grade_db
+def test_rule_change_replaces_earlier_distributions(db, monkeypatch):
     data = grade_file(*SECTIONS)
     release = release_for(data)
     import_release(db, release, data)
@@ -288,8 +281,7 @@ def test_rule_change_replaces_earlier_distributions(grade_db, monkeypatch):
     assert len(stored_grades(db)) == 5
 
 
-def test_reverting_rules_restores_the_earlier_batch(grade_db, monkeypatch):
-    db = grade_db
+def test_reverting_rules_restores_the_earlier_batch(db, monkeypatch):
     rules = grades.RULES
     data = grade_file(*SECTIONS)
     release = release_for(data)
@@ -309,8 +301,7 @@ def test_reverting_rules_restores_the_earlier_batch(grade_db, monkeypatch):
     assert import_release(db, release, data)["imported"] == 0
 
 
-def test_replacement_covers_every_semester_a_file_declares(grade_db):
-    db = grade_db
+def test_replacement_covers_every_semester_a_file_declares(db):
     terms = FALL | SPRING
     data = to_csv(*grade_lines("2017 Fall", SECTIONS), *grade_lines("2018 Spring", LATER))
     import_release(db, release_for(data, terms), data)
@@ -321,8 +312,7 @@ def test_replacement_covers_every_semester_a_file_declares(grade_db):
     assert stored_periods(db) == {"2017 Fall": 2}
 
 
-def test_rerun_keeps_semesters_of_other_files(grade_db, monkeypatch):
-    db = grade_db
+def test_rerun_keeps_semesters_of_other_files(db, monkeypatch):
     fall = grade_file(*SECTIONS)
     spring = grade_file(*LATER, term="2018 Spring")
     files = [(release_for(fall), fall), (release_for(spring, SPRING), spring)]
@@ -333,11 +323,28 @@ def test_rerun_keeps_semesters_of_other_files(grade_db, monkeypatch):
     assert stored_periods(db) == {"2017 Fall": 2, "2018 Spring": 1}
 
 
-def test_failed_release_rolls_back_the_run(grade_db):
-    db = grade_db
+def test_failed_release_rolls_back_the_run(db):
     data = grade_file(*SECTIONS)
     tiny = grade_file(("003", "Lee, Jordan", {"A": 2}))
     with pytest.raises(ValueError, match="no validated"):
         import_releases(db, [(release_for(data), data), (release_for(tiny), tiny)])
     assert stored_grades(db) == []
     assert count(db, "select count(*) from course where code=%s", CODE) == 0
+
+
+def test_grade_sources_with_overlapping_periods_are_independent(db, monkeypatch):
+    data = grade_file(*SECTIONS)
+    archive = release_for(data)
+    recent = replace(archive, source=replace(grades.RECENT, id="test-recent"))
+    import_releases(db, [(archive, data), (recent, data)])
+    assert stored_periods(db) == {"2017 Fall": 4}
+    assert import_release(db, recent, data)["imported"] == 0
+    monkeypatch.setattr(grades, "RULES", "changed")
+    assert import_release(db, recent, data)["replaced"] == 2
+    assert stored_periods(db) == {"2017 Fall": 4}
+    assert db.execute(
+        """select distinct s.label, s.url, d.convention from distribution d
+        join import_batch b on b.id=d.batch_id join source s on s.id=b.source_id
+        where d.course_code=%s and s.id=%s""",
+        (CODE, recent.source.id),
+    ).fetchall() == [(grades.RECENT.label, grades.RECENT.url, grades.RECENT.convention)]

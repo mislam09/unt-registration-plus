@@ -351,6 +351,8 @@ test('grade history shows the distribution for the chosen instructor', async ({ 
       json: [
         record('Instructor A', { A: 30, B: 10, C: 5, D: 3, F: 2 }),
         record('Instructor B', { A: 10, B: 20, C: 10, W: 10 }),
+        { ...record('Instructor A', { P: 15 }), convention: 'Pass/fail' },
+        { ...record('Instructor C', { A: 6 }), source: 'Other release', url: 'https://example.org/' },
       ],
     }),
   )
@@ -371,6 +373,16 @@ test('grade history shows the distribution for the chosen instructor', async ({ 
   await expect(bar('A')).toContainText('60.0%')
   await expect(bar('F')).toContainText('4.0%')
   await expect(bar('W')).toHaveCount(0)
+  await dialog.getByLabel('Grade source').selectOption({ label: 'Test fixture grades · Pass/fail' })
+  await expect(dialog.getByRole('heading', { name: '15 recorded outcomes' })).toBeVisible()
+  await expect(bar('P')).toContainText('100.0%')
+  await dialog.getByLabel('Grade source').selectOption({ label: 'Other release · letter' })
+  await expect(dialog.getByLabel('Historical instructor')).toHaveValue('')
+  await expect(dialog.getByRole('heading', { name: '6 recorded outcomes' })).toBeVisible()
+  await expect(dialog.getByRole('link', { name: 'Other release' })).toHaveAttribute(
+    'href',
+    'https://example.org/',
+  )
 })
 test('closing the drawer after pinning from the calendar keeps keyboard focus', async ({ page }) => {
   const event = page.getByRole('button', { name: /^HIST 2610 · Lecture/ }).first()

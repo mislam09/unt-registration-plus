@@ -5,6 +5,7 @@ import { api } from '../../shared/api'
 import type { Workspace } from './state'
 import { changeSection, toggleCourse } from './state'
 import { creditText } from './credits'
+import { sameSeries, sourceLink } from '../../shared/grades'
 import { instructorLabel, labelsFor, listed, periodLabel } from './grades'
 import { Failure, Modal, useResource } from './ui'
 import { times, instructorNames, knownMode, locations, seatSummary } from './Week'
@@ -18,7 +19,13 @@ function Distribution({ records, focus = [] }: { records: History[]; focus?: str
   const recorded = (label: string, p: string) =>
     records.some((r) => r.period === p && r.instructor === label)
   const spelling = (p: string) => focus.find((label) => recorded(label, p))
-  const [period, setPeriod] = useState(() => periods.find(spelling) ?? periods[0])
+  const seriesFor = (p: string, label?: string) =>
+    records.find((r) => r.period === p && r.instructor === label) ?? records.find((r) => r.period === p)!
+  const [series, setSeries] = useState(() => {
+    const initial = periods.find(spelling) ?? periods[0]
+    return seriesFor(initial, spelling(initial))
+  })
+  const period = series.period
   const [name, setName] = useState(() => spelling(period) ?? '')
   const following = focus.includes(name)
   const where = focus.map(
@@ -27,7 +34,10 @@ function Distribution({ records, focus = [] }: { records: History[]; focus?: str
   )
   const note = useRef<HTMLParagraphElement>(null)
   useEffect(() => note.current?.focus(), [])
-  const cohort = records.filter((r) => r.period === period)
+  const semester = records.filter((r) => r.period === period)
+  const sources = semester.filter((r, i) => semester.findIndex((s) => sameSeries(s, r)) === i)
+  const cohort = semester.filter((r) => sameSeries(r, series))
+  const link = sourceLink(series.url)
   const rows = cohort.filter((r) => !name || r.instructor === name)
   const totals = new Map<string, number>()
   for (const row of rows)
@@ -59,9 +69,9 @@ function Distribution({ records, focus = [] }: { records: History[]; focus?: str
             value={period}
             onChange={(e) => {
               const next = e.target.value
-              setPeriod(next)
-              if (following) setName(spelling(next) ?? '')
-              else if (!recorded(name, next)) setName('')
+              const label = following ? spelling(next) : recorded(name, next) ? name : ''
+              setSeries(seriesFor(next, label))
+              setName(label ?? '')
             }}
           >
             {periods.map((p) => (
@@ -71,6 +81,24 @@ function Distribution({ records, focus = [] }: { records: History[]; focus?: str
             ))}
           </select>
         </label>
+        {sources.length > 1 && (
+          <label className="span">
+            Grade source
+            <select
+              value={sources.findIndex((r) => sameSeries(r, series))}
+              onChange={(e) => {
+                setSeries(sources[Number(e.target.value)])
+                setName('')
+              }}
+            >
+              {sources.map((r, i) => (
+                <option key={i} value={i}>
+                  {r.source} · {r.convention}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="span">
           Historical instructor
           <select value={name} onChange={(e) => setName(e.target.value)}>
@@ -104,10 +132,14 @@ function Distribution({ records, focus = [] }: { records: History[]; focus?: str
         Includes withdrawals and incomplete grades. Coverage varies by semester. Names are shown as
         recorded and may be shared by different instructors.
       </p>
-      <a href={cohort[0].url} target="_blank" rel="noreferrer">
-        {cohort[0].source}
-        <ExternalLink />
-      </a>
+      {link ? (
+        <a href={link} target="_blank" rel="noreferrer">
+          {series.source}
+          <ExternalLink />
+        </a>
+      ) : (
+        series.source
+      )}
     </section>
   )
 }

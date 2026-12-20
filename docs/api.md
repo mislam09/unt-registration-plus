@@ -17,7 +17,7 @@ requests that read the catalog return 503 with `application/problem+json`.
 | GET /courses | Required `term`. Returns `items` and `hasMore`. |
 | GET /courses/{code} | Full offering for `term`, or 404. |
 | GET /courses/batch | Required `term` and up to 16 comma-separated `codes`. Missing courses are omitted. |
-| GET /grades | Required `code`. Counts grouped by period, source, grading convention and historical instructor label. Empty array if unavailable. |
+| GET /grades | Required `code`. Counts grouped by period, source, grading convention and historical instructor label. Periods run newest first, with Fall before Summer and Spring. Empty array if unavailable. |
 
 Search by code, title, class number or instructor using `q`. Optional filters include
 `subject`, `instructor`, `status` (Open, Closed, Waitlist, Unknown), `campus`, `mode`,
