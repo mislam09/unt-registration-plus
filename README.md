@@ -197,11 +197,13 @@ becomes a range when it includes one.
 
 Run `npm test` for unit tests and `npm run build` for a type-checked production bundle in
 `dist/web` and the extension in `dist/extension`. `npm run test:e2e` runs the Chromium
-suite. Build first, because the extension tests load `dist/extension`. The suite expects
-the API with the original demo data. Without `PLANNER_TEST_PORT` it starts `npm run dev`
-on port 5173, or reuses a server already listening there. Set `PLANNER_TEST_PORT` to test
-a server that is already running on another port instead, such as a development server
-started with `--port`. To test the production bundle in the packaged app, run
+suite. Build first, because the extension tests load `dist/extension` and
+`e2e/policy.spec.ts` serves `dist/web` under the content security policy that the API
+sends, failing on any violation. The suite expects the API with the original demo data.
+Without `PLANNER_TEST_PORT` it starts `npm run dev` on port 5173, or reuses a server
+already listening there. Set `PLANNER_TEST_PORT` to test a server that is already running
+on another port instead, such as a development server started with `--port`. To test the
+production bundle in the packaged app, run
 `PLANNER_TEST_PORT=${API_PORT:-8080} npm run test:e2e -- e2e/planner.spec.ts`. See
 [benchmarks](benchmarks/README.md) for the solver comparison, import and HTTP workloads.
 
@@ -256,7 +258,8 @@ catalog, historical grades and listings that students save from public myUNT pag
   comparisons, calendar and list views, part-of-term dates, variable credits, registration
   lists, calendar exports, persistence across reloads and tabs, recovery from failed
   requests and basic axe accessibility checks: `e2e/planner.spec.ts` in
-  `npm run test:e2e`, with unit tests in `npm test`.
+  `npm run test:e2e`, with unit tests in `npm test`. The production bundle runs under the
+  API's content security policy without violations: `e2e/policy.spec.ts`.
 - **Extension.** Capturing visible options from sanitized copies of public myUNT pages,
   expanded course details, section requirements, multi-line fields, seat states, skipped
   rows, storage validation, opening the planner
