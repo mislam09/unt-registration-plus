@@ -81,10 +81,10 @@ POST `/schedules/preview` accepts one to ten anonymous `groups`, the same prefer
 result limit. Each group has 1–150 `slots` and 1–120 allowed `options`, each listing one
 to six distinct IDs of that group's slots. A slot has an `id` from 1 to 1500, unique
 across groups, booleans `open` and `preferred`, a `timing` value (scheduled, async or
-unknown) and a `times` array of at most 12 entries that is empty unless the slot is
-scheduled. Time entries contain day, start and end, with start before end, and an integer
-campus `zone` from 0 to 100 (0 denotes an unknown location). Counting a slot's times once
-for each option that lists it, a request may hold at most 2,400 meeting blocks. Requests
-outside these limits return 400. Use the reserved preference label
+unknown) and a `times` array of at most 12 entries that is non-empty exactly when the
+slot is scheduled. Time entries contain day, start and end, with start before end, and an
+integer campus `zone` from 0 to 100 (0 denotes an unknown location). Counting a slot's
+times once for each option that lists it, a request may hold at most 2,400 meeting
+blocks. Requests outside these limits return 400. Use the reserved preference label
 `preferred` to score matching slots. The browser maps C0, C1 and subsequent group labels
 and numeric slot IDs back to the local course records. The service does not persist previews.
