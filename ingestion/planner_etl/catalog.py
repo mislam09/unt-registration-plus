@@ -2,7 +2,7 @@ import calendar
 import itertools
 import re
 from collections import Counter
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal, Self
 
@@ -102,7 +102,8 @@ class Section(Record):
                 raise ValueError(f"class {number}: meeting needs both dates or neither")
             if m.starts and m.starts > m.ends:
                 raise ValueError(f"class {number}: meeting dates are reversed")
-            if m.starts and m.starts + timedelta((m.day - m.starts.isoweekday()) % 7) > m.ends:
+            # Comparing day counts instead of adding them cannot overflow near date.max.
+            if m.starts and (m.ends - m.starts).days < (m.day - m.starts.isoweekday()) % 7:
                 day = calendar.day_name[m.day - 1]
                 raise ValueError(f"class {number}: meeting dates include no {day}")
         meetings = sorted(self.meetings, key=lambda m: (m.day, m.start))

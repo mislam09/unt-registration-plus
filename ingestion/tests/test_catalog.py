@@ -1,5 +1,8 @@
 import json
+import subprocess
+import sys
 from datetime import date
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -99,7 +102,9 @@ def test_instructor_case_variants_are_consistent():
         (lambda data: dates(data, None, "2027-03-05"), "class 11001: meeting needs both dates"),
         (lambda data: dates(data, "2027-03-05", "2027-01-11"), "class 11001: .* reversed"),
         (lambda data: dates(data, "2027-01-13", "2027-01-18"), "class 11001: .* no Tuesday"),
+        (lambda data: dates(data, "9999-12-29", "9999-12-31"), "class 11001: .* no Tuesday"),
         (lambda data: dates(data, "2027-01-04", "2027-03-05"), "class 11001: .* outside the term"),
+        (lambda data: dates(data, "9999-12-28", "9999-12-31"), "class 11001: .* outside the term"),
         (lambda data: dates(data, "2027-03-15", "2027-05-14"), "class 11001: .* outside the term"),
     ],
 )
@@ -114,6 +119,24 @@ def dates(data, *values):
     """Give the first meeting of class 11001, held on Tuesdays, these ISO dates or None."""
     starts, ends = (value and date.fromisoformat(value) for value in values)
     data["courses"][0]["sections"][0]["meetings"][0].update(starts=starts, ends=ends)
+
+
+def test_cli_rejects_dates_at_the_calendar_limit(tmp_path):
+    data = json.loads(demo().model_dump_json())
+    data["courses"][0]["sections"][0]["meetings"][0].update(starts="9999-12-31", ends="9999-12-31")
+    path = tmp_path / "term.json"
+    path.write_text(json.dumps(data))
+    result = subprocess.run(
+        [sys.executable, "-m", "planner_etl", "catalog", str(path), "--validate-only"],
+        capture_output=True,
+        text=True,
+        cwd=Path(__file__).parents[1],
+        check=False,
+    )
+    assert result.returncode == 1
+    assert "class 11001: meeting dates include no Tuesday" in result.stderr
+    assert "Validation failed: 1 total" in result.stderr
+    assert "Traceback" not in result.stderr
 
 
 def test_part_of_term_dates_are_kept_and_full_term_dates_dropped():
