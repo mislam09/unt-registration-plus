@@ -4,7 +4,8 @@ An independent course planner for University of North Texas students. The planne
 students compare meeting times, linked sections and campus travel before registering
 through myUNT. It does not perform enrollment, modify university records or request a
 student login. [Privacy](docs/privacy.md) lists what it stores and sends, and
-[design](docs/design.md) explains how it works.
+[design](docs/design.md) explains how it works. The planner is not deployed. See
+[project status](#project-status).
 
 This project is unaffiliated with the University of North Texas.
 
@@ -203,7 +204,100 @@ privacy and verification.
 [docs/deployment.md](docs/deployment.md) describes the production layout: the planner
 container behind Caddy on EC2, PostgreSQL on RDS with certificate-verified TLS, and
 separate owner, read-only and import database roles. `infrastructure/aws/verify-local.sh`
-rehearses that deployment on one machine.
+rehearses that deployment on one machine. No AWS resources have been created.
+
+## Project status
+
+The planner is not deployed. It runs on a developer's machine with a synthetic demo
+catalog, historical grades and listings that students save from public myUNT pages.
+
+### Verified
+
+- **Packaged demo.** The commands under [Run the demo](#run-the-demo) build and start the
+  planner and import the demo term.
+  `PLANNER_TEST_PORT=8080 npm run test:e2e -- e2e/planner.spec.ts` runs the planner tests
+  against that production bundle.
+- **Catalog API.** Search filters, course details and batches, grade history, health
+  checks and problem details for invalid input and database outages: `CatalogTest` and
+  `DatabaseTest` in `./mvnw verify`. `HttpContractTest` covers request size limits and
+  response headers.
+- **Schedule search.** The optimized solver returns the same ordered plans, scores and
+  explanations as exhaustive enumeration on 464 seeded synthetic inputs
+  (`SchedulerComparisonTest`). `SchedulerTest` covers conflict rules, the documented
+  weights, bound totals, truncation and explanations. `ScheduleApiTest`,
+  `ClientLimitsTest`, `ForwardedClientTest` and `ConfiguredLimitsTest` cover request
+  validation and rate limits. All run in `./mvnw verify`.
+- **Catalog import.** Snapshot validation, transactional replacement, replays, change
+  counts, meeting dates and variable credits: `test_catalog.py` and `test_database.py` in
+  `python -m pytest`.
+- **Grade import.** Exclusion rules, instructor labels, replays and rule changes:
+  `test_grades.py` and `test_database.py` in `python -m pytest`. Importing the pinned files
+  with `python -m planner_etl grades` gives the per-term counts in [data.md](docs/data.md).
+- **Planner.** Search, course details with grade history, pins and exclusions, ranked
+  comparisons, calendar and list views, part-of-term dates, variable credits, registration
+  lists, calendar exports, persistence across reloads and tabs, recovery from failed
+  requests and basic axe accessibility checks: `e2e/planner.spec.ts` in
+  `npm run test:e2e`, with unit tests in `npm test`.
+- **Extension.** Capturing visible options from sanitized copies of public myUNT pages,
+  multi-line fields, seat states, unreadable rows, storage validation, opening the planner
+  in the right term, schedules for saved listings through the anonymous preview endpoint
+  and staying off unsupported pages: `e2e/extension.spec.ts` in `npm run test:e2e` after
+  `npm run build`. Unit tests in `npm test` cover the parser, messages and the preview
+  payload.
+- **Deployment configuration.** TLS-only PostgreSQL, least-privilege database roles,
+  HTTPS through Caddy, imports with the deployed settings and rollback to an earlier
+  revision, rehearsed on one machine: `infrastructure/aws/verify-local.sh`.
+- **Performance.** The solver, import and HTTP measurements in
+  [benchmarks](benchmarks/README.md) come from `SchedulerComparisonTest` with a report path
+  and `./benchmarks/run.sh`.
+
+### Awaiting external data or credentials
+
+- **Current-semester catalog.** The importer accepts authorized snapshots, but no
+  authorized feed of current UNT sections is available, so the API holds only the
+  synthetic demo term. Real sections reach the planner only as listings students save.
+- **Spring 2019 grades.** The upstream Spring 2019 entries match Fall 2018 once the term
+  is dropped, so they stay excluded until they are independently verified.
+- **Fall 2025 grades.** Another project reports a Fall 2025 grade dataset, but permission
+  to reuse it is not confirmed, so it is not imported.
+- **AWS deployment.** Creating the resources needs an AWS account and approval of their
+  cost.
+- **Signed-in myUNT pages.** The extension is verified only on public, signed-out pages.
+  Checking signed-in pages needs a student's own session, and the project never automates
+  signing in to myUNT or acting in a student's account.
+
+### Partial
+
+- **Part-of-term meetings.** Dates are imported, captured, shown and exported, but
+  schedule generation treats every meeting as weekly for the whole term. Sessions in
+  different parts of a term that meet at the same time are reported as conflicts.
+- **Campuses in saved listings.** Only a short list of building codes maps to a campus.
+  Other rooms show “Campus unverified” and get no travel buffer.
+- **Unconfirmed times.** TBA times and “None” outside the UNT Internet Course room are
+  excluded from schedules rather than modeled.
+- **Saved listing details.** Saved listings carry no credits, descriptions or requisites,
+  and myUNT can cap a broad search at 50 results.
+- **Grade history.** Covers Fall 2017, Spring 2018 and Fall 2018 only. A renumbered course
+  shows no history from its earlier code.
+- **Live myUNT pages.** The default tests use sanitized copies of public pages.
+  `LIVE_MYUNT=1 npm run test:e2e -- e2e/extension.spec.ts -g signed-out` checks one course
+  on the live site. It is opt-in and depends on the active term.
+
+### Planned
+
+In progress and not yet verified:
+
+- Date-aware schedule generation, so that meetings conflict only when their dates overlap.
+- Planner interface refinements from an accessibility and usability review.
+- Extension hardening.
+- A campus building directory, so that more rooms in saved listings map to a campus.
+- Deployment hardening.
+- Dependency updates.
+
+Later:
+
+- Optional courses, so that a schedule need not include every requested course.
+- Grade history that follows a course across renumbering.
 
 ## Documentation
 
