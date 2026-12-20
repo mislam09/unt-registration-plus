@@ -788,6 +788,9 @@ test('offers grade history recorded under an identical instructor name in real t
     record('2018 Fall', 'Jordan Silva; Mina Chen', { A: 2, B: 2, C: 1 }),
     record('2018 Spring', 'Avery Reed', { A: 1, B: 1, C: 3 }),
     record('2018 Spring', 'Kai Nguyen', { A: 5, F: 5 }),
+    // Grade files unify the case of a name only within themselves.
+    record('2018 Spring', 'Mina McDonald', { B: 4 }),
+    record('2017 Fall', 'Mina Mcdonald', { A: 2, B: 1 }),
   ]
   // A record under a demo instructor's exact name, which must still never be offered.
   let served = [...history, record('2018 Fall', 'Mina Chen', { A: 3 })]
@@ -840,6 +843,7 @@ test('offers grade history recorded under an identical instructor name in real t
     section('002', 2, ['kai  NGUYEN']),
     section('003', 3, ['Jordan Silva']),
     section('004', 4, ['Avery R. Reed']),
+    section('005', 5, ['Mina McDonald']),
   ]
   const course = {
     code: 'CSCE 1030',
@@ -878,14 +882,16 @@ test('offers grade history recorded under an identical instructor name in real t
   const semester = dialog.getByLabel('Semester')
   const instructor = dialog.getByLabel('Historical instructor')
   const heading = (n: number) => dialog.getByRole('heading', { name: n + ' recorded outcomes' })
+  const caveat =
+    ' The counts below cover the chosen semester. The match is by name only, so these records may belong to a different person.'
   await link('001').click()
   await expect(dialog.getByRole('button', { name: 'Grade history', pressed: true })).toBeVisible()
   await expect(dialog.getByRole('note')).toHaveText(
-    'Showing grades recorded under “Avery Reed” in Fall 2018, Spring 2018. The match is by name only, so these records may belong to a different person.',
+    'Grades are recorded under “Avery Reed” for Fall 2018 and Spring 2018.' + caveat,
   )
   await expect(instructor).toHaveValue('Avery Reed')
   await expect(semester).toHaveValue('2018 Fall')
-  await expect(semester.locator('option')).toHaveText(['Fall 2018', 'Spring 2018'])
+  await expect(semester.locator('option')).toHaveText(['Fall 2018', 'Spring 2018', 'Fall 2017'])
   await expect(heading(10)).toBeVisible()
   await expect(instructor.locator('option')).toHaveText([
     'All listed instructors',
@@ -902,6 +908,25 @@ test('offers grade history recorded under an identical instructor name in real t
   await expect(semester).toHaveValue('2018 Spring')
   await expect(instructor).toHaveValue('Kai Nguyen')
   await expect(heading(10)).toBeVisible()
+  await semester.selectOption('2018 Fall')
+  await expect(instructor).toHaveValue('')
+  await expect(dialog.getByRole('note')).toHaveCount(0)
+
+  // Each spelling of the name is offered, and the instructor choice follows it between semesters.
+  await dialog.getByRole('button', { name: 'Sections' }).click()
+  await expect(link('005')).toHaveAccessibleName('Grade history under this name (Mina McDonald)')
+  await link('005').click()
+  await expect(dialog.getByRole('note')).toHaveText(
+    'Grades are recorded under “Mina McDonald” for Spring 2018 and under “Mina Mcdonald” for Fall 2017.' +
+      caveat,
+  )
+  await expect(semester).toHaveValue('2018 Spring')
+  await expect(instructor).toHaveValue('Mina McDonald')
+  await expect(heading(4)).toBeVisible()
+  await semester.selectOption('2017 Fall')
+  await expect(instructor).toHaveValue('Mina Mcdonald')
+  await expect(heading(3)).toBeVisible()
+  await expect(dialog.getByRole('note')).toBeVisible()
   await semester.selectOption('2018 Fall')
   await expect(instructor).toHaveValue('')
   await expect(dialog.getByRole('note')).toHaveCount(0)

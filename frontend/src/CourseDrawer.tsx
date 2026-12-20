@@ -5,17 +5,26 @@ import { api } from '../../shared/api'
 import type { Workspace } from './state'
 import { changeSection, toggleCourse } from './state'
 import { creditText } from './credits'
-import { instructorLabel, labelFor, periodLabel } from './grades'
+import { instructorLabel, labelsFor, listed, periodLabel } from './grades'
 import { Failure, Modal, useResource } from './ui'
 import { times, instructorNames, knownMode, locations, seatSummary } from './Week'
 
-/** Grade outcomes by semester and recorded instructor. `focus` opens one label's records. */
-function Distribution({ records, focus = '' }: { records: History[]; focus?: string }) {
+/**
+ * Grade outcomes by semester and recorded instructor. `focus` opens the records of one name,
+ * which grade files may spell differently.
+ */
+function Distribution({ records, focus = [] }: { records: History[]; focus?: string[] }) {
   const periods = [...new Set(records.map((r) => r.period))]
   const recorded = (label: string, p: string) =>
     records.some((r) => r.period === p && r.instructor === label)
-  const [period, setPeriod] = useState(() => periods.find((p) => recorded(focus, p)) ?? periods[0])
-  const [name, setName] = useState(focus)
+  const spelling = (p: string) => focus.find((label) => recorded(label, p))
+  const [period, setPeriod] = useState(() => periods.find(spelling) ?? periods[0])
+  const [name, setName] = useState(() => spelling(period) ?? '')
+  const following = focus.includes(name)
+  const where = focus.map(
+    (label) =>
+      '“' + label + '” for ' + listed(periods.filter((p) => recorded(label, p)).map(periodLabel)),
+  )
   const cohort = records.filter((r) => r.period === period)
   const rows = cohort.filter((r) => !name || r.instructor === name)
   const totals = new Map<string, number>()
@@ -32,14 +41,10 @@ function Distribution({ records, focus = '' }: { records: History[]; focus?: str
   ]
   return (
     <section className="history">
-      {focus && name === focus && (
+      {following && (
         <p className="name-note" role="note">
-          Showing grades recorded under “{focus}” in{' '}
-          {periods
-            .filter((p) => recorded(focus, p))
-            .map(periodLabel)
-            .join(', ')}
-          . The match is by name only, so these records may belong to a different person.
+          Grades are recorded under {where.join(' and under ')}. The counts below cover the chosen
+          semester. The match is by name only, so these records may belong to a different person.
         </p>
       )}
       <p className="muted">
@@ -51,8 +56,10 @@ function Distribution({ records, focus = '' }: { records: History[]; focus?: str
           <select
             value={period}
             onChange={(e) => {
-              setPeriod(e.target.value)
-              if (!recorded(name, e.target.value)) setName('')
+              const next = e.target.value
+              setPeriod(next)
+              if (following) setName(spelling(next) ?? '')
+              else if (!recorded(name, next)) setName('')
             }}
           >
             {periods.map((p) => (
@@ -105,11 +112,11 @@ function Distribution({ records, focus = '' }: { records: History[]; focus?: str
 
 type Records = { data?: History[]; error?: string; retry: () => void }
 
-function Grades({ code, history, focus }: { code: string; history: Records; focus?: string }) {
+function Grades({ code, history, focus }: { code: string; history: Records; focus?: string[] }) {
   if (history.error) return <Failure message={history.error} retry={history.retry} />
   if (!history.data) return <p role="status">Loading grade history…</p>
   if (!history.data.length) return <p>No verified historical grades are available for {code}.</p>
-  return <Distribution key={focus} records={history.data} focus={focus} />
+  return <Distribution key={focus?.join('\n')} records={history.data} focus={focus} />
 }
 
 export function CourseDrawer({
@@ -130,7 +137,7 @@ export function CourseDrawer({
   returnFocus?: () => HTMLElement | null
 }) {
   const [grades, setGrades] = useState(false)
-  const [focus, setFocus] = useState<string>()
+  const [focus, setFocus] = useState<string[]>()
   const synthetic = term.kind === 'synthetic'
   // Real terms load grade labels with the sections to offer exact instructor name matches.
   const history = useResource(c.code, (signal) => api.grades(c.code, signal), 0, grades || !synthetic)
@@ -214,7 +221,7 @@ export function CourseDrawer({
               const links = new Set(c.options.filter((o) => o.includes(id)).flat())
               const linked = c.sections.filter((x) => x.classNumber !== id && links.has(x.classNumber))
               const records = synthetic ? undefined : history.data
-              const matches = s.instructors.map((i) => records && labelFor(i.name, records))
+              const matches = s.instructors.map((i) => (records ? labelsFor(i.name, records) : []))
               const note = 'name-match-' + id
               return (
                 <section key={id} className="section-row">
@@ -275,7 +282,7 @@ export function CourseDrawer({
                               {i.name}
                               <ExternalLink />
                             </a>
-                            {matches[n] && (
+                            {matches[n].length > 0 && (
                               <button
                                 className="text"
                                 aria-describedby={note}
@@ -292,7 +299,7 @@ export function CourseDrawer({
                         ))
                       : instructorNames(s)}
                   </div>
-                  {matches.some(Boolean) && (
+                  {matches.some((labels) => labels.length > 0) && (
                     <small id={note}>
                       Past grades matched by name only. They may belong to a different person.
                     </small>
