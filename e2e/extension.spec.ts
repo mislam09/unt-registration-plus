@@ -691,6 +691,103 @@ test('never injects outside the supported page paths', async () => {
   expect(names.filter((name) => name.startsWith('unt-planner'))).toEqual([])
 })
 
+const classInfo = directory + 'SSR_STUDENT_FL.SSR_CRSE_INFO_FL.GBL'
+const factFixture = (tab: string) => readFile('extension/fixtures/class-detail-' + tab + '.html', 'utf8')
+
+test('saves expanded course facts and visited section tabs only on request', async () => {
+  const enrollment = await factFixture('enrollment')
+  await page.route(classInfo, (route) => route.fulfill({ contentType: 'text/html', body: enrollment }))
+  await fixture(detail, 'class-options')
+  const ui = injected(page)
+  const hint = async () => (await ui.read('.hint'))[0]?.text
+  await expect.poll(hint).toContain('Expand Course Information')
+  await page.locator('[aria-expanded]').evaluate((e) => e.setAttribute('aria-expanded', 'true'))
+  await expect.poll(hint).toContain('3 credits')
+  await page.evaluate((url) => {
+    const frame = document.createElement('iframe')
+    frame.name = 'ptModFrame_0'
+    frame.src = url
+    document.body.append(frame)
+  }, classInfo)
+  await expect.poll(hint).toContain('Requirements for 1 section')
+  const save = 'Save 3 options'
+  const before = (await ui.state(save))!.node
+  const frame = page.frameLocator('iframe')
+  await frame.locator('body').evaluate(
+    (node, html) => {
+      node.innerHTML = html
+    },
+    await factFixture('details'),
+  )
+  await expect.poll(async () => (await ui.state(save))?.node ?? before).not.toBe(before)
+  await page.locator('iframe').evaluate((e) => e.remove())
+  await page.locator('table').evaluate((e) => e.replaceWith(e.cloneNode(true)))
+  await page.locator('[aria-expanded]').evaluate((e) => e.setAttribute('aria-expanded', 'false'))
+  const view = await popup()
+  expect(await stored(view)).toEqual({})
+  const earliest = Date.now()
+  await ui.click(save)
+  await expect.poll(ui.status).toBe('Saved on this device.')
+  const entry = (await stored(view))['listing:public-2027-Spring:CSCE 1030']
+  expect(Date.parse(entry.collected)).toBeGreaterThanOrEqual(earliest)
+  expect(entry.course).toMatchObject({
+    credits: 3,
+    description: expect.stringContaining('Synthetic description'),
+  })
+  expect(entry.course.sections.filter((s) => s.requirements)).toEqual([
+    expect.objectContaining({
+      classNumber: '90002',
+      mode: 'In person',
+      requirements: expect.stringContaining('SAMP 1000'),
+    }),
+  ])
+  const opened = context.waitForEvent('page')
+  await ui.click('Open planner')
+  const planner = await opened
+  await planner.getByRole('button', { name: /^CSCE 1030 Computer Science I /i }).click()
+  const drawer = planner.getByRole('dialog')
+  await expect(drawer.locator('.drawer-title')).toContainText('3 credits')
+  await expect(drawer.locator('.course-facts')).toContainText('Corequisite(s): SAMP 1015.')
+  await expect(drawer.locator('.requirement')).toHaveCount(1)
+  await expect(drawer.locator('.section-row').filter({ hasText: '#90002' })).toContainText('SAMP 1000')
+  await expect(drawer.locator('.section-row').filter({ hasText: '#90002' })).toContainText('In person')
+})
+
+test('ignores hidden and unrelated frames and forgets course facts when the term changes', async () => {
+  const body = await factFixture('enrollment')
+  const wrong = directory + 'UNSUPPORTED.GBL'
+  for (const url of [classInfo, wrong])
+    await page.route(url, (route) => route.fulfill({ contentType: 'text/html', body }))
+  await fixture(
+    detail,
+    'class-options',
+    (html) =>
+      html.replace('aria-expanded="false"', 'aria-expanded="true"') +
+      '<iframe hidden name="ptModFrame_0" src="' +
+      classInfo +
+      '"></iframe>' +
+      '<iframe name="ptModFrame_1" src="' +
+      wrong +
+      '"></iframe>' +
+      '<iframe name="unrelated" src="' +
+      classInfo +
+      '"></iframe>',
+  )
+  const ui = injected(page)
+  const hint = async () => (await ui.read('.hint'))[0]?.text
+  await expect.poll(hint).toBe('3 credits')
+  await page.evaluate(() => {
+    document.querySelector('[aria-expanded]')!.setAttribute('aria-expanded', 'false')
+    document.getElementById('TERM_VAL_TBL_DESCR')!.textContent = '2027 Summer'
+  })
+  await expect.poll(hint).toContain('Expand Course Information')
+  await ui.click('Save 3 options')
+  await expect.poll(ui.status).toBe('Saved on this device.')
+  const { course } = (await stored(await popup()))['listing:public-2027-Summer:CSCE 1030']
+  expect(course).toMatchObject({ credits: null, description: '' })
+  expect(course.sections.some((s) => s.requirements)).toBe(false)
+})
+
 test('signed-out public myUNT class search', async () => {
   test.skip(process.env.LIVE_MYUNT !== '1', 'Opt-in check against the public registrar')
   test.setTimeout(85000)
@@ -718,6 +815,41 @@ test('signed-out public myUNT class search', async () => {
   await page.locator('tr[id^="SSR_CLS_DTLS_VW"]').first().waitFor()
   const save = /^Save (\d+) (?:of (\d+) )?options?$/
   await expect.poll(() => ui.count(save), wait).toBe(1)
+  const units = page.locator('#SSR_CLSRCH_F_WK_UNITS_RANGE')
+  if (!(await units.isVisible())) await page.locator('a#SSR_CLSRCH_F_WK_SSR_GROUP_BOX_3').click()
+  await units.waitFor()
+  const credits = Number(await units.innerText())
+  const description = words(await page.locator('#SSR_CRSE_INFO_V_DESCRLONG').innerText())
+  const hint = async () => (await ui.read('.hint'))[0]?.text
+  await expect.poll(hint, wait).toContain(credits + ' credits')
+
+  const links = page.locator('a[id^="SSR_CLSRCH_F_WK_SSR_CMPNT_DESCR_"]:visible')
+  const link = (await links.count()) > 1 ? links.nth(1) : links.first()
+  const section = words(await link.innerText())
+  await link.click()
+  const modal = page.frameLocator('iframe[name^=ptModFrame]').first()
+  await expect(modal.getByText('Class Information', { exact: true }).first()).toBeVisible()
+  await expect(modal.locator('#DERIVED_SSR_FL_SSR_SESSION_TRAN')).toHaveText(section)
+  await modal
+    .locator('label:visible')
+    .filter({ hasText: /^Class Details$/ })
+    .first()
+    .click()
+  const mode = modal.locator('span[id^="DERIVED_SSR_FL_SSR_DTL_FIELD3$"]:visible').first()
+  const displayedMode = words(await mode.innerText())
+  await modal
+    .locator('label:visible')
+    .filter({ hasText: /^Enrollment Information$/ })
+    .first()
+    .click()
+  const requirement = modal.locator('span[id^="SSR_CLASSDT2_FL_SSR_CLASSDTL_DATA$"]:visible').first()
+  const requirementText = words(await requirement.innerText())
+  await expect.poll(hint, wait).toContain('Requirements for 1 section')
+  await modal.locator('a[id="#ICCancel"]').click()
+  await expect(page.locator('iframe[name^=ptModFrame]:visible')).toHaveCount(0)
+  await expect.poll(() => ui.count(save), wait).toBe(1)
+  await expect.poll(hint, wait).toContain('Requirements for 1 section')
+
   // The grid as shown, read before saving.
   const shown = await page.evaluate(() => {
     const visible = (e: Element) => (e as HTMLElement).checkVisibility()
@@ -751,6 +883,21 @@ test('signed-out public myUNT class search', async () => {
   await view.close()
   expect(term).toBe(shown.term)
   expect(course.options).toHaveLength(+count)
+  expect(course.credits).toBe(credits)
+  expect(course.description).toBe(description)
+  const openedSection = course.sections.find(
+    (s) => section === 'Section ' + s.number + ' - Class Nbr ' + s.classNumber,
+  )
+  expect(openedSection).toBeDefined()
+  expect(openedSection?.requirements).toContain(requirementText)
+  expect(openedSection?.mode).toBe(
+    displayedMode === 'Face to Face'
+      ? 'In person'
+      : displayedMode === '100-Percent Online Course'
+        ? 'Online'
+        : displayedMode,
+  )
+  expect(course.sections.filter((s) => s.requirements)).toHaveLength(1)
   // Each saved component is listed on the grid under the same section number, and a fully read
   // grid saves every listed component.
   const listed = new Map(
@@ -796,12 +943,8 @@ test('signed-out public myUNT class search', async () => {
   await expect(planner.getByLabel('Academic term')).toHaveValue(/^public-/)
   await expect(planner.getByRole('button', { name: /^CSCE 1030 Computer Science I /i })).toBeVisible()
   await expect(planner.locator('.event').first()).toBeVisible()
-  await page.locator('a[id^="SSR_CLSRCH_F_WK_SSR_CMPNT_DESCR_"]').first().click()
-  await expect(
-    page
-      .frameLocator('iframe[name^=ptModFrame]')
-      .first()
-      .getByText('Class Information', { exact: true })
-      .first(),
-  ).toBeVisible()
+  await planner.getByRole('button', { name: /^CSCE 1030 Computer Science I /i }).click()
+  const drawer = planner.getByRole('dialog')
+  await expect(drawer.locator('.requirement')).toContainText(requirementText)
+  await expect(drawer.locator('.course-facts')).toContainText(description)
 })

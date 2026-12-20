@@ -1,7 +1,7 @@
 import type { Term } from '../../shared/model'
 import { days } from './calendar'
 import type { Choice } from './calendar'
-import { listedCredits } from './credits'
+import { listedCredits } from '../../shared/credits'
 import { times } from './Week'
 
 /**

@@ -1,11 +1,23 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it } from 'vitest'
-import { readCourse, readOptions, searchRows, meetings } from './parser'
+import {
+  readCourse,
+  readOptions,
+  searchRows,
+  meetings,
+  noFacts,
+  readFacts,
+  withFacts,
+  units,
+  classDetail,
+} from './parser'
 import { unverifiedCampus, validCapture } from '../../shared/public'
 import grid from '../fixtures/class-options.html?raw'
 import states from '../fixtures/class-states.html?raw'
 import results from '../fixtures/search.html?raw'
 import sessions from '../fixtures/class-sessions.html?raw'
+import details from '../fixtures/class-detail-details.html?raw'
+import enrollment from '../fixtures/class-detail-enrollment.html?raw'
 
 const spring = { starts: '2027-01-11', ends: '2027-05-07' }
 const undated = { starts: null, ends: null }
@@ -359,5 +371,76 @@ describe('public PeopleSoft pages', () => {
     expect(campus('UNT Internet Course')).toBeNull()
     expect(campus('TBA')).toBeNull()
     expect(campus('')).toBeNull()
+  })
+})
+
+describe('visible course and class information', () => {
+  const tab = (html: string) => new DOMParser().parseFromString(html, 'text/html')
+
+  it('omits options with a hidden linked component', () => {
+    document.body.innerHTML = grid
+    document.querySelector<HTMLElement>('a[id^="SSR_CLSRCH_F_WK_SSR_CMPNT_DESCR_2"]')!.hidden = true
+    const { capture, unread } = readOptions(document)
+    expect(unread).toBe(1)
+    expect(capture?.course.options).toEqual([
+      ['90001', '90003'],
+      ['90004', '90005'],
+    ])
+  })
+
+  it('reads fixed or variable course units and rejects invalid ranges', () => {
+    expect(units('3.00')).toEqual({ credits: 3, creditsMax: null })
+    expect(units('0.25 - 3.50')).toEqual({ credits: 0.25, creditsMax: 3.5 })
+    expect(units('1 - 1')).toEqual({ credits: 1, creditsMax: null })
+    for (const value of ['', '4 to 5', '2 - 1', '1 - 21', '3.125', '3 hours', '-1'])
+      expect(units(value), value).toBeNull()
+  })
+
+  it('keeps course units separate from component units and retains details after closing', () => {
+    document.body.innerHTML = grid
+    const capture = readCourse(document)!
+    const closed = readFacts(document, [tab(details)], capture, noFacts())
+    expect(closed).toMatchObject({ units: null, description: null })
+    const toggle = document.querySelector('[aria-expanded]')!
+    toggle.setAttribute('aria-expanded', 'true')
+    const opened = readFacts(document, [tab(enrollment)], capture, closed)
+    toggle.setAttribute('aria-expanded', 'false')
+    const result = withFacts(capture, readFacts(document, [], capture, opened))
+    expect(validCapture(result)).toBe(true)
+    expect(result.course).toMatchObject({ credits: 3, creditsMax: null })
+    expect(result.course.description).toContain('Corequisite(s): SAMP 1015.')
+    expect(result.course.sections[1]).toMatchObject({
+      classNumber: '90002',
+      mode: 'In person',
+      requirements: expect.stringContaining('SAMP 1000'),
+    })
+    expect(result.course.sections.filter((s) => s.requirements)).toHaveLength(1)
+    expect(result.course.prerequisites).toBe('')
+    expect(capture.course.credits).toBeNull()
+  })
+
+  it('rejects other course codes, sections, oversized fields and unrelated tabs', () => {
+    document.body.innerHTML = grid
+    const capture = readCourse(document)!
+    for (const html of [
+      enrollment.replace('CSCE 1030', 'CSCE 1030A'),
+      enrollment.replace('90002', '90001'),
+      enrollment.replace('Section 301', 'Section 309'),
+      enrollment.replace('Requirements', 'Notes'),
+      enrollment.replace('SAMP', 'x'.repeat(4001)),
+      enrollment.replace('Class Information', 'Other'),
+      enrollment.replace('<table>', '<table hidden>'),
+      enrollment.replace('Synthetic requirement', '<textarea>Ignored input</textarea>'),
+    ])
+      expect(readFacts(document, [tab(html)], capture, noFacts())).toEqual(noFacts())
+  })
+
+  it('identifies mode by its visible heading and ignores conflicting values', () => {
+    const other = details.replaceAll('win4div', 'win10div').replaceAll('FIELD3', 'FIELD8')
+    const mode = (html: string) => classDetail(tab(html), 'CSCE 1030')?.mode
+    expect(mode(other.replace('Face to Face', '100-Percent Online Course'))).toBe('Online')
+    expect(mode(other.replace('Face to Face', 'Blended'))).toBe('Blended')
+    expect(mode(other.replaceAll('Instruction Mode', 'Grading'))).toBeNull()
+    expect(mode(other + '<span id="DERIVED_SSR_FL_SSR_DTL_FIELD8$1">Online</span>')).toBeNull()
   })
 })

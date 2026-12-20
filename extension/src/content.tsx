@@ -3,8 +3,10 @@ import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { gradeSummary, send, supported } from './messages'
 import type { Grades } from './messages'
-import { readOptions, searchRows } from './parser'
+import { detailFrames, noFacts, readFacts, readOptions, searchRows, withFacts } from './parser'
+import type { Facts } from './parser'
 import type { Capture } from '../../shared/public'
+import { creditText } from '../../shared/credits'
 
 // Unselectable text keeps a page script from reading the panel through a text selection, which
 // window.find and Selection.modify can otherwise extend into a closed shadow root. window.find still
@@ -20,7 +22,9 @@ button[aria-disabled=true] {opacity:.6;cursor:default}
 button.primary {color:white;background:#07583f;border-color:#07583f}
 button.primary:hover {background:#134537}
 b {margin-right:6px}
-.warn {flex-basis:100%;color:#7a3e00}
+.warn,.hint {flex-basis:100%}
+.warn {color:#7a3e00}
+.hint {color:#36564b;font-size:12px}
 .details {flex-basis:100%}
 .details ul {display:flex;flex-wrap:wrap;gap:2px 12px;list-style:none;margin:2px 0;padding:0}
 .details b {margin-right:3px}
@@ -46,6 +50,7 @@ function Enrichment({
   const [expanded, expand] = useState(false)
   const [details, setDetails] = useState<{ grades: Grades | null; saved?: string | null }>()
   const options = capture?.course.options.length ?? 0
+  const requirements = capture?.course.sections.filter((s) => s.requirements).length ?? 0
   // aria-disabled keeps focus on the activated control while it is busy. Only clicks the browser
   // marks as user input act, so a script that obtains a control cannot act through it.
   async function history({ nativeEvent }: Click) {
@@ -65,11 +70,17 @@ function Enrichment({
   }
   async function store({ nativeEvent }: Click) {
     if (!capture || busy || saved || !nativeEvent.isTrusted) return
+    // Changes in the grid can precede the debounced refresh. Save only the options shown.
+    const current = supported(location.href) && listing()
+    if (!current || signature(current.capture, current.unread) !== signature(capture, unread)) {
+      refresh()
+      return
+    }
     setBusy(true)
-    const result = await send({ type: 'save', capture })
+    const result = await send({ type: 'save', capture: current.capture })
     save(result.ok)
     show(result.ok ? 'Saved on this device.' : result.error)
-    if (result.ok) setDetails((d) => d && { ...d, saved: capture.collected })
+    if (result.ok) setDetails((d) => d && { ...d, saved: current.capture.collected })
     setBusy(false)
   }
   async function open({ nativeEvent }: Click) {
@@ -125,6 +136,15 @@ function Enrichment({
           Open planner <span aria-hidden="true">↗</span>
         </button>
         <span role="status">{status}</span>
+        {capture && (
+          <span className="hint">
+            {capture.course.credits === null
+              ? 'Expand Course Information to include credits and the course description.'
+              : creditText(capture.course)}
+            {requirements > 0 &&
+              ` · Requirements for ${requirements} ${requirements === 1 ? 'section' : 'sections'}`}
+          </span>
+        )}
         <div className="details" id="details" hidden={!expanded || !details}>
           {details?.grades ? (
             <>
@@ -172,8 +192,9 @@ function Enrichment({
   )
 }
 
-type Mount = { anchor: HTMLElement; signature: string; host: HTMLElement; root: Root }
-const mounts = new Map<HTMLElement, Mount>()
+type Anchor = HTMLElement | 'options'
+type Mount = { signature: string; host: HTMLElement; root: Root }
+const mounts = new Map<Anchor, Mount>()
 // A custom element the page defined before the host was created would construct it and could reach
 // even a closed root through ElementInternals, so each load gives the host a name the page cannot know.
 const tag = 'unt-planner-' + crypto.randomUUID()
@@ -184,13 +205,50 @@ const contained = (
   'pointerdown pointerup mousedown mouseup touchstart touchend'
 ).split(' ')
 
+let viewed: { term: string; code: string; facts: Facts } | undefined
+const detailObserver = new MutationObserver(schedule)
+const changes = {
+  subtree: true,
+  childList: true,
+  characterData: true,
+  attributes: true,
+  attributeFilter: ['hidden', 'aria-hidden', 'aria-expanded', 'class', 'style'],
+}
+
+function listing() {
+  detailObserver.disconnect()
+  const { capture, unread } = readOptions(document)
+  const grid =
+    document.querySelector<HTMLElement>('[id$="divSSR_CLS_DTLS_VW$0"]') ??
+    document.querySelector<HTMLElement>('tr[id^="SSR_CLS_DTLS_VW$"]')?.closest('table')
+  if (!capture || !grid) {
+    if (!document.getElementById('SSR_CRSE_INFO_V_SSS_SUBJ_CATLG')) viewed = undefined
+    return null
+  }
+  // PeopleSoft can replace the grid when closing the class dialog.
+  const code = capture.course.code
+  if (viewed?.term !== capture.term || viewed.code !== code)
+    viewed = { term: capture.term, code, facts: noFacts() }
+  const details = detailFrames(document)
+  for (const page of details) detailObserver.observe(page, changes)
+  viewed.facts = readFacts(document, details, capture, viewed.facts)
+  return { grid, capture: withFacts(capture, viewed.facts), unread }
+}
+
+const signature = (capture: Capture, unread: number) =>
+  JSON.stringify([capture.term, capture.course, unread])
+
 function refresh() {
-  const active = new Set<HTMLElement>()
+  const active = new Set<Anchor>()
   function mount(anchor: HTMLElement, code: string, capture?: Capture, unread = 0) {
-    active.add(anchor)
-    const signature = JSON.stringify(capture ? [capture.term, capture.course, unread] : code)
-    const existing = mounts.get(anchor)
-    if (existing?.host.isConnected && existing.signature === signature) return
+    const id = capture ? 'options' : anchor
+    active.add(id)
+    const key = capture ? signature(capture, unread) : code
+    const existing = mounts.get(id)
+    if (existing?.signature === key) {
+      if (capture && anchor.previousElementSibling !== existing.host) anchor.before(existing.host)
+      if (existing.host.isConnected) return
+    }
     existing?.root.unmount()
     existing?.host.remove()
     const host = document.createElement(tag)
@@ -202,17 +260,17 @@ function refresh() {
     if (capture) anchor.before(host)
     else anchor.append(host)
     root.render(<Enrichment code={code} capture={capture} unread={unread} />)
-    mounts.set(anchor, { anchor, signature, host, root })
+    mounts.set(id, { signature: key, host, root })
   }
   if (supported(location.href)) {
     for (const row of searchRows(document)) mount(row.anchor, row.code)
-    const { capture, unread } = readOptions(document)
-    const grid =
-      document.querySelector<HTMLElement>('[id$="divSSR_CLS_DTLS_VW$0"]') ??
-      document.querySelector<HTMLElement>('tr[id^="SSR_CLS_DTLS_VW$"]')?.closest('table')
-    if (capture && grid) mount(grid, capture.course.code, capture, unread)
+    const current = listing()
+    if (current) mount(current.grid, current.capture.course.code, current.capture, current.unread)
+  } else {
+    viewed = undefined
+    detailObserver.disconnect()
   }
-  for (const { anchor, host, root } of mounts.values()) {
+  for (const [anchor, { host, root }] of mounts) {
     if (!active.has(anchor)) {
       root.unmount()
       host.remove()
@@ -223,24 +281,32 @@ function refresh() {
 
 let timer = 0
 function schedule() {
-  clearTimeout(timer)
-  timer = window.setTimeout(refresh, 120)
+  if (timer) return
+  timer = window.setTimeout(() => {
+    timer = 0
+    refresh()
+  }, 100)
 }
 const observer = new MutationObserver(schedule)
 function start() {
-  observer.observe(document.body, {
-    subtree: true,
-    childList: true,
-    characterData: true,
-    attributes: true,
-    attributeFilter: ['hidden', 'aria-hidden'],
-  })
+  observer.observe(document.body, changes)
   schedule()
 }
 window.addEventListener('pageshow', start)
+document.addEventListener(
+  'load',
+  (event) => {
+    if (event.target instanceof HTMLIFrameElement && event.target.name.startsWith('ptModFrame'))
+      schedule()
+  },
+  true,
+)
 window.addEventListener('popstate', schedule)
 window.addEventListener('pagehide', () => {
   observer.disconnect()
+  detailObserver.disconnect()
+  viewed = undefined
   clearTimeout(timer)
+  timer = 0
 })
 start()

@@ -66,6 +66,7 @@ function validSection(s: Section) {
     match(/^[\w.-]{1,12}$/, s.number) &&
     text(s.component, 40) &&
     text(s.mode, 40) &&
+    (s.requirements === undefined || text(s.requirements, 4000)) &&
     ['Open', 'Closed', 'Waitlist', 'Unknown'].includes(s.status) &&
     (s.seats === null || whole(s.seats)) &&
     (s.capacity === null || whole(s.capacity)) &&
@@ -94,7 +95,6 @@ export function validCapture(value: unknown): value is Capture {
     !text(c.title, 160) ||
     ![c.description, c.prerequisites, c.corequisites].every((v) => text(v, 4000)) ||
     !(c.credits === null || (typeof c.credits === 'number' && c.credits >= 0 && c.credits <= 20)) ||
-    // The parser never sets creditsMax, so a stored one must describe a valid range.
     !(
       c.creditsMax == null ||
       (typeof c.creditsMax === 'number' &&

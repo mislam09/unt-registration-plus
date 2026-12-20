@@ -52,6 +52,10 @@ Its content script runs only in the top frame of two public class search pages u
 - **Class options**: the term, course code and title, and from each visible option row the
   class and section numbers, meeting days and times, rooms, meeting date ranges, instructor
   names, open seats and capacity, and class status.
+- **Course Information** adds the description and units when you expand the group.
+- **Class Information** adds the instruction mode and requirements from the public tabs
+  you open. Only a visible same-origin class detail frame with a matching course, class
+  number and section number can supply these fields.
 
 The script reads these fields each time the page changes, to prepare the listing and show
 how many options **Save options** would store. They stay in the page until the student
@@ -68,8 +72,9 @@ page can still observe its size and input events during capture. See the
 **Save options** stores one listing in `chrome.storage.local` under
 `listing:public-YEAR-SEASON:COURSE`. A listing holds the term, the time it was saved, the
 course code and title, and the fields above for each saved option. The extension derives
-a campus from known building codes, a delivery mode from the room and an instructor ID
-from the class number. It stores no credits, descriptions or requisites. A listing holds
+a campus from known building codes, an online mode from the room when no class detail
+is available and an instructor ID from the class number. Descriptions, requirements and
+course units stay on this device. A listing holds
 at most 120 options, 150 sections and 200,000 characters of serialized JSON. Saving the
 same course and term again replaces it.
 

@@ -13,7 +13,7 @@ import { api } from '../../shared/api'
 import { campusNames, filterLocal } from '../../shared/public'
 import type { Course, Filters, Term } from '../../shared/model'
 import { days, timeValue, toMinutes } from './calendar'
-import { creditText } from './credits'
+import { creditText } from '../../shared/credits'
 import { Failure, Modal, useResource } from './ui'
 
 type PanelProps = {

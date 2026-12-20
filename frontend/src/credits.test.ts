@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { creditText, creditTotal, listedCredits } from './credits'
+import { creditText, creditTotal, listedCredits } from '../../shared/credits'
 import { classList } from './export'
 import type { Choice } from './calendar'
 import type { Course, Section, Term } from '../../shared/model'
@@ -15,6 +15,7 @@ it('shows fixed credits, a variable range or unconfirmed credits', () => {
 })
 
 it('totals credits as a range only when a course is variable', () => {
+  expect(creditTotal([{ credits: 0.25 }, { credits: 3 }])).toBe('3.25 credits')
   const sample = [{ credits: 3 }, { credits: 4, creditsMax: null }, { credits: 3 }, { credits: 3 }]
   expect(creditTotal(sample)).toBe('13 credits')
   expect(creditTotal([...sample, { credits: 1, creditsMax: 6 }])).toBe('14–19 credits')

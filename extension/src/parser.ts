@@ -15,6 +15,8 @@ function visible(node: Element) {
 // Line breaks separate the entries of a field. Saved listings refuse every control character.
 function text(node: Element | null) {
   if (!node || !visible(node)) return ''
+  const editable = 'input,select,textarea,[contenteditable]'
+  if (node.matches(editable) || node.querySelector(editable)) return ''
   return ((node as HTMLElement).innerText ?? node.textContent ?? '').replace(/[^\P{Cc}\n]/gu, ' ').trim()
 }
 
@@ -210,7 +212,7 @@ export function readOptions(doc: Document): { capture: Capture | null; unread: n
     if (!parsed.length) continue
     const bundle = parsed.filter((r): r is Reading => r !== null)
     const ids = bundle.map((r) => r.section.classNumber)
-    if (bundle.length < parsed.length || new Set(ids).size !== ids.length) {
+    if (bundle.length < links.length || new Set(ids).size !== ids.length) {
       unread++
       continue
     }
@@ -241,3 +243,137 @@ export function readOptions(doc: Document): { capture: Capture | null; unread: n
 }
 
 export const readCourse = (doc: Document) => readOptions(doc).capture
+
+/**
+ * Course facts read during one page view. Requirements and instruction modes come from class
+ * details and are kept by class number, with the section number the detail showed.
+ */
+export type Facts = {
+  description: string | null
+  units: { credits: number; creditsMax: number | null } | null
+  sections: Record<string, { number: string; mode?: string; requirements?: string }>
+}
+
+export const noFacts = (): Facts => ({ description: null, units: null, sections: {} })
+
+const factLimit = 4000
+// Class details name instruction modes in their own words. These two were confirmed on the public
+// pages. Any other label is kept as shown.
+const modeNames = new Map([
+  ['Face to Face', 'In person'],
+  ['100-Percent Online Course', 'Online'],
+])
+
+/** "3.00" or "1.00 - 3.00" as credits and a higher maximum, or null when unreadable. */
+export function units(value: string): Facts['units'] {
+  const match = /^(\d{1,2}(?:\.\d{1,2})?)(?: - (\d{1,2}(?:\.\d{1,2})?))?$/.exec(value)
+  if (!match) return null
+  const credits = +match[1],
+    most = match[2] === undefined ? credits : +match[2]
+  return most < credits || most > 20 ? null : { credits, creditsMax: most > credits ? most : null }
+}
+
+// Course Information starts collapsed. Its fields count only once the student expands it.
+function expanded(node: Element | null) {
+  const toggle = node?.closest('.psc_collapsible')?.querySelector('.ps_header-group [aria-expanded]')
+  return node?.matches('span') && toggle?.getAttribute('aria-expanded') === 'true'
+}
+
+function courseInformation(doc: Document) {
+  const field = (id: string) => {
+    const node = doc.getElementById(id)
+    return expanded(node) ? normalized(node) : ''
+  }
+  const description = field('SSR_CRSE_INFO_V_DESCRLONG')
+  return {
+    description: description && description.length <= factLimit ? description : null,
+    units: units(field('SSR_CLSRCH_F_WK_UNITS_RANGE')),
+  }
+}
+
+/**
+ * The class an open class detail shows for this course, with the instruction mode on its Class
+ * Details tab and the enrollment requirements on its Enrollment Information tab. Its units belong to
+ * the component, such as 0.00 for a lab, so they are not read as the course's credits.
+ */
+export function classDetail(doc: Document, code: string) {
+  if (normalized(doc.querySelector('span#PT_TITLE')) !== 'Class Information') return null
+  const heading = normalized(doc.querySelector('span#DERIVED_SSR_FL_SSR_SBJ_CAT_NBR'))
+  const shown = /^[A-Za-z]+ ([\w.-]{1,12}) - Class Nbr (\d{1,8})$/.exec(
+    normalized(doc.querySelector('span#DERIVED_SSR_FL_SSR_SESSION_TRAN')),
+  )
+  if (!shown || (heading !== code && !heading.startsWith(code + ' '))) return null
+  const modes = new Set<string>()
+  // Class Details columns have generic field names, so the mode column is found by its heading.
+  for (const label of doc.querySelectorAll('[id*="divDERIVED_SSR_FL_SSR_DTL_FIELD"]')) {
+    const column = /^win\d+divDERIVED_SSR_FL_SSR_DTL_FIELD(\d+)lblhdro?\$0$/.exec(label.id)?.[1]
+    if (!column || normalized(label) !== 'Instruction Mode') continue
+    const cells = doc.querySelectorAll('span[id^="DERIVED_SSR_FL_SSR_DTL_FIELD' + column + '$"]')
+    for (const value of [...cells].map(normalized).filter(Boolean)) modes.add(value)
+  }
+  const [value] = modes
+  const mode = modes.size === 1 && value.length <= 40 ? (modeNames.get(value) ?? value) : null
+  let requirements: string | null = null
+  const group = doc.querySelector('[id$="divDERIVED_SSR_FL_SSR_GRP_EI"]')
+  if (group && normalized(group.querySelector('#DERIVED_SSR_FL_SSR_ENR_REQ_FL')) === 'Requirements') {
+    const rows = group.querySelectorAll('span[id^="SSR_CLASSDT2_FL_SSR_CLASSDTL_DATA$"]')
+    const value = [...rows].map(normalized).filter(Boolean).join(' ')
+    if (value && value.length <= factLimit) requirements = value
+  }
+  return { number: shown[1], classNumber: shown[2], mode, requirements }
+}
+
+/** Same-origin modal frames that hold a class detail. */
+export function detailFrames(doc: Document) {
+  return [...doc.querySelectorAll<HTMLIFrameElement>('iframe[name^="ptModFrame"]')].flatMap((frame) => {
+    if (!/^ptModFrame_\d+$/.test(frame.name) || !visible(frame)) return []
+    const page = frame.contentDocument
+    const url = page?.location
+    return page &&
+      url?.origin === 'https://my.unt.edu' &&
+      /^\/psc\/ps(?:_\d+)?\/EMPLOYEE\/SA\/c\/SSR_STUDENT_FL\.SSR_CRSE_INFO_FL\.GBL$/.test(url.pathname)
+      ? [page]
+      : []
+  })
+}
+
+/** Adds what the expanded Course Information group and each open class detail show for this course. */
+export function readFacts(doc: Document, details: Document[], capture: Capture, known: Facts): Facts {
+  const info = courseInformation(doc)
+  const facts: Facts = {
+    description: info.description ?? known.description,
+    units: info.units ?? known.units,
+    sections: { ...known.sections },
+  }
+  for (const detail of details) {
+    const shown = classDetail(detail, capture.course.code)
+    if (!shown || (!shown.mode && !shown.requirements)) continue
+    const { classNumber, number, mode, requirements } = shown
+    if (!capture.course.sections.some((s) => s.classNumber === classNumber && s.number === number))
+      continue
+    const prior = facts.sections[classNumber]
+    facts.sections[classNumber] = {
+      ...(prior?.number === number && prior),
+      number,
+      ...(mode && { mode }),
+      ...(requirements && { requirements }),
+    }
+  }
+  return facts
+}
+
+export function withFacts(capture: Capture, facts: Facts): Capture {
+  const { course } = capture
+  return {
+    ...capture,
+    course: {
+      ...course,
+      description: facts.description ?? course.description,
+      ...facts.units,
+      sections: course.sections.map((s) => {
+        const read = facts.sections[s.classNumber]
+        return read?.number === s.number ? { ...s, ...read } : s
+      }),
+    },
+  }
+}

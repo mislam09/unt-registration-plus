@@ -4,7 +4,7 @@ import type { Course, History, Plan, Term } from '../../shared/model'
 import { api } from '../../shared/api'
 import type { Workspace } from './state'
 import { changeSection, toggleCourse } from './state'
-import { creditText } from './credits'
+import { creditText } from '../../shared/credits'
 import { sameSeries, sourceLink } from '../../shared/grades'
 import { instructorLabel, labelsFor, listed, periodLabel } from './grades'
 import { Failure, Modal, useResource } from './ui'
@@ -337,6 +337,11 @@ export function CourseDrawer({
                     <small id={note}>
                       Past grades matched by name only. They may belong to a different person.
                     </small>
+                  )}
+                  {s.requirements && (
+                    <p className="requirement">
+                      <b>Section requirements</b> {s.requirements}
+                    </p>
                   )}
                   {linked.length > 0 && (
                     <small>

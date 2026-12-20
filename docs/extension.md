@@ -16,7 +16,10 @@ covers only that origin.
 2. Select **Grade history** beside a course for a dated summary. It expands the newest
    period's grade shares, sample size and covered periods. On the class options it also
    shows whether that course and term are saved on this device. Open the native title link
-   to see the class options. Use **Save options** to copy only the options currently shown.
+   to see the class options. Expand **Course Information** to include credits and the course
+   description. A section link opens **Class Information**. Visit **Class Details** for its
+   instruction mode and **Enrollment Information** for its requirements, then close the
+   dialog. Select **Save options** to copy the visible options and details you opened.
    If a shown option cannot be read, the button reads, for example, **Save 2 of 3 options**
    and a note asks you to review the skipped option in myUNT.
 3. Choose **Open planner**. The myUNT term contains your captured listings. Repeat for other
@@ -36,6 +39,13 @@ can limit broad searches to 50 results. Narrow the query or change filters in my
 On the grid, a component may be labeled only as a section. The adapter preserves exact
 row membership without guessing the component from its number. It does not infer credit
 hours, requirements, delivery mode or meeting times from section numbers.
+
+Course units come only from the expanded course group. A zero-unit lab does not change
+the course total. Section details must match the displayed course code, class number and
+section number. They stay with that section. Unopened tabs leave these fields unknown,
+except for online modes identified by the room. The extension reads no other frames and
+does not open tabs for you. Navigating away clears unsaved details. A partially hidden
+linked option is skipped as a whole.
 
 A component shown as “None” in the UNT Internet Course room is treated as asynchronous.
 Other unconfirmed times, including “None” in any other room and TBA, are excluded from
@@ -96,8 +106,9 @@ that are not mnemonics in these sources, such as AUD and EESAT, the GIS common n
 
 The extension uses local storage and host access for one configured API origin. It requests
 neither browser history nor cookies. Content scripts are limited to the two search paths,
-run in the top frame, and observe page changes without driving native controls. Only an
-explicit save stores visible academic fields. Changing filters and saving again replaces
+run in the top frame, and observe page changes without driving native controls. A visible
+same-origin `ptModFrame_N` on `SSR_STUDENT_FL.SSR_CRSE_INFO_FL.GBL` is the only supported
+class detail dialog. Only an explicit save stores visible academic fields. Changing filters and saving again replaces
 that course's snapshot. The extension stores up to 120 options, 150 sections and 200,000
 characters of JSON per listing. Every field of a listing is checked for type and range
 before it is stored and again when it is read, and a malformed stored entry is skipped.
@@ -136,5 +147,6 @@ in a disposable profile. It checks that every saved component appears on the gri
 its section number, that a fully read grid saves every listed component, and that saved
 meeting dates come from the ranges the grid shows. The saved listing has dated meetings
 exactly when the grid shows ranges, and every meeting carries the range when every row
-shows the same one. The test depends on the active term and course availability. A change
-in those conditions may require a different public example.
+shows the same one. It also compares the course credits, description, instruction mode
+and one section's requirements with the public tabs. The test depends on the active term
+and course availability. A change in those conditions may require a different public example.

@@ -20,6 +20,7 @@ export type Section = {
   classNumber: string
   number: string
   component: string
+  requirements?: string
   mode: string
   status: 'Open' | 'Closed' | 'Waitlist' | 'Unknown'
   seats: number | null

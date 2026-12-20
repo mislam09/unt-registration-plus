@@ -12,6 +12,8 @@ afterEach(() => vi.unstubAllGlobals())
 it('sends only ordinal references, meeting constraints and preferences', async () => {
   document.body.innerHTML = grid
   const capture = readCourse(document)!
+  capture.course.sections[1].requirements = 'Private test requirement'
+  capture.course.description = 'Description kept on device'
   const term = collections([capture]).get('public-2027-Spring')!.term
   const prefs = initial(term).prefs
   prefs.pinned = ['90004']
@@ -26,6 +28,7 @@ it('sends only ordinal references, meeting constraints and preferences', async (
   const result = await preview([capture.course], prefs, new AbortController().signal)
   const body = fetch.mock.calls[0][1].body
   expect(body).not.toMatch(/CSCE|Instructor Sample|90004|Discovery Park|NTDP|2027|Computer Science/i)
+  expect(body).not.toMatch(/requirement|Description kept on device/i)
   expect(JSON.parse(body).preferences.pinned).toEqual(['4'])
   expect(result.plans[0].classes).toEqual({ 'CSCE 1030': ['90004', '90005'] })
   expect(result.reasons[0]).toContain('CSCE 1030')
@@ -161,7 +164,7 @@ it('accepts meeting dates only as an ordered pair of real dates that include the
 it('accepts a variable credit maximum only above known credits and within the same bounds', () => {
   document.body.innerHTML = grid
   const capture = readCourse(document)!
-  // Listings saved before variable credits have no creditsMax, and the parser leaves credits unknown.
+  // A listing saved with Course Information collapsed has no known credits.
   expect(capture.course).toMatchObject({ credits: null })
   expect(capture.course).not.toHaveProperty('creditsMax')
   expect(validCapture(capture)).toBe(true)
@@ -317,4 +320,13 @@ it.each<[Filters, string[]]>([
   [{ to: '950' }, ['204', '202']],
 ])('a meeting with an unknown campus fails only a campus filter: %o', (filters, classes) => {
   expect(filterLocal(later, filters, 0).items.flatMap((c) => c.matches)).toEqual(classes)
+})
+
+it('checks requirement text on every stored section', () => {
+  document.body.innerHTML = grid
+  const capture = readCourse(document)!
+  for (const requirements of ['Too long'.repeat(600), 'Multi\nline', null, {}, ['not text']]) {
+    Object.assign(capture.course.sections[0], { requirements })
+    expect(validCapture(capture)).toBe(false)
+  }
 })

@@ -1031,6 +1031,21 @@ dialog.drawer {
   color: var(--muted);
   margin: 0 0 8px;
 }
+.course-facts,
+.requirement {
+  overflow-wrap: anywhere;
+}
+.section-row .requirement {
+  margin: 2px 0;
+  padding: 9px 12px;
+  border-left: 2px solid #a0bcb1;
+  background: #f6f9f8;
+  line-height: 1.5;
+}
+.requirement b {
+  display: block;
+  margin-bottom: 2px;
+}
 .course-facts {
   margin-bottom: 20px;
 }

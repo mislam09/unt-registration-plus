@@ -17,7 +17,7 @@ import { api } from '../../shared/api'
 import { captures, collections, preview } from '../../shared/public'
 import type { Course, Term, Results } from '../../shared/model'
 import { choices, classDays, duration, partTerm } from './calendar'
-import { creditTotal } from './credits'
+import { creditTotal } from '../../shared/credits'
 import {
   initial,
   parseWorkspace,

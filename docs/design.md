@@ -126,8 +126,9 @@ placements and removals, because an overestimated bound would prune the best pla
   synthetic, with fictional sections, instructors and seat counts. No authorized feed of
   current UNT sections has been imported. Benchmark terms are hidden from `/terms`.
 - **Saved listings.** These come from public class search pages as they looked when the
-  student saved them, so seats and times can go stale. They carry no credits,
-  descriptions or requisites. Campuses come from a
+  student saved them, so seats and times can go stale. Opening Course Information adds
+  units and the description. Class details can add a section's instruction mode and
+  requirements. Campuses come from a
   [building directory](extension.md#building-directory) compiled from cited UNT sources.
   Other rooms show “Campus unverified” and get no travel buffer. Times shown as TBA or
   “None” outside the UNT Internet Course room are unconfirmed and are excluded from

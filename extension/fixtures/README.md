@@ -10,7 +10,11 @@ page. `class-states.html` repeats that row markup for closed, wait-listed and TB
 with `<br />` line breaks where a field lists several instructors, rooms or meeting
 patterns. Its rooms and meeting times are synthetic as well. `class-sessions.html` repeats
 the single-component row for a full-term section and two eight-week sections, with
-synthetic dates in the row's date field. No scripts, navigation targets, form inputs,
+synthetic dates in the row's date field.
+
+The Course Information group in `class-options.html` and the two `class-detail-*.html`
+fragments follow the visible public tabs checked December 20, 2026. The description,
+section requirement and units are examples. No scripts, navigation targets, form inputs,
 cookies or session state are included.
 
 Use only public, signed-out pages when refreshing these samples. Record the visible field

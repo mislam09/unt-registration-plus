@@ -258,7 +258,8 @@ catalog, historical grades and listings that students save from public myUNT pag
   requests and basic axe accessibility checks: `e2e/planner.spec.ts` in
   `npm run test:e2e`, with unit tests in `npm test`.
 - **Extension.** Capturing visible options from sanitized copies of public myUNT pages,
-  multi-line fields, seat states, unreadable rows, storage validation, opening the planner
+  expanded course details, section requirements, multi-line fields, seat states, skipped
+  rows, storage validation, opening the planner
   in the right term, schedules for saved listings through the anonymous preview endpoint
   (including sections in different halves of a term at the same time), the catalog
   requests for the demo term when nothing is saved and staying off unsupported pages:
@@ -293,8 +294,9 @@ catalog, historical grades and listings that students save from public myUNT pag
   list show “Campus unverified” and get no travel buffer.
 - **Unconfirmed times.** TBA times and “None” outside the UNT Internet Course room are
   excluded from schedules rather than modeled.
-- **Saved listing details.** Saved listings carry no credits, descriptions or requisites,
-  and myUNT can cap a broad search at 50 results.
+- **Saved listing details.** Expand Course Information before saving to include credits
+  and the description. Section requirements come only from the public tabs you open.
+  A broad myUNT search can stop at 50 results.
 - **Grade history.** Coverage varies across twelve terms in 2017–18 and 2023–25.
   A renumbered course shows no history from its earlier code.
 - **Live myUNT pages.** The default tests use sanitized copies of public pages.
