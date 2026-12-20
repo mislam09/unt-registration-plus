@@ -106,13 +106,15 @@ class HttpContractTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"GET, /api/v1/health, 200", "GET, /api/v1/missing, 404", "GET, /missing, 404",
-            "GET, /api/v1/courses%2Fx, 400", "GET, /META-INF/MANIFEST.MF, 404", "TRACE, /api/v1/health, 405"})
-    void everyResponseCarriesTheBrowserHeadersOnce(String method, String path, int status) throws Exception {
+    @CsvSource({"GET, /api/v1/health, 200, true", "GET, /api/v1/missing, 404, true", "GET, /missing, 404, false",
+            "GET, /api/v1/courses%2Fx, 400, true", "GET, /META-INF/MANIFEST.MF, 404, false",
+            "TRACE, /api/v1/health, 405, true", "GET, /%61pi/v1/health, 200, true",
+            "GET, /api;x=1/v1/health, 200, true"})
+    void everyResponseCarriesTheBrowserHeadersOnce(String method, String path, int status, boolean api)
+            throws Exception {
         var result = send(method, path);
         assertThat(result.statusCode()).isEqualTo(status);
         BROWSER_HEADERS.forEach((name, value) -> assertThat(result.headers().allValues(name)).containsExactly(value));
-        assertThat(result.headers().allValues("Cache-Control"))
-                .isEqualTo(path.startsWith("/api/") ? List.of("no-store") : List.of());
+        assertThat(result.headers().allValues("Cache-Control")).isEqualTo(api ? List.of("no-store") : List.of());
     }
 }
