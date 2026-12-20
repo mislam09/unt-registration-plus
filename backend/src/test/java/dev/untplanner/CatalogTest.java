@@ -10,6 +10,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.net.URI;
@@ -18,6 +19,7 @@ import java.util.Map;
 
 import static org.hamcrest.Matchers.equalTo;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
@@ -145,6 +147,18 @@ class CatalogTest {
     }
 
     @Test
+    void termsIgnoreSurroundingSpacesOnEveryEndpoint() throws Exception {
+        http.perform(get(URI.create("/api/v1/courses?term=%20fixture&q=zz1"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].code").value(equalTo(List.of("ZZ 1"))));
+        http.perform(get("/api/v1/courses/{code}","ZZ 1").param("term"," fixture "))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.code").value("ZZ 1"));
+        http.perform(get("/api/v1/courses/batch").param("term"," fixture").param("codes","ZZ 1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[*].code").value(equalTo(List.of("ZZ 1"))));
+        http.perform(generate(" fixture ", " zz 1")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.plans[0].classes['ZZ 1']").value(equalTo(List.of("200", "201"))));
+    }
+
+    @Test
     void courseDetailSeparatesCourseAndSectionFieldsByTerm() throws Exception {
         http.perform(get("/api/v1/courses/{code}","ZZ 2").param("term","fixture"))
                 .andExpect(status().isOk())
@@ -175,7 +189,7 @@ class CatalogTest {
     @ParameterizedTest
     @ValueSource(strings = {"limit=41","offset=-1","from=800&to=400","day=0","status=bogus",
             "credits=1e-20000","credits=3.25","credits=31","q=a%00b","instructor=%01","campus=Den%0Aton",
-            "mode=%7F"})
+            "mode=%7F","q=%0Alogic","campus=Den%09","campus=%1F","status=Open%0D","subject=zz%0B"})
     void rejectsInvalidInput(String query) throws Exception {
         http.perform(get(URI.create("/api/v1/courses?term=fixture&" + query)))
                 .andExpect(status().isBadRequest())
@@ -183,10 +197,27 @@ class CatalogTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/courses?term=%20", "/courses?term=fix%00ture", "/courses/ZZ%001?term=fixture",
-            "/courses/ZZ%201?term=fixture%00", "/courses/batch?term=fixture&codes=ZZ%201,ZZ%002",
-            "/courses/batch?term=%00&codes=ZZ%201", "/grades?code=ZZ%001"})
+    @ValueSource(strings = {"/courses?term=%09fixture", "/courses?term=fix%00ture",
+            "/courses/ZZ%001?term=fixture", "/courses/ZZ%201?term=fixture%00",
+            "/courses/batch?term=fixture&codes=ZZ%201,ZZ%002", "/courses/batch?term=fixture%00&codes=ZZ%201",
+            "/grades?code=ZZ%001"})
     void rejectsControlCharactersBeforeQuerying(String path) throws Exception {
+        http.perform(get(URI.create("/api/v1" + path))).andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {"fixture\\u0000|ZZ 1", "fixture|ZZ\\u00001", "fixture\\t|ZZ 1",
+            "fixture|zz 1\\u007f"})
+    void generateRejectsControlCharactersBeforeQuerying(String term, String code) throws Exception {
+        http.perform(generate(term, code)).andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/courses", "/courses?term=%20", "/courses/ZZ%201?term=%20",
+            "/courses/batch?term=%20&codes=ZZ%201"})
+    void requiresATerm(String path) throws Exception {
         http.perform(get(URI.create("/api/v1" + path))).andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
     }
@@ -220,5 +251,14 @@ class CatalogTest {
     void missingCourseReturns404() throws Exception {
         http.perform(get("/api/v1/courses/{code}","ZZ 9").param("term","fixture"))
                 .andExpect(status().isNotFound());
+    }
+
+    // Arguments are placed inside JSON strings unescaped, so JSON escapes in them are decoded.
+    private static MockHttpServletRequestBuilder generate(String term, String code) {
+        return post("/api/v1/schedules/generate").contentType(MediaType.APPLICATION_JSON).content("""
+                {"term":"%s","courses":["%s"],"limit":1,"preferences":{"travelMinutes":0,"earliest":0,
+                "latest":1440,"openOnly":false,"minimizeGaps":false,"fewerDays":false,"fewerTransfers":false,
+                "shorterDays":false,"preferredInstructors":[],"pinned":[],"excluded":[],"blocked":[]}}
+                """.formatted(term, code));
     }
 }

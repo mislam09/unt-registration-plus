@@ -31,8 +31,14 @@ public record Search(
         status = text(status);
     }
 
+    // strip() also removes tabs and line breaks, so values with control characters are kept to fail TEXT.
     private static String text(String value) {
-        return value == null || value.isBlank() ? null : value.strip();
+        if (value == null || hasControl(value)) return value;
+        return value.isBlank() ? null : value.strip();
+    }
+
+    static boolean hasControl(String value) {
+        return value.chars().anyMatch(Character::isISOControl);
     }
 
     int size() {

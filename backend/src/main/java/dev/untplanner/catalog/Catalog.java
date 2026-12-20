@@ -1,9 +1,11 @@
 package dev.untplanner.catalog;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.RoundingMode;
 import java.util.*;
@@ -120,8 +122,12 @@ public class Catalog {
     }
 
     public List<Course> courses(String term, Collection<String> codes) {
+        // Schedule requests reach this without parameter validation, and PostgreSQL rejects NUL in text.
+        if (Search.hasControl(term) || codes.stream().anyMatch(Search::hasControl)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Control characters are not allowed");
+        }
         var canonical = codes.stream().map(code -> code.strip().toUpperCase(Locale.ROOT)).toList();
-        return load(term, canonical, Map.of());
+        return load(term.strip(), canonical, Map.of());
     }
 
     private List<Course> load(String term, Collection<String> codes, Map<String, List<String>> matches) {

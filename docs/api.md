@@ -1,12 +1,13 @@
 # Planner API
 
 The development base URL is `http://127.0.0.1:8080/api/v1`. Reads return JSON.
-Course codes use a space between subject and number and match regardless of case or
-surrounding spaces. Class numbers are strings scoped to a term. Times use local minutes
-after midnight, with Monday numbered 1 and Sunday 7. Text parameters must not contain
-control characters. Parameter validation errors return 400 with `application/problem+json`.
-When the database is unreachable or a query times out, requests that read the catalog
-return 503 with `application/problem+json`.
+Course codes use a space between subject and number and match regardless of case. Class
+numbers are strings scoped to a term. Times use local minutes after midnight, with Monday
+numbered 1 and Sunday 7. Surrounding spaces in text parameters and in the `term` and
+`courses` of a generate request are ignored. These values must not contain control
+characters, including tabs and line breaks. Parameter validation errors return 400 with
+`application/problem+json`. When the database is unreachable or a query times out,
+requests that read the catalog return 503 with `application/problem+json`.
 
 | Method and path | Parameters and response |
 | --- | --- |
