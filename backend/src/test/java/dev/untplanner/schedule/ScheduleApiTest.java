@@ -8,6 +8,9 @@ import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collections;
+import java.util.StringJoiner;
+
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -47,6 +50,46 @@ class ScheduleApiTest {
         http.perform(post("/api/v1/schedules/generate").contentType("application/json")
                 .content(BODY.replace("ZZ 1","ZZ 2"))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.plans").isEmpty()).andExpect(jsonPath("$.reasons[0]").exists());
+    }
+
+    @Test
+    void namesStalePinsAndIgnoresStaleExclusions() throws Exception {
+        http.perform(post("/api/v1/schedules/generate").contentType("application/json")
+                .content(BODY.replace("\"pinned\":[]","\"pinned\":[\"999\"]"))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Pinned section 999 is not listed for these courses. Unpin to continue."));
+        http.perform(post("/api/v1/schedules/generate").contentType("application/json")
+                .content(BODY.replace("\"excluded\":[]","\"excluded\":[\"999\"]"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.plans[0].classes['ZZ 1'][0]").value("200"));
+    }
+
+    @Test
+    void rejectsPreviewsBeyondOptionAndMeetingLimits() throws Exception {
+        String tail = BODY.substring(BODY.indexOf("\"limit\""));
+        var groups = new StringJoiner(",");
+        for (int g = 0; g < 5; g++) {
+            var slots = new StringJoiner(",");
+            var options = new StringJoiner(",");
+            for (int s = 1; s <= 100; s++) {
+                int id = 100 * g + s;
+                slots.add("{\"id\":" + id + ",\"open\":true,\"preferred\":false,\"timing\":\"async\",\"times\":[]}");
+                options.add("[" + id + "]");
+            }
+            groups.add("{\"slots\":[" + slots + "],\"options\":[" + options + "]}");
+        }
+        http.perform(post("/api/v1/schedules/preview").contentType("application/json")
+                .content("{\"groups\":[" + groups + "]," + tail)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Too many options. Pin sections to narrow the search."));
+
+        var times = new StringJoiner(",");
+        for (int t = 0; t < 12; t++) times.add("{\"day\":1,\"start\":" + (600 + t) + ",\"end\":" + (601 + t) + ",\"zone\":0}");
+        var slots = new StringJoiner(",");
+        for (int s = 1; s <= 6; s++) {
+            slots.add("{\"id\":" + s + ",\"open\":true,\"preferred\":false,\"timing\":\"scheduled\",\"times\":[" + times + "]}");
+        }
+        String options = String.join(",", Collections.nCopies(120, "[1,2,3,4,5,6]"));
+        http.perform(post("/api/v1/schedules/preview").contentType("application/json")
+                .content("{\"groups\":[{\"slots\":[" + slots + "],\"options\":[" + options + "]}]," + tail))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail").value("Too many meeting blocks"));
     }
 
     @Test

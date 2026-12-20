@@ -8,6 +8,8 @@ import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import static dev.untplanner.schedule.Ranking.*;
+
 public final class Scheduler {
     public record Penalties(int outsideHours, int instructors, int gaps, int days,
                             int transfers, int longDays) {
@@ -22,45 +24,66 @@ public final class Scheduler {
     public record Result(List<Plan> plans, List<String> reasons, long explored,
                          long completed, long pruned, boolean truncated) {}
 
+    /** Members are interchangeable class-number bundles, sorted by their string form. */
     record Option(int id, String code, List<String> numbers, List<Meeting> meetings,
-                  boolean missedInstructor, int lowerBound, int days) {}
+                  boolean missedInstructor, int lowerBound, int days, List<List<String>> members) {}
 
     private static final Comparator<Plan> ORDER = Comparator.comparingInt(Plan::penalty)
             .thenComparing(p -> p.classes().toString());
-    private static final int MAX_NODES = 250_000;
+    private static final Comparator<Meeting> TIME = Comparator.comparingInt(Meeting::day)
+            .thenComparingInt(Meeting::start).thenComparingInt(Meeting::end)
+            .thenComparing(Meeting::campus, Comparator.nullsFirst(Comparator.naturalOrder()));
+    static final long MAX_NODES = 1_000_000;
     private static final int MAX_OPTIONS = 480;
+    private static final int EXPLAIN_NODES = 10_000;
 
     private final Preferences prefs;
     private final int limit;
+    private final long budget;
     private final PriorityQueue<Plan> best = new PriorityQueue<>(ORDER.reversed());
     private final List<List<Option>> domains = new ArrayList<>();
+    private final List<Set<String>> removed = new ArrayList<>();
     private final List<Option> chosen = new ArrayList<>();
     private final List<String> reasons = new ArrayList<>();
+    private List<List<Option>> eligible;
     private BitSet[] conflicts;
     private int[] remainingCost;
+    private int[][] packed, starts, ends, campuses;
+    private int[] byCode;
+    private String[] labels, worstLabels;
+    private List<List<Option>> byLabel;
+    private Plan labelled;
+    private final int[] sizes = new int[8];
+    private int transfers, excess;
     private long explored, completed, pruned;
     private boolean truncated;
 
-    private Scheduler(Preferences prefs, int limit) {
+    private Scheduler(Preferences prefs, int limit, long budget) {
         this.prefs = prefs;
         this.limit = limit;
+        this.budget = budget;
     }
 
     public static Result solve(List<Course> courses, Preferences prefs, int limit) {
-        return run(courses, prefs, limit, true);
+        return solve(courses, prefs, limit, MAX_NODES);
     }
 
-    static Result baseline(List<Course> courses, Preferences prefs, int limit) {
-        return run(courses, prefs, limit, false);
+    static Result solve(List<Course> courses, Preferences prefs, int limit, long budget) {
+        return run(courses, prefs, limit, true, budget);
     }
 
-    private static Result run(List<Course> courses, Preferences prefs, int limit, boolean optimized) {
-        var search = new Scheduler(prefs, limit);
-        int count = search.prepare(courses);
+    static Result baseline(List<Course> courses, Preferences prefs, int limit, long budget) {
+        return run(courses, prefs, limit, false, budget);
+    }
+
+    private static Result run(List<Course> courses, Preferences prefs, int limit, boolean optimized,
+                              long budget) {
+        var search = new Scheduler(prefs, limit, budget);
+        search.prepare(courses);
         if (search.reasons.isEmpty()) {
             if (optimized) {
-                search.index(count);
-                search.visit(0, new BitSet(count), 0, 0);
+                search.index(search.merge());
+                search.visit(0, new BitSet(), 0, 0);
             } else {
                 search.enumerate(0);
             }
@@ -72,7 +95,7 @@ public final class Scheduler {
                 search.explored, search.completed, search.pruned, search.truncated);
     }
 
-    private int prepare(List<Course> courses) {
+    private void prepare(List<Course> courses) {
         int count = 0;
         Set<String> available = new HashSet<>();
         for (Course c : courses) {
@@ -81,39 +104,54 @@ public final class Scheduler {
             available.addAll(sections.keySet());
             Set<String> pins = new HashSet<>(prefs.pinned());
             pins.retainAll(sections.keySet());
-            boolean hasFavorite = c.sections().stream().anyMatch(this::preferred);
-            var options = new ArrayList<Option>();
-            var removed = new LinkedHashSet<String>();
+            var bundles = new ArrayList<List<Section>>();
+            var times = new ArrayList<List<Meeting>>();
+            var rejected = new LinkedHashSet<String>();
             for (List<String> numbers : c.options()) {
                 List<Section> bundle = numbers.stream().map(sections::get).toList();
                 var meetings = bundle.stream().flatMap(s -> s.meetings().stream()).toList();
                 String rejection = rejection(numbers, pins, bundle, meetings);
-                if (rejection != null) {
-                    removed.add(rejection);
-                    continue;
+                if (rejection == null) {
+                    bundles.add(bundle);
+                    times.add(meetings);
+                } else {
+                    rejected.add(rejection);
                 }
+            }
+            // Only eligible options decide whether a preferred instructor is attainable.
+            boolean hasFavorite = bundles.stream().flatMap(List::stream).anyMatch(this::preferred);
+            var options = new ArrayList<Option>();
+            for (int b = 0; b < bundles.size(); b++) {
+                var bundle = bundles.get(b);
+                var numbers = bundle.stream().map(Section::classNumber).toList();
+                var meetings = times.get(b);
                 boolean miss = hasFavorite && bundle.stream().noneMatch(this::preferred);
-                int bound = miss ? 90 : 0;
+                int bound = miss ? INSTRUCTOR : 0;
                 int days = 0;
                 for (var m : meetings) {
-                    bound += 2 * Ranking.outside(m, prefs);
+                    bound += OUTSIDE * Ranking.outside(m, prefs);
                     days |= 1 << m.day();
                 }
                 if (count >= MAX_OPTIONS) {
                     throw new IllegalArgumentException("Too many options. Pin sections to narrow the search.");
                 }
-                options.add(new Option(count++, c.code(), numbers, meetings, miss, bound, days));
+                options.add(new Option(count++, c.code(), numbers, meetings, miss, bound, days, List.of(numbers)));
             }
             if (options.isEmpty()) {
                 reasons.add(c.code() + " has no eligible option. Check " +
-                        (removed.isEmpty() ? "linked sections" : String.join(", ", removed)) + ".");
+                        (rejected.isEmpty() ? "linked sections" : String.join(", ", rejected)) + ".");
             }
             domains.add(options);
+            removed.add(rejected);
         }
-        if (!available.containsAll(prefs.pinned()) || !available.containsAll(prefs.excluded())) {
-            throw new IllegalArgumentException("A saved section is unavailable. Review your section choices.");
+        eligible = List.copyOf(domains);
+        var missing = new TreeSet<>(prefs.pinned());
+        missing.removeAll(available);
+        if (!missing.isEmpty()) {
+            boolean one = missing.size() == 1;
+            throw new IllegalArgumentException((one ? "Pinned section " : "Pinned sections ") + String.join(", ", missing)
+                    + (one ? " is" : " are") + " not listed for these courses. Unpin to continue.");
         }
-        return count;
     }
 
     private boolean preferred(Section section) {
@@ -148,80 +186,230 @@ public final class Scheduler {
         return a.start() < b.end() + buffer && b.start() < a.end() + buffer;
     }
 
-    private boolean overlap(Option a, Option b) {
+    private static boolean overlap(Option a, Option b, int travel) {
         if ((a.days & b.days) == 0) return false;
         for (Meeting x : a.meetings) {
             for (Meeting y : b.meetings) {
-                if (conflict(x, y, prefs.travelMinutes())) return true;
+                if (conflict(x, y, travel)) return true;
             }
         }
         return false;
     }
 
+    /** Collapses options with the same meeting times and instructor match into one branch. */
+    private int merge() {
+        int count = 0;
+        for (int i = 0; i < domains.size(); i++) {
+            var groups = new LinkedHashMap<List<Object>,List<Option>>();
+            for (Option o : domains.get(i)) {
+                var times = new ArrayList<Meeting>(o.meetings.size());
+                for (Meeting m : o.meetings) times.add(new Meeting(m.day(), m.start(), m.end(), m.campus(), null));
+                times.sort(TIME);
+                groups.computeIfAbsent(List.of(o.missedInstructor, times), k -> new ArrayList<>(1)).add(o);
+            }
+            var merged = new ArrayList<Option>(groups.size());
+            for (var group : groups.values()) {
+                var members = group.size() == 1 ? group.getFirst().members : group.stream().map(Option::numbers)
+                        .sorted(Comparator.comparing(List::toString)).toList();
+                Option o = group.getFirst();
+                merged.add(new Option(count++, o.code, members.getFirst(), o.meetings, o.missedInstructor,
+                        o.lowerBound, o.days, members));
+            }
+            domains.set(i, merged);
+        }
+        return count;
+    }
+
     private void index(int count) {
         domains.sort(Comparator.<List<Option>>comparingInt(List::size).thenComparing(d -> d.getFirst().code));
         conflicts = new BitSet[count];
+        packed = new int[count][];
+        labels = new String[count];
         remainingCost = new int[domains.size() + 1];
+        var campusIds = new HashMap<String,Integer>();
+        int capacity = 0;
+        for (var options : domains) options.forEach(o -> labels[o.id] = o.numbers.toString());
+        var levels = new HashMap<String,Integer>();
+        for (int i = 0; i < domains.size(); i++) levels.put(domains.get(i).getFirst().code, i);
+        byCode = levels.keySet().stream().sorted().mapToInt(levels::get).toArray();
+        worstLabels = new String[domains.size()];
         for (int i = domains.size() - 1; i >= 0; i--) {
             var options = domains.get(i);
-            options.sort(Comparator.comparingInt(Option::lowerBound));
+            options.sort(Comparator.<Option>comparingInt(o -> o.lowerBound).thenComparing(o -> labels[o.id]));
             remainingCost[i] = remainingCost[i + 1] + options.getFirst().lowerBound;
+            capacity += options.stream().mapToInt(o -> o.meetings.size()).max().orElse(0);
             for (Option option : options) {
                 BitSet blocked = new BitSet(count);
                 for (int j = i + 1; j < domains.size(); j++) {
                     for (Option other : domains.get(j)) {
-                        if (overlap(option, other)) blocked.set(other.id);
+                        if (overlap(option, other, prefs.travelMinutes())) blocked.set(other.id);
                     }
                 }
                 conflicts[option.id] = blocked;
+                int[] slots = new int[4 * option.meetings.size()];
+                for (int k = 0; k < option.meetings.size(); k++) {
+                    Meeting m = option.meetings.get(k);
+                    slots[4 * k] = m.day();
+                    slots[4 * k + 1] = m.start();
+                    slots[4 * k + 2] = m.end();
+                    slots[4 * k + 3] = m.campus() == null ? -1
+                            : campusIds.computeIfAbsent(m.campus(), key -> campusIds.size());
+                }
+                packed[option.id] = slots;
             }
         }
+        starts = new int[8][capacity];
+        ends = new int[8][capacity];
+        campuses = new int[8][capacity];
     }
 
     private void visit(int level, BitSet blocked, int bound, int days) {
         if (level == domains.size()) {
-            offer();
+            offerMembers();
             return;
         }
+        boolean tracked = prefs.fewerTransfers() || prefs.shorterDays();
         for (Option option : domains.get(level)) {
             if (exhausted()) return;
+            if (blocked.get(option.id)) {
+                pruned++;
+                continue;
+            }
             int nextDays = days | option.days;
             int nextBound = bound + option.lowerBound;
-            // Gaps can shrink when another course fills them. Only monotone costs bound a branch.
-            int minimum = nextBound + remainingCost[level + 1]
-                    + (prefs.fewerDays() ? 75 * Integer.bitCount(nextDays) : 0);
-            if (blocked.get(option.id) || (best.size() == limit && minimum > best.peek().penalty)) {
-                pruned++;
-                continue;
-            }
-            var next = (BitSet) blocked.clone();
-            next.or(conflicts[option.id]);
-            if (!viable(level + 1, next)) {
-                pruned++;
-                continue;
-            }
+            int priorTransfers = transfers, priorExcess = excess;
+            if (tracked) place(packed[option.id]);
+            // Gaps can shrink when another course fills them, so they never bound a branch. Days,
+            // campus changes and daily span excess cannot fall as meetings are added: see place().
+            int fixed = nextBound + (prefs.fewerDays() ? DAY * Integer.bitCount(nextDays) : 0)
+                    + (prefs.fewerTransfers() ? TRANSFER * transfers : 0) + (prefs.shorterDays() ? excess : 0);
             chosen.add(option);
-            visit(level + 1, next, nextBound, nextDays);
+            var next = branch(level, blocked, option, fixed);
+            if (next == null) {
+                pruned++;
+            } else {
+                visit(level + 1, next, nextBound, nextDays);
+            }
             chosen.removeLast();
+            if (tracked) {
+                remove(packed[option.id]);
+                transfers = priorTransfers;
+                excess = priorExcess;
+            }
         }
     }
 
-    private boolean viable(int level, BitSet blocked) {
-        for (int i = level; i < domains.size(); i++) {
-            boolean hasChoice = false;
+    /**
+     * Returns the options still blocked below the chosen one, or null if a later course has no
+     * compatible option or no completion can enter the current top plans. Options are sorted by
+     * lower bound, so the first unblocked option of each later course is its cheapest.
+     */
+    private BitSet branch(int level, BitSet blocked, Option option, int fixed) {
+        Plan worst = best.size() == limit ? best.peek() : null;
+        if (worst != null && fixed + remainingCost[level + 1] > worst.penalty()) return null;
+        var next = blocked;
+        if (level + 1 < domains.size()) {
+            next = (BitSet) blocked.clone();
+            next.or(conflicts[option.id]);
+        }
+        int minimum = fixed;
+        for (int i = level + 1; i < domains.size(); i++) {
+            Option first = null;
             for (Option o : domains.get(i)) {
-                if (!blocked.get(o.id)) {
-                    hasChoice = true;
+                if (!next.get(o.id)) {
+                    first = o;
                     break;
                 }
             }
-            if (!hasChoice) return false;
+            if (first == null) return null;
+            minimum += first.lowerBound;
         }
-        return true;
+        if (worst == null || minimum < worst.penalty()) return next;
+        return minimum == worst.penalty() && precedes(level, next, worst) ? next : null;
+    }
+
+    /**
+     * Whether a completion could sort before an equally penalized plan. Plans order by class lists
+     * in course-code order. Each list is at least the smallest label of the chosen option or of
+     * the unblocked options, so that tuple bounds every completion. A completion equal to the
+     * worst plan would be that plan, which an earlier branch already offered.
+     */
+    private boolean precedes(int level, BitSet next, Plan worst) {
+        if (byLabel == null) {
+            byLabel = domains.stream().map(d -> d.stream().sorted(Comparator.comparing(o -> labels[o.id])).toList())
+                    .toList();
+        }
+        if (worst != labelled) {
+            labelled = worst;
+            int k = 0;
+            for (var numbers : worst.classes().values()) worstLabels[k++] = numbers.toString();
+        }
+        for (int k = 0; k < byCode.length; k++) {
+            int i = byCode[k];
+            String label = null;
+            if (i <= level) {
+                label = labels[chosen.get(i).id];
+            } else {
+                for (Option o : byLabel.get(i)) {
+                    if (!next.get(o.id)) {
+                        label = labels[o.id];
+                        break;
+                    }
+                }
+            }
+            int order = label.compareTo(worstLabels[k]);
+            if (order != 0) return order < 0;
+        }
+        return false;
+    }
+
+    /**
+     * Adds non-overlapping meetings to the per-day timelines and updates the partial plan's campus
+     * changes and span beyond eight hours as Ranking counts them. Inserting a meeting between
+     * campuses a and b adds [a!=x]+[x!=b]-[a!=b] >= 0 changes, and it can only widen a day's span,
+     * so both totals are lower bounds for every completion of the branch.
+     */
+    private void place(int[] slots) {
+        for (int k = 0; k < slots.length; k += 4) {
+            int d = slots[k], start = slots[k + 1], campus = slots[k + 3];
+            int n = sizes[d];
+            int[] st = starts[d], en = ends[d], ca = campuses[d];
+            if (n > 0) excess -= Math.max(0, en[n - 1] - st[0] - LONG_DAY);
+            int at = n;
+            while (at > 0 && st[at - 1] > start) at--;
+            if (campus >= 0) {
+                int before = -1, after = -1;
+                for (int i = at - 1; i >= 0 && before < 0; i--) before = ca[i];
+                for (int i = at; i < n && after < 0; i++) after = ca[i];
+                if (before >= 0 && before != campus) transfers++;
+                if (after >= 0 && after != campus) transfers++;
+                if (before >= 0 && after >= 0 && before != after) transfers--;
+            }
+            System.arraycopy(st, at, st, at + 1, n - at);
+            System.arraycopy(en, at, en, at + 1, n - at);
+            System.arraycopy(ca, at, ca, at + 1, n - at);
+            st[at] = start;
+            en[at] = slots[k + 2];
+            ca[at] = campus;
+            sizes[d] = n + 1;
+            excess += Math.max(0, en[n] - st[0] - LONG_DAY);
+        }
+    }
+
+    private void remove(int[] slots) {
+        for (int k = 0; k < slots.length; k += 4) {
+            int d = slots[k], n = sizes[d] - 1;
+            int at = 0;
+            while (starts[d][at] != slots[k + 1]) at++;
+            System.arraycopy(starts[d], at + 1, starts[d], at, n - at);
+            System.arraycopy(ends[d], at + 1, ends[d], at, n - at);
+            System.arraycopy(campuses[d], at + 1, campuses[d], at, n - at);
+            sizes[d] = n;
+        }
     }
 
     private boolean exhausted() {
-        if (explored == MAX_NODES) {
+        if (explored == budget) {
             truncated = true;
             return true;
         }
@@ -233,10 +421,10 @@ public final class Scheduler {
         if (level == domains.size()) {
             for (int i = 0; i < chosen.size(); i++) {
                 for (int j = 0; j < i; j++) {
-                    if (overlap(chosen.get(i), chosen.get(j))) return;
+                    if (overlap(chosen.get(i), chosen.get(j), prefs.travelMinutes())) return;
                 }
             }
-            offer();
+            offer(Ranking.score(chosen, prefs));
             return;
         }
         for (Option option : domains.get(level)) {
@@ -247,27 +435,103 @@ public final class Scheduler {
         }
     }
 
-    private void offer() {
+    private boolean offer(Plan plan) {
         completed++;
-        Plan plan = Ranking.score(chosen, prefs);
         if (best.size() < limit || ORDER.compare(plan, best.peek()) < 0) {
             best.add(plan);
             if (best.size() > limit) best.poll();
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Offers every member combination of the chosen options. They share one score, and the plan
+     * order compares class lists course by course in code order. Class numbers are digits, so no
+     * list's string is a prefix of another's. Counting through the members like an odometer
+     * therefore yields increasing plans, and the first rejection rules out the rest.
+     */
+    private void offerMembers() {
+        Plan plan = Ranking.score(chosen, prefs);
+        int[] at = new int[byCode.length];
+        while (offer(plan)) {
+            int k = byCode.length - 1;
+            while (k >= 0 && ++at[k] == chosen.get(byCode[k]).members.size()) at[k--] = 0;
+            if (k < 0) return;
+            var classes = new TreeMap<>(plan.classes());
+            for (int j = k; j < byCode.length; j++) {
+                Option o = chosen.get(byCode[j]);
+                classes.put(o.code, o.members.get(at[j]));
+            }
+            plan = new Plan(classes, plan.penalty(), plan.breakdown(), plan.days(), plan.gapMinutes(),
+                    plan.transfers(), plan.longestDay(), plan.outsideMinutes());
         }
     }
 
+    /** Names a small set of courses that cannot fit together and what ruled out their other options. */
     private void explain() {
-        for (int i = 0; i < domains.size(); i++) {
-            for (int j = 0; j < i; j++) {
-                var a = domains.get(i);
-                var b = domains.get(j);
-                if (a.stream().allMatch(x -> b.stream().allMatch(y -> overlap(x, y)))) {
-                    reasons.add(a.getFirst().code + " and " + b.getFirst().code
-                            + " have no compatible times with the current travel buffer. Try another section.");
-                    return;
+        var clash = clashes(prefs.travelMinutes());
+        var names = new ArrayList<Integer>();
+        for (int i = 0; i < eligible.size(); i++) names.add(i);
+        for (int i = 0; i < eligible.size() && names.size() > 2; i++) {
+            var rest = new ArrayList<>(names);
+            rest.remove(Integer.valueOf(i));
+            if (Boolean.FALSE.equals(fits(rest, clash))) names = rest;
+        }
+        boolean buffer = prefs.travelMinutes() > 0 && Boolean.TRUE.equals(fits(names, clashes(0)));
+        var codes = names.stream().map(i -> eligible.get(i).getFirst().code).toList();
+        String list = String.join(", ", codes.subList(0, codes.size() - 1)) + " and " + codes.getLast();
+        reasons.add(list + (buffer ? " have no compatible times with the " + prefs.travelMinutes()
+                + "-minute travel buffer between campuses." : " overlap in every combination of eligible options."));
+        for (int i : names) {
+            if (!removed.get(i).isEmpty()) {
+                reasons.add(codes.get(names.indexOf(i)) + " also has options ruled out. Check "
+                        + String.join(", ", removed.get(i)) + ".");
+            }
+        }
+    }
+
+    /** Conflicts between eligible options of different courses, indexed by their prepare-time ids. */
+    private BitSet[] clashes(int travel) {
+        var all = eligible.stream().flatMap(List::stream).toList();
+        var clash = new BitSet[all.size()];
+        for (Option o : all) clash[o.id] = new BitSet(all.size());
+        for (int i = 0; i < eligible.size(); i++) {
+            for (int j = i + 1; j < eligible.size(); j++) {
+                for (Option a : eligible.get(i)) {
+                    for (Option b : eligible.get(j)) {
+                        if (overlap(a, b, travel)) {
+                            clash[a.id].set(b.id);
+                            clash[b.id].set(a.id);
+                        }
+                    }
                 }
             }
         }
-        reasons.add("No combination fits all selected courses. Unpin a section or adjust unavailable times.");
+        return clash;
+    }
+
+    /** Returns whether the courses fit together, or null if the search exceeds its budget. */
+    private Boolean fits(List<Integer> courses, BitSet[] clash) {
+        var order = courses.stream().map(eligible::get).sorted(Comparator.comparingInt(List::size)).toList();
+        return fits(order, 0, new BitSet(), clash, new int[]{EXPLAIN_NODES});
+    }
+
+    private static Boolean fits(List<List<Option>> courses, int level, BitSet blocked, BitSet[] clash, int[] nodes) {
+        if (level == courses.size()) return true;
+        for (Option option : courses.get(level)) {
+            if (blocked.get(option.id)) continue;
+            if (--nodes[0] < 0) return null;
+            var next = (BitSet) blocked.clone();
+            next.or(clash[option.id]);
+            boolean open = true;
+            for (int i = level + 1; open && i < courses.size(); i++) {
+                open = courses.get(i).stream().anyMatch(o -> !next.get(o.id));
+            }
+            if (!open) continue;
+            Boolean rest = fits(courses, level + 1, next, clash, nodes);
+            if (!Boolean.FALSE.equals(rest)) return rest;
+        }
+        return false;
     }
 }

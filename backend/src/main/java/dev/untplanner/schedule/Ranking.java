@@ -7,6 +7,8 @@ import java.util.*;
 import static dev.untplanner.schedule.Scheduler.*;
 
 final class Ranking {
+    static final int OUTSIDE = 2, INSTRUCTOR = 90, DAY = 75, TRANSFER = 45, LONG_DAY = 480;
+
     private Ranking() {}
 
     static int outside(Meeting m, Preferences p) {
@@ -36,19 +38,19 @@ final class Ranking {
                 campus = null;
             } else {
                 gaps += m.start() - last.end();
-                excess -= Math.max(0, last.end() - first - 480);
+                excess -= Math.max(0, last.end() - first - LONG_DAY);
             }
             if (m.campus() != null) {
                 if (campus != null && !campus.equals(m.campus())) transfers++;
                 campus = m.campus();
             }
             longest = Math.max(longest, m.end() - first);
-            excess += Math.max(0, m.end() - first - 480);
+            excess += Math.max(0, m.end() - first - LONG_DAY);
             last = m;
         }
-        var penalties = new Penalties(outside * 2, misses * 90,
-                prefs.minimizeGaps() ? gaps : 0, prefs.fewerDays() ? days * 75 : 0,
-                prefs.fewerTransfers() ? transfers * 45 : 0, prefs.shorterDays() ? excess : 0);
+        var penalties = new Penalties(outside * OUTSIDE, misses * INSTRUCTOR,
+                prefs.minimizeGaps() ? gaps : 0, prefs.fewerDays() ? days * DAY : 0,
+                prefs.fewerTransfers() ? transfers * TRANSFER : 0, prefs.shorterDays() ? excess : 0);
         return new Plan(classes, penalties.total(), penalties, days, gaps, transfers, longest, outside);
     }
 }

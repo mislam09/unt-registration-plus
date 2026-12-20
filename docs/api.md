@@ -71,19 +71,28 @@ Oversized requests return 413. Unknown fields, trailing JSON and fractional minu
 ```
 
 Pin or exclude class numbers. All courses are required. A choice must contain every pin
-for that course. Unknown times are ineligible. Asynchronous courses have no meeting blocks.
-Intervals can touch except where a travel buffer applies between known different campuses.
+for that course. A pin that none of the requested courses lists returns 400 naming it, for
+example `Pinned section 999 is not listed for these courses. Unpin to continue.` Excluded
+class numbers that are no longer listed are ignored. Unknown times are ineligible.
+Asynchronous courses have no meeting blocks. Intervals can touch except where a travel
+buffer applies between known different campuses.
 
 Plans sort by ascending penalty and then by course and class numbers. A minute outside the
-preferred window costs two points. Missing a preferred instructor costs 90 per applicable
-course. Enabled penalties add one per gap minute, 75 per occupied day, 45 per campus change
-and one per minute of daily span beyond eight hours. The breakdown and unweighted measures
-are included with each plan.
+preferred window costs two points. Missing a preferred instructor costs 90 per course, but
+only when one of that course's eligible options has a preferred instructor. Enabled
+penalties add one per gap minute, 75 per occupied day, 45 per campus change and one per
+minute of daily span beyond eight hours. The breakdown and unweighted measures are included
+with each plan.
 
-Empty `plans` can include conflict `reasons`. If `truncated` is true the 250,000-node
-budget was reached. The returned plans are provisional and an empty result does not prove
-infeasibility. At most 480 eligible options and four concurrent solver requests are accepted.
-Stale sections return 400, missing offerings 422 and saturated workers 429.
+Empty `plans` include `reasons` unless the search was truncated. A course without an
+eligible option is named with the rules that removed its options. Otherwise the first
+reason names a small set of courses that cannot be combined. It blames the travel buffer
+only when those courses would fit without it. Each named course that also lost options to
+a rule gets another line, such as
+`ART 1300 also has options ruled out. Check unconfirmed times.` If `truncated` is true the
+1,000,000-node budget was reached. The returned plans are provisional and an empty result
+does not prove infeasibility. At most 480 eligible options and four concurrent solver
+requests are accepted. Missing offerings return 422 and saturated workers 429.
 
 ## Preview saved public listings
 
@@ -98,3 +107,4 @@ times once for each option that lists it, a request may hold at most 2,400 meeti
 blocks. Requests outside these limits return 400. Use the reserved preference label
 `preferred` to score matching slots. The browser maps C0, C1 and subsequent group labels
 and numeric slot IDs back to the local course records. The service does not persist previews.
+Reasons and truncation work as for generated schedules.

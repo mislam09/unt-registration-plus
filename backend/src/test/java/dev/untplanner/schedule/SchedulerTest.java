@@ -108,19 +108,139 @@ class SchedulerTest {
         var prefs = new Preferences(0,540,1020,true,true,false,false,false,
                 Set.of(),Set.of("4"),Set.of(),List.of());
         assertThatThrownBy(() -> Scheduler.solve(List.of(course("A",section("1"))),prefs,1))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("section 4 is not listed");
     }
 
     @Test
-    void boundedEvenWhenEverythingTies() {
+    void staleExclusionsAreIgnored() {
+        var prefs = new Preferences(0,540,1020,true,true,false,false,false,
+                Set.of(),Set.of(),Set.of("4","2"),List.of());
+        var plans = Scheduler.solve(List.of(course("A",section("1",at(600)),section("2",at(660)))),prefs,5).plans();
+        assertThat(plans).extracting(p -> p.classes().get("A")).containsExactly(List.of("1"));
+    }
+
+    static Preferences none() {
+        return new Preferences(0,0,1440,true,false,false,false,false,Set.of(),Set.of(),Set.of(),List.of());
+    }
+
+    @Test
+    void boundedWhenGapsDefeatTheBound() {
+        // Separated ten-minute meetings always leave gaps, which never bound a branch.
+        var courses = new ArrayList<Course>();
+        var prefs = new Preferences(0,0,1440,true,true,false,false,false,Set.of(),Set.of(),Set.of(),List.of());
+        for (int i=0; i<9; i++) {
+            var sections = new Section[5];
+            for (int j=0; j<5; j++) {
+                int start = 400 + 20 * (5 * i + j);
+                sections[j] = section(i+""+j,new Meeting(1,start,start + 10,"Main",null));
+            }
+            courses.add(course("C"+i,sections));
+        }
+        var result = Scheduler.solve(courses,prefs,3);
+        assertThat(result.truncated()).isTrue();
+        assertThat(result.explored()).isEqualTo(Scheduler.MAX_NODES);
+        assertThat(result.plans()).hasSize(3);
+    }
+
+    @Test
+    void interchangeableSectionsExpandInClassNumberOrder() {
         var courses = new ArrayList<Course>();
         for (int i=1; i<=9; i++) {
             courses.add(course("C"+i,section(i+"1"),section(i+"2"),section(i+"3"),
                     section(i+"4"),section(i+"5")));
         }
         var result = Scheduler.solve(courses,defaults(),3);
-        assertThat(result.truncated()).isTrue();
-        assertThat(result.explored()).isEqualTo(250000);
-        assertThat(result.plans()).hasSize(3);
+        assertThat(result.truncated()).isFalse();
+        assertThat(result.explored()).isEqualTo(9);
+        assertThat(result.plans()).extracting(p -> p.classes().get("C9"))
+                .containsExactly(List.of("91"),List.of("92"),List.of("93"));
+        assertThat(result.plans()).allMatch(p -> p.classes().get("C1").equals(List.of("11")));
+
+        var a = course("A",section("9",at(600)),section("100",at(600)),section("10",at(600)));
+        var b = course("B",section("2",at(720)),section("11",at(720)));
+        var plans = Scheduler.solve(List.of(b,a),none(),5).plans();
+        assertThat(plans).extracting(p -> p.classes().toString()).containsExactly(
+                "{A=[100], B=[11]}","{A=[100], B=[2]}","{A=[10], B=[11]}","{A=[10], B=[2]}","{A=[9], B=[11]}");
+        assertThat(plans).isEqualTo(Scheduler.baseline(List.of(b,a),none(),5,Long.MAX_VALUE).plans());
+    }
+
+    @Test
+    void equalPenaltiesResolveWithoutVisitingEveryTie() {
+        var courses = new ArrayList<Course>();
+        for (int i=0; i<9; i++) {
+            var sections = new Section[5];
+            for (int j=0; j<5; j++) {
+                int k = 5 * i + j;
+                sections[j] = section(i+""+j,new Meeting(1 + k % 7,420 + 60 * (k / 7),470 + 60 * (k / 7),"Main",null));
+            }
+            courses.add(course("C"+i,sections));
+        }
+        var result = Scheduler.solve(courses,none(),3);
+        assertThat(result.truncated()).isFalse();
+        assertThat(result.explored()).isLessThan(1000);
+        assertThat(result.plans()).extracting(Scheduler.Plan::penalty).containsOnly(0);
+        assertThat(result.plans()).extracting(p -> p.classes().get("C8"))
+                .containsExactly(List.of("80"),List.of("81"),List.of("82"));
+    }
+
+    @Test
+    void penaltiesUseDocumentedWeights() {
+        var main = course("A",section("1",new Meeting(1,540,600,"Main",null)));
+        var park = course("B",section("2",new Meeting(1,640,700,"Park",null)));
+        var plan = Scheduler.solve(List.of(main,park),defaults(),1).plans().getFirst();
+        assertThat(plan.transfers()).isEqualTo(1);
+        assertThat(plan.breakdown()).isEqualTo(new Scheduler.Penalties(0,0,40,75,45,0));
+        assertThat(plan.penalty()).isEqualTo(160);
+        var off = new Preferences(20,540,1020,true,true,true,false,true,Set.of(),Set.of(),Set.of(),List.of());
+        var unweighted = Scheduler.solve(List.of(main,park),off,1).plans().getFirst();
+        assertThat(unweighted.transfers()).isEqualTo(1);
+        assertThat(unweighted.breakdown().transfers()).isZero();
+
+        var spread = course("C",section("3",new Meeting(2,540,600,"Main",null)),
+                section("4",new Meeting(1,600,640,"Main",null)));
+        var days = Scheduler.solve(List.of(main,spread),defaults(),2).plans();
+        assertThat(days).extracting(p -> p.classes().get("C")).containsExactly(List.of("4"),List.of("3"));
+        assertThat(days).extracting(p -> p.breakdown().days()).containsExactly(75,150);
+
+        var early = course("D",section("5",new Meeting(3,540,600,"Main",null)));
+        var late = course("E",section("6",new Meeting(3,1040,1100,"Main",null)));
+        var longDay = Scheduler.solve(List.of(early,late),defaults(),1).plans().getFirst();
+        assertThat(longDay.longestDay()).isEqualTo(560);
+        assertThat(longDay.breakdown()).isEqualTo(new Scheduler.Penalties(120,0,440,75,0,80));
+    }
+
+    @Test
+    void unattainablePreferredInstructorCostsNothing() {
+        var c = course("A",section("1",at(600)),section("2",at(660)));
+        var prefs = new Preferences(0,540,1020,true,true,false,false,false,
+                Set.of("i2"),Set.of(),Set.of("2"),List.of());
+        var plan = Scheduler.solve(List.of(c),prefs,5).plans().getFirst();
+        assertThat(plan.breakdown().instructors()).isZero();
+        var attainable = new Preferences(0,540,1020,true,true,false,false,false,
+                Set.of("i2"),Set.of(),Set.of(),List.of());
+        assertThat(Scheduler.solve(List.of(c),attainable,5).plans()).extracting(p -> p.breakdown().instructors())
+                .containsExactly(0,90);
+    }
+
+    @Test
+    void namesEveryCourseInAConflictAndWhatRuledOutOptions() {
+        var a = course("A",section("1",at(540)),section("2",at(600)));
+        var b = course("B",section("3",at(540)),section("4",at(600)));
+        var c = course("C",section("5",at(540)),section("6",at(600)));
+        var three = Scheduler.solve(List.of(a,b,c,course("D",section("7",at(800)))),defaults(),3);
+        assertThat(three.plans()).isEmpty();
+        assertThat(three.reasons()).containsExactly("A, B and C overlap in every combination of eligible options.");
+
+        var art = course("ART",section("8",new Meeting(1,600,680,"Main",null)),
+                new Section("9","9","Lecture","Online","Open",5,10,"unknown",List.of(),List.of()));
+        var csce = course("CSCE",section("10",new Meeting(1,690,740,"Park",null)));
+        var travel = Scheduler.solve(List.of(csce,art),defaults(),3);
+        assertThat(travel.reasons()).containsExactly(
+                "CSCE and ART have no compatible times with the 20-minute travel buffer between campuses.",
+                "ART also has options ruled out. Check unconfirmed times.");
+
+        var sameCampus = Scheduler.solve(List.of(course("X",section("11",at(540))),
+                course("Y",section("12",at(570)))),none(),3);
+        assertThat(sameCampus.reasons()).containsExactly("X and Y overlap in every combination of eligible options.");
     }
 }
