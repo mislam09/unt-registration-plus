@@ -24,6 +24,8 @@ b {margin-right:6px}
 .details p {margin:4px 0 0;color:#36564b}
 `
 
+type Click = { nativeEvent: Event }
+
 function Enrichment({
   code,
   capture,
@@ -39,9 +41,10 @@ function Enrichment({
   const [expanded, expand] = useState(false)
   const [details, setDetails] = useState<{ grades: Grades | null; saved?: string | null }>()
   const options = capture?.course.options.length ?? 0
-  // aria-disabled keeps focus on the activated control while it is busy.
-  async function history() {
-    if (busy) return
+  // aria-disabled keeps focus on the activated control while it is busy. Page scripts can reach
+  // the open shadow root, so only clicks the browser marks as user input act.
+  async function history({ nativeEvent }: Click) {
+    if (busy || !nativeEvent.isTrusted) return
     expand(!expanded)
     if (expanded || details) return
     setBusy(true)
@@ -55,8 +58,8 @@ function Enrichment({
     else expand(false)
     setBusy(false)
   }
-  async function store() {
-    if (!capture || busy || saved) return
+  async function store({ nativeEvent }: Click) {
+    if (!capture || busy || saved || !nativeEvent.isTrusted) return
     setBusy(true)
     const result = await send({ type: 'save', capture })
     save(result.ok)
@@ -64,7 +67,8 @@ function Enrichment({
     if (result.ok) setDetails((d) => d && { ...d, saved: capture.collected })
     setBusy(false)
   }
-  async function open() {
+  async function open({ nativeEvent }: Click) {
+    if (!nativeEvent.isTrusted) return
     const result = await send({
       type: 'open',
       term: saved ? capture?.term : undefined,
@@ -137,7 +141,9 @@ function Enrichment({
           {details?.saved !== undefined && (
             <p>
               {details.saved
-                ? 'Saved on this device · snapshot dated ' + details.saved.slice(0, 10) + '.'
+                ? 'Saved on this device · snapshot dated ' +
+                  new Date(details.saved).toLocaleDateString() +
+                  '.'
                 : 'Not saved on this device yet.'}
             </p>
           )}

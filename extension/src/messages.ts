@@ -66,10 +66,14 @@ export function accepts(sender: chrome.runtime.MessageSender, id: string, popup:
   )
 }
 
-/** Expects records newest first, as the grades API returns them. */
+const seasons = ['Winter', 'Spring', 'Summer', 'Fall']
+const ordinal = (period: string) => +period.slice(0, 4) * 4 + seasons.indexOf(period.slice(5))
+
+/** Orders periods by year and season. The API sorts seasons within a year only partly. */
 export function gradeDetails(history: History[]): Grades | null {
-  const [newest] = history
-  const latest = history.filter((h) => h.period === newest?.period && h.convention === newest.convention)
+  const ordered = [...history].sort((a, b) => ordinal(b.period) - ordinal(a.period))
+  const [newest] = ordered
+  const latest = ordered.filter((h) => h.period === newest?.period && h.convention === newest.convention)
   const sample = latest.reduce((total, r) => total + r.sample, 0)
   if (!sample) return null
   const counts = new Map<string, number>()
@@ -77,7 +81,7 @@ export function gradeDetails(history: History[]): Grades | null {
     for (const [grade, n] of Object.entries(r.counts)) counts.set(grade, (counts.get(grade) ?? 0) + n)
   return {
     period: newest.period,
-    first: history[history.length - 1].period,
+    first: ordered[ordered.length - 1].period,
     sample,
     source: newest.source,
     shares: [...counts].map(([grade, n]) => [grade, (100 * n) / sample]),

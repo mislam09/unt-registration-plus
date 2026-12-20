@@ -177,12 +177,23 @@ test('reads multi-line fields and seat states in Chromium and discloses unread r
     .evaluate((a) => (a.textContent = 'Section 005 - Class Nbr 91005'))
   const save = page.getByRole('button', { name: 'Save 5 options' })
   await expect(save).toBeVisible()
-  await page.getByRole('button', { name: 'Grade history for CSCE 1030' }).click()
+  // Page scripts can reach the open shadow root, but their synthetic clicks are ignored.
+  const tabs = context.pages().length
+  await page.evaluate(() => {
+    for (const button of document.querySelector('unt-planner')!.shadowRoot!.querySelectorAll('button'))
+      button.click()
+  })
+  const history = page.getByRole('button', { name: 'Grade history for CSCE 1030' })
+  await history.click()
+  await expect(history).toHaveAttribute('aria-expanded', 'true')
   const details = page.locator('unt-planner .details')
   await expect(details).toContainText('Not saved on this device yet.')
+  await expect(save).toBeVisible()
+  expect(context.pages()).toHaveLength(tabs)
   await save.click()
   await expect(page.getByRole('status')).toContainText('Saved on this device')
-  await expect(details).toContainText(/Saved on this device · snapshot dated \d{4}-\d\d-\d\d\./)
+  const today = await page.evaluate(() => new Date().toLocaleDateString())
+  await expect(details).toContainText('Saved on this device · snapshot dated ' + today + '.')
 
   const view = await popup()
   const sections = Object.fromEntries(

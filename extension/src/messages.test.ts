@@ -109,16 +109,17 @@ it('accepts commands only from the popup and top frames of supported pages', () 
   expect(accepts({ id }, id, popup)).toBe(false)
 })
 
+const row = (period: string, convention: string, counts: Record<string, number>): History => ({
+  period,
+  instructor: 'Sample',
+  source: 'Public grade records',
+  url: '',
+  convention,
+  counts,
+  sample: Object.values(counts).reduce((a, b) => a + b, 0),
+})
+
 it('summarizes the newest period and grading convention only', () => {
-  const row = (period: string, convention: string, counts: Record<string, number>): History => ({
-    period,
-    instructor: 'Sample',
-    source: 'Public grade records',
-    url: '',
-    convention,
-    counts,
-    sample: Object.values(counts).reduce((a, b) => a + b, 0),
-  })
   const grades = gradeDetails([
     row('2018 Fall', 'Letter grades', { A: 30, B: 10 }),
     row('2018 Fall', 'Letter grades', { A: 10, F: 50 }),
@@ -140,4 +141,16 @@ it('summarizes the newest period and grading convention only', () => {
   expect(gradeDetails([])).toBeNull()
   expect(gradeDetails([row('2018 Fall', 'Letter grades', {})])).toBeNull()
   expect(gradeSummary(null)).toBe('No verified grade history.')
+})
+
+it('orders periods by season when the API lists one year by instructor', () => {
+  // The API puts Fall first in a year, then sorts other seasons by instructor label.
+  const grades = gradeDetails([
+    row('2019 Spring', 'Letter grades', { A: 10 }),
+    row('2019 Summer', 'Letter grades', { A: 3, B: 1 }),
+    row('2018 Fall', 'Letter grades', { A: 5 }),
+    row('2017 Spring', 'Letter grades', { B: 5 }),
+    row('2017 Summer', 'Letter grades', { A: 5 }),
+  ])
+  expect(grades).toMatchObject({ period: '2019 Summer', first: '2017 Spring', sample: 4 })
 })
