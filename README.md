@@ -18,9 +18,8 @@ docker compose run --rm ingest demo
 ```
 
 Open [the planner](http://127.0.0.1:8080). The sample term has 12 courses and 37 fictional
-sections, including first- and second-half eight-week sections of PSYC 1630, and PHYS 1710
-offers a variable 3–4 credits. To add
-[historical grade distributions](docs/data.md), run
+sections, including first- and second-half eight-week sections of PSYC 1630. PHYS 1710
+offers a variable 3–4 credits. To add [historical grade distributions](docs/data.md), run
 `docker compose run --rm ingest grades`. This optional import downloads two public CSVs.
 The [extension guide](docs/extension.md) covers saving real course options from myUNT.
 

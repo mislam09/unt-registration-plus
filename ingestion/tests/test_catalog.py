@@ -218,8 +218,8 @@ def test_fixed_credits_serialize_as_before(value):
 @pytest.mark.parametrize(
     ("value", "message"),
     [
-        (2, "CSCE 1030: maximum credits must exceed the minimum"),
-        (0, "CSCE 1030: maximum credits must exceed the minimum"),
+        (2, "CSCE 1030: maximum credits must not be below the minimum"),
+        (0, "CSCE 1030: maximum credits must not be below the minimum"),
         ("30.5", "less than or equal to 30"),
         (-1, "greater than or equal to 0"),
         ("4.25", "no more than 1 decimal place"),

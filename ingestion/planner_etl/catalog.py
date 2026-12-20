@@ -137,7 +137,7 @@ class Offering(Record):
         if self.credits_max == self.credits:
             self.credits_max = None
         elif self.credits_max is not None and self.credits_max < self.credits:
-            raise ValueError(f"{self.code}: maximum credits must exceed the minimum")
+            raise ValueError(f"{self.code}: maximum credits must not be below the minimum")
         return self
 
     @model_validator(mode="after")

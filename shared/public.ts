@@ -90,7 +90,7 @@ export function validCapture(value: unknown): value is Capture {
     !text(c.title, 160) ||
     ![c.description, c.prerequisites, c.corequisites].every((v) => text(v, 4000)) ||
     !(c.credits === null || (typeof c.credits === 'number' && c.credits >= 0 && c.credits <= 20)) ||
-    // Listings saved before variable credits lack creditsMax.
+    // The parser never sets creditsMax, so a stored one must describe a valid range.
     !(
       c.creditsMax == null ||
       (typeof c.creditsMax === 'number' &&
