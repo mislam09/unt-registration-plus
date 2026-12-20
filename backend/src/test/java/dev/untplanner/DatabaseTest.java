@@ -2,10 +2,13 @@ package dev.untplanner;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.NestedTestConfiguration;
@@ -67,6 +70,32 @@ class DatabaseTest {
 
     @Test
     void rejectsCrossCoursePairing() {
+        insertSection();
+        assertThatThrownBy(() -> db.update("insert into option_member values ('T','ZZ 2',1,'1')"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"date '2027-01-11',null", "null,date '2027-01-11'",
+            "date '2027-01-12',date '2027-01-11'"})
+    void meetingDatesAreBothSetOrBothNullAndOrdered(String dates) {
+        insertSection();
+        db.update("insert into meeting values ('T','1',1,600,650,null,null,null,null)");
+        db.update("insert into meeting values ('T','1',2,600,650,null,null,date '2027-01-12',date '2027-01-12')");
+        assertThatThrownBy(() -> db.update("insert into meeting values ('T','1',3,600,650,null,null," + dates + ")"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void sectionKeepsOneMeetingPerDayAndStartAcrossDateRanges() {
+        insertSection();
+        db.update("insert into meeting values ('T','1',1,600,650,null,null,date '2027-01-11',date '2027-03-05')");
+        assertThatThrownBy(() -> db.update(
+                "insert into meeting values ('T','1',1,600,650,null,null,date '2027-03-15',date '2027-05-07')"))
+                .isInstanceOf(DuplicateKeyException.class);
+    }
+
+    private void insertSection() {
         db.update("insert into source values ('test','Test','synthetic',null)");
         long batch = db.queryForObject("""
                 insert into import_batch(source_id,checksum,collected_on,record_count)
@@ -75,7 +104,5 @@ class DatabaseTest {
         db.update("insert into course values ('ZZ 1','ZZ','1'),('ZZ 2','ZZ','2')");
         db.update("insert into offering values ('T','ZZ 1','First',3),('T','ZZ 2','Second',3)");
         db.update("insert into section values ('T','ZZ 1','1','001','Lab','Web','Open',1,1,'async')");
-        assertThatThrownBy(() -> db.update("insert into option_member values ('T','ZZ 2',1,'1')"))
-                .isInstanceOf(DataIntegrityViolationException.class);
     }
 }

@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.*;
 
 import static dev.untplanner.catalog.Course.*;
@@ -148,14 +149,15 @@ public class Catalog {
 
         Map<String, List<Meeting>> meetings = new HashMap<>();
         db.sql("""
-                select class_number, day, start_min, end_min, campus, room
+                select class_number, day, start_min, end_min, campus, room, starts, ends
                 from meeting join section using(term_id,class_number)
                 where term_id=:term and course_code in (:codes) order by day,start_min
                 """).params(args).query(rs -> {
             while (rs.next()) {
                 meetings.computeIfAbsent(rs.getString(1), k -> new ArrayList<>())
                         .add(new Meeting(rs.getInt(2), rs.getInt(3), rs.getInt(4),
-                                rs.getString(5), rs.getString(6)));
+                                rs.getString(5), rs.getString(6),
+                                rs.getObject(7, LocalDate.class), rs.getObject(8, LocalDate.class)));
             }
             return meetings;
         });

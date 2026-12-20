@@ -33,6 +33,16 @@ The `matches` array identifies sections satisfying every filter. All sections st
 available for inspecting linked options. Each nested `options` array is an indivisible
 selection of class numbers.
 
+A course has `code`, `title`, `credits`, `description`, `prerequisites`, `corequisites`,
+`sections`, `options` and `matches`. A section has `classNumber`, `number`, `component`,
+`mode`, `status`, `seats` and `capacity` (null when unknown), `timing` (scheduled, async or
+unknown), `instructors` with `id` and `name`, and `meetings`. A meeting has `day`, `start`,
+`end`, `campus` and `room` (null when unrecorded), and inclusive `starts` and `ends` dates
+(`YYYY-MM-DD`) when it is held for only part of the term, such as an eight-week session.
+Both dates are null for a meeting that spans the whole term, whose dates `/terms` reports.
+Search filters ignore meeting dates. Schedule generation also ignores them for now and
+treats every meeting as weekly for the whole term.
+
 ```sh
 curl -fsS 'http://127.0.0.1:8080/api/v1/courses?term=demo-2027&q=CSCE&day=2&status=Open'
 curl -fsS 'http://127.0.0.1:8080/api/v1/grades?code=MATH%201710'

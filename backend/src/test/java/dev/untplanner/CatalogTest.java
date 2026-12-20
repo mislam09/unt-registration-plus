@@ -8,12 +8,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.net.URI;
+import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -28,6 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Sql("/catalog.sql")
 class CatalogTest {
     @Autowired MockMvc http;
+    @Autowired JdbcTemplate db;
 
     @Test
     void termHasProvenance() throws Exception {
@@ -78,6 +82,7 @@ class CatalogTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
     }
 
+    // Section 200 meets on Tuesdays for part of the term only; filters ignore meeting dates.
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {"day=1|200 202", "day=2|200", "from=600|200 201 202", "from=601|201",
             "from=700|", "to=849|201 202", "to=850|200 201 202", "campus=denton|201 202",
@@ -245,6 +250,20 @@ class CatalogTest {
                 .andExpect(jsonPath("$[2].url").value("https://example.org/"))
                 .andExpect(jsonPath("$[2].convention").value("Historical"));
         http.perform(get("/api/v1/grades").param("code","ZZ 9")).andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    void everyMeetingReportsItsDatesOrNullForTheWholeTerm() throws Exception {
+        var today = db.queryForObject("select current_date", LocalDate.class);
+        http.perform(get("/api/v1/courses?term=fixture")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].sections[*].meetings[*].day").value(equalTo(List.of(1, 2, 3, 1))))
+                .andExpect(jsonPath("$.items[*].sections[*].meetings[*].starts").value(
+                        equalTo(Arrays.asList(null, today.plusDays(7).toString(), null, null))))
+                .andExpect(jsonPath("$.items[*].sections[*].meetings[*].ends").value(
+                        equalTo(Arrays.asList(null, today.plusDays(48).toString(), null, null))));
+        http.perform(get("/api/v1/courses/{code}","ZZ 1").param("term","later"))
+                .andExpect(jsonPath("$.sections[0].meetings[*].starts").value(equalTo(Arrays.asList(null, null))))
+                .andExpect(jsonPath("$.sections[0].meetings[*].ends").value(equalTo(Arrays.asList(null, null))));
     }
 
     @Test

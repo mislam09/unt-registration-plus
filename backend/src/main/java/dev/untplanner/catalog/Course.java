@@ -1,6 +1,7 @@
 package dev.untplanner.catalog;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 public record Course(String code, String title, BigDecimal credits, String description,
@@ -8,7 +9,13 @@ public record Course(String code, String title, BigDecimal credits, String descr
                      List<List<String>> options, List<String> matches) {
     public record Instructor(String id, String name) {}
 
-    public record Meeting(int day, int start, int end, String campus, String room) {}
+    /** Inclusive {@code starts} and {@code ends} are both null when the meeting spans the whole term. */
+    public record Meeting(int day, int start, int end, String campus, String room,
+                          LocalDate starts, LocalDate ends) {
+        public Meeting(int day, int start, int end, String campus, String room) {
+            this(day, start, end, campus, room, null, null);
+        }
+    }
 
     public record Section(String classNumber, String number, String component, String mode,
                           String status, Integer seats, Integer capacity, String timing,

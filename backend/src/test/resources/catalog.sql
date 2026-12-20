@@ -22,10 +22,12 @@ INSERT INTO option_member VALUES ('fixture','ZZ 1',1,'200'), ('fixture','ZZ 1',1
                                 ('fixture','ZZ 2',1,'202'), ('fixture','ZZ 2',2,'203'),
                                 ('later','ZZ 1',1,'204'), ('later','ZZ 2',1,'202');
 INSERT INTO meeting VALUES
-    ('fixture','200',1,600,650,'Denton',NULL),('fixture','200',2,800,850,'Discovery Park','X'),
+    ('fixture','200',1,600,650,'Denton',NULL),
     ('fixture','201',3,660,720,'Denton','Y'), ('fixture','202',1,600,700,'Denton','Z'),
     ('later','202',5,900,950,'Frisco','F'), ('later','204',1,600,650,'Denton','A'),
     ('later','204',3,600,650,NULL,NULL);
+INSERT INTO meeting VALUES
+    ('fixture','200',2,800,850,'Discovery Park','X',current_date+7,current_date+48);
 INSERT INTO instructor VALUES ('test:1','Alex Test'), ('test:2','Pat Test'), ('test:3','Quinn Later');
 INSERT INTO section_instructor VALUES ('fixture','200','test:1'), ('fixture','200','test:2'),
                                       ('later','202','test:3');
