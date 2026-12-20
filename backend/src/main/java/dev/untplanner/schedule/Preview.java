@@ -17,7 +17,9 @@ record Preview(@NotNull @Size(min = 1, max = 10) List<@NotNull @Valid Group> gro
                 @Min(0) @Max(100) int zone, @Min(0) @Max(400) Integer from, @Min(0) @Max(400) Integer to) {
         Meeting meeting() {
             if (start >= end) throw new IllegalArgumentException("Invalid meeting time");
-            if (from == null != (to == null) || from != null && from > to) {
+            // Offset k falls on weekday k % 7 + 1. The offsets must include a date on the entry's day.
+            if (from == null != (to == null)
+                    || from != null && (from > to || Math.floorMod(day - 1 - from, 7) > to - from)) {
                 throw new IllegalArgumentException("Invalid meeting dates");
             }
             return new Meeting(day, start, end, zone == 0 ? null : String.valueOf(zone), null,

@@ -186,7 +186,9 @@ class ScheduleApiTest {
 
     @Test
     void rejectsInvalidDayOffsets() throws Exception {
-        for (String dates : new String[]{",\"from\":0", ",\"to\":5", ",\"from\":10,\"to\":5"}) {
+        // Offsets 1 to 6 run from a Tuesday to a Sunday, and offset 400 is a Tuesday: neither holds a Monday.
+        for (String dates : new String[]{",\"from\":0", ",\"to\":5", ",\"from\":10,\"to\":5", ",\"from\":1,\"to\":6",
+                ",\"from\":400,\"to\":400"}) {
             http.perform(post("/api/v1/schedules/preview").contentType("application/json")
                             .content(preview(time(1, 600, 660, dates)))).andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.detail").value("Invalid meeting dates"));
@@ -196,9 +198,11 @@ class ScheduleApiTest {
             http.perform(post("/api/v1/schedules/preview").contentType("application/json")
                     .content(preview(time(1, 600, 660, dates)))).andExpect(status().isBadRequest());
         }
-        http.perform(post("/api/v1/schedules/preview").contentType("application/json")
-                        .content(preview(time(1, 600, 660, ",\"from\":400,\"to\":400"))))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.plans[0].classes.C0[0]").value("1"));
+        for (String time : new String[]{time(2, 600, 660, ",\"from\":400,\"to\":400"),
+                time(1, 600, 660, ",\"from\":1,\"to\":7"), time(7, 600, 660, ",\"from\":6,\"to\":6")}) {
+            http.perform(post("/api/v1/schedules/preview").contentType("application/json").content(preview(time)))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.plans[0].classes.C0[0]").value("1"));
+        }
     }
 
     @Test

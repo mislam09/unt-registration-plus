@@ -142,12 +142,12 @@ Time entries contain day, start and end, with start before end, and an integer c
 `zone` from 0 to 100 (0 denotes an unknown location). An entry held for only part of the
 term also has integer day offsets `from` and `to`, inclusive, given together with 0 ≤
 `from` ≤ `to` ≤ 400. Offsets count days from a Monday that the browser chooses, so offset 0
-and every multiple of seven fall on a Monday, and no calendar dates are sent. Ranking
-periods then span from the smallest `from` to the largest `to` in the request, entries
-without offsets run through that whole span, and a request without offsets is scored by
-week. Counting a slot's times once for each option that lists it, a request may hold at
-most 2,400 meeting blocks. Requests outside these limits return 400. Use the reserved
-preference label `preferred` to score matching slots. The browser maps C0, C1 and
-subsequent group labels and numeric slot IDs back to the local course records. The service
-does not persist previews. Conflicts, ranking periods, reasons, truncation and request
-limits work as for generated schedules.
+and every multiple of seven fall on a Monday, and no calendar dates are sent. The offsets
+must include a day that falls on the entry's `day`. Ranking periods then span from the
+smallest `from` to the largest `to` in the request, entries without offsets run through
+that whole span, and a request without offsets is scored by week. Counting a slot's times
+once for each option that lists it, a request may hold at most 2,400 meeting blocks.
+Requests outside these limits return 400. Use the reserved preference label `preferred` to
+score matching slots. The browser maps C0, C1 and subsequent group labels and numeric slot
+IDs back to the local course records. The service does not persist previews. Conflicts,
+ranking periods, reasons, truncation and request limits work as for generated schedules.
