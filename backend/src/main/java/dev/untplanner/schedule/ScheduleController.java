@@ -11,8 +11,8 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
-import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.Semaphore;
 import java.util.function.Supplier;
 
@@ -23,9 +23,10 @@ class ScheduleController {
     private final Semaphore slots = new Semaphore(4);
     private final ClientLimits clients;
 
-    ScheduleController(Offerings offerings, @Value("${planner.schedule.client-burst:30}") int burst,
+    /** The per-client defaults leave room for many students behind one campus address. */
+    ScheduleController(Offerings offerings, @Value("${planner.schedule.client-burst:60}") int burst,
                        @Value("${planner.schedule.client-interval:250ms}") Duration interval,
-                       @Value("${planner.schedule.client-concurrency:2}") int concurrent,
+                       @Value("${planner.schedule.client-concurrency:4}") int concurrent,
                        @Value("${planner.schedule.tracked-clients:4096}") int tracked) {
         this.offerings = offerings;
         clients = new ClientLimits(burst, interval.toNanos(), concurrent, tracked, System::nanoTime);
@@ -37,7 +38,8 @@ class ScheduleController {
 
     @PostMapping("/generate")
     Scheduler.Result generate(@RequestBody @Valid Request request, HttpServletRequest http) {
-        if (new HashSet<>(request.courses()).size() != request.courses().size()) {
+        if (request.courses().stream().map(code -> code.strip().toUpperCase(Locale.ROOT)).distinct().count()
+                != request.courses().size()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Duplicate courses");
         }
         return schedule(http.getRemoteAddr(), () -> offerings.load(request.term(), request.courses()),

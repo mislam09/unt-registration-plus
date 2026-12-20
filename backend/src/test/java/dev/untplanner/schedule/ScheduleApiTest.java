@@ -93,6 +93,15 @@ class ScheduleApiTest {
     }
 
     @Test
+    void comparesCourseCodesAsTheCatalogDoes() throws Exception {
+        for (String courses : new String[]{"ZZ 1\",\"zz 1", "ZZ 1\",\" ZZ 1 "}) {
+            http.perform(post("/api/v1/schedules/generate").contentType("application/json")
+                    .content(BODY.replace("ZZ 1", courses))).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value("Duplicate courses"));
+        }
+    }
+
+    @Test
     void weightsPartTermMeetingsByTheTermDates() throws Exception {
         // Section 200 meets on Tuesdays until 8:50 pm for 42 of the term's 91 days, 30 minutes past 8:20 pm.
         http.perform(post("/api/v1/schedules/generate").contentType("application/json")

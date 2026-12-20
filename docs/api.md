@@ -113,15 +113,16 @@ a rule gets another line, such as
 does not prove infeasibility. At most 480 eligible options are accepted. Missing offerings
 return 422.
 
-Each client address may send a burst of 30 scheduling requests, then one per 250 ms, with
-at most two in flight. IPv6 addresses in the same /64 network count as one client. Both
-scheduling endpoints share these limits. At most four solver requests run at once across all
-clients. A request over either limit returns 429 with a `Retry-After` header in seconds. The
-API keeps request rates for the 4,096 most recently seen clients and counts every request in
-flight, in memory only, and does not log addresses. Behind a proxy on a loopback or private
-address, the client address comes from `X-Forwarded-For`. The header is ignored from other
-peers. The properties `planner.schedule.client-burst`, `planner.schedule.client-interval`
-(for example `250ms`), `planner.schedule.client-concurrency` and
+Each client address may send a burst of 60 scheduling requests, then one per 250 ms, with
+at most four in flight, which leaves room for many students behind one campus address. IPv6
+addresses in the same /64 network count as one client. Both scheduling endpoints share
+these limits. At most four solver requests run at once across all clients. A request over
+either limit returns 429 with a `Retry-After` header in seconds. The API keeps request
+rates for the 4,096 most recently seen clients and counts every request in flight, in
+memory only, and does not log addresses. Behind a proxy on a loopback or private address,
+the client address comes from `X-Forwarded-For`. The header is ignored from other peers.
+The properties `planner.schedule.client-burst`, `planner.schedule.client-interval` (for
+example `250ms`), `planner.schedule.client-concurrency` and
 `planner.schedule.tracked-clients`, or the matching `PLANNER_SCHEDULE_*` environment
 variables, change the per-client limits.
 

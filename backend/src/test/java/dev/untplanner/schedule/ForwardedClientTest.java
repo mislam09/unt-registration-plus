@@ -37,7 +37,7 @@ class ForwardedClientTest {
             int admitted = 0;
             HttpResponse<String> response;
             while ((response = preview(client, "198.51.100.7")).statusCode() == 200 && admitted < 200) admitted++;
-            assertThat(admitted).isGreaterThanOrEqualTo(30).isLessThan(200);
+            assertThat(admitted).isGreaterThanOrEqualTo(60).isLessThan(200);
             assertThat(response.statusCode()).isEqualTo(429);
             assertThat(response.headers().firstValue("Retry-After")).contains("1");
             assertThat(response.body()).contains("Too many schedule requests");
@@ -51,7 +51,7 @@ class ForwardedClientTest {
             int admitted = 0;
             while (preview(client, "2001:db8:5:6::" + Integer.toHexString(admitted + 1)).statusCode() == 200
                     && admitted < 200) admitted++;
-            assertThat(admitted).isGreaterThanOrEqualTo(30).isLessThan(200);
+            assertThat(admitted).isGreaterThanOrEqualTo(60).isLessThan(200);
             assertThat(preview(client, "2001:db8:5:7::1").statusCode()).isEqualTo(200);
         }
     }
