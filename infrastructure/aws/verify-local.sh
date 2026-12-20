@@ -6,8 +6,9 @@
 # demo as the ingest role through deploy.sh compose. It checks that deploy.sh refuses to
 # deploy while a stand-in instance metadata service is reachable or the check cannot run,
 # redeploys an image without the migrate command, checks that deploy.sh compose refuses to
-# run that image as the migrate service but runs other commands, redeploys the revision it
-# built, rotates the app role's password and redeploys again. It then checks HTTPS reads, schedule generation, credentials, database
+# run that image as the migrate service but runs other commands, and that it refuses an image
+# missing from the host, redeploys the revision it built, rotates the app role's password and
+# redeploys again. It then checks HTTPS reads, schedule generation, credentials, database
 # privileges, that no password reaches the database server, rate limiting through the proxy
 # and browser headers on error responses.
 # Needs Docker Engine 27 or later and python3.
@@ -331,6 +332,10 @@ within 60 "$work/migrate.log" env PLANNER_ENV_FILE="$work/profiles.env" \
   ./deploy.sh compose --profile tools run --rm ingest --help
 within 60 "$work/migrate.log" env PLANNER_ENV_FILE="$work/profiles.env" \
   ./deploy.sh compose --profile other --dry-run up -d --no-deps app
+echo ok
+check "deploy.sh compose refuses an image missing from the host"
+fails_with "unt-planner-app:$unlabelled-absent is not on this host; pull it first" \
+  env PLANNER_IMAGE="unt-planner-app:$unlabelled-absent" ./deploy.sh compose --profile tools run --rm migrate
 echo ok
 check "the migrate service runs the image named by PLANNER_IMAGE"
 within 120 "$work/migrate.log" env PLANNER_IMAGE="unt-planner-app:$revision" \

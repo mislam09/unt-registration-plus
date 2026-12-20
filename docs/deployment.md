@@ -143,7 +143,9 @@ deployed one, lacks the label, it refuses the commands that create a `migrate` c
 the command, and `up`, `create` and `watch` while the `tools` profile, or `*`, is enabled.
 Like Compose, it takes the profiles from `--profile`, else `COMPOSE_PROFILES`, else the
 settings file. It does not check `start` and `restart`, which only reuse existing
-containers.
+containers. The commands it checks stop with `is not on this host` until the image is on the
+host, so pull one from a registry first with
+`PLANNER_IMAGE=IMAGE ./deploy.sh compose --profile tools pull migrate`.
 
 Images built before the planner had a `migrate` command ignore that argument and start the
 web server, so the migration step would never finish, and the web server would run with the
@@ -331,8 +333,9 @@ deployed, it checks that `deploy.sh compose` refuses, within a minute each, to r
 `--profile tools`, `create` with `--profile=*`, `scale migrate=1`, `watch` with
 `COMPOSE_PROFILES=other, tools` and `up` with the profile set in a copy of the settings file.
 It checks that `pull --policy missing migrate` succeeds for that image, which is on the host,
-and that with the copy it still runs `ingest` with `--profile tools` and a dry run of `up`
-with `--profile other`. It then applies the migrations of the revision it built through
+that with the copy it still runs `ingest` with `--profile tools` and a dry run of `up` with
+`--profile other`, and that it refuses an image missing from the host with
+`is not on this host`. It then applies the migrations of the revision it built through
 `PLANNER_IMAGE` and the `migrate` service. It redeploys that revision, checks that
 `rotate-role.sql` refuses a password or another role, rotates `planner_app`'s password,
 checks that only the new one works, redeploys again and checks that the planner container

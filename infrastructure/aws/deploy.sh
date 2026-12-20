@@ -37,8 +37,8 @@ compose() { docker compose --env-file "$env_file" "$@"; }
 # Images built before the migrate command lack this label. They ignore the argument and start
 # the web server, so a migrate container would serve with the owner's password and never exit.
 has_migrate_command() {
-  label=$(docker image inspect --format '{{index .Config.Labels "dev.untplanner.migrate-command"}}' "$1") ||
-    fail "cannot inspect $1"
+  label=$(docker image inspect --format '{{index .Config.Labels "dev.untplanner.migrate-command"}}' "$1" 2>/dev/null) ||
+    fail "$1 is not on this host; pull it first"
   [ "$label" = 1 ]
 }
 # Whether compose arguments would create a migrate container: run, up, create, scale or watch
