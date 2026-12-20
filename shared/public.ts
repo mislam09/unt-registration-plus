@@ -18,6 +18,7 @@ export function storageKey(capture: Capture) {
 
 export const coursePattern = /^[A-Z]{2,8} \d{1,6}[A-Z]?$/
 export const termPattern = /^20\d\d (Spring|Summer|Fall|Winter)$/
+export const unverifiedCampus = 'Campus unverified'
 
 // RegExp.test converts its argument to a string, so ['CSCE 1030'] would pass a bare test.
 const match = (pattern: RegExp, value: unknown) => typeof value === 'string' && pattern.test(value)
@@ -190,8 +191,10 @@ export async function preview(courses: Course[], prefs: Preferences, signal: Abo
       open: section.status === 'Open',
       timing: section.timing,
       times: section.meetings.map(({ day, start, end, campus }) => {
-        if (campus && !zones.has(campus)) zones.set(campus, zones.size + 1)
-        return { day, start, end, zone: campus ? zones.get(campus) : 0 }
+        // An unverified building may stand beside the previous room, so it gets no hard buffer.
+        const zone = campus === unverifiedCampus ? null : campus
+        if (zone && !zones.has(zone)) zones.set(zone, zones.size + 1)
+        return { day, start, end, zone: zone ? zones.get(zone) : 0 }
       }),
     })),
     options: course.options.map((bundle) => bundle.map(id)),

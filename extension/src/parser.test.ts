@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it } from 'vitest'
-import { readCourse, readOptions, searchRows, meetings, unverifiedCampus } from './parser'
+import { readCourse, readOptions, searchRows, meetings } from './parser'
+import { unverifiedCampus } from '../../shared/public'
 import grid from '../fixtures/class-options.html?raw'
 import states from '../fixtures/class-states.html?raw'
 import results from '../fixtures/search.html?raw'
@@ -139,11 +140,26 @@ describe('public PeopleSoft pages', () => {
     expect(meetings('Monday 10:00AM to 12:50PM and by appointment', '')).toEqual([])
     expect(meetings('Friday 15:00AM to 3:00PM', '')).toEqual([])
   })
-  it('merges a repeated pattern on one campus and rejects true overlaps', () => {
+  it('merges a repeated pattern on one campus, keeping each room, and rejects true overlaps', () => {
     const repeated = 'Monday 10:00AM to 10:50AM\nMonday 10:00AM to 10:50AM'
     expect(meetings(repeated, 'GAB 105\nGAB 110')).toEqual([
+      { day: 1, start: 600, end: 650, room: 'GAB 105 / GAB 110', campus: 'Denton' },
+    ])
+    expect(meetings(repeated, 'GAB 105\nGAB 105')).toEqual([
       { day: 1, start: 600, end: 650, room: 'GAB 105', campus: 'Denton' },
     ])
+    expect(
+      meetings(repeated.replaceAll('Monday', 'Monday Wednesday'), 'XYZ 110\nABC 220').map((m) => [
+        m.day,
+        m.room,
+        m.campus,
+      ]),
+    ).toEqual([
+      [1, 'XYZ 110 / ABC 220', unverifiedCampus],
+      [3, 'XYZ 110 / ABC 220', unverifiedCampus],
+    ])
+    const long = 'GAB ' + 'x'.repeat(60)
+    expect(meetings(repeated, long + '\n' + long.replace('GAB', 'GAB 2'))).toEqual([])
     expect(meetings(repeated, 'GAB 105\nNTDP F218')).toEqual([])
     expect(meetings('Monday 10:00AM to 10:50AM\nMonday 10:30AM to 11:20AM', 'GAB 105')).toEqual([])
   })

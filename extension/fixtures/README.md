@@ -4,10 +4,12 @@ These are reduced structural samples of the signed-out PeopleSoft pages reached 
 [UNT Public Class Search](https://registrar.unt.edu/how-to-view-schedule-of-classes-online-with-myunt)
 on December 19, 2026. The CSCE 1030 search yielded a title link and a table of linked options.
 The samples preserve the nested visible field structure, component suffixes and repeated
-section relationships. `class-states.html` repeats that row markup for closed, wait-listed
-and TBA sections, with `<br />` line breaks where a field lists several instructors, rooms
-or meeting patterns. Names, rooms, class numbers and seat counts are synthetic. No scripts,
-navigation targets, form inputs, cookies or session state are included.
+section relationships. Names, class numbers and seat counts are synthetic. The “UNT
+Internet Course” room label and the “None” schedule text are kept verbatim from the public
+page. `class-states.html` repeats that row markup for closed, wait-listed and TBA sections,
+with `<br />` line breaks where a field lists several instructors, rooms or meeting
+patterns. Its rooms and meeting times are synthetic as well. No scripts, navigation
+targets, form inputs, cookies or session state are included.
 
 Use only public, signed-out pages when refreshing these samples. Record the visible field
 structure and replace listing values before adding a fixture. Never retain entire page dumps.

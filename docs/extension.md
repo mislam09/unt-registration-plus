@@ -35,13 +35,14 @@ hours, requirements, delivery mode or meeting times from section numbers.
 A component shown as “None” in the UNT Internet Course room is treated as asynchronous.
 Other unconfirmed times, including “None” in any other room and TBA, are excluded from
 schedules. NTDP rooms are Discovery Park, FRLD is Frisco, and GAB, BLB, LANG, WH, ART,
-LIFE, PHYS, AUD and EESAT are Denton. Other in-person rooms show “Campus unverified” and
-form one separate campus group, so the travel buffer applies between them and every
-listed campus, Denton included. This can hide back-to-back options in nearby buildings.
-Online and TBA rooms receive no buffer. Meetings are conservatively treated as weekly for
-the entire term. Check short sessions, online requirements, campus changes and seat counts
-in the official listing. Captured schedules export text only because the grid does not
-reliably establish semester bounds. The adapter is not verified on authenticated pages.
+LIFE, PHYS, AUD and EESAT are Denton. Other in-person rooms show “Campus unverified”. The
+travel buffer applies only between two different listed campuses, so unverified, online
+and TBA rooms receive none. Check the time between an unverified building and your other
+classes yourself. A pattern repeated in another room on the same campus is one meeting
+that lists each room. Meetings are conservatively treated as weekly for the entire term.
+Check short sessions, online requirements, campus changes and seat counts in the official
+listing. Captured schedules export text only because the grid does not reliably establish
+semester bounds. The adapter is not verified on authenticated pages.
 
 ## Data handling
 

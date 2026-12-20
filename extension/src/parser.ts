@@ -1,3 +1,4 @@
+import { unverifiedCampus } from '../../shared/public'
 import type { Capture } from '../../shared/public'
 import type { Meeting, Section } from '../../shared/model'
 
@@ -26,10 +27,7 @@ export function searchRows(doc: Document) {
   })
 }
 
-export const unverifiedCampus = 'Campus unverified'
-
-// Rooms in buildings outside this verified list form their own campus group, so the travel
-// buffer still separates them from every listed campus.
+// Rooms in buildings outside this verified list are labeled so students check the walk themselves.
 function campusFor(room: string) {
   const code = room.toUpperCase().split(/\s+/)[0]
   if (code === 'NTDP') return 'Discovery Park'
@@ -61,9 +59,18 @@ export function meetings(raw: string, location: string): Meeting[] {
     for (const word of match[1].trim().split(' ')) {
       const day = dayNames.indexOf(word) + 1
       if (!day) return []
-      // A pattern repeated for another room or date range on the same campus is one meeting.
-      if (result.some((m) => m.day === day && m.start === start && m.end === end && m.campus === campus))
+      // A pattern repeated for another room or date range on the same campus is one meeting
+      // that lists every room.
+      const same = result.find(
+        (m) => m.day === day && m.start === start && m.end === end && m.campus === campus,
+      )
+      if (same) {
+        if (room && !same.room?.split(' / ').includes(room)) {
+          same.room = same.room ? same.room + ' / ' + room : room
+          if (same.room.length > 120) return []
+        }
         continue
+      }
       if (result.some((m) => m.day === day && m.start < end && start < m.end)) return []
       result.push({ day, start, end, room: room || null, campus })
     }
