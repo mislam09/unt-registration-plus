@@ -230,8 +230,14 @@ test('keeps the closed panel usable by keyboard and its text away from page scri
     const events: string[] = []
     Object.assign(window, { events })
     const name = (e: Element) => (e.localName.startsWith('unt-planner-') ? 'host' : e.localName)
-    for (const type of ['focusin', 'keydown', 'click'])
-      document.addEventListener(type, (e) => events.push(type + ' ' + name(e.target as Element)), true)
+    const types = 'focusin keydown keypress keyup click pointerdown pointerup mousedown mouseup'
+    for (const type of types.split(' '))
+      for (const capture of [true, false])
+        document.addEventListener(
+          type,
+          (e) => events.push((capture ? '' : 'bubble ') + type + ' ' + name(e.target as Element)),
+          capture,
+        )
   })
   // Sequential focus enters the closed root, and Enter and Space activate its buttons.
   await page.keyboard.press('Tab')
@@ -249,6 +255,9 @@ test('keeps the closed panel usable by keyboard and its text away from page scri
   await expect.poll(ui.spoken).toContain(sentence)
   await page.keyboard.press('Tab')
   await expect.poll(async () => (await ui.state('Open planner'))?.focused).toBe(true)
+  // A pointer click on the disabled Saved button acts on nothing.
+  await ui.click('Saved')
+  await expect.poll(async () => (await ui.state('Saved'))?.focused).toBe(true)
 
   const seen = await page.evaluate((sentence) => {
     const host = [...document.querySelectorAll('*')].find((e) =>
@@ -278,9 +287,9 @@ test('keeps the closed panel usable by keyboard and its text away from page scri
       events: [...new Set((window as unknown as { events: string[] }).events)],
     }
   }, sentence)
-  // A page script sees the host element, focus and input that reach it, and can test whether a
-  // label is displayed. It cannot reach the root, read or select the panel's text, or test the
-  // saved state.
+  // A page script sees the host element and focus, and with capture-phase listeners the input that
+  // reaches it, and can test whether a label is displayed. It cannot reach the root, read or select
+  // the panel's text, or test the saved state.
   expect(seen).toMatchObject({
     root: null,
     focus: 'host',
@@ -288,7 +297,12 @@ test('keeps the closed panel usable by keyboard and its text away from page scri
     selected: '',
     label: true,
   })
-  expect(seen.events).toEqual(expect.arrayContaining(['focusin host', 'keydown host', 'click host']))
+  const reached = 'focusin keydown keyup click pointerdown pointerup mousedown mouseup'.split(' ')
+  expect(seen.events).toEqual(expect.arrayContaining(reached.map((type) => type + ' host')))
+  // Of these, only focus changes bubble out of the panel.
+  expect(seen.events.filter((e) => e.startsWith('bubble') && e.endsWith(' host'))).toEqual([
+    'bubble focusin host',
+  ])
   const panel = /Course Planner|Saved|Grade history|snapshot|Open planner|outcomes/
   expect(seen.text.slice(0, 2)).toEqual(['', ''])
   for (const text of seen.text.slice(2)) {

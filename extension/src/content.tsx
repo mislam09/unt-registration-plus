@@ -83,11 +83,7 @@ function Enrichment({
   return (
     <>
       <style>{css}</style>
-      <div
-        className={capture ? 'bar full' : 'bar'}
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.stopPropagation()}
-      >
+      <div className={capture ? 'bar full' : 'bar'}>
         {capture && (
           <>
             <b>Course Planner</b>
@@ -171,6 +167,12 @@ const mounts = new Map<HTMLElement, Mount>()
 // A custom element the page defined before the host was created would construct it and could reach
 // even a closed root through ElementInternals, so each load gives the host a name the page cannot know.
 const tag = 'unt-planner-' + crypto.randomUUID()
+// Presses, releases and clicks end at the panel, so myUNT's row and document handlers neither act on
+// them nor observe them without a capture-phase listener.
+const contained = (
+  'click auxclick dblclick contextmenu keydown keypress keyup ' +
+  'pointerdown pointerup mousedown mouseup touchstart touchend'
+).split(' ')
 
 function refresh() {
   const active = new Set<HTMLElement>()
@@ -183,7 +185,10 @@ function refresh() {
     existing?.host.remove()
     const host = document.createElement(tag)
     // A closed root keeps the panel's nodes and text out of the DOM that page scripts read.
-    const root = createRoot(host.attachShadow({ mode: 'closed' }))
+    const shadow = host.attachShadow({ mode: 'closed' })
+    for (const type of contained)
+      shadow.addEventListener(type, (e) => e.stopPropagation(), { passive: true })
+    const root = createRoot(shadow)
     if (capture) anchor.before(host)
     else anchor.append(host)
     root.render(<Enrichment code={code} capture={capture} unread={unread} />)
