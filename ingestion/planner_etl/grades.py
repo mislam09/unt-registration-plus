@@ -35,7 +35,7 @@ class Source:
 
 ARCHIVE = Source(
     "unt-grade-distributions",
-    "UNT Grade Distributions",
+    "University of North Texas, via UNT Grade Distributions",
     f"https://github.com/{REPOSITORY}/tree/{REVISION}/static",
     f"https://raw.githubusercontent.com/{REPOSITORY}/{REVISION}/static",
     "UNT historical transcript codes",
@@ -43,7 +43,7 @@ ARCHIVE = Source(
 RECENT = Source(
     "unt-grades-2e79c251",
     "University of North Texas, via Grades LLC",
-    "https://foia.grades.llc/schools/unt/requests/2e79c251/dataset",
+    "https://foia.grades.llc/schools/unt/requests/2e79c251",
     "https://files.grades.llc/unt/2e79c251",
     "UNT 2023–25 grade codes",
 )

@@ -31,9 +31,13 @@ docker compose run --rm ingest demo
 Open [the planner](http://127.0.0.1:8080). The sample term has 12 courses and 37 fictional
 sections, including first- and second-half eight-week sections of PSYC 1630. PHYS 1710
 offers a variable 3–4 credits. To add [historical grade distributions](docs/data.md), run
-`docker compose run --rm ingest grades --release all`. This optional import downloads
-two 2017–18 CSVs and a 2023–25 workbook from
-[University of North Texas, via Grades LLC](https://foia.grades.llc/schools/unt/requests/2e79c251/dataset).
+`docker compose run --rm ingest grades --release all`. This optional import downloads two
+2017–18 CSVs from a pinned commit of the
+[UNT Grade Distributions](https://github.com/jeffw16/unt-grade-distributions/tree/83dfcbae8a8fd0810584264149ebf99a22f258a7/static)
+repository and a 2023–25 workbook from the copy that Grades LLC hosts for
+[its public information request](https://foia.grades.llc/schools/unt/requests/2e79c251).
+All three are University of North Texas records released under the Texas Public
+Information Act.
 The [extension guide](docs/extension.md) covers saving real course options from myUNT.
 
 The application and PostgreSQL bind to loopback, by default on ports 8080 and 5437.

@@ -18,38 +18,45 @@ docker compose run --rm -v "$PWD/raw:/data:ro" ingest grades --release all --dir
 [grades.py](../ingestion/planner_etl/grades.py) pins the filenames and SHA-256 hashes.
 A checksum failure stops the import before parsing. All selected files load in one
 transaction. Identical imports leave stored counts alone. A different file or rule version
-replaces the covered semesters for that source only. Source IDs retain their original URL
-and label. The command logs to stderr and writes a JSON report to stdout with source
-links, section and outcome counts, exclusions and replacements.
+replaces the covered semesters for that source only. The import stops if a source's stored
+label or URL differs from the one in grades.py, so changing either takes a database
+migration that updates the stored source. The command logs to stderr and writes a JSON
+report to stdout with source links, section and outcome counts, exclusions and replacements.
 
 ## 2023–25 workbook
 
-The data come from [University of North Texas, via Grades LLC](https://foia.grades.llc/schools/unt/requests/2e79c251/dataset).
-The importer reads the single published file `unt-2e79c251-2026-03-27-1.xlsx`.
-See the [usage and attribution terms](https://grades.llc/terms). Keep a local copy for
-repeated imports.
+These are University of North Texas records, released under the Texas Public Information
+Act in response to [a request by Grades LLC](https://foia.grades.llc/schools/unt/requests/2e79c251),
+which hosts the published copy. The planner credits them as University of North Texas, via
+Grades LLC. Without `--directory`, the importer downloads the one pinned file
+`unt-2e79c251-2026-03-27-1.xlsx` from `https://files.grades.llc/unt/2e79c251/`. Keep a
+local copy for repeated imports.
 
-The [request](https://foia.grades.llc/schools/unt/requests/2e79c251) names Fall 2022
-through Summer 2025. The worksheet itself contains nine codes from 1231 through 1258.
+The request names Fall 2022 through Summer 2025. The worksheet itself contains nine codes
+from 1231 through 1258.
 The importer uses the codes in the file, following [UNT's term numbering](https://registrar.unt.edu/online-degree-audit/course-information/)
 and published syllabi for [Spring 2023](https://class.unt.edu/anthropology/images/anthropology.unt.edu/files/anthropology/anth_4011_1231-1.pdf)
 and [Fall 2025](https://class.unt.edu/anthropology/resources/anth-4011.pdf).
-`Count ID` holds the count for each grade. The importer excludes cohorts with blank
-or unrecognized codes, including WA, WB and AU, without inferring their meaning.
+`Count ID` holds the count for each grade: in all 32,003 accepted sections, the counts
+sum to `Tot Enrl`. Of the 289 sections excluded because they do not, 275 sum to between
+two and nine times `Tot Enrl` and 14 differ from it by one. The importer excludes cohorts
+with blank or unrecognized codes, including WA, WB and AU, without inferring their meaning.
 
 ## 2017–18 archive
 
 - `UNT_Grade_Distribution_Request_2017-2018.csv`
 - `UNT_Grade_Distributions-Fall2018.csv`
 
-The [UNT Grade Distributions team](https://github.com/jeffw16/unt-grade-distributions/tree/83dfcbae8a8fd0810584264149ebf99a22f258a7/static)
-released these data separately from its code. See the
-[license and liability notice](https://github.com/jeffw16/unt-grade-distributions/blob/83dfcbae8a8fd0810584264149ebf99a22f258a7/LICENSE.md).
-The team credits a public information request to the UNT Registrar and disclaims accuracy
-and liability. Only the data are used here.
+These are University of North Texas records that the
+[UNT Grade Distributions](https://github.com/jeffw16/unt-grade-distributions/tree/83dfcbae8a8fd0810584264149ebf99a22f258a7/static)
+project obtained through a public information request to the UNT Registrar and publishes
+in its repository. The planner credits them as University of North Texas, via UNT Grade
+Distributions. Without `--directory`, the importer downloads both files from that commit
+at `https://raw.githubusercontent.com/jeffw16/unt-grade-distributions/83dfcbae8a8fd0810584264149ebf99a22f258a7/static/`.
+The project [disclaims their accuracy](https://github.com/jeffw16/unt-grade-distributions/blob/83dfcbae8a8fd0810584264149ebf99a22f258a7/LICENSE.md).
 
-The 2017–18 CSV reports both a count ID and an actual count. The importer uses the
-latter. The Fall 2018 file uses Count. Both are decoded as Mac Roman.
+The 2017–18 CSV reports both a count ID and an actual count, which differ on all 34,967
+rows. The importer uses the latter. The Fall 2018 file uses Count. Both are decoded as Mac Roman.
 
 ## Validation and coverage
 

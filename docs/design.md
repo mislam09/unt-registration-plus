@@ -137,10 +137,13 @@ placements and removals, because an overestimated bound would prune the best pla
   their dates, and the planner shows and exports them. Two meetings conflict only on a date
   both are held, so sessions in different halves of a term can meet at the same time. A
   meeting with unknown dates counts as meeting all term.
-- **Grades.** Grade history covers Fall 2017, Spring 2018 and Fall 2018 from the
-  [UNT Grade Distributions](https://github.com/jeffw16/unt-grade-distributions) data
-  release, plus 2023–25 data from
-  [University of North Texas, via Grades LLC](https://foia.grades.llc/schools/unt/requests/2e79c251/dataset).
+- **Grades.** Grade history covers Fall 2017, Spring 2018 and Fall 2018, and Spring 2023
+  through Fall 2025. All are University of North Texas records released under the Texas
+  Public Information Act. The earlier semesters come from the copy that the
+  [UNT Grade Distributions](https://github.com/jeffw16/unt-grade-distributions) project
+  obtained, and the later ones from the copy that Grades LLC hosts for
+  [its request](https://foia.grades.llc/schools/unt/requests/2e79c251). The planner credits
+  each as University of North Texas, via the project or company that obtained the copy.
   Spring 2019 is excluded pending verification. Instructor names are labels from
   the source, not identities, and a renumbered course shows no history from its old code.
   Past grades do not predict a future section.

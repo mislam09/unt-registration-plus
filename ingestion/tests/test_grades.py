@@ -1,11 +1,14 @@
 from dataclasses import replace
 from hashlib import sha256
 from io import BytesIO
+from pathlib import Path
 
 import pytest
 from openpyxl import Workbook
 
-from planner_etl.grades import RELEASES, WORKBOOK, parse
+from planner_etl.grades import ARCHIVE, RECENT, RELEASES, WORKBOOK, parse
+
+MIGRATIONS = Path(__file__).parents[2] / "backend/src/main/resources/db/migration"
 
 
 def sample(rows, total=10):
@@ -183,3 +186,14 @@ def test_verifies_workbook_before_opening_and_checks_layout():
         parse(*workbook(ROW, sheet="Summary"))
     with pytest.raises(ValueError, match="unexpected grade columns"):
         parse(*workbook(ROW, columns=(*COLUMNS[:-1], "Count")))
+
+
+def test_sources_credit_the_university_as_the_migration_stores_them():
+    # The importer refuses a source whose stored label or URL differs, so the migration that
+    # updated earlier imports must write exactly these values.
+    for source in (ARCHIVE, RECENT):
+        assert source.label.startswith("University of North Texas, via ")
+    sql = (MIGRATIONS / "V4__grade_source_credits.sql").read_text()
+    assert f"label = '{ARCHIVE.label}'\nWHERE id = '{ARCHIVE.id}'" in sql
+    assert f"url = '{RECENT.url}'\nWHERE id = '{RECENT.id}'" in sql
+    assert RECENT.url == "https://foia.grades.llc/schools/unt/requests/2e79c251"

@@ -159,12 +159,13 @@ off and container logs rotate at five files of 10 MB.
 
 ## Grade data
 
-Historical grade distributions come from the data that the
-[UNT Grade Distributions](https://github.com/jeffw16/unt-grade-distributions) project
-released for Fall 2017, Spring 2018 and Fall 2018. That project credits a public
-information request to the UNT Registrar. A separate 2023–25 release comes from
-[University of North Texas, via Grades LLC](https://foia.grades.llc/schools/unt/requests/2e79c251/dataset).
-The files hold grade counts per course section,
-not records of individual students, and the importer excludes sections with fewer than
-five grades. Instructor names are labels from the source. See
-[historical grade data](data.md) for the pinned files and import rules.
+Historical grade distributions are University of North Texas records released under the
+Texas Public Information Act. Fall 2017, Spring 2018 and Fall 2018 come from the copy
+that the [UNT Grade Distributions](https://github.com/jeffw16/unt-grade-distributions)
+project obtained through a public information request to the UNT Registrar. Spring 2023
+through Fall 2025 come from UNT's response to
+[a request by Grades LLC](https://foia.grades.llc/schools/unt/requests/2e79c251), which
+hosts the published copy. The files hold grade counts per course section, not records of
+individual students, and the importer excludes sections with fewer than five grades.
+Instructor names are labels from the source. See [historical grade data](data.md) for the
+pinned files and import rules.
