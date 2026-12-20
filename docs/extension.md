@@ -58,15 +58,16 @@ is unconfirmed, so row order never decides a component's fields. A field with on
 meeting pattern pairs them in order. Dates that cannot be read, or a range without the
 meeting's weekday, are left unknown. The planner shows a meeting's dates wherever its times
 appear unless they match the term's dates. A captured term runs from the earliest to the
-latest captured meeting date once every timed meeting has dates. Its
-calendar export then repeats each meeting through its own dates; until then, captured
-schedules export text only. Meetings saved before meeting dates were captured have none
-until their listing is saved again from myUNT, and until then the captured term they
-belong to offers no calendar export. Schedule generation still treats every meeting as
-weekly for the entire term, so sessions in different parts of the term that meet at the
-same time are reported as conflicts. Check short sessions, online requirements, campus
-changes and seat counts in the official listing. The adapter is not verified on
-authenticated pages.
+latest captured meeting date once every timed meeting saved in it has dates. A schedule
+with timed meetings offers a calendar export when each of them has dates, its own or its
+term's, and the export repeats each meeting through them. Otherwise its registration list
+says that some meetings have no dates and exports text only. Each schedule is judged by its
+own meetings, so an undated course does not affect schedules that leave it out. Meetings
+saved before meeting dates were captured have none until their listing is saved again from
+myUNT. Schedule generation still treats every meeting as weekly for the entire term, so
+sessions in different parts of the term that meet at the same time are reported as
+conflicts. Check short sessions, online requirements, campus changes and seat counts in the
+official listing. The adapter is not verified on authenticated pages.
 
 ### Building directory
 

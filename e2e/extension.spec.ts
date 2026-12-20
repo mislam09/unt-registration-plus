@@ -469,6 +469,47 @@ test('keeps eight-week dates from the listing in the planner and its calendar ex
   expect(calendar).toContain('RRULE:FREQ=WEEKLY;COUNT=8;BYDAY=TH')
 })
 
+test('offers a calendar export for each schedule whose meetings all have dates', async () => {
+  // A saved listing without readable dates leaves its captured term without dates.
+  await fixture(detail, 'class-options', (body) =>
+    body
+      .replaceAll('CSCE 1030', 'CSCE 1040')
+      .replaceAll('Class Nbr 9000', 'Class Nbr 9100')
+      .replaceAll('01/11/2027&nbsp;- 05/07/2027', 'TBA'),
+  )
+  const ui = injected(page)
+  await ui.click('Save 3 options')
+  await expect.poll(ui.status).toContain('Saved on this device')
+  await fixture(detail, 'class-sessions')
+  await ui.click('Save 3 options')
+  await expect.poll(ui.status).toContain('Saved on this device')
+  const opened = context.waitForEvent('page')
+  await ui.click('Open planner')
+  const planner = await opened
+  const dialog = planner.getByRole('dialog')
+  const undated = dialog.getByText(
+    'Some meetings in this schedule have no dates, so it has no calendar export.',
+  )
+  await expect(planner.getByRole('button', { name: 'Remove CSCE 1030' })).toBeVisible()
+  await expect(planner.getByRole('button', { name: 'Remove CSCE 1040' })).toHaveCount(0)
+  await planner.getByRole('button', { name: 'Registration list' }).click()
+  await expect(dialog.getByRole('button', { name: 'Calendar' })).toBeVisible()
+  await expect(dialog.getByText(/^Calendar exports repeat timed meetings weekly/)).toBeVisible()
+  await expect(undated).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Done' }).click()
+
+  await planner.getByRole('button', { name: /Inspect CSCE 1040/ }).click()
+  await dialog.getByRole('button', { name: 'Save course' }).click()
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(planner.getByRole('button', { name: 'Remove CSCE 1040' })).toBeVisible()
+  await expect(planner.locator('.event', { hasText: 'CSCE 1040' }).first()).toBeVisible()
+  await planner.getByRole('button', { name: 'Registration list' }).click()
+  await expect(dialog.getByText(/^#910/)).toHaveCount(2)
+  await expect(dialog.getByRole('button', { name: 'Course list' })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Calendar' })).toHaveCount(0)
+  await expect(undated).toBeVisible()
+})
+
 test('opens the demo catalog term when nothing is saved and loads it from the API', async () => {
   const sent: string[] = []
   context.on('request', (request) => {

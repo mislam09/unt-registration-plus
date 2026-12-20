@@ -31,6 +31,14 @@ function localDate(time: number) {
   return new Date(time).toISOString().slice(0, 19).replace(/[-:]/g, '')
 }
 
+/** Whether the chosen sections have timed meetings and each has dates, its own or the term's. */
+export function calendarReady(items: Choice[], term: Term) {
+  const timed = items.flatMap((c) => c.section.meetings)
+  return (
+    timed.length > 0 && timed.every((m) => Boolean((m.starts && m.ends) || (term.starts && term.ends)))
+  )
+}
+
 export function calendarFile(items: Choice[], term: Term) {
   const lines = [
     'BEGIN:VCALENDAR',

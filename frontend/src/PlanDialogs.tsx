@@ -4,7 +4,7 @@ import type { Plan, Term, Course } from '../../shared/model'
 import { duration } from './calendar'
 import type { Choice } from './calendar'
 import { listedCredits } from './credits'
-import { calendarFile, classList, saveFile } from './export'
+import { calendarFile, calendarReady, classList, saveFile } from './export'
 import { Modal } from './ui'
 import { SessionDates, StatusFlag } from './Week'
 
@@ -121,6 +121,7 @@ export function Registration({
   const [message, setMessage] = useState('')
   const numbers = items.map((c) => c.section.classNumber).join(', ')
   const credits = listedCredits(items)
+  const calendar = calendarReady(items, term)
   async function copy() {
     try {
       await navigator.clipboard.writeText(numbers)
@@ -163,7 +164,7 @@ export function Registration({
             <Download />
             Course list
           </button>
-          {items.some((i) => i.section.meetings.length > 0) && term.starts && term.ends && (
+          {calendar && (
             <button
               className="secondary"
               onClick={() => saveFile('schedule.ics', 'text/calendar', calendarFile(items, term))}
@@ -176,11 +177,17 @@ export function Registration({
         <p role="status" className={message ? '' : 'visually-hidden'}>
           {message && message + ' ' + numbers}
         </p>
-        {term.starts && term.ends && (
+        {calendar ? (
           <p className="muted">
             Calendar exports repeat timed meetings weekly between their dates in Central Time. Check
             holidays and exam changes separately.
           </p>
+        ) : (
+          items.some((i) => i.section.meetings.length > 0) && (
+            <p className="muted">
+              Some meetings in this schedule have no dates, so it has no calendar export.
+            </p>
+          )
         )}
       </div>
       <div className="dialog-actions">
