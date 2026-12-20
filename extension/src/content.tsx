@@ -6,9 +6,11 @@ import type { Grades } from './messages'
 import { readOptions, searchRows } from './parser'
 import type { Capture } from '../../shared/public'
 
+// Unselectable text keeps a page script from reading the panel through a text selection, which
+// window.find and Selection.modify can otherwise extend into a closed shadow root.
 const css = `
 :host {display:block;position:relative;z-index:1}
-.bar {display:flex;align-items:center;flex-wrap:wrap;gap:6px;font:13px/1.4 system-ui,sans-serif;color:#183b30;padding:5px 0}
+.bar {display:flex;align-items:center;flex-wrap:wrap;gap:6px;font:13px/1.4 system-ui,sans-serif;color:#183b30;padding:5px 0;-webkit-user-select:none;user-select:none}
 .full {border:1px solid #c8dbd2;border-radius:6px;background:#f5fbf8;padding:10px 12px;margin:8px 0}
 button {display:inline-flex;gap:4px;align-items:center;border-radius:5px;background:white;color:#07583f;border:1px solid #9dbfb0;font:600 12px/1.3 system-ui,sans-serif;padding:6px 10px;cursor:pointer}
 button:hover {background:#ebf5f0}
@@ -41,8 +43,8 @@ function Enrichment({
   const [expanded, expand] = useState(false)
   const [details, setDetails] = useState<{ grades: Grades | null; saved?: string | null }>()
   const options = capture?.course.options.length ?? 0
-  // aria-disabled keeps focus on the activated control while it is busy. Page scripts can reach
-  // the open shadow root, so only clicks the browser marks as user input act.
+  // aria-disabled keeps focus on the activated control while it is busy. Only clicks the browser
+  // marks as user input act, so a script that obtains a control cannot act through it.
   async function history({ nativeEvent }: Click) {
     if (busy || !nativeEvent.isTrusted) return
     expand(!expanded)
@@ -172,7 +174,8 @@ function refresh() {
     existing?.root.unmount()
     existing?.host.remove()
     const host = document.createElement('unt-planner')
-    const root = createRoot(host.attachShadow({ mode: 'open' }))
+    // A closed root keeps the panel's nodes and text out of the DOM that page scripts read.
+    const root = createRoot(host.attachShadow({ mode: 'closed' }))
     if (capture) anchor.before(host)
     else anchor.append(host)
     root.render(<Enrichment code={code} capture={capture} unread={unread} />)

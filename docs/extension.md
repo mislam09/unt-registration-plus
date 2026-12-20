@@ -99,10 +99,21 @@ characters of JSON per listing. Every field of a listing is checked for type and
 before it is stored and again when it is read, and a malformed stored entry is skipped.
 Stored text refuses control characters, U+0000 to U+001F and U+007F to U+009F. The adapter
 reads them as spaces, except line breaks, which separate the entries of a field such as its
-rooms, instructors, meeting patterns and date ranges. The injected controls act only on
+rooms, instructors, meeting patterns and date ranges. Without the API, you can still save
+listings and use myUNT.
+
+The injected controls render in a closed shadow root. myUNT's scripts cannot reach their
+elements, and their text is absent from the page's `innerText`, `textContent` and text
+selections. The controls' text cannot be selected, which keeps a script from extending a
+selection into it with `window.find` and `Selection.modify`. The controls act only on
 clicks the browser marks as user input, so page scripts cannot save, open the planner or
-reveal grade and saved details through them. Without the API, you can still save listings
-and use myUNT.
+reveal grade and saved details through them. Keyboard focus, Enter, Space and screen
+readers reach the controls as before. A page script can still detect the `unt-planner`
+host element and its size and position, which change when details expand. It can tell when
+focus moves to the host and, with capture-phase listeners, when clicks and key presses
+reach it, because those events are retargeted to the host. It can also test whether an
+exact phrase is displayed with `window.find`, for example whether the panel reports a
+course as saved on this device. Page styles can hide or move the host.
 
 A history request sends a public course code. For a captured schedule the browser replaces
 course and section identifiers with request-local ordinals. The solver receives meeting
@@ -116,6 +127,8 @@ are separate actions. Uninstalling clears the extension's local data.
 
 Run `npm run build && npm run test:e2e` with the API and demo available. Tests load the
 MV3 distribution in a disposable Chromium profile against sanitized public structures.
-Run `LIVE_MYUNT=1 npm run test:e2e -- e2e/extension.spec.ts -g signed-out` for a single
-public smoke test. It uses no login. The test depends on the active term and course
+The tests read the closed shadow roots through the DevTools protocol, taking roles, names,
+descriptions and states from the browser's accessibility tree, and click with real input
+events. Run `LIVE_MYUNT=1 npm run test:e2e -- e2e/extension.spec.ts -g signed-out` for a
+single public smoke test. It uses no login. The test depends on the active term and course
 availability. A change in those conditions may require a different public example.
