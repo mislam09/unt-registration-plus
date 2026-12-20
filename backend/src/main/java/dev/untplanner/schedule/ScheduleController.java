@@ -24,7 +24,7 @@ class ScheduleController {
     private final Semaphore slots;
     private final ClientLimits clients;
     private final long slotWait, tokenTime;
-    private final Duration timeLimit;
+    private final Scheduler.Limits limits;
 
     /**
      * The burst leaves room for students behind one campus address. Solver slots default to the
@@ -54,10 +54,18 @@ class ScheduleController {
         }
         this.offerings = offerings;
         slots = new Semaphore(slotCount);
-        clients = new ClientLimits(burst, interval.toNanos(), perClient, tracked, System::nanoTime);
-        this.slotWait = slotWait.toNanos();
-        this.timeLimit = timeLimit;
-        this.tokenTime = tokenTime.toNanos();
+        clients = new ClientLimits(burst, nanos("client-interval", interval), perClient, tracked, System::nanoTime);
+        this.slotWait = nanos("slot-wait", slotWait);
+        limits = Scheduler.Limits.timed(nanos("time-limit", timeLimit));
+        this.tokenTime = nanos("token-solver-time", tokenTime);
+    }
+
+    private static long nanos(String property, Duration value) {
+        try {
+            return value.toNanos();
+        } catch (ArithmeticException e) {
+            throw new IllegalArgumentException("planner.schedule." + property + " is too long");
+        }
     }
 
     record Request(@NotBlank @Size(max=64) String term,
@@ -95,7 +103,7 @@ class ScheduleController {
                 }
                 long started = System.nanoTime();
                 try {
-                    return Scheduler.solve(term.courses(), term.starts(), term.ends(), prefs, limit, timeLimit);
+                    return Scheduler.solve(term.courses(), term.starts(), term.ends(), prefs, limit, limits);
                 } finally {
                     clients.charge(client, (System.nanoTime() - started) / tokenTime);
                 }

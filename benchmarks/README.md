@@ -163,8 +163,7 @@ time limit is the one-second default.
 
 Every crafted search was truncated. Each completed plan cost about 19 µs on the 200 × 12
 input, against 0.04–0.2 µs per node, completed plans included, for the gaps-only inputs
-above. The clock is read every 1,024 nodes, and the timed medians of 1,002.2 and 1,002.4 ms
-include setup. The default limit assumes a production core about half as fast as this one.
+above. The timed medians of 1,002.2 and 1,002.4 ms include setup. The default limit assumes a production core about half as fast as this one.
 There the slowest searches in the scaling table would take at most about 0.4 s, well inside
 the limit, while a crafted search that would run for about 36 s under the node budget alone
 stops after about one second. The plan cap would still end the weekly crafted search first,

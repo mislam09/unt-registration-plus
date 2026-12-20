@@ -5,7 +5,6 @@ import dev.untplanner.catalog.Course;
 import dev.untplanner.catalog.Course.Meeting;
 import dev.untplanner.catalog.Course.Section;
 
-import java.time.Duration;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.function.Function;
@@ -42,8 +41,13 @@ public final class Scheduler {
             .thenComparing(Meeting::starts, Comparator.nullsFirst(Comparator.naturalOrder()))
             .thenComparing(Meeting::ends, Comparator.nullsFirst(Comparator.naturalOrder()));
     static final long MAX_NODES = 1_000_000, MAX_PLANS = 200_000;
-    /** The clock is read when the node count is a multiple of this, which keeps the check cheap. */
-    static final int CLOCK_NODES = 1024;
+    /**
+     * Work is counted in meetings handled once in one date segment: placed in the timeline, with
+     * one more for each meeting already on that day, or scored. Each tried option counts as
+     * {@code NODE_WORK} more. The clock is read whenever {@code CLOCK_WORK} has accumulated, so
+     * the time between readings stays short however much work one option or plan takes.
+     */
+    static final long CLOCK_WORK = 1 << 16, NODE_WORK = 64;
     private static final int MAX_OPTIONS = 480;
     private static final int EXPLAIN_NODES = 10_000;
 
@@ -56,6 +60,11 @@ public final class Scheduler {
         /** The node and plan budgets without a time limit. */
         static final Limits UNTIMED = new Limits(MAX_NODES, MAX_PLANS, Long.MAX_VALUE);
         static final Limits NONE = new Limits(Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE);
+
+        /** The node and plan budgets and a time limit. */
+        static Limits timed(long nanos) {
+            return new Limits(MAX_NODES, MAX_PLANS, nanos);
+        }
     }
 
     private final Preferences prefs;
@@ -77,7 +86,7 @@ public final class Scheduler {
     private List<List<Option>> byLabel;
     private Plan labelled;
     private Timeline timeline;
-    private long explored, completed, pruned;
+    private long explored, completed, pruned, work, clockAt;
     private boolean truncated;
 
     private Scheduler(Preferences prefs, int limit, Limits limits) {
@@ -101,12 +110,6 @@ public final class Scheduler {
     public static Result solve(List<Course> courses, LocalDate starts, LocalDate ends, Preferences prefs,
                                int limit) {
         return solve(courses, starts, ends, prefs, limit, Limits.UNTIMED);
-    }
-
-    /** As above, and also stops once {@code timeLimit} has elapsed since the call. */
-    public static Result solve(List<Course> courses, LocalDate starts, LocalDate ends, Preferences prefs,
-                               int limit, Duration timeLimit) {
-        return solve(courses, starts, ends, prefs, limit, new Limits(MAX_NODES, MAX_PLANS, timeLimit.toNanos()));
     }
 
     static Result solve(List<Course> courses, Preferences prefs, int limit, Limits limits) {
@@ -342,7 +345,7 @@ public final class Scheduler {
                 continue;
             }
             long nextBound = bound + option.lowerBound;
-            if (tracked) timeline.place(packed[option.id]);
+            if (tracked) work += timeline.place(packed[option.id]);
             // Gaps can shrink when another course fills them, so they never bound a branch. Days,
             // campus changes and daily span excess cannot fall as meetings are added: see Timeline.place().
             long fixed = nextBound + (prefs.fewerDays() ? DAY * timeline.days : 0)
@@ -427,19 +430,30 @@ public final class Scheduler {
     /** Counts an attempted option, or returns true once the search has to stop. */
     private boolean exhausted() {
         if (truncated) return true;
-        if (explored == limits.nodes()
-                || explored % CLOCK_NODES == 0 && System.nanoTime() - started > limits.nanos()) {
+        if (explored == limits.nodes() || late()) {
             truncated = true;
             return true;
         }
         explored++;
+        work += NODE_WORK;
         return false;
     }
 
-    /** Returns true, ending the search, if another completed plan would exceed the plan cap. */
+    /**
+     * Counts the work of scoring the chosen options, or returns true, ending the search, if
+     * another completed plan would exceed the plan cap or the time limit has passed.
+     */
     private boolean finished() {
-        if (completed >= limits.plans()) truncated = true;
+        for (Option option : chosen) work += (long) option.meetings.size() * segments.count();
+        if (completed >= limits.plans() || late()) truncated = true;
         return truncated;
+    }
+
+    /** Whether the time limit has passed, reading the clock only once enough work has accumulated. */
+    private boolean late() {
+        if (work < clockAt) return false;
+        clockAt = work + CLOCK_WORK;
+        return System.nanoTime() - started > limits.nanos();
     }
 
     private void enumerate(int level) {
@@ -597,12 +611,14 @@ public final class Scheduler {
          * Adds packed meetings that overlap none already placed in a segment where both are
          * active. In each segment, inserting a meeting between campuses a and b adds
          * [a!=x]+[x!=b]-[a!=b] >= 0 changes, and it can only occupy a day or widen its span, so
-         * all three totals are lower bounds for every completion of the branch.
+         * all three totals are lower bounds for every completion of the branch. Returns the
+         * insertions plus the meetings already on their days, which bounds the work done.
          */
-        void place(int[] slots) {
+        long place(int[] slots) {
             undo[depth++] = days;
             undo[depth++] = transfers;
             undo[depth++] = excess;
+            long work = 0;
             for (int k = 0; k < slots.length; k += 5) {
                 int d = slots[k], start = slots[k + 1], campus = slots[k + 3];
                 for (int mask = slots[k + 4]; mask != 0; mask &= mask - 1) {
@@ -610,6 +626,7 @@ public final class Scheduler {
                     long weight = weights[line];
                     int n = sizes[line];
                     int[] st = starts[line], en = ends[line], ca = campuses[line];
+                    work += n + 1;
                     if (n == 0) days += weight;
                     else excess -= weight * Math.max(0, en[n - 1] - st[0] - LONG_DAY);
                     int at = n;
@@ -632,6 +649,7 @@ public final class Scheduler {
                     excess += weight * Math.max(0, en[n] - st[0] - LONG_DAY);
                 }
             }
+            return work;
         }
 
         /** Removes the meetings placed last and restores the totals from before they were placed. */

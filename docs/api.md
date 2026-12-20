@@ -117,13 +117,15 @@ a rule gets another line, such as
 
 A search stops early after trying 1,000,000 options, after completing 200,000 plans, which
 cost far more to score, or when its time limit has passed. The limit is one second by
-default and counts from the start of the search. The clock is read after every 1,024 tried
-options, so a search can run a few milliseconds past it. In the
-[measurements](../benchmarks/README.md#schedule-search), synthetic searches that are not
-crafted to defeat the bounds took at most a fifth of the limit, even with the whole node
-budget. A stopped search sets `truncated` and returns the best plans found so far. They are
-provisional, and an empty result does not prove infeasibility. At most 480 eligible options
-are accepted. Missing offerings return 422.
+default and counts from the start of the search. The search reads the clock whenever it has
+done a fixed amount of work, counted in meetings placed and scored in each ranking period, so
+a search whose options are costly stops within a few milliseconds of the limit, as a cheap
+one does. In the [measurements](../benchmarks/README.md#schedule-search), synthetic searches
+that are not crafted to defeat the bounds took at most 128 ms, even with the whole node
+budget, and at most 202 ms on a loaded machine. A stopped search sets `truncated` and
+returns the best plans found so far. They are provisional, and an empty result does not
+prove infeasibility. At most 480 eligible options are accepted. Missing offerings return
+422.
 
 Each client address may send a burst of 60 scheduling requests, then one per 250 ms. A
 request uses one of these, plus one more for each whole 50 ms its search ran, so expensive
@@ -148,7 +150,8 @@ example `250ms`), `planner.schedule.client-concurrency` and
 The matching `PLANNER_SCHEDULE_*` environment variables, such as
 `PLANNER_SCHEDULE_SOLVER_SLOTS`, work too. The service does not start unless requests in
 flight per address are at least one and fewer than the solver slots, the time limit and the
-charged search time are positive, and the slot wait is not negative.
+charged search time are positive, the slot wait is not negative, and every duration is under
+about 292 years, the most nanoseconds a signed 64-bit count can hold.
 
 ## Preview saved public listings
 

@@ -72,7 +72,9 @@ class SolverSlotsTest {
                                 + "planner.schedule.solver-slots (2)"));
         for (var invalid : List.of("planner.schedule.solver-slots=1", "planner.schedule.client-concurrency=0",
                 "planner.schedule.time-limit=0s", "planner.schedule.token-solver-time=0s",
-                "planner.schedule.slot-wait=-1ms")) {
+                "planner.schedule.slot-wait=-1ms", "planner.schedule.time-limit=300000d",
+                "planner.schedule.slot-wait=300000d", "planner.schedule.token-solver-time=300000d",
+                "planner.schedule.client-interval=300000d")) {
             runner.withPropertyValues(invalid).run(context -> assertThat(context).as(invalid).getFailure().rootCause()
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining(invalid.substring(0, invalid.indexOf('='))));
