@@ -16,12 +16,30 @@ browser / extension ──HTTPS──▶ EC2: Caddy :443 ──▶ planner :8080
 
 | Resource                     | Settings                                                                                                                                                                                                                                                                                                                                     |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| EC2                          | Ubuntu 24.04 LTS. Graviton (`t4g.small` or larger) or x86. 20 GiB gp3. Public subnet with an Elastic IP. Docker Engine 27 or later (see [Client addresses and IPv6](#client-addresses-and-ipv6)).                                                                                                                                            |
+| EC2                          | Ubuntu 24.04 LTS. Graviton (`t4g.small` or larger) or x86. 20 GiB gp3. Public subnet with an Elastic IP. IMDSv2 required with a hop limit of 1 (see [Instance metadata](#instance-metadata)). Docker Engine 27 or later (see [Client addresses and IPv6](#client-addresses-and-ipv6)).                                                       |
 | Security group `planner-web` | Inbound 80 and 443 from anywhere. No SSH; use Session Manager.                                                                                                                                                                                                                                                                               |
 | RDS                          | PostgreSQL 17, `db.t4g.micro` or larger, storage encrypted, automated backups, **not** publicly accessible, DB subnet group across two private subnets, initial database `planner`. Keep `rds.force_ssl=1` (the default for PostgreSQL 15 and later).                                                                                        |
 | Security group `planner-db`  | Inbound 5432 only from `planner-web`.                                                                                                                                                                                                                                                                                                        |
 | IAM instance profile         | `AmazonSSMManagedInstanceCore`, which covers Session Manager and already allows `ssm:GetParameter` on every parameter. To limit reads to `parameter/unt-planner/*`, attach a copy of that policy without the parameter actions plus a grant scoped to that path. Add `AmazonEC2ContainerRegistryReadOnly` only when pulling images from ECR. |
 | DNS                          | An A record for the planner hostname pointing at the Elastic IP, and an AAAA record if the instance has an IPv6 address. Caddy needs them before it can obtain a certificate.                                                                                                                                                                |
+
+### Instance metadata
+
+The instance role can read the database passwords in SSM, the schema owner's included, so
+no container may obtain the role's credentials from the instance metadata service. Require
+IMDSv2 with a hop limit of 1, when launching the instance or afterwards. Token responses
+then expire one hop short of the containers, which sit behind Docker's bridge, and requests
+without a token are refused. A hop limit of 2, the default for AMIs that require IMDSv2,
+lets containers through.
+
+```sh
+aws ec2 modify-instance-metadata-options --instance-id INSTANCE_ID --http-tokens required \
+  --http-put-response-hop-limit 1 --http-endpoint enabled
+```
+
+Before each deployment `deploy.sh` tries to obtain a token, and metadata without one, from a
+container on the planner's network, and stops before migrating or replacing any container if
+either succeeds.
 
 ## First deployment
 
@@ -188,6 +206,9 @@ refused without being sent. What remains:
   `docker inspect` (root and members of the `docker` group) and processes inside that
   container can read it. The owner's password is given only to the one-shot `migrate`
   container, which is removed when it exits.
+- The instance role can read every password parameter. Root, members of the `docker`
+  group and any process on the host can use its credentials. With the
+  [instance metadata](#instance-metadata) settings above, processes in containers cannot.
 - Passwords set literally in `.env` stay on disk there; leaving them blank keeps them in SSM.
 - Readers of the server logs or `pg_stat_statements` see the verifiers. A verifier lets them
   test password guesses offline, which the 192-bit random passwords above resist.
@@ -239,10 +260,13 @@ as a non-superuser administrator with verifiers from `scram-verifier.py`, and ch
 second run is refused and keeps the passwords. It runs `deploy.sh` with
 `PLANNER_DOMAIN=localhost` (Caddy’s local CA) on loopback ports 18443 and 18480
 (`VERIFY_HTTPS_PORT` and `VERIFY_HTTP_PORT`) and imports the demo as `planner_ingest` through
-`deploy.sh compose`. It then redeploys with `--revision` a copy of the planner image that
-lacks the migrate label and starts the web server for any argument, as images from before
-the `migrate` command do, requires `deploy.sh` to skip the migration step and finish within
-five minutes, and redeploys the revision it built. The rehearsal uses a 30-request burst and a
+`deploy.sh compose`. With `PLANNER_METADATA_URL` pointing at a stand-in metadata service on
+the Compose network, it checks that `deploy.sh` stops when a container can obtain a token or
+metadata without one, and deploys when both are refused. It then redeploys with
+`--revision` a copy of the planner image that lacks the migrate label and starts the web
+server for any argument, as images from before the `migrate` command do, requires
+`deploy.sh` to skip the migration step and finish within five minutes, and redeploys the
+revision it built. The rehearsal uses a 30-request burst and a
 one-hour refill interval for deterministic client limit checks. Production defaults are
 listed in the [API reference](api.md).
 
@@ -261,4 +285,4 @@ in another container on the Compose network, connecting to Caddy over IPv4, stil
 and so has its own limit, that the browser headers appear once each on 200, 404, Tomcat's
 own 400, 429 and Caddy's own 413 responses, and that the planner page keeps the planner's
 policy. It removes the project, its volumes and the copied image on exit. ECR login, real
-SSM access and IPv6 client addresses are not covered.
+SSM access, the real instance metadata service and IPv6 client addresses are not covered.

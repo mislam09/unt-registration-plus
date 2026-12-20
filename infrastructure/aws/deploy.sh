@@ -7,8 +7,9 @@
 #   ./deploy.sh compose ARGS    run docker compose with the deployed settings and images:
 #                               ./deploy.sh compose logs app proxy
 #                               ./deploy.sh compose --profile tools run --rm ingest grades
-# The first three run the one-shot migration as the schema owner (unless the image predates
-# it), start the app with only the read-only role's credentials, and wait for HTTPS health.
+# The first three check that containers cannot reach the instance metadata service, run the
+# one-shot migration as the schema owner (unless the image predates it), start the app with
+# only the read-only role's credentials, and wait for HTTPS health.
 # PLANNER_ENV_FILE selects another settings file.
 set -eu
 cd "$(dirname "$0")"
@@ -98,6 +99,18 @@ elif [ -z "${1:-}" ]; then
 else
   fail "unknown argument $1"
 fi
+# The instance role can read the database passwords in SSM, the owner's included, so
+# containers must not reach the instance metadata service for its credentials. With IMDSv2
+# required and a hop limit of 1, token responses expire before they reach a container and
+# requests without a token are refused. Off EC2 nothing answers. PLANNER_METADATA_URL names
+# another endpoint to probe.
+metadata=${PLANNER_METADATA_URL:-http://169.254.169.254}
+probe='if curl -fs -m 2 -o /dev/null -X PUT -H "X-aws-ec2-metadata-token-ttl-seconds: 60" "$1/latest/api/token" ||
+  curl -fs -m 2 -o /dev/null "$1/latest/meta-data/"; then echo reachable; else echo unreachable; fi'
+reach=$(compose run --rm --no-deps -T --entrypoint sh app -c "$probe" sh "$metadata" </dev/null) ||
+  fail "cannot run the instance metadata check"
+[ "$reach" = unreachable ] ||
+  fail "containers can reach the instance metadata service at $metadata; require IMDSv2 with a hop limit of 1 (docs/deployment.md)"
 # Images built before the migrate command ignore the argument and start the web server, so
 # the step would never finish. They can only be rollback targets, whose migrations the later
 # image already applied.

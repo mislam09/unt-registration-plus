@@ -270,7 +270,8 @@ catalog, historical grades and listings that students save from public myUNT pag
   `npm test` cover the parser, the building directory, messages and the preview payload.
 - **Deployment configuration.** TLS-only PostgreSQL, least-privilege database roles
   created without sending their passwords to the server, HTTPS through Caddy, imports with
-  the deployed settings, and redeploying through `--revision`, the rollback command,
+  the deployed settings, refusing to deploy while containers can reach an instance
+  metadata service, and redeploying through `--revision`, the rollback command,
   without rebuilding, both the revision just built and an image without the `migrate`
   command. `infrastructure/aws/verify-local.sh` rehearses these on one machine. A failed
   migration run applies none of its pending migrations and leaves Flyway's history

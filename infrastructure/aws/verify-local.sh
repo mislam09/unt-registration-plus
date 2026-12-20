@@ -2,10 +2,11 @@
 # Rehearse a deployment on one machine. A PostgreSQL container that rejects non-TLS
 # connections stands in for RDS, and a stub aws command stands in for SSM Parameter Store.
 # The script applies roles.sql as a non-superuser administrator, runs deploy.sh behind
-# Caddy's local CA, imports the demo as the ingest role through deploy.sh compose, redeploys
-# an image without the migrate command and then the revision it built, and checks HTTPS
-# reads, schedule generation, credentials, database privileges, that no password reaches the
-# database server, rate limiting through the proxy and browser headers on error responses.
+# Caddy's local CA, imports the demo as the ingest role through deploy.sh compose, checks that
+# deploy.sh refuses a reachable instance metadata service, redeploys an image without the
+# migrate command and then the revision it built, and checks HTTPS reads, schedule
+# generation, credentials, database privileges, that no password reaches the database
+# server, rate limiting through the proxy and browser headers on error responses.
 # Needs Docker Engine 27 or later and python3.
 # The disposable Compose project and its volumes are removed on exit. VERIFY_PROJECT,
 # VERIFY_HTTP_PORT and VERIFY_HTTPS_PORT choose the project prefix and host ports.
@@ -120,6 +121,22 @@ mkdir -p "$work/tls" certs
 )
 cp "$work/tls/ca.pem" "certs/$ca_name"
 
+# Stands in for an instance metadata service that containers can reach: /imdsv1 answers
+# without a token, /imdsv2 hands out tokens, and everything else is refused.
+cat >"$work/metadata.caddy" <<'CADDY'
+:80 {
+	respond /imdsv1/latest/meta-data/ "ami-id" 200
+	@token {
+		method PUT
+		path /imdsv2/latest/api/token
+	}
+	respond @token "token" 200
+	respond 401
+}
+CADDY
+chmod 644 "$work/metadata.caddy"
+proxy_image=$(sed -n 's/^ *image: \(caddy:[^ ]*\)$/\1/p' compose.yaml)
+
 # The one-hour refill makes the per-client limit checks deterministic: after the burst of 30,
 # every further scheduling request from the same client must get 429.
 cat >"$work/db.yaml" <<EOF
@@ -152,6 +169,10 @@ services:
     environment:
       PLANNER_SCHEDULE_CLIENT_INTERVAL: 1h
       PLANNER_SCHEDULE_CLIENT_BURST: 30
+  metadata:
+    image: $proxy_image
+    volumes:
+      - $work/metadata.caddy:/etc/caddy/Caddyfile:ro
 EOF
 
 echo "Starting PostgreSQL with TLS required"
@@ -201,6 +222,20 @@ echo "Running deploy.sh"
 
 echo "Importing the demo catalog as planner_ingest through deploy.sh compose"
 ./deploy.sh compose --profile tools run --rm ingest demo
+
+check "deploy.sh stops while containers reach instance metadata"
+compose up -d metadata >/dev/null 2>&1
+for endpoint in imdsv1 imdsv2; do
+  if PLANNER_METADATA_URL=http://metadata/$endpoint ./deploy.sh --revision "$revision" \
+    >"$work/metadata.log" 2>&1; then
+    failed "deployed while $endpoint metadata was reachable"
+  fi
+  grep -q 'containers can reach the instance metadata service' "$work/metadata.log" ||
+    failed "unexpected deploy.sh output: $(tail -n 3 "$work/metadata.log")"
+done
+PLANNER_METADATA_URL=http://metadata/required ./deploy.sh --revision "$revision" \
+  >"$work/metadata.log" 2>&1 || failed "refused a service that requires tokens: $(tail -n 3 "$work/metadata.log")"
+echo ok
 
 # Images built before the migrate command ignore their arguments and start the web server.
 # A copy of this revision that drops its arguments and lacks the label stands in for one.
