@@ -13,6 +13,11 @@
   <version>0.1.0</version>
   <properties>
     <java.version>21</java.version>
+    <!-- Security patch releases newer than Spring Boot 3.5.16 manages; see docs/maintenance.md. -->
+    <jackson-bom.version>2.21.10</jackson-bom.version>
+    <log4j2.version>2.25.6</log4j2.version>
+    <postgresql.version>42.7.15</postgresql.version>
+    <tomcat.version>10.1.63</tomcat.version>
   </properties>
   <dependencies>
     <dependency>
@@ -47,6 +52,32 @@
       <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-enforcer-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>patched-dependencies</id>
+            <goals>
+              <goal>enforce</goal>
+            </goals>
+            <configuration>
+              <rules>
+                <bannedDependencies>
+                  <message>A dependency resolved below the first release that fixes a published advisory.</message>
+                  <excludes>
+                    <exclude>com.fasterxml.jackson.core:jackson-core:[,2.21.7)</exclude>
+                    <exclude>com.fasterxml.jackson.core:jackson-databind:[,2.21.7)</exclude>
+                    <exclude>org.apache.logging.log4j:log4j-api:[,2.25.5)</exclude>
+                    <exclude>org.apache.tomcat.embed:tomcat-embed-core:[,10.1.59)</exclude>
+                    <exclude>org.postgresql:postgresql:[,42.7.12)</exclude>
+                  </excludes>
+                </bannedDependencies>
+              </rules>
+            </configuration>
+          </execution>
+        </executions>
       </plugin>
     </plugins>
   </build>
