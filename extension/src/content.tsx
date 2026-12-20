@@ -11,8 +11,8 @@ import { creditText } from '../../shared/credits'
 // Unselectable text keeps a page script from reading the panel through a text selection, which
 // window.find and Selection.modify can otherwise extend into a closed shadow root. window.find still
 // matches displayed text, so the saved state is drawn as generated content, which it does not search.
-// The page can measure the host, so that line always reserves the space of a saved date in its
-// widest form, drawn hidden in the same grid cell.
+// The page can measure the host, so that line always reserves the space of a saved date, drawn
+// hidden in the same grid cell.
 const css = `
 :host {display:block;position:relative;z-index:1}
 .bar {display:flex;align-items:center;flex-wrap:wrap;gap:6px;font:13px/1.4 system-ui,sans-serif;color:#183b30;padding:5px 0;-webkit-user-select:none;user-select:none}
@@ -40,10 +40,12 @@ b {margin-right:6px}
 
 type Click = { nativeEvent: Event }
 
+// A fixed digit count and tabular digits give every date the same width in each locale's default
+// calendar. The default format does not: the Persian calendar writes some days with one digit.
+const dated = { year: 'numeric', month: '2-digit', day: '2-digit' } as const
 const savedOn = (date: Date) =>
-  'Saved on this device · snapshot dated ' + date.toLocaleDateString() + '.'
-// Two-digit months and days, with tabular digits, give the widest date.
-const widestSaved = savedOn(new Date(2000, 11, 28))
+  'Saved on this device · snapshot dated ' + date.toLocaleDateString(undefined, dated) + '.'
+const savedSpace = savedOn(new Date(2000, 11, 28))
 
 function Enrichment({
   code,
@@ -190,7 +192,7 @@ function Enrichment({
               data-text={
                 details.saved ? savedOn(new Date(details.saved)) : 'Not saved on this device yet.'
               }
-              data-size={widestSaved}
+              data-size={savedSpace}
             />
           )}
         </div>

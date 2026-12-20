@@ -11,15 +11,17 @@ const search = directory + 'SSR_STUDENT_FL.SSR_CLSRCH_ES_FL.GBL'
 let context: BrowserContext
 let page: Page
 
-test.beforeEach(async () => {
+async function launch(options: { locale?: string; timezoneId?: string } = {}) {
   context = await chromium.launchPersistentContext('', {
     channel: 'chromium',
     headless: true,
+    ...options,
     args: ['--disable-extensions-except=' + extension, '--load-extension=' + extension],
   })
   page = await context.newPage()
   page.setDefaultTimeout(8000)
-})
+}
+test.beforeEach(() => launch())
 test.afterEach(async () => {
   await context?.close()
 })
@@ -46,6 +48,12 @@ async function popup() {
 const stored = (view: Page) =>
   view.evaluate(() => chrome.storage.local.get(null)) as Promise<Record<string, Capture>>
 
+/** Today's date as the panel writes a snapshot date. */
+const today = (target: Page) =>
+  target.evaluate(() =>
+    new Date().toLocaleDateString(undefined, { year: 'numeric', month: '2-digit', day: '2-digit' }),
+  )
+
 type DomNode = {
   nodeName: string
   backendNodeId: number
@@ -60,8 +68,8 @@ const words = (value: unknown) =>
     .trim()
 
 /**
- * The injected panels sit in closed shadow roots, whose hosts are named `unt-planner-` and a suffix
- * that changes with each page load. Locators cannot enter them. The DevTools protocol can: roles,
+ * The injected panels sit in closed shadow roots, whose hosts are named `unt-planner-` and a random
+ * suffix that changes with every host. Locators cannot enter them. The DevTools protocol can: roles,
  * names, descriptions and states come from the browser's accessibility tree, and clicks are real
  * input events. Names match whole, so a spoken glyph would not match.
  */
@@ -301,8 +309,7 @@ test('keeps the closed panel usable by keyboard and its text away from page scri
   await expect.poll(async () => (await ui.state(history))?.focused).toBe(true)
   await page.keyboard.press('Space')
   await expect.poll(async () => (await ui.state(history))?.expanded).toBe(true)
-  const today = await page.evaluate(() => new Date().toLocaleDateString())
-  const sentence = 'Saved on this device · snapshot dated ' + today + '.'
+  const sentence = 'Saved on this device · snapshot dated ' + (await today(page)) + '.'
   await expect.poll(ui.spoken).toContain(sentence)
   await page.keyboard.press('Tab')
   await expect.poll(async () => (await ui.state('Open planner'))?.focused).toBe(true)
@@ -426,11 +433,7 @@ test('keeps the closed root from a page that defines the host element first', as
   )
   await expect
     .poll(ui.spoken)
-    .toContain(
-      'Saved on this device · snapshot dated ' +
-        (await page.evaluate(() => new Date().toLocaleDateString())) +
-        '.',
-    )
+    .toContain('Saved on this device · snapshot dated ' + (await today(page)) + '.')
   // The page upgraded each host after its root was attached, so no internals expose a root.
   await unreadable(3)
 
@@ -451,7 +454,7 @@ test('keeps the closed root from a page that defines the host element first', as
 test('keeps the panel the same size whether or not the course is saved', async () => {
   // At 320 px the saved-state sentence wraps, and the page can measure the host.
   await page.setViewportSize({ width: 320, height: 800 })
-  const ui = injected(page)
+  let ui = injected(page)
   const history = 'Grade history for CSCE 1030'
   const height = async (state: string) => {
     await fixture(detail, 'class-options')
@@ -468,6 +471,22 @@ test('keeps the panel the same size whether or not the course is saved', async (
   await ui.click('Save 3 options')
   await expect.poll(ui.status).toBe('Saved on this device.')
   expect(await height('Saved on this device · snapshot dated')).toBe(unsaved)
+
+  // The default date format of the Persian calendar, which fa-IR uses, gives some days one digit,
+  // so it could reserve less space than a snapshot dated 2025-12-31, 1404/10/10, takes at 344 px.
+  await context.close()
+  await launch({ locale: 'fa-IR', timezoneId: 'UTC' })
+  await page.setViewportSize({ width: 344, height: 800 })
+  ui = injected(page)
+  const persian = await height('Not saved on this device yet.')
+  await ui.click('Save 3 options')
+  await expect.poll(ui.status).toBe('Saved on this device.')
+  const view = await popup()
+  const key = 'listing:public-2027-Spring:CSCE 1030'
+  const older = { ...(await stored(view))[key], collected: '2025-12-31T12:00:00.000Z' }
+  await view.evaluate(([k, v]) => chrome.storage.local.set({ [k]: v }), [key, older] as const)
+  await view.close()
+  expect(await height('snapshot dated ۱۴۰۴/۱۰/۱۰.')).toBe(persian)
 })
 
 test('preserves public options offline and opens the right term with a real solver', async () => {
@@ -580,8 +599,9 @@ test('reads multi-line fields and seat states in Chromium and discloses unread r
   expect(context.pages()).toHaveLength(tabs)
   await ui.click('Save 5 options')
   await expect.poll(ui.status).toContain('Saved on this device')
-  const today = await page.evaluate(() => new Date().toLocaleDateString())
-  await expect.poll(ui.spoken).toContain('Saved on this device · snapshot dated ' + today + '.')
+  await expect
+    .poll(ui.spoken)
+    .toContain('Saved on this device · snapshot dated ' + (await today(page)) + '.')
 
   const view = await popup()
   const sections = Object.fromEntries(

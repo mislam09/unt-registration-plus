@@ -129,8 +129,9 @@ The page can still observe focus, pointer movement, keystrokes during event capt
 changes in panel size. It can also hide or move the host. The panel text is unselectable.
 Browser find can still match displayed phrases, so the saved-listing date and prior save
 state are rendered as generated content. Their line always takes the space of a saved
-date, so the panel's size does not reveal them. A save on the current page shows a visible
-confirmation.
+date. Dates use two-digit months and days, such as 01/05/2027 in US English, so in each
+locale's default calendar every date takes the same space and the panel's size does not
+reveal them. A save on the current page shows a visible confirmation.
 
 A history request sends a public course code. For a captured schedule the browser replaces
 course and section identifiers with request-local ordinals. The solver receives meeting
