@@ -9,8 +9,8 @@
 #                               ./deploy.sh compose --profile tools run --rm ingest grades
 # The first three check that containers cannot reach the instance metadata service, run the
 # one-shot migration as the schema owner (unless the image predates it), start the app with
-# only the read-only role's credentials, and wait for HTTPS health. compose refuses to start
-# the migrate service from an image that predates the migrate command.
+# only the read-only role's credentials, and wait for HTTPS health. compose refuses the
+# commands that creates_migrate matches while the planner image predates the migrate command.
 # PLANNER_ENV_FILE selects another settings file.
 set -eu
 cd "$(dirname "$0")"
@@ -41,6 +41,43 @@ has_migrate_command() {
     fail "cannot inspect $1"
   [ "$label" = 1 ]
 }
+# Whether compose arguments would create a migrate container: run, up, create, scale or watch
+# with migrate or migrate=N after the command, or up, create or watch while the tools profile
+# (or *) is enabled. As in Compose, --profile replaces COMPOSE_PROFILES, which replaces the
+# settings file's value.
+creates_migrate() {
+  subcommand='' pending='' named='' flagged='' tools=''
+  for arg in "$@"; do
+    if [ -n "$subcommand" ]; then
+      case $arg in migrate | migrate=*) named=1 ;; esac
+    elif [ -n "$pending" ]; then
+      if [ "$pending" = --profile ]; then
+        flagged=1
+        case $arg in tools | \*) tools=1 ;; esac
+      fi
+      pending=
+    else
+      case $arg in
+      --profile=tools | --profile=\*) flagged=1 tools=1 ;;
+      --profile=*) flagged=1 ;;
+      --ansi | --env-file | -f | --file | --parallel | --profile | --progress | --project-directory | -p | --project-name)
+        pending=$arg ;;
+      -*) ;;
+      *) subcommand=$arg ;;
+      esac
+    fi
+  done
+  if [ -z "$flagged" ]; then
+    case ,$(printf %s "${COMPOSE_PROFILES-$(setting COMPOSE_PROFILES)}" | tr -d '[:space:]'), in
+    *,tools,* | *,\*,*) tools=1 ;;
+    esac
+  fi
+  case $subcommand in
+  run | scale) [ -n "$named" ] ;;
+  up | create | watch) [ -n "$named$tools" ] ;;
+  *) false ;;
+  esac
+}
 
 # Passwords left blank in the settings file come from SSM Parameter Store. Only those are
 # exported; literal values stay in the file for Compose to parse.
@@ -68,12 +105,11 @@ if [ "${1:-}" = compose ]; then
   shift
   [ -z "$PLANNER_IMAGE" ] || export PLANNER_IMAGE
   [ -z "$INGEST_IMAGE" ] || export INGEST_IMAGE
-  for arg in "$@"; do
-    [ "$arg" = migrate ] || continue
+  if creates_migrate "$@"; then
     image=${PLANNER_IMAGE:-unt-planner-app:local}
     has_migrate_command "$image" ||
       fail "$image predates the migrate command; name a later image with PLANNER_IMAGE"
-  done
+  fi
   compose "$@"
   exit
 fi

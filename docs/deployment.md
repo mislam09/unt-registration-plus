@@ -137,8 +137,13 @@ To apply an image's migrations without deploying it, name the image:
 Without `PLANNER_IMAGE` the command uses the deployed image, whose migrations are already
 applied. Only images labelled `dev.untplanner.migrate-command` have the command. An image
 without the label would ignore it and start a web server that holds the owner's password and
-never exits, so `deploy.sh compose` refuses any arguments that include `migrate` while the
-image it would use, `PLANNER_IMAGE` or else the deployed one, lacks the label.
+never exits. While the image that `deploy.sh compose` would use, `PLANNER_IMAGE` or else the
+deployed one, lacks the label, it refuses the commands that create a `migrate` container:
+`run`, `up`, `create`, `scale` and `watch` with an argument `migrate` or `migrate=N` after
+the command, and `up`, `create` and `watch` while the `tools` profile, or `*`, is enabled.
+Like Compose, it takes the profiles from `--profile`, else `COMPOSE_PROFILES`, else the
+settings file. It does not check `start` and `restart`, which only reuse existing
+containers.
 
 Images built before the planner had a `migrate` command ignore that argument and start the
 web server, so the migration step would never finish, and the web server would run with the
@@ -321,8 +326,13 @@ planner image that lacks the migrate label, starts the web server for any argume
 selects migrate mode on its command line, as images from before the `migrate` command do,
 requires `deploy.sh` to skip the migration step and finish within five minutes, and checks
 that the image ran Flyway's migrate at startup as `planner_app`. While that image is
-deployed, it checks that `deploy.sh compose` refuses to run the `migrate` service without
-`PLANNER_IMAGE` within a minute, and applies the migrations of the revision it built through
+deployed, it checks that `deploy.sh compose` refuses, within a minute each, to run the
+`migrate` service without `PLANNER_IMAGE` and dry runs of `up` with `-p` and
+`--profile tools`, `create` with `--profile=*`, `scale migrate=1`, `watch` with
+`COMPOSE_PROFILES=other, tools` and `up` with the profile set in a copy of the settings file.
+It checks that `pull --policy missing migrate` succeeds for that image, which is on the host,
+and that with the copy it still runs `ingest` with `--profile tools` and a dry run of `up`
+with `--profile other`. It then applies the migrations of the revision it built through
 `PLANNER_IMAGE` and the `migrate` service. It redeploys that revision, checks that
 `rotate-role.sql` refuses a password or another role, rotates `planner_app`'s password,
 checks that only the new one works, redeploys again and checks that the planner container

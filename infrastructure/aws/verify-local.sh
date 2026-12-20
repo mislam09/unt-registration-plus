@@ -6,10 +6,10 @@
 # demo as the ingest role through deploy.sh compose. It checks that deploy.sh refuses to
 # deploy while a stand-in instance metadata service is reachable or the check cannot run,
 # redeploys an image without the migrate command, checks that deploy.sh compose refuses to
-# run that image as the migrate service, redeploys the revision it built, rotates the app
-# role's password and redeploys again. It then checks HTTPS reads, schedule generation,
-# credentials, database privileges, that no password reaches the database server, rate
-# limiting through the proxy and browser headers on error responses.
+# run that image as the migrate service but runs other commands, redeploys the revision it
+# built, rotates the app role's password and redeploys again. It then checks HTTPS reads, schedule generation, credentials, database
+# privileges, that no password reaches the database server, rate limiting through the proxy
+# and browser headers on error responses.
 # Needs Docker Engine 27 or later and python3.
 # The disposable Compose project and its volumes are removed on exit. VERIFY_PROJECT,
 # VERIFY_HTTP_PORT and VERIFY_HTTPS_PORT choose the project prefix and host ports.
@@ -22,7 +22,7 @@ suffix=$(printf '%s' "${work##*.}" | tr '[:upper:]' '[:lower:]')
 export COMPOSE_PROJECT_NAME="${VERIFY_PROJECT:-planner-deploy-verify}-$suffix"
 revision=verify-$suffix
 export PLANNER_BUILD_REVISION=$revision PROXY_BIND=127.0.0.1
-unset PLANNER_IMAGE INGEST_IMAGE MIGRATION_DB_PASSWORD APP_DB_PASSWORD INGEST_DB_PASSWORD
+unset PLANNER_IMAGE INGEST_IMAGE MIGRATION_DB_PASSWORD APP_DB_PASSWORD INGEST_DB_PASSWORD COMPOSE_PROFILES
 export COMPOSE_FILE="$here/compose.yaml:$work/db.yaml"
 export PLANNER_ENV_FILE="$work/verify.env" PLANNER_STATE_FILE="$work/deployed"
 https_port=${VERIFY_HTTPS_PORT:-18443}
@@ -64,6 +64,8 @@ limited() {
   status=0
   wait "$pid" || status=$?
   kill "$watchdog" 2>/dev/null || true
+  # Reaping the watchdog keeps some shells from reporting its termination.
+  wait "$watchdog" 2>/dev/null || true
   return "$status"
 }
 # Fails unless the command succeeds within the limit.
@@ -304,12 +306,31 @@ check "the older image migrated at startup as planner_app"
 compose logs --no-log-prefix app 2>&1 | grep -q 'is up to date. No migration necessary' ||
   failed "the app did not run Flyway migrate"
 echo ok
+# Fails unless the command fails within a minute with the message.
+fails_with() {
+  message=$1
+  shift
+  if limited 60 "$work/migrate.log" "$@"; then failed "$* succeeded"; fi
+  grep -q "$message" "$work/migrate.log" || failed "unexpected output from $*: $(tail -n 3 "$work/migrate.log")"
+}
+refused="unt-planner-app:$unlabelled predates the migrate command"
+{ cat "$PLANNER_ENV_FILE" && echo 'COMPOSE_PROFILES="tools"'; } >"$work/profiles.env"
+chmod 600 "$work/profiles.env"
 check "deploy.sh compose refuses it as the migrate service"
-if limited 60 "$work/migrate.log" ./deploy.sh compose --profile tools run --rm migrate; then
-  failed "ran the migrate service"
-fi
-grep -q "unt-planner-app:$unlabelled predates the migrate command" "$work/migrate.log" ||
-  failed "unexpected deploy.sh output: $(tail -n 3 "$work/migrate.log")"
+fails_with "$refused" ./deploy.sh compose --profile tools run --rm migrate
+# Dry runs, so that a command the check misses changes nothing.
+fails_with "$refused" ./deploy.sh compose -p "$COMPOSE_PROJECT_NAME" --profile tools --dry-run up -d
+fails_with "$refused" ./deploy.sh compose '--profile=*' --dry-run create
+fails_with "$refused" ./deploy.sh compose --dry-run scale migrate=1
+fails_with "$refused" env COMPOSE_PROFILES='other, tools' ./deploy.sh compose --dry-run watch
+fails_with "$refused" env PLANNER_ENV_FILE="$work/profiles.env" ./deploy.sh compose --dry-run up -d
+echo ok
+check "deploy.sh compose runs other commands with it"
+within 60 "$work/migrate.log" ./deploy.sh compose --profile tools pull --policy missing migrate
+within 60 "$work/migrate.log" env PLANNER_ENV_FILE="$work/profiles.env" \
+  ./deploy.sh compose --profile tools run --rm ingest --help
+within 60 "$work/migrate.log" env PLANNER_ENV_FILE="$work/profiles.env" \
+  ./deploy.sh compose --profile other --dry-run up -d --no-deps app
 echo ok
 check "the migrate service runs the image named by PLANNER_IMAGE"
 within 120 "$work/migrate.log" env PLANNER_IMAGE="unt-planner-app:$revision" \
