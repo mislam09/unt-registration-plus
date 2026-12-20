@@ -103,7 +103,7 @@ class ScheduleApiTest {
 
     @Test
     void weightsPartTermMeetingsByTheTermDates() throws Exception {
-        // Section 200 meets on Tuesdays until 8:50 pm for 42 of the term's 91 days, 30 minutes past 8:20 pm.
+        // Section 200 meets until 2:10 pm on 6 of the term's 13 Tuesdays, 30 minutes past a 1:40 pm limit.
         http.perform(post("/api/v1/schedules/generate").contentType("application/json")
                         .content(BODY.replace("1020", "1220")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.plans[0].outsideMinutes").value(0));

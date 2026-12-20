@@ -21,9 +21,10 @@ final class Ranking {
     }
 
     /**
-     * Scores the week of each date segment and weights it by the segment's length in days. The
-     * plan keeps the weighted total for ordering and reports each measure as its average over the
-     * span, rounded half up, except the longest day, which is the longest in any segment.
+     * Scores each weekday of each date segment with the weight of the segment's dates on that
+     * weekday. The plan keeps the weighted total for ordering and reports each measure as its
+     * weekly average over the scale, rounded half up, except the longest day, which is the longest
+     * in any segment.
      */
     static Plan score(List<Option> chosen, Preferences prefs, Segments segments) {
         var classes = new TreeMap<String,List<String>>();
@@ -40,45 +41,45 @@ final class Ranking {
         long days = 0, gaps = 0, transfers = 0, outside = 0, excess = 0;
         int longest = 0;
         for (int k = 0; k < segments.count(); k++) {
-            long length = segments.length(k);
             int first = 0;
             Meeting last = null;
             String campus = null;
             for (int i = 0; i < active.length; i++) {
                 if ((active[i] >> k & 1) == 0) continue;
                 Meeting m = meetings.get(i);
-                outside += length * outside(m, prefs);
+                long weight = segments.weight(k, m.day());
+                outside += weight * outside(m, prefs);
                 if (last == null || last.day() != m.day()) {
-                    days += length;
+                    days += weight;
                     first = m.start();
                     campus = null;
                 } else {
-                    gaps += length * (m.start() - last.end());
-                    excess -= length * Math.max(0, last.end() - first - LONG_DAY);
+                    gaps += weight * (m.start() - last.end());
+                    excess -= weight * Math.max(0, last.end() - first - LONG_DAY);
                 }
                 if (m.campus() != null) {
-                    if (campus != null && !campus.equals(m.campus())) transfers += length;
+                    if (campus != null && !campus.equals(m.campus())) transfers += weight;
                     campus = m.campus();
                 }
                 longest = Math.max(longest, m.end() - first);
-                excess += length * Math.max(0, m.end() - first - LONG_DAY);
+                excess += weight * Math.max(0, m.end() - first - LONG_DAY);
                 last = m;
             }
         }
-        long span = segments.total();
-        long[] weighted = {OUTSIDE * outside, INSTRUCTOR * misses * span, prefs.minimizeGaps() ? gaps : 0,
+        long scale = segments.scale();
+        long[] weighted = {OUTSIDE * outside, INSTRUCTOR * misses * scale, prefs.minimizeGaps() ? gaps : 0,
                 prefs.fewerDays() ? DAY * days : 0, prefs.fewerTransfers() ? TRANSFER * transfers : 0,
                 prefs.shorterDays() ? excess : 0};
         long total = Arrays.stream(weighted).sum();
-        var penalties = new Penalties(average(weighted[0], span), average(weighted[1], span),
-                average(weighted[2], span), average(weighted[3], span), average(weighted[4], span),
-                average(weighted[5], span));
-        return new Plan(classes, average(total, span), penalties, average(days, span), average(gaps, span),
-                average(transfers, span), longest, average(outside, span), total);
+        var penalties = new Penalties(average(weighted[0], scale), average(weighted[1], scale),
+                average(weighted[2], scale), average(weighted[3], scale), average(weighted[4], scale),
+                average(weighted[5], scale));
+        return new Plan(classes, average(total, scale), penalties, average(days, scale), average(gaps, scale),
+                average(transfers, scale), longest, average(outside, scale), total);
     }
 
-    /** Divides a total weighted by segment lengths by the span's length, rounding halves up. */
-    static int average(long weighted, long span) {
-        return Math.toIntExact((2 * weighted + span) / (2 * span));
+    /** Divides a weighted total by the span's scale, rounding halves up. */
+    static int average(long weighted, long scale) {
+        return Math.toIntExact((2 * weighted + scale) / (2 * scale));
     }
 }

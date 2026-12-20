@@ -53,8 +53,8 @@ rows, so the tables below cover whole-term meetings only.
 The optimized solver merges sections with identical meeting times, dates and instructor
 match into one branch, indexes conflicts and checks that every later course keeps a
 compatible option. It bounds each branch by window, instructor, day, campus-change and
-long-day penalties, weighted by date period as in the final ranking, and breaks equal
-penalties by class numbers. A node counts an attempted option at any depth.
+long-day penalties, weighted by date period and weekday as in the final ranking, and
+breaks equal penalties by class numbers. A node counts an attempted option at any depth.
 Pruned counts options skipped because they conflict, cannot beat the current top plans or
 leave a later course without a compatible option. An overestimated bound would prune the
 best plan, so [SchedulerTest](../backend/src/test/java/dev/untplanner/schedule/SchedulerTest.java)

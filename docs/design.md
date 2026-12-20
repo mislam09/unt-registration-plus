@@ -80,11 +80,14 @@ between them.
 2. **Scoring.** A plan's penalty always counts minutes outside the preferred hours and
    courses that miss an attainable preferred instructor. Gap minutes, days on campus,
    campus changes and minutes of daily span beyond eight hours count when enabled. Plans
-   sort by penalty and then by class numbers, so the order is deterministic. Meetings held
-   for part of the term make weeks differ, so the term is split into date periods and each
-   period's week is scored. A plan's penalty and measures are averages weighted by period
-   length, except its longest day, which is the longest in any period. The
-   [API reference](api.md#generate-schedules) gives the weights and periods.
+   sort by their exact, unrounded penalty total and then by course and class numbers, so the
+   order is deterministic. Meetings held for part of the term make weeks differ, so the term
+   is split into date periods and each weekday of each period is scored. A period's score on
+   a weekday is weighted by its share of the term's dates on that weekday. A plan's penalty
+   and measures are the resulting weekly averages, except its longest day, which is the
+   longest in any period. A meeting held on every date of its weekday therefore counts fully
+   however other sections divide the term. The [API reference](api.md#generate-schedules)
+   gives the weights and periods.
 3. **Search.** The solver runs a depth-first branch-and-bound search. Options with the same
    meeting times, dates and instructor match become one branch. Courses with fewer options
    come first. A precomputed conflict table removes options that clash with the choices so
@@ -94,9 +97,9 @@ between them.
    per option. The number of days, campus changes and long-day minutes can only grow as
    meetings are added, so their running totals are also lower bounds. Gap minutes can fall
    when another course fills a gap, so they never bound a branch. A branch is skipped when
-   its bound cannot beat the plans already kept. Bounds are weighted by date period like
-   the final score. Because no bound overestimates, pruning never discards one of the best
-   plans.
+   its bound cannot beat the plans already kept. Bounds are weighted by period and weekday
+   like the final score. Because no bound overestimates, pruning never discards one of the
+   best plans.
 5. **Budget.** A request may try at most 1,000,000 options. When a search reaches that
    budget, the response sets `truncated`, its plans are provisional, and an empty result
    does not prove that no schedule exists. Requests are limited to ten courses and 480
@@ -112,7 +115,7 @@ on 464 seeded synthetic inputs and, with each plan's unrounded total, on 300 mor
 part-of-term meetings.
 [SchedulerTest](../backend/src/test/java/dev/untplanner/schedule/SchedulerTest.java) and
 [PartTermTest](../backend/src/test/java/dev/untplanner/schedule/PartTermTest.java) check
-the running campus-change and long-day totals against the final scoring after random
+the running day, campus-change and long-day totals against the final scoring after random
 placements and removals, because an overestimated bound would prune the best plan.
 [benchmarks/README.md](../benchmarks/README.md) reports node counts and timings.
 

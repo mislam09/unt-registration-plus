@@ -19,7 +19,8 @@ public final class Scheduler {
     /**
      * Penalties and measures are weekly averages over the date span, rounded for display, and the
      * longest day is the longest in any date segment. Plans are ordered by {@code weighted}, the
-     * exact sum over segments of each segment's weekly penalty times its length in days.
+     * exact sum over segments and weekdays of each day's penalty times its weight in
+     * {@link Segments}.
      */
     public record Plan(Map<String,List<String>> classes, int penalty, Penalties breakdown,
                        int days, int gapMinutes, int transfers, int longestDay, int outsideMinutes,
@@ -151,10 +152,10 @@ public final class Scheduler {
                 var numbers = bundle.stream().map(Section::classNumber).toList();
                 var meetings = times.get(b);
                 boolean miss = hasFavorite && bundle.stream().noneMatch(this::preferred);
-                long bound = miss ? INSTRUCTOR * segments.total() : 0;
+                long bound = miss ? INSTRUCTOR * segments.scale() : 0;
                 int days = 0;
                 for (var m : meetings) {
-                    bound += OUTSIDE * Ranking.outside(m, prefs) * segments.activeLength(m);
+                    bound += OUTSIDE * Ranking.outside(m, prefs) * segments.activeWeight(m);
                     days |= 1 << m.day();
                 }
                 if (count >= MAX_OPTIONS) {
@@ -525,11 +526,11 @@ public final class Scheduler {
 
     /**
      * Per-day meeting timelines of a partial plan in each date segment, with occupied days, campus
-     * changes and minutes of daily span beyond eight hours, each weighted by segment length as
-     * Ranking weights them. Removal must undo placement in reverse order.
+     * changes and minutes of daily span beyond eight hours, each weighted as Ranking weights them.
+     * Removal must undo placement in reverse order.
      */
     static final class Timeline {
-        private final long[] lengths;
+        private final long[] weights;
         private final int[] sizes;
         private final int[][] starts, ends, campuses;
         private final long[] undo;
@@ -541,9 +542,9 @@ public final class Scheduler {
         }
 
         Timeline(int capacity, int levels, Segments segments) {
-            lengths = new long[segments.count()];
-            for (int k = 0; k < lengths.length; k++) lengths[k] = segments.length(k);
-            sizes = new int[8 * lengths.length];
+            weights = new long[8 * segments.count()];
+            for (int line = 0; line < weights.length; line++) weights[line] = segments.weight(line / 8, line % 8);
+            sizes = new int[weights.length];
             starts = new int[sizes.length][capacity];
             ends = new int[sizes.length][capacity];
             campuses = new int[sizes.length][capacity];
@@ -564,20 +565,20 @@ public final class Scheduler {
                 int d = slots[k], start = slots[k + 1], campus = slots[k + 3];
                 for (int mask = slots[k + 4]; mask != 0; mask &= mask - 1) {
                     int segment = Integer.numberOfTrailingZeros(mask), line = 8 * segment + d;
-                    long length = lengths[segment];
+                    long weight = weights[line];
                     int n = sizes[line];
                     int[] st = starts[line], en = ends[line], ca = campuses[line];
-                    if (n == 0) days += length;
-                    else excess -= length * Math.max(0, en[n - 1] - st[0] - LONG_DAY);
+                    if (n == 0) days += weight;
+                    else excess -= weight * Math.max(0, en[n - 1] - st[0] - LONG_DAY);
                     int at = n;
                     while (at > 0 && st[at - 1] > start) at--;
                     if (campus >= 0) {
                         int before = -1, after = -1;
                         for (int i = at - 1; i >= 0 && before < 0; i--) before = ca[i];
                         for (int i = at; i < n && after < 0; i++) after = ca[i];
-                        if (before >= 0 && before != campus) transfers += length;
-                        if (after >= 0 && after != campus) transfers += length;
-                        if (before >= 0 && after >= 0 && before != after) transfers -= length;
+                        if (before >= 0 && before != campus) transfers += weight;
+                        if (after >= 0 && after != campus) transfers += weight;
+                        if (before >= 0 && after >= 0 && before != after) transfers -= weight;
                     }
                     System.arraycopy(st, at, st, at + 1, n - at);
                     System.arraycopy(en, at, en, at + 1, n - at);
@@ -586,7 +587,7 @@ public final class Scheduler {
                     en[at] = slots[k + 2];
                     ca[at] = campus;
                     sizes[line] = n + 1;
-                    excess += length * Math.max(0, en[n] - st[0] - LONG_DAY);
+                    excess += weight * Math.max(0, en[n] - st[0] - LONG_DAY);
                 }
             }
         }

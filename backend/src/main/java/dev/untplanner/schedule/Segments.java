@@ -10,12 +10,17 @@ import java.util.*;
  * one ends, so each meeting runs through a whole segment or misses it. A meeting is active in a
  * segment when its dates contain the segment and its weekday occurs there. Undated meetings run
  * through the whole span. Segments in which the same meetings are active score alike for every
- * plan, so they are merged and their lengths added. Without a span there is one segment of length
- * one in which every weekday occurs, which keeps weekly scores.
+ * plan, so they are merged and their dates pooled. Without a span there is one segment in which
+ * every weekday occurs once, which keeps weekly scores.
+ *
+ * <p>A segment's score on a weekday is weighted by how many of the span's dates on that weekday
+ * fall in the segment, scaled so that each weekday's weights add up to {@link #scale()}. A meeting
+ * held on every date of its weekday therefore counts exactly once a week, however other meetings
+ * cut the span.
  */
 final class Segments {
     static final int MAX = 32;
-    static final Segments WEEK = new Segments(new long[]{1},
+    static final Segments WEEK = new Segments(new long[][]{{0, 1, 1, 1, 1, 1, 1, 1}}, 1,
             Map.of(new Range(null, null), new int[]{1, 1, 1, 1, 1, 1, 1, 1}));
 
     private record Range(LocalDate starts, LocalDate ends) {
@@ -24,17 +29,18 @@ final class Segments {
         }
     }
 
-    private final long[] lengths;
-    private final long total;
+    /** Per segment, the weight of each weekday from Monday at 1 to Sunday at 7. */
+    private final long[][] weights;
+    private final long scale;
     /** Per listed date range, bit k of entry d is set when its meetings on day d are active in segment k. */
     private final Map<Range,int[]> masks;
     private final int[] undated;
 
-    private Segments(long[] lengths, Map<Range,int[]> masks) {
-        this.lengths = lengths;
+    private Segments(long[][] weights, long scale, Map<Range,int[]> masks) {
+        this.weights = weights;
+        this.scale = scale;
         this.masks = masks;
         undated = masks.get(new Range(null, null));
-        total = Arrays.stream(lengths).sum();
     }
 
     /**
@@ -66,7 +72,7 @@ final class Segments {
         }
         var ranges = List.copyOf(listed.keySet());
         var merged = new LinkedHashMap<BitSet,Integer>();
-        var lengths = new ArrayList<Long>();
+        var counts = new ArrayList<long[]>();
         long from = cuts.pollFirst();
         for (long next : cuts) {
             long to = next - 1;
@@ -80,20 +86,40 @@ final class Segments {
                 }
             }
             int k = merged.computeIfAbsent(active, key -> {
-                lengths.add(0L);
-                return lengths.size() - 1;
+                counts.add(new long[8]);
+                return counts.size() - 1;
             });
-            lengths.set(k, lengths.get(k) + next - from);
+            for (long day = from; day <= to && day < from + 7; day++) {
+                counts.get(k)[weekday(day)] += (to - day) / 7 + 1;
+            }
             from = next;
         }
-        if (lengths.size() > MAX) {
+        if (counts.size() > MAX) {
             throw new IllegalArgumentException("Too many different meeting date ranges. Remove a course to continue.");
+        }
+        long[] dates = new long[8];
+        for (long[] count : counts) {
+            for (int d = 1; d <= 7; d++) dates[d] += count[d];
+        }
+        long scale = 1;
+        for (int d = 1; d <= 7; d++) {
+            if (dates[d] > 0) scale = scale / gcd(scale, dates[d]) * dates[d];
+        }
+        long[][] weights = new long[counts.size()][8];
+        for (int k = 0; k < weights.length; k++) {
+            for (int d = 1; d <= 7; d++) {
+                if (dates[d] > 0) weights[k][d] = counts.get(k)[d] * (scale / dates[d]);
+            }
         }
         var masks = new HashMap<Range,int[]>();
         for (Range range : ranges) masks.put(range, new int[8]);
         merged.forEach((active, k) -> active.stream()
                 .forEach(bit -> masks.get(ranges.get(bit / 8))[bit % 8] |= 1 << k));
-        return new Segments(lengths.stream().mapToLong(Long::longValue).toArray(), masks);
+        return new Segments(weights, scale, masks);
+    }
+
+    private static long gcd(long a, long b) {
+        return b == 0 ? a : gcd(b, a % b);
     }
 
     /** Monday is 1 and Sunday 7, as in meetings. */
@@ -121,16 +147,20 @@ final class Segments {
     }
 
     int count() {
-        return lengths.length;
+        return weights.length;
     }
 
-    long length(int segment) {
-        return lengths[segment];
+    /** The weight of the segment's dates on weekday {@code day}. */
+    long weight(int segment, int day) {
+        return weights[segment][day];
     }
 
-    /** The span's length in days, which is the sum of the segment lengths. */
-    long total() {
-        return total;
+    /**
+     * The total weight of each weekday that occurs in the span: the least common multiple of the
+     * numbers of its dates on each weekday, so every weight is a whole number.
+     */
+    long scale() {
+        return scale;
     }
 
     /** Bit k is set when the meeting is active in segment k. */
@@ -140,10 +170,12 @@ final class Segments {
         return days[m.day()];
     }
 
-    /** The total length of the segments in which the meeting is active. */
-    long activeLength(Meeting m) {
-        long days = 0;
-        for (int mask = active(m); mask != 0; mask &= mask - 1) days += lengths[Integer.numberOfTrailingZeros(mask)];
-        return days;
+    /** The total weight of the meeting's weekday in the segments in which it is active. */
+    long activeWeight(Meeting m) {
+        long weight = 0;
+        for (int mask = active(m); mask != 0; mask &= mask - 1) {
+            weight += weights[Integer.numberOfTrailingZeros(mask)][m.day()];
+        }
+        return weight;
     }
 }

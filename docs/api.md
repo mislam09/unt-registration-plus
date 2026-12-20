@@ -84,24 +84,26 @@ share a weekday, their times overlap with any travel buffer, and their dates sha
 that falls on that weekday. A meeting without dates runs for the whole term, so sections
 in different halves of a term can meet at the same time.
 
-Plans sort by ascending penalty and then by course and class numbers. A minute outside the
-preferred window costs two points. Missing a preferred instructor costs 90 per course, but
-only when one of that course's eligible options has a preferred instructor. Enabled
-penalties add one per gap minute, 75 per occupied day, 45 per campus change and one per
-minute of daily span beyond eight hours. The breakdown and unweighted measures are included
-with each plan.
+Plans sort by their exact, unrounded penalty total and then by course and class numbers. A
+minute outside the preferred window costs two points. Missing a preferred instructor costs
+90 per course, but only when one of that course's eligible options has a preferred
+instructor. Enabled penalties add one per gap minute, 75 per occupied day, 45 per campus
+change and one per minute of daily span beyond eight hours. The breakdown and unweighted
+measures are included with each plan.
 
 These rules score one week. To account for meetings held during part of the term, the
 term's `starts` to `ends` dates are divided into periods on each date when a meeting of
 any section of the requested courses starts and on the day after one ends. A meeting counts
-in a period when its dates contain the period and its weekday occurs in it. Each period's
-week is scored with the rules above. The penalty, each breakdown entry, `days`,
-`gapMinutes`, `transfers` and `outsideMinutes` are averages over the term weighted by period
-length in days and rounded half up, so breakdown entries may not add up to the penalty.
-`longestDay` is the longest day in any period. Plans are ordered by the unrounded total, so
-plans showing the same penalty can still differ in rank. With only whole-term meetings there
-is one period and every score is weekly. Periods in which the same meetings count are
-combined, and more than 32 combined periods return 400.
+in a period when its dates contain the period and its weekday occurs in it. Each weekday of
+each period is scored with the rules above and weighted by the share of the term's dates on
+that weekday that fall in the period. For example, a class held on 8 of a term's 17 Mondays
+adds 8/17 of its Monday score. The penalty, each breakdown entry, `days`, `gapMinutes`,
+`transfers` and `outsideMinutes` are these weekly averages rounded half up, so breakdown
+entries may not add up to the penalty. A meeting held on every date of its weekday counts
+fully however other sections divide the term, so a plan of whole-term meetings keeps its
+weekly scores. `longestDay` is the longest day in any period. Because plans are ordered by
+the unrounded total, plans showing the same penalty can still differ in rank. Periods in
+which the same meetings count are combined, and more than 32 combined periods return 400.
 
 Empty `plans` include `reasons` unless the search was truncated. A course without an
 eligible option is named with the rules that removed its options. Otherwise the first

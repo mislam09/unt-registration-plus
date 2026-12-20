@@ -81,41 +81,134 @@ class PartTermTest {
     }
 
     @Test
-    void segmentsAreWeightedByLengthAndRoundedForDisplay() {
+    void weekdaysAreWeightedByTheirDatesAndRoundedForDisplay() {
         var early = course("A", section("1", dated(1, 480, 540, 0, 27)));
         var weekly = course("B", section("2", weekly(1, 600, 660), weekly(2, 600, 660)));
         var plan = Scheduler.solve(List.of(early, weekly), MONDAY, MONDAY.plusDays(55), defaults(), 1)
                 .plans().getFirst();
-        // Four weeks with a 60-minute early class and a 60-minute gap, then four weeks without.
+        // Four of eight Mondays with a 60-minute early class and a 60-minute gap.
         assertThat(plan.breakdown()).isEqualTo(new Scheduler.Penalties(60, 0, 30, 150, 0, 0));
         assertThat(List.of(plan.penalty(), plan.days(), plan.gapMinutes(), plan.outsideMinutes(), plan.longestDay()))
                 .containsExactly(240, 2, 30, 30, 180);
-        assertThat(plan.weighted()).isEqualTo(56 * 240);
+        assertThat(plan.weighted()).isEqualTo(8 * 240);
 
         var longer = Scheduler.solve(List.of(early, weekly), MONDAY, MONDAY.plusDays(57), defaults(), 1)
                 .plans().getFirst();
-        // 3,360 + 1,680 + 8,700 points over 58 days: 57.9, 29.0 and 150 average to 236.9.
-        assertThat(longer.breakdown()).isEqualTo(new Scheduler.Penalties(58, 0, 29, 150, 0, 0));
+        // Four of nine Mondays: 120 and 60 points times 4/9 are 53.3 and 26.7, plus 150 for two days.
+        assertThat(longer.breakdown()).isEqualTo(new Scheduler.Penalties(53, 0, 27, 150, 0, 0));
         assertThat(List.of(longer.penalty(), longer.days(), longer.gapMinutes(), longer.outsideMinutes()))
-                .containsExactly(237, 2, 29, 29);
-        assertThat(longer.weighted()).isEqualTo(13_740);
+                .containsExactly(230, 2, 27, 27);
+        // Nine Mondays and Tuesdays and eight of every other weekday make each weekday weigh 72.
+        assertThat(longer.weighted()).isEqualTo(72 * 150 + 32 * 180);
 
         // Three days a week, then two: 2.5 days and 187.5 points round up.
         var wednesday = course("C", section("3", dated(3, 600, 660, 0, 27)));
         var halves = Scheduler.solve(List.of(weekly, wednesday), MONDAY, MONDAY.plusDays(55), window(0, true), 1)
                 .plans().getFirst();
         assertThat(List.of(halves.days(), halves.breakdown().days(), halves.penalty())).containsExactly(3, 188, 188);
-        assertThat(halves.weighted()).isEqualTo(75 * (28 * 3 + 28 * 2));
+        assertThat(halves.weighted()).isEqualTo(75 * (4 * 3 + 4 * 2));
     }
 
     @Test
     void exactTotalsOrderPlansThatDisplayTheSamePenalty() {
-        // One minute before 9:00 for three Mondays, or for four, out of eight weeks.
+        // One minute before 9:00 on three Mondays, or on four, out of eight.
         var a = course("A", section("9", dated(1, 539, 600, 0, 20)), section("10", dated(1, 539, 600, 0, 27)));
         var result = Scheduler.solve(List.of(a), MONDAY, MONDAY.plusDays(55), window(540, false), 5);
         assertThat(result.plans()).extracting(p -> p.classes().get("A")).containsExactly(List.of("9"), List.of("10"));
         assertThat(result.plans()).extracting(Scheduler.Plan::penalty).containsExactly(1, 1);
-        assertThat(result.plans()).extracting(Scheduler.Plan::weighted).containsExactly(42L, 56L);
+        assertThat(result.plans()).extracting(Scheduler.Plan::weighted).containsExactly(6L, 8L);
+    }
+
+    /** 2027-01-11 to 2027-05-07: 17 of each weekday from Monday to Friday and 16 Saturdays and Sundays. */
+    private static final LocalDate FRIDAY = MONDAY.plusDays(116);
+
+    @Test
+    void wholeTermPlansKeepWeeklyFiguresWhenOtherSectionsCutTheTerm() {
+        var a = course("A", section("1", weekly(1, 600, 660), weekly(1, 720, 780), weekly(3, 600, 660),
+                weekly(3, 720, 780)));
+        var tuesday = section("2", weekly(2, 600, 660));
+        // Halves that end on a Friday and resume on a Monday leave a weekend between them.
+        var halves = course("B", tuesday, section("3", dated(2, 800, 860, 0, 53)),
+                section("4", dated(2, 800, 860, 56, 116)));
+        var prefs = new Preferences(0, 0, 1440, false, true, true, false, false, Set.of(), Set.of("1", "2"),
+                Set.of(), List.of());
+        var alone = Scheduler.solve(List.of(a, course("B", tuesday)), MONDAY, FRIDAY, prefs, 1).plans();
+        var cut = Scheduler.solve(List.of(a, halves), MONDAY, FRIDAY, prefs, 1).plans();
+        var weekly = Scheduler.solve(List.of(a, course("B", tuesday)), prefs, 1).plans();
+        assertThat(List.of(alone, cut)).allSatisfy(plans -> {
+            assertThat(plans).extracting(p -> List.of(p.classes(), p.penalty(), p.breakdown(), p.days(),
+                    p.gapMinutes(), p.longestDay(), p.outsideMinutes())).containsExactly(List.of(
+                    weekly.getFirst().classes(), 345, new Scheduler.Penalties(0, 0, 120, 225, 0, 0), 3, 120, 180, 0));
+            assertThat(plans.getFirst().weighted()).isEqualTo(272 * 345);
+        });
+    }
+
+    @Test
+    void sectionsThatCannotBeChosenLeaveAnotherCoursesOrderAlone() {
+        // 65 minutes before 8:00 every Monday, or 61 every Wednesday.
+        var x = course("X", section("11", weekly(1, 415, 480)), section("12", weekly(3, 419, 480)));
+        var pinned = section("20", weekly(5, 600, 660));
+        var weeks = new ArrayList<Course.Section>(List.of(pinned));
+        for (int w = 0; w < 4; w++) weeks.add(section("2" + (w + 1), dated(2, 600, 660, 7 * w + 1, 7 * w + 6)));
+        var prefs = new Preferences(0, 480, 1440, false, false, false, false, false, Set.of(), Set.of("20"),
+                Set.of(), List.of());
+        for (var y : List.of(new Course("Y", "", BigDecimal.ONE, "", "", "", weeks,
+                weeks.stream().map(s -> List.of(s.classNumber())).toList(), List.of()), course("Y", pinned))) {
+            var plans = Scheduler.solve(List.of(x, y), MONDAY, FRIDAY, prefs, 5).plans();
+            assertThat(plans).extracting(p -> List.of(p.classes().get("X"), p.outsideMinutes()))
+                    .containsExactly(List.of(List.of("12"), 61), List.of(List.of("11"), 65));
+            assertThat(plans).extracting(Scheduler.Plan::weighted).containsExactly(272 * 122L, 272 * 130L);
+        }
+    }
+
+    @Test
+    void weekdaysWithAsManyDatesStayTiedWhereverOtherSectionsCutTheTerm() {
+        // Every weekday from Monday to Friday has 17 dates, so Monday and Wednesday weigh as much
+        // as Tuesday and Thursday however another course's halves divide the term. These halves
+        // leave Thursday to Sunday between them.
+        var early = course("E", section("31", weekly(2, 480, 530), weekly(4, 480, 530)),
+                section("32", weekly(1, 480, 530), weekly(3, 480, 530)));
+        var split = course("S", section("41", dated(5, 600, 660, 0, 51), dated(5, 600, 660, 56, 116)));
+        var window = window(540, false);
+        var tied = Scheduler.solve(List.of(early), MONDAY, FRIDAY, window, 5).plans();
+        var divided = Scheduler.solve(List.of(early, split), MONDAY, FRIDAY, window, 5).plans();
+        assertThat(tied).extracting(Scheduler.Plan::penalty).containsExactly(200, 200);
+        assertThat(divided).extracting(p -> p.classes().get("E")).containsExactly(List.of("31"), List.of("32"));
+        assertThat(divided).extracting(Scheduler.Plan::weighted).containsExactly(272 * 200L, 272 * 200L);
+    }
+
+    @Test
+    void aPlanScoresAloneAsAmongOtherSections() {
+        int[][] ranges = {{0, 53}, {56, 116}, {0, 51}, {4, 12}, {20, 26}, {60, 62}, {30, 95}, {54, 55}};
+        var random = new Random(23);
+        var pool = new ArrayList<Meeting>();
+        for (int i = 0; i < 200; i++) {
+            int start = 420 + 5 * random.nextInt(160), day = 1 + random.nextInt(7);
+            int end = start + 20 + 5 * random.nextInt(60);
+            String campus = new String[]{"Main", "Park", null}[random.nextInt(3)];
+            int[] range = ranges[random.nextInt(ranges.length)];
+            pool.add(random.nextInt(3) == 0 ? new Meeting(day, start, end, campus, null)
+                    : new Meeting(day, start, end, campus, null, MONDAY.plusDays(range[0]), MONDAY.plusDays(range[1])));
+        }
+        var all = Segments.of(MONDAY, FRIDAY, pool);
+        assertThat(all.count()).isGreaterThan(8);
+        var prefs = new Preferences(0, 540, 1020, false, true, true, true, true, Set.of(), Set.of(), Set.of(),
+                List.of());
+        int fractional = 0;
+        for (int trial = 0; trial < 300; trial++) {
+            var meetings = new ArrayList<Meeting>();
+            for (int k = 0, n = 1 + random.nextInt(8); k < n; k++) {
+                var m = pool.get(random.nextInt(pool.size()));
+                if (meetings.stream().noneMatch(x -> Scheduler.conflict(m, x, 0))) meetings.add(m);
+            }
+            var chosen = List.of(new Scheduler.Option(0, "A", List.of("1"), meetings, false, 0, 0, List.of()));
+            var own = Segments.of(MONDAY, FRIDAY, meetings);
+            assertThat(own.scale()).isEqualTo(all.scale());
+            var plan = Ranking.score(chosen, prefs, all);
+            assertThat(plan).as("trial %d", trial).isEqualTo(Ranking.score(chosen, prefs, own));
+            if (plan.weighted() % all.scale() != 0) fractional++;
+        }
+        assertThat(fractional).isGreaterThan(100);
     }
 
     @Test
@@ -132,16 +225,27 @@ class PartTermTest {
         var late = dated(2, 700, 760, 49, 51);
         var segments = Segments.of(MONDAY, MONDAY.plusDays(55), List.of(monday, neverHeld, whole, late));
         assertThat(segments.count()).isEqualTo(4);
-        assertThat(List.of(segments.length(0), segments.length(1), segments.length(2), segments.length(3)))
-                .containsExactly(3L, 8L, 42L, 3L);
-        assertThat(segments.total()).isEqualTo(56);
+        // Monday to Wednesday, Thursday to Sunday twice, six whole weeks, and Monday to Wednesday.
+        var weights = new ArrayList<List<Long>>();
+        for (int k = 0; k < 4; k++) {
+            var week = new ArrayList<Long>();
+            for (int d = 1; d <= 7; d++) week.add(segments.weight(k, d));
+            weights.add(week);
+        }
+        assertThat(weights).containsExactly(List.of(1L, 1L, 1L, 0L, 0L, 0L, 0L), List.of(0L, 0L, 0L, 2L, 2L, 2L, 2L),
+                List.of(6L, 6L, 6L, 6L, 6L, 6L, 6L), List.of(1L, 1L, 1L, 0L, 0L, 0L, 0L));
+        assertThat(segments.scale()).isEqualTo(8);
         assertThat(List.of(monday, neverHeld, whole, late)).extracting(segments::active)
                 .containsExactly(0b0001, 0, 0b1101, 0b1000);
-        assertThat(segments.activeLength(whole)).isEqualTo(48);
+        assertThat(List.of(monday, neverHeld, whole, late)).extracting(segments::activeWeight)
+                .containsExactly(1L, 0L, 8L, 1L);
 
         assertThat(Segments.of(null, null, List.of(whole))).isSameAs(Segments.WEEK);
+        // 52 days hold eight Mondays, Tuesdays and Wednesdays and seven of every other weekday.
         var derived = Segments.of(null, null, List.of(whole, monday, late));
-        assertThat(derived.total()).isEqualTo(52);
+        assertThat(derived.scale()).isEqualTo(56);
+        assertThat(List.of(derived.activeWeight(whole), derived.activeWeight(late), derived.weight(1, 4)))
+                .containsExactly(56L, 7L, 56L);
         assertThat(Segments.weekday(MONDAY.toEpochDay())).isEqualTo(1);
         assertThat(Segments.weekday(MONDAY.plusDays(6).toEpochDay())).isEqualTo(7);
     }
@@ -233,7 +337,7 @@ class PartTermTest {
                 .map(p -> List.of(p.classes(), p.penalty(), p.breakdown(), p.days(), p.gapMinutes(), p.transfers(),
                         p.longestDay(), p.outsideMinutes())).toList());
         assertThat(term.plans()).extracting(Scheduler.Plan::weighted)
-                .isEqualTo(weekly.plans().stream().map(p -> 117 * p.weighted()).toList());
+                .isEqualTo(weekly.plans().stream().map(p -> 272 * p.weighted()).toList());
         assertThat(List.of(term.explored(), term.pruned())).isEqualTo(List.of(weekly.explored(), weekly.pruned()));
     }
 }

@@ -350,7 +350,7 @@ class SchedulerComparisonTest {
                         if (a.day() == b.day() && a.start() < b.end() && b.start() < a.end()) shared++;
                     }
                 }
-                if (plan.weighted() % segments.total() != 0) fractional++;
+                if (plan.weighted() % segments.scale() != 0) fractional++;
                 if (plan.breakdown().days() > 0) days++;
                 if (plan.breakdown().transfers() > 0) changes++;
                 if (plan.breakdown().longDays() > 0) longDays++;
