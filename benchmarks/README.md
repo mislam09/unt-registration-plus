@@ -13,12 +13,20 @@ From `backend`, run the following on Java 21. It writes [scheduler.csv](schedule
 compares the optimized solver with exhaustive enumeration, which has no node budget. Both
 share eligibility, time-conflict and scoring rules. The ordered plans, scores and `reasons`
 must match exactly. Without a report path the same comparison runs as an ordinary test.
+Every input is synthetic. The test generates the courses, sections and preferences from
+fixed seeds, so each run sees the same inputs.
 
 - **Seeded**: the original 120 inputs, 3–6 courses with 3–5 options of two meetings each.
 - **Varied**: 120 inputs with 2–5 courses, linked lecture and lab bundles, sections that
   share meeting times, unknown, asynchronous and closed sections, preferred instructors,
   pins, exclusions including a stale class number, blocked times, varied preferences and
   result limits of 1, 5 and 20.
+- **Campuses**: 200 inputs with 3–5 courses of 3–6 sections. Sections meet on one to three
+  of three days between 7:00 and 22:50, and each meeting is at one of three campuses or at
+  an unknown location, so days often run past eight hours. Campus-change and long-day
+  penalties are on. Gaps, the hour window and the open-seat filter are off, which keeps
+  those bounds close to the final score. Fewer days and a 10-minute travel buffer vary, and
+  each input asks for one plan.
 - **5 × 20 and 6 × 15**: 12 inputs each with that many courses and options per course.
   Sections use standard MWF and TR times, and about a third of courses pair lectures with
   labs.
@@ -34,69 +42,71 @@ one branch, indexes conflicts and checks that every later course keeps a compati
 It bounds each branch by window, instructor, day, campus-change and long-day penalties and
 breaks equal penalties by class numbers. A node counts an attempted option at any depth.
 Pruned counts options skipped because they conflict, cannot beat the current top plans or
-leave a later course without a compatible option.
+leave a later course without a compatible option. An overestimated bound would prune the
+best plan, so [SchedulerTest](../backend/src/test/java/dev/untplanner/schedule/SchedulerTest.java)
+also checks the running campus-change and long-day totals against the final scoring after
+random placements and removals.
 
-On an Apple M6 with 12 cores and 32 GiB, macOS 27.2 arm64 and OpenJDK 21.0.13.1, all 264
-ordered results and reasons matched and neither solver truncated. 36 inputs have no
-schedule. Each CSV row reports the median of seven timed runs for seeded and varied inputs,
-three for the larger tiers, after two warmups, alternating which solver runs first. Table
-times are medians across inputs. Other work ran on the machine, with a load average near 2.
+On an Apple M6 with 12 cores and 32 GiB, macOS 27.2.1 arm64 and OpenJDK 21.0.13.1, all 464
+ordered results and reasons matched and neither solver truncated. 38 inputs have no
+schedule. Each CSV row reports the median of seven timed runs for seeded, varied and campus
+inputs, three for the larger tiers, after two warmups, alternating which solver runs first.
+Table node counts are totals and times are medians across inputs. Other work ran on the
+machine, with a load average between 2.2 and 2.6.
 
 | Tier | Inputs | No schedule | Enumeration nodes | Optimized nodes | Pruned | Enumeration µs | Optimized µs |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Seeded, 3 courses | 30 | 0 | 2,780 | 1,979 | 775 | 23.4 | 32.1 |
-| Seeded, 4 courses | 30 | 0 | 12,400 | 6,220 | 2,924 | 63.0 | 47.4 |
-| Seeded, 5 courses | 30 | 0 | 56,320 | 18,395 | 9,449 | 204.1 | 110.8 |
-| Seeded, 6 courses | 30 | 0 | 260,820 | 41,017 | 24,625 | 434.9 | 158.9 |
-| Varied | 120 | 34 | 13,853 | 1,740 | 694 | 20.3 | 24.6 |
-| 5 × 20 | 12 | 0 | 19,973,744 | 16,280 | 12,703 | 91,393.9 | 219.3 |
-| 6 × 15 | 12 | 2 | 55,428,340 | 16,987 | 12,417 | 201,855.0 | 182.4 |
-| All | 264 | 36 | 75,748,257 | 102,618 | 63,587 | 46.8 | 43.3 |
+| Seeded, 3 courses | 30 | 0 | 2,780 | 1,979 | 775 | 24.2 | 28.4 |
+| Seeded, 4 courses | 30 | 0 | 12,400 | 6,220 | 2,924 | 59.8 | 46.4 |
+| Seeded, 5 courses | 30 | 0 | 56,320 | 18,395 | 9,449 | 165.9 | 101.1 |
+| Seeded, 6 courses | 30 | 0 | 260,820 | 41,017 | 24,625 | 348.1 | 152.3 |
+| Varied | 120 | 34 | 13,853 | 1,740 | 694 | 27.6 | 28.7 |
+| Campuses | 200 | 2 | 215,279 | 17,462 | 13,446 | 29.2 | 17.9 |
+| 5 × 20 | 12 | 0 | 19,973,744 | 16,280 | 12,703 | 90,197.7 | 208.7 |
+| 6 × 15 | 12 | 2 | 55,428,340 | 16,987 | 12,417 | 192,635.5 | 246.5 |
+| All | 464 | 38 | 75,963,536 | 120,080 | 77,033 | 38.3 | 24.8 |
 
-The seeded tier needs 67,611 optimized nodes, down from 88,546 at commit `0d2b9cb`. Setup
-for merging and indexing makes three-course inputs slower than enumeration, by about 9 µs
-at the median. Enumeration of a 6 × 15 input took up to 4.5 s. The optimized solver
-finished every larger input in under 0.6 ms.
+The seeded tier needs 67,611 optimized nodes, down from 88,546 in the CSV committed at
+`0d2b9cb`. Setup for merging and indexing makes three-course inputs slower than
+enumeration, by about 4 µs at the median. Enumeration of a 6 × 15 input took up to 4.4 s.
+The optimized solver finished every larger input in under 0.6 ms.
 
 `scalesTowardRequestLimits` runs only the optimized solver, with its 1,000,000-node budget,
 on 3, 4, 6, 8 and 10 courses with 5, 10, 20 and 40 options each, four profiles and five
 seeds. A truncated search is rerun without a budget to find the best penalty. Times are
-medians of five runs.
+medians of five runs. With 20 inputs per row, a median falls between two inputs and is
+their mean.
 
 | Courses × options | Inputs | No schedule | Median nodes | Max nodes | Truncated | Median ms | Max ms |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 3 × 5 | 20 | 12 | 0 | 51 | 0 | 0.00 | 0.0 |
-| 3 × 10 | 20 | 0 | 51 | 114 | 0 | 0.03 | 0.0 |
-| 3 × 20 | 20 | 0 | 210 | 852 | 0 | 0.05 | 0.1 |
-| 3 × 40 | 20 | 0 | 120 | 1,156 | 0 | 0.07 | 0.1 |
-| 4 × 5 | 20 | 0 | 86 | 190 | 0 | 0.03 | 0.0 |
-| 4 × 10 | 20 | 0 | 125 | 431 | 0 | 0.04 | 0.1 |
-| 4 × 20 | 20 | 0 | 261 | 1,466 | 0 | 0.06 | 0.2 |
-| 4 × 40 | 20 | 0 | 390 | 6,178 | 0 | 0.12 | 0.6 |
-| 6 × 5 | 20 | 14 | 20 | 266 | 0 | 0.03 | 0.1 |
-| 6 × 10 | 20 | 0 | 678 | 4,815 | 0 | 0.10 | 0.8 |
-| 6 × 20 | 20 | 0 | 2,606 | 16,344 | 0 | 0.26 | 0.9 |
-| 6 × 40 | 20 | 0 | 9,442 | 78,692 | 0 | 0.55 | 3.5 |
-| 8 × 5 | 20 | 17 | 27 | 248 | 0 | 0.04 | 0.1 |
-| 8 × 10 | 20 | 6 | 278 | 13,360 | 0 | 0.11 | 1.3 |
-| 8 × 20 | 20 | 0 | 3,471 | 126,038 | 0 | 0.36 | 4.2 |
-| 8 × 40 | 20 | 0 | 8,232 | 661,372 | 0 | 0.74 | 34.2 |
-| 10 × 5 | 20 | 19 | 0 | 157 | 0 | 0.01 | 0.1 |
-| 10 × 10 | 20 | 6 | 1,688 | 22,782 | 0 | 0.18 | 2.1 |
-| 10 × 20 | 20 | 0 | 48,862 | 660,190 | 0 | 1.77 | 30.5 |
-| 10 × 40 | 20 | 3 | 32,993 | 1,000,000 | 1 | 5.19 | 21.5 |
+| 3 × 5 | 20 | 12 | 0 | 51 | 0 | 0.00 | 0.03 |
+| 3 × 10 | 20 | 0 | 51.5 | 114 | 0 | 0.04 | 0.05 |
+| 3 × 20 | 20 | 0 | 210 | 852 | 0 | 0.05 | 0.10 |
+| 3 × 40 | 20 | 0 | 120 | 1,156 | 0 | 0.07 | 0.17 |
+| 4 × 5 | 20 | 0 | 86 | 190 | 0 | 0.03 | 0.05 |
+| 4 × 10 | 20 | 0 | 125 | 431 | 0 | 0.04 | 0.07 |
+| 4 × 20 | 20 | 0 | 261.5 | 1,466 | 0 | 0.06 | 0.25 |
+| 4 × 40 | 20 | 0 | 390 | 6,178 | 0 | 0.11 | 0.59 |
+| 6 × 5 | 20 | 14 | 20 | 266 | 0 | 0.02 | 0.06 |
+| 6 × 10 | 20 | 0 | 678 | 4,815 | 0 | 0.10 | 0.78 |
+| 6 × 20 | 20 | 0 | 2,606 | 16,344 | 0 | 0.26 | 0.87 |
+| 6 × 40 | 20 | 0 | 9,442.5 | 78,692 | 0 | 0.56 | 3.42 |
+| 8 × 5 | 20 | 17 | 27.5 | 248 | 0 | 0.05 | 0.14 |
+| 8 × 10 | 20 | 6 | 278.5 | 13,360 | 0 | 0.11 | 1.27 |
+| 8 × 20 | 20 | 0 | 3,471 | 126,038 | 0 | 0.37 | 4.17 |
+| 8 × 40 | 20 | 0 | 8,232 | 661,372 | 0 | 0.76 | 34.48 |
+| 10 × 5 | 20 | 19 | 0 | 157 | 0 | 0.01 | 0.08 |
+| 10 × 10 | 20 | 6 | 1,688 | 22,782 | 0 | 0.18 | 2.09 |
+| 10 × 20 | 20 | 0 | 48,862.5 | 660,190 | 0 | 1.97 | 30.71 |
+| 10 × 40 | 20 | 3 | 32,993 | 1,000,000 | 1 | 5.33 | 21.43 |
 
 The one truncated input has ten courses with preferred instructors. It needs 2,010,450
 nodes, and within the budget its best plan scores 1,610 against an optimum of 865. A
 250,000-node budget would have stopped 8 of the 400 searches and a 500,000-node budget 3.
-The previous solver at `0d2b9cb`, run once on the same generated inputs, stopped at its
-250,000-node budget on 120 of these 400 and 8 of the 24 larger comparison inputs. Of its 96
-truncated searches without preferred instructors, 41 returned a worse best plan. Inputs
-with preferred instructors are left out of that count because their scoring changed.
 
 Gap minutes can fall when another course fills a gap, so they never bound a branch. The
 same test adds five gaps-only inputs with ten courses and 465–474 options, where every
-lower bound is zero and only conflicts prune. Each used the full budget, taking 43–130 ms.
+lower bound is zero and only conflicts prune. Each used the full budget, taking 41–128 ms.
 That is the cost of the budget on this machine when no bound applies.
 
 This measures in-process search including setup and ranking. It excludes SQL, HTTP and
