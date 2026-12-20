@@ -1,13 +1,15 @@
 #!/bin/sh
 # Rehearse a deployment on one machine. A PostgreSQL container that rejects non-TLS
 # connections stands in for RDS, and a stub aws command stands in for SSM Parameter Store.
-# The script applies roles.sql as a non-superuser administrator, runs deploy.sh behind
-# Caddy's local CA, imports the demo as the ingest role through deploy.sh compose, checks that
-# deploy.sh refuses a reachable instance metadata service, redeploys an image without the
-# migrate command, rotates the app role's password and redeploys the revision it built. It
-# checks HTTPS reads, schedule generation, credentials, database privileges, that no password
-# reaches the database server, rate limiting through the proxy and browser headers on error
-# responses.
+# The script checks that deploy.sh refuses a group-readable settings file, applies roles.sql
+# as a non-superuser administrator, runs deploy.sh behind Caddy's local CA and imports the
+# demo as the ingest role through deploy.sh compose. It checks that deploy.sh refuses to
+# deploy while a stand-in instance metadata service is reachable or the check cannot run,
+# redeploys an image without the migrate command, checks that deploy.sh compose refuses to
+# run that image as the migrate service, redeploys the revision it built, rotates the app
+# role's password and redeploys again. It then checks HTTPS reads, schedule generation,
+# credentials, database privileges, that no password reaches the database server, rate
+# limiting through the proxy and browser headers on error responses.
 # Needs Docker Engine 27 or later and python3.
 # The disposable Compose project and its volumes are removed on exit. VERIFY_PROJECT,
 # VERIFY_HTTP_PORT and VERIFY_HTTPS_PORT choose the project prefix and host ports.
