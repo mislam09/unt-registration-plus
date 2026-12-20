@@ -109,18 +109,22 @@ reads them as spaces, except line breaks, which separate the entries of a field 
 rooms, instructors, meeting patterns and date ranges. Without the API, you can still save
 listings and use myUNT.
 
-The injected controls render in a closed shadow root. myUNT's scripts cannot reach their
-elements, and their text is absent from the page's `innerText`, `textContent` and text
-selections. The controls' text cannot be selected, which keeps a script from extending a
-selection into it with `window.find` and `Selection.modify`. The controls act only on
+The injected controls render in a closed shadow root. Its host element is named
+`unt-planner-` and a random suffix chosen at each page load, so a page script cannot define
+that element before the controls create it. A custom element defined first would run the
+page's constructor and could reach even a closed root through `ElementInternals`; one
+defined later upgrades the host without that access. myUNT's scripts cannot reach the
+controls' elements, and their text is absent from the page's `innerText`, `textContent` and
+text selections. The controls' text cannot be selected, which keeps a script from extending
+a selection into it with `window.find` and `Selection.modify`. The controls act only on
 clicks the browser marks as user input, so page scripts cannot save, open the planner or
 reveal grade and saved details through them. Keyboard focus, Enter, Space and screen
-readers reach the controls as before. A page script can still detect the `unt-planner`
-host element and its size and position, which change when details expand. It can tell when
-focus moves to the host and, with capture-phase listeners, when clicks and key presses
-reach it, because those events are retargeted to the host. It can also test whether an
-exact phrase is displayed with `window.find`, for example whether the panel reports a
-course as saved on this device. Page styles can hide or move the host.
+readers reach the controls as before. A page script can still detect the host element and
+its size and position, which change when details expand. It can tell when focus moves to
+the host and, with capture-phase listeners, when clicks and key presses reach it, because
+those events are retargeted to the host. It can also test whether an exact phrase is
+displayed with `window.find`, for example whether the panel reports a course as saved on
+this device. Page styles can hide or move the host.
 
 A history request sends a public course code. For a captured schedule the browser replaces
 course and section identifiers with request-local ordinals. The solver receives meeting

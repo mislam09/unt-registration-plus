@@ -163,6 +163,9 @@ function Enrichment({
 
 type Mount = { anchor: HTMLElement; signature: string; host: HTMLElement; root: Root }
 const mounts = new Map<HTMLElement, Mount>()
+// A custom element the page defined before the host was created would construct it and could reach
+// even a closed root through ElementInternals, so each load gives the host a name the page cannot know.
+const tag = 'unt-planner-' + crypto.randomUUID()
 
 function refresh() {
   const active = new Set<HTMLElement>()
@@ -173,7 +176,7 @@ function refresh() {
     if (existing?.host.isConnected && existing.signature === signature) return
     existing?.root.unmount()
     existing?.host.remove()
-    const host = document.createElement('unt-planner')
+    const host = document.createElement(tag)
     // A closed root keeps the panel's nodes and text out of the DOM that page scripts read.
     const root = createRoot(host.attachShadow({ mode: 'closed' }))
     if (capture) anchor.before(host)

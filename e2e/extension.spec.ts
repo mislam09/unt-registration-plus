@@ -60,9 +60,10 @@ const words = (value: unknown) =>
     .trim()
 
 /**
- * The injected panels sit in closed shadow roots, which locators cannot enter. The DevTools
- * protocol can: roles, names, descriptions and states come from the browser's accessibility tree,
- * and clicks are real input events. Names match whole, so a spoken glyph would not match.
+ * The injected panels sit in closed shadow roots, whose hosts are named `unt-planner-` and a suffix
+ * that changes with each page load. Locators cannot enter them. The DevTools protocol can: roles,
+ * names, descriptions and states come from the browser's accessibility tree, and clicks are real
+ * input events. Names match whole, so a spoken glyph would not match.
  */
 function injected(target: Page) {
   let session: Promise<CDPSession> | undefined
@@ -76,7 +77,7 @@ function injected(target: Page) {
       for (const child of below(node)) collect(child, nodes)
     }
     const walk = (node: DomNode) => {
-      if (node.nodeName === 'UNT-PLANNER')
+      if (node.nodeName.startsWith('UNT-PLANNER-'))
         for (const shadow of node.shadowRoots ?? []) {
           const nodes = new Set<number>()
           collect(shadow, nodes)
@@ -185,7 +186,7 @@ test('injects once through PeopleSoft re-renders without changing the native lis
   await page.evaluate(() => {
     const li = document.querySelector('li')!
     const next = li.cloneNode(true) as HTMLElement
-    next.querySelector('unt-planner')?.remove()
+    for (const e of next.querySelectorAll('*')) if (e.localName.startsWith('unt-planner-')) e.remove()
     li.replaceWith(next)
   })
   await expect.poll(() => ui.count(history)).toBe(1)
@@ -215,12 +216,9 @@ test('keeps the closed panel usable by keyboard and its text away from page scri
   await page.evaluate(() => {
     const events: string[] = []
     Object.assign(window, { events })
+    const name = (e: Element) => (e.localName.startsWith('unt-planner-') ? 'host' : e.localName)
     for (const type of ['focusin', 'keydown', 'click'])
-      document.addEventListener(
-        type,
-        (e) => events.push(type + ' ' + (e.target as Element).localName),
-        true,
-      )
+      document.addEventListener(type, (e) => events.push(type + ' ' + name(e.target as Element)), true)
   })
   // Sequential focus enters the closed root, and Enter and Space activate its buttons.
   await page.keyboard.press('Tab')
@@ -240,8 +238,10 @@ test('keeps the closed panel usable by keyboard and its text away from page scri
   await expect.poll(async () => (await ui.state('Open planner'))?.focused).toBe(true)
 
   const seen = await page.evaluate(() => {
-    const host = document.querySelector<HTMLElement>('unt-planner')!
-    const focus = document.activeElement?.localName
+    const host = [...document.querySelectorAll('*')].find((e) =>
+      e.localName.startsWith('unt-planner-'),
+    ) as HTMLElement
+    const focus = document.activeElement === host ? 'host' : document.activeElement?.localName
     const find = (text: string) =>
       (window as unknown as { find(...args: unknown[]): boolean }).find(text, false, false, true)
     const selection = getSelection()!
@@ -264,10 +264,8 @@ test('keeps the closed panel usable by keyboard and its text away from page scri
   })
   // A page script sees the host element, focus and input that reach it, and can test whether a
   // phrase is displayed. It cannot reach the root or read or select the panel's text.
-  expect(seen).toMatchObject({ root: null, focus: 'unt-planner', found: true, selected: '' })
-  expect(seen.events).toEqual(
-    expect.arrayContaining(['focusin unt-planner', 'keydown unt-planner', 'click unt-planner']),
-  )
+  expect(seen).toMatchObject({ root: null, focus: 'host', found: true, selected: '' })
+  expect(seen.events).toEqual(expect.arrayContaining(['focusin host', 'keydown host', 'click host']))
   const panel = /Course Planner|Saved|Grade history|snapshot|Open planner|outcomes/
   expect(seen.text.slice(0, 2)).toEqual(['', ''])
   for (const text of seen.text.slice(2)) {
@@ -276,6 +274,40 @@ test('keeps the closed panel usable by keyboard and its text away from page scri
   }
   expect(seen.across).toContain('Section 400 - Class Nbr 90001')
   expect(seen.across).not.toMatch(panel)
+})
+
+test('keeps the closed root from a page that defines the host element first', async () => {
+  // The page registers unt-planner and defines any new unt-planner-* element on sight. Its
+  // constructor keeps each instance's ElementInternals, whose shadowRoot returns even a closed
+  // root when the element was already custom as the root was attached.
+  const probe = `<script>
+    window.internals = []
+    const grab = class extends HTMLElement {
+      constructor() { super(); window.internals.push(this.attachInternals()) }
+    }
+    customElements.define('unt-planner', class extends grab {})
+    new MutationObserver((records) => {
+      for (const record of records)
+        for (const node of record.addedNodes)
+          if (node.localName?.startsWith('unt-planner-') && !customElements.get(node.localName))
+            customElements.define(node.localName, class extends grab {})
+    }).observe(document, { subtree: true, childList: true })
+  </script>`
+  await fixture(detail, 'class-options', (body) => probe + body)
+  const ui = injected(page)
+  await ui.click('Save 3 options')
+  await expect.poll(ui.status).toBe('Saved on this device.')
+  const history = 'Grade history for CSCE 1030'
+  await ui.click(history)
+  await expect.poll(async () => (await ui.state(history))?.expanded).toBe(true)
+  const roots = await page.evaluate(() =>
+    (window as unknown as { internals: ElementInternals[] }).internals.map(
+      (i) => i.shadowRoot?.mode ?? null,
+    ),
+  )
+  // The page upgraded the host after the root was attached, so its internals expose no root.
+  expect(roots.length).toBeGreaterThan(0)
+  expect(roots).toEqual(roots.map(() => null))
 })
 
 test('preserves public options offline and opens the right term with a real solver', async () => {
@@ -372,7 +404,13 @@ test('reads multi-line fields and seat states in Chromium and discloses unread r
   // Page scripts cannot reach the closed root. Synthetic clicks on its buttons, as from a script
   // that obtained them another way, are ignored.
   const tabs = context.pages().length
-  expect(await page.evaluate(() => document.querySelector('unt-planner')!.shadowRoot)).toBeNull()
+  expect(
+    await page.evaluate(() =>
+      [...document.querySelectorAll('*')].flatMap((e) =>
+        e.localName.startsWith('unt-planner-') ? [e.shadowRoot] : [],
+      ),
+    ),
+  ).toEqual([null])
   await ui.scriptClicks()
   const history = 'Grade history for CSCE 1030'
   await ui.click(history)
@@ -539,7 +577,8 @@ test('never injects outside the supported page paths', async () => {
   await fixture(directory + 'UNSUPPORTED.GBL', 'class-options')
   await expect(page.locator('tr')).toHaveCount(3)
   await page.waitForTimeout(400)
-  await expect(page.locator('unt-planner')).toHaveCount(0)
+  const names = await page.evaluate(() => [...document.querySelectorAll('*')].map((e) => e.localName))
+  expect(names.filter((name) => name.startsWith('unt-planner'))).toEqual([])
 })
 
 test('signed-out public myUNT class search', async () => {
