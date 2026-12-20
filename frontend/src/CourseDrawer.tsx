@@ -5,13 +5,17 @@ import { api } from '../../shared/api'
 import type { Workspace } from './state'
 import { changeSection, toggleCourse } from './state'
 import { creditText } from './credits'
+import { instructorLabel, labelFor, periodLabel } from './grades'
 import { Failure, Modal, useResource } from './ui'
 import { times, instructorNames, knownMode, locations, seatSummary } from './Week'
 
-function Distribution({ records }: { records: History[] }) {
+/** Grade outcomes by semester and recorded instructor. `focus` opens one label's records. */
+function Distribution({ records, focus = '' }: { records: History[]; focus?: string }) {
   const periods = [...new Set(records.map((r) => r.period))]
-  const [period, setPeriod] = useState(periods[0])
-  const [name, setName] = useState('')
+  const recorded = (label: string, p: string) =>
+    records.some((r) => r.period === p && r.instructor === label)
+  const [period, setPeriod] = useState(() => periods.find((p) => recorded(focus, p)) ?? periods[0])
+  const [name, setName] = useState(focus)
   const cohort = records.filter((r) => r.period === period)
   const rows = cohort.filter((r) => !name || r.instructor === name)
   const totals = new Map<string, number>()
@@ -28,30 +32,44 @@ function Distribution({ records }: { records: History[] }) {
   ]
   return (
     <section className="history">
+      {focus && name === focus && (
+        <p className="name-note" role="note">
+          Showing grades recorded under “{focus}” in{' '}
+          {periods
+            .filter((p) => recorded(focus, p))
+            .map(periodLabel)
+            .join(', ')}
+          . The match is by name only, so these records may belong to a different person.
+        </p>
+      )}
       <p className="muted">
-        Historical outcomes for {period}. Current sections and instructors may differ.
+        Historical outcomes for {periodLabel(period)}. Current sections and instructors may differ.
       </p>
       <div className="form-grid">
-        <label>
+        <label className="span">
           Semester
           <select
             value={period}
             onChange={(e) => {
               setPeriod(e.target.value)
-              setName('')
+              if (!recorded(name, e.target.value)) setName('')
             }}
           >
             {periods.map((p) => (
-              <option key={p}>{p}</option>
+              <option key={p} value={p}>
+                {periodLabel(p)}
+              </option>
             ))}
           </select>
         </label>
-        <label>
+        <label className="span">
           Historical instructor
           <select value={name} onChange={(e) => setName(e.target.value)}>
             <option value="">All listed instructors</option>
             {cohort.map((r) => (
-              <option key={r.instructor}>{r.instructor}</option>
+              <option key={r.instructor} value={r.instructor}>
+                {instructorLabel(r.instructor)}
+              </option>
             ))}
           </select>
         </label>
@@ -85,12 +103,13 @@ function Distribution({ records }: { records: History[] }) {
   )
 }
 
-function Grades({ code }: { code: string }) {
-  const history = useResource(code, (signal) => api.grades(code, signal))
+type Records = { data?: History[]; error?: string; retry: () => void }
+
+function Grades({ code, history, focus }: { code: string; history: Records; focus?: string }) {
   if (history.error) return <Failure message={history.error} retry={history.retry} />
   if (!history.data) return <p role="status">Loading grade history…</p>
   if (!history.data.length) return <p>No verified historical grades are available for {code}.</p>
-  return <Distribution records={history.data} />
+  return <Distribution key={focus} records={history.data} focus={focus} />
 }
 
 export function CourseDrawer({
@@ -111,7 +130,10 @@ export function CourseDrawer({
   returnFocus?: () => HTMLElement | null
 }) {
   const [grades, setGrades] = useState(false)
+  const [focus, setFocus] = useState<string>()
   const synthetic = term.kind === 'synthetic'
+  // Real terms load grade labels with the sections to offer exact instructor name matches.
+  const history = useResource(c.code, (signal) => api.grades(c.code, signal), 0, grades || !synthetic)
   const saved = ws.codes.includes(c.code)
   const full = !saved && ws.codes.length >= 10
   const selected = plan?.classes[c.code] || []
@@ -146,13 +168,19 @@ export function CourseDrawer({
         <button aria-pressed={!grades} onClick={() => setGrades(false)}>
           Sections
         </button>
-        <button aria-pressed={grades} onClick={() => setGrades(true)}>
+        <button
+          aria-pressed={grades}
+          onClick={() => {
+            setFocus(undefined)
+            setGrades(true)
+          }}
+        >
           Grade history
         </button>
       </nav>
       <div className="dialog-body">
         {grades ? (
-          <Grades code={c.code} />
+          <Grades code={c.code} history={history} focus={focus} />
         ) : (
           <>
             {(c.description || c.prerequisites || c.corequisites) && (
@@ -185,6 +213,9 @@ export function CourseDrawer({
                 excluded = ws.prefs.excluded.includes(id)
               const links = new Set(c.options.filter((o) => o.includes(id)).flat())
               const linked = c.sections.filter((x) => x.classNumber !== id && links.has(x.classNumber))
+              const records = synthetic ? undefined : history.data
+              const matches = s.instructors.map((i) => records && labelFor(i.name, records))
+              const note = 'name-match-' + id
               return (
                 <section key={id} className="section-row">
                   <div className="section-head">
@@ -231,22 +262,41 @@ export function CourseDrawer({
                   <div className="fact">
                     <UsersRound />
                     {!synthetic && s.instructors.length
-                      ? s.instructors.map((i) => (
-                          <a
-                            href={
-                              'https://www.ratemyprofessors.com/search/professors?q=' +
-                              encodeURIComponent(i.name + ' University of North Texas')
-                            }
-                            target="_blank"
-                            rel="noreferrer"
-                            key={i.id}
-                          >
-                            {i.name}
-                            <ExternalLink />
-                          </a>
+                      ? s.instructors.map((i, n) => (
+                          <span key={i.id} className="instructor">
+                            <a
+                              href={
+                                'https://www.ratemyprofessors.com/search/professors?q=' +
+                                encodeURIComponent(i.name + ' University of North Texas')
+                              }
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {i.name}
+                              <ExternalLink />
+                            </a>
+                            {matches[n] && (
+                              <button
+                                className="text"
+                                aria-describedby={note}
+                                onClick={() => {
+                                  setFocus(matches[n])
+                                  setGrades(true)
+                                }}
+                              >
+                                Grade history under this name
+                                <span className="visually-hidden">({i.name})</span>
+                              </button>
+                            )}
+                          </span>
                         ))
                       : instructorNames(s)}
                   </div>
+                  {matches.some(Boolean) && (
+                    <small id={note}>
+                      Past grades matched by name only. They may belong to a different person.
+                    </small>
+                  )}
                   {linked.length > 0 && (
                     <small>
                       Linked with {linked.map((x) => x.component + ' ' + x.number).join(', ')}

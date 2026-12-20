@@ -631,3 +631,146 @@ test('a variable-credit course shows its range and turns the plan total into one
     'PHYS 1710 · 3–4 credits · Lecture 00',
   )
 })
+test('offers grade history recorded under an identical instructor name in real terms', async ({
+  page,
+}) => {
+  // Synthetic instructors and grade records; the labels follow the grade import's format.
+  const record = (period: string, instructor: string, counts: Record<string, number>) => ({
+    period,
+    instructor,
+    source: 'Test fixture grades',
+    url: 'https://example.com/grades',
+    convention: 'letter',
+    counts,
+    sample: Object.values(counts).reduce((a, b) => a + b, 0),
+  })
+  const history = [
+    record('2018 Fall', 'Avery Reed', { A: 6, B: 4 }),
+    record('2018 Fall', 'Jordan Silva; Mina Chen', { A: 2, B: 2, C: 1 }),
+    record('2018 Spring', 'Avery Reed', { A: 1, B: 1, C: 3 }),
+    record('2018 Spring', 'Kai Nguyen', { A: 5, F: 5 }),
+  ]
+  // A record under a demo instructor's exact name, which must still never be offered.
+  let served = [...history, record('2018 Fall', 'Mina Chen', { A: 3 })]
+  let lookups = 0
+  await page.route('**/api/v1/grades?*', (route) => {
+    lookups++
+    return route.fulfill({ json: served })
+  })
+  // The demo catalog is fictional, so its instructor names are never matched to real records.
+  await courseRow(page, 'CSCE 1030', 'Computer Science I').click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.locator('.section-row', { hasText: '#11002' })).toContainText('Mina Chen')
+  await expect(dialog.getByText(/Grade history under this name|matched by name only/)).toHaveCount(0)
+  expect(lookups).toBe(0)
+  // Records loaded for the grade history tab still never label demo sections.
+  await dialog.getByRole('button', { name: 'Grade history', exact: true }).click()
+  await expect(dialog.getByLabel('Historical instructor')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Sections', exact: true }).click()
+  await expect(dialog.locator('.section-row', { hasText: '#11002' })).toContainText('Mina Chen')
+  await expect(dialog.getByText(/Grade history under this name|matched by name only/)).toHaveCount(0)
+  expect(lookups).toBe(1)
+  await page.keyboard.press('Escape')
+  served = history
+
+  const term = {
+    id: 'test-2027',
+    label: 'Spring 2027',
+    starts: '2027-01-11',
+    ends: '2027-05-07',
+    source: 'Test catalog',
+    kind: 'official',
+    collected: '2026-12-19',
+  }
+  const section = (number: string, day: number, names: string[]) => ({
+    classNumber: '6' + number,
+    number,
+    component: 'Lecture',
+    mode: 'In person',
+    status: 'Open',
+    seats: 5,
+    capacity: 30,
+    timing: 'scheduled',
+    instructors: names.map((name, i) => ({ id: number + '-' + i, name })),
+    meetings: [
+      { day, start: 540, end: 590, campus: 'Denton', room: 'GAB 105', starts: null, ends: null },
+    ],
+  })
+  const sections = [
+    section('001', 1, ['Avery Reed']),
+    section('002', 2, ['kai  NGUYEN']),
+    section('003', 3, ['Jordan Silva']),
+    section('004', 4, ['Avery R. Reed']),
+  ]
+  const course = {
+    code: 'CSCE 1030',
+    title: 'Test course',
+    credits: 3,
+    description: '',
+    prerequisites: '',
+    corequisites: '',
+    sections,
+    options: sections.map((s) => [s.classNumber]),
+    matches: [],
+  }
+  await page.route('**/api/v1/terms', (route) => route.fulfill({ json: [term] }))
+  await page.route('**/api/v1/courses?*', (route) =>
+    route.fulfill({ json: { items: [course], hasMore: false } }),
+  )
+  await page.reload()
+  await expect(courseRow(page, 'CSCE 1030', 'Test course')).toBeVisible()
+  const stored = () => page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()))
+  const before = await stored()
+  await courseRow(page, 'CSCE 1030', 'Test course').click()
+  const row = (number: string) => dialog.locator('.section-row', { hasText: '#6' + number })
+  const link = (number: string) =>
+    row(number).getByRole('button', { name: /^Grade history under this name/ })
+  const note = 'Past grades matched by name only. They may belong to a different person.'
+  await expect(link('001')).toHaveAccessibleName('Grade history under this name (Avery Reed)')
+  await expect(link('001')).toHaveAccessibleDescription(note)
+  await expect(row('001')).toContainText(note)
+  await expect(link('002')).toHaveAccessibleName('Grade history under this name (kai NGUYEN)')
+  // Part of a team-taught label, or a similar spelling, is not the same name.
+  await expect(link('003')).toHaveCount(0)
+  await expect(link('004')).toHaveCount(0)
+  await expect(row('004')).not.toContainText(note)
+  await audit(page)
+
+  const semester = dialog.getByLabel('Semester')
+  const instructor = dialog.getByLabel('Historical instructor')
+  const heading = (n: number) => dialog.getByRole('heading', { name: n + ' recorded outcomes' })
+  await link('001').click()
+  await expect(dialog.getByRole('button', { name: 'Grade history', pressed: true })).toBeVisible()
+  await expect(dialog.getByRole('note')).toHaveText(
+    'Showing grades recorded under “Avery Reed” in Fall 2018, Spring 2018. The match is by name only, so these records may belong to a different person.',
+  )
+  await expect(instructor).toHaveValue('Avery Reed')
+  await expect(semester).toHaveValue('2018 Fall')
+  await expect(semester.locator('option')).toHaveText(['Fall 2018', 'Spring 2018'])
+  await expect(heading(10)).toBeVisible()
+  await expect(instructor.locator('option')).toHaveText([
+    'All listed instructors',
+    'Avery Reed',
+    'Jordan Silva & Mina Chen (team-taught)',
+  ])
+  await audit(page)
+  await semester.selectOption('2018 Spring')
+  await expect(instructor).toHaveValue('Avery Reed')
+  await expect(heading(5)).toBeVisible()
+
+  await dialog.getByRole('button', { name: 'Sections' }).click()
+  await link('002').click()
+  await expect(semester).toHaveValue('2018 Spring')
+  await expect(instructor).toHaveValue('Kai Nguyen')
+  await expect(heading(10)).toBeVisible()
+  await semester.selectOption('2018 Fall')
+  await expect(instructor).toHaveValue('')
+  await expect(dialog.getByRole('note')).toHaveCount(0)
+
+  await dialog.getByRole('button', { name: 'Sections' }).click()
+  await dialog.getByRole('button', { name: 'Grade history', exact: true }).click()
+  await expect(instructor).toHaveValue('')
+  await expect(dialog.getByRole('note')).toHaveCount(0)
+  await expect(heading(15)).toBeVisible()
+  expect(await stored()).toBe(before)
+})

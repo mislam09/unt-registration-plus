@@ -1075,6 +1075,22 @@ dialog.drawer {
   width: 14px;
   height: 14px;
 }
+.instructor {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 4px;
+}
+.instructor button.text {
+  font-size: 12px;
+  padding: 2px 6px;
+}
+.name-note {
+  background: #e8f3ff;
+  color: #1d4778;
+  border-radius: 6px;
+  padding: 10px 14px;
+}
 .section-actions {
   margin-top: 4px;
 }
