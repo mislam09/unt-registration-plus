@@ -89,24 +89,23 @@ def parse(release: Release, data: bytes) -> tuple[list[Distribution], Counter]:
     }
     if not fields.issubset(reader.fieldnames or []):
         raise ValueError("unexpected grade columns")
-    groups = defaultdict(list)
+    # Each section's grade listings by instructor, and the first spelling of each name in
+    # the file so that case variants share one label.
+    groups, labels = defaultdict(lambda: defaultdict(list)), {}
     for row in reader:
         term = release.terms.get(row["Term"])
         code = row["Subject"].strip().upper() + " " + row["Catalog"].strip().upper()
         if not term or not re.fullmatch(r"[A-Z]{2,8} [0-9]{1,6}[A-Z]?", code):
             raise ValueError(f"invalid term or course on line {reader.line_num}")
         key = (term, code, row["Session"].strip(), row["Section"].strip())
-        groups[key].append(row)
+        name = display_name(row["Name"])
+        labels.setdefault(name.casefold(), name)
+        groups[key][name.casefold()].append(
+            (row["Grade"].strip(), int(row[release.count_column]), int(row["Tot Enrl"]))
+        )
     results = []
     rejected = Counter()
-    for key, rows in groups.items():
-        listings, labels = defaultdict(list), {}
-        for r in rows:
-            name = display_name(r["Name"])
-            labels.setdefault(name.casefold(), name)
-            listings[name.casefold()].append(
-                (r["Grade"].strip(), int(r[release.count_column]), int(r["Tot Enrl"]))
-            )
+    for key, listings in groups.items():
         # Team-taught sections repeat the full grade listing under each instructor.
         unique = {tuple(sorted(listing)) for listing in listings.values()}
         listing = next(iter(unique))
@@ -124,8 +123,8 @@ def parse(release: Release, data: bytes) -> tuple[list[Distribution], Counter]:
         elif sum(counts.values()) < 5:
             rejected["small_group"] += 1
         else:
-            label = "; ".join(sorted(labels.values(), key=str.casefold))
-            results.append(Distribution(*key, label, counts, len(labels)))
+            label = "; ".join(sorted((labels[n] for n in listings), key=str.casefold))
+            results.append(Distribution(*key, label, counts, len(listings)))
     return results, rejected
 
 

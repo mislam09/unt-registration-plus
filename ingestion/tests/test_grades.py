@@ -66,6 +66,17 @@ def test_case_variants_are_one_instructor():
     assert records[0].counts == {"A": 9, "B": 1}
 
 
+def test_case_variants_share_a_label_across_sections():
+    lines = sample([("Miller, Jane", "A", 10)]).decode("mac_roman").splitlines()
+    second = lines[1].replace(",001,", ",002,").replace("Miller, Jane", "MILLER, Jane")
+    records, errors = parse(RELEASES[0], "\n".join([*lines, second]).encode("mac_roman"))
+    assert not errors
+    assert [(r.section, r.instructor) for r in records] == [
+        ("001", "Jane Miller"),
+        ("002", "Jane Miller"),
+    ]
+
+
 def test_fall_2018_layout():
     header = "Name,Term,Session,Subject,Catalog,Section,Descr,Tot Enrl,Grade,Count\n"
     rows = [
