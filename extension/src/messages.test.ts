@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { accepts, gradeDetails, gradeSummary, supported, validMessage } from './messages'
+import { accepts, gradeDetails, gradeSummary, listingLimit, supported, validMessage } from './messages'
 import { readCourse } from './parser'
 import grid from '../fixtures/class-options.html?raw'
+import { unverifiedCampus } from '../../shared/public'
 import type { History } from '../../shared/model'
 
 it('limits adapters to known PeopleSoft search pages', () => {
@@ -53,6 +54,27 @@ describe('saved listings', () => {
     ['section outside every option', spare('91009')],
     ['six-component option', bundle(6)],
     ['match of a known section', listing({ matches: ['90002'] })],
+    [
+      'accented instructor name with a non-breaking space',
+      edit({ instructors: [{ id: '90002-0', name: 'José\u00a0Núñez' }] }),
+    ],
+    ['room with a non-control symbol', meeting({ room: 'GAB 105 · Annex' })],
+  ]
+  // Control characters, U+0000 to U+001F and U+007F to U+009F, in each free-text field.
+  const controls: [string, unknown][] = [
+    ['null in the title', listing({ title: 'COMPUTER\u0000SCIENCE I' })],
+    ['line break in the description', listing({ description: 'Intro\nto programming' })],
+    ['carriage return in the prerequisites', listing({ prerequisites: 'CSCE 1025\r' })],
+    ['tab in the corequisites', listing({ corequisites: '\tCSCE 1035' })],
+    ['escape in the component', edit({ component: 'Lecture\u001b[2J' })],
+    ['delete in the mode', edit({ mode: 'Online\u007f' })],
+    ['line break in the room', meeting({ room: 'NTDP\nB185' })],
+    ['next-line control in the campus', meeting({ campus: 'Denton\u0085' })],
+    [
+      'last C1 control in an instructor id',
+      edit({ instructors: [{ id: '90002-0\u009f', name: 'A B' }] }),
+    ],
+    ['bell in an instructor name', edit({ instructors: [{ id: '90002-0', name: 'Instructor\u0007' }] })],
   ]
   const variants: [string, unknown][] = [
     ['missing collection time', { ...capture, collected: undefined }],
@@ -91,8 +113,53 @@ describe('saved listings', () => {
   it.each(variants)('%s is rejected', (_, value) => {
     expect(validMessage({ type: 'save', capture: value })).toBe(false)
   })
+  it.each(controls)('%s is rejected', (_, value) => {
+    expect(validMessage({ type: 'save', capture: value })).toBe(false)
+  })
   it('bounds the stored size of the whole listing', () => {
-    expect(validMessage({ type: 'save', capture: { ...capture, note: 'x'.repeat(100000) } })).toBe(false)
+    expect(validMessage({ type: 'save', capture: { ...capture, note: 'x'.repeat(listingLimit) } })).toBe(
+      false,
+    )
+    const padded = (length: number) => {
+      const copy = { ...capture, note: '' }
+      copy.note = 'x'.repeat(length - JSON.stringify(copy).length)
+      expect(JSON.stringify(copy)).toHaveLength(length)
+      return copy
+    }
+    expect(validMessage({ type: 'save', capture: padded(listingLimit) })).toBe(true)
+    expect(validMessage({ type: 'save', capture: padded(listingLimit + 1) })).toBe(false)
+  })
+  it('fits a listing at the section and option limits with dated meetings and credit ranges', () => {
+    const [monday] = section.meetings
+    expect(monday).toMatchObject({ starts: '2027-01-11', ends: '2027-05-07' })
+    const week = [1, 2, 3, 4, 5].map((day) => ({
+      ...monday,
+      day,
+      room: 'NTDP B185 / NTDP B190',
+      campus: unverifiedCampus,
+    }))
+    const sections = Array.from({ length: 150 }, (_, i) => {
+      const classNumber = String(92000 + i)
+      return {
+        ...section,
+        classNumber,
+        number: String(i + 1).padStart(3, '0'),
+        status: 'Waitlist',
+        seats: null,
+        capacity: null,
+        meetings: week,
+        instructors: [0, 1, 2].map((n) => ({
+          id: classNumber + '-' + n,
+          name: 'Instructor Sample-Example',
+        })),
+      }
+    })
+    const options = Array.from({ length: 120 }, (_, i) =>
+      [0, 25, 50, 75, 100, 125].map((k) => sections[(i + k) % 150].classNumber),
+    )
+    const maximal = listing({ credits: 1, creditsMax: 6, sections, options })
+    expect(JSON.stringify(maximal).length).toBeGreaterThan(150000)
+    expect(validMessage({ type: 'save', capture: maximal })).toBe(true)
   })
 })
 

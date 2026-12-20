@@ -12,8 +12,10 @@ function visible(node: Element) {
   return !node.checkVisibility || node.checkVisibility({ visibilityProperty: true })
 }
 
+// Line breaks separate the entries of a field. Saved listings refuse every control character.
 function text(node: Element | null) {
-  return node && visible(node) ? ((node as HTMLElement).innerText ?? node.textContent ?? '').trim() : ''
+  if (!node || !visible(node)) return ''
+  return ((node as HTMLElement).innerText ?? node.textContent ?? '').replace(/[^\P{Cc}\n]/gu, ' ').trim()
 }
 
 function normalized(node: Element | null) {
@@ -92,7 +94,10 @@ export function meetings(raw: string, location: string, dates = ''): Meeting[] {
   return result
 }
 
-function parseSection(row: Element, link: HTMLAnchorElement): Section | null {
+/** A component as one row shows it. `borrowed` marks dates taken from the row's date field. */
+type Reading = { section: Section; borrowed: boolean }
+
+function parseSection(row: Element, link: HTMLAnchorElement): Reading | null {
   const part = link.id.match(/CMPNT_DESCR_(\d+)\$/)?.[1]
   const section = /^Section ([\w.-]{1,12}) - Class Nbr (\d{1,8})$/.exec(normalized(link))
   if (!section || !part) return null
@@ -106,7 +111,8 @@ function parseSection(row: Element, link: HTMLAnchorElement): Section | null {
   const room = field('MTG_LOC_LONG')
   // A row may list a single date field that covers each of its components.
   const rowDates = [...row.querySelectorAll('span[id^="' + prefix + 'MTG_DT_LONG_"]')].map(text)
-  const dates = field('MTG_DT_LONG') || (new Set(rowDates).size === 1 ? rowDates[0] : '')
+  const own = field('MTG_DT_LONG')
+  const dates = own || (new Set(rowDates).size === 1 ? rowDates[0] : '')
   const blocks = meetings(schedule, room, dates)
   const rooms = room.split(/\n+/).map((r) => r.trim())
   // myUNT lists asynchronous online components as "None" in the UNT Internet Course room.
@@ -118,7 +124,7 @@ function parseSection(row: Element, link: HTMLAnchorElement): Section | null {
     .split(/\n+/)
     .map((n) => n.trim())
     .filter((n) => n && !/^(staff|to be announced|tba)$/i.test(n))
-  return {
+  const parsed: Section = {
     classNumber,
     number,
     component: 'Section',
@@ -147,6 +153,38 @@ function parseSection(row: Element, link: HTMLAnchorElement): Section | null {
       name: name.replace(/^([^,]+),\s*([^,]+)$/, '$2 $1'),
     })),
   }
+  return { section: parsed, borrowed: !own }
+}
+
+const dated = (s: Section) => JSON.stringify(s.meetings.map((m) => [m.starts, m.ends]))
+const shape = (s: Section) =>
+  JSON.stringify([s.number, s.timing, s.meetings.map((m) => [m.day, m.start, m.end, m.room, m.campus])])
+
+/**
+ * One section from every row that lists it, or null when the rows disagree on its number, times,
+ * rooms or own dates. A component's own date field wins over dates it borrows. Borrowed dates that
+ * differ between rows depend on which other components share each row, so the meetings are left
+ * undated. Any other field that differs is left unknown, so row order never decides a value.
+ */
+function settle(readings: Reading[]): Section | null {
+  const sections = readings.map((r) => r.section)
+  const [first] = sections
+  if (sections.some((s) => shape(s) !== shape(first))) return null
+  const own = readings.filter((r) => !r.borrowed).map((r) => r.section)
+  if (new Set(own.map(dated)).size > 1) return null
+  const agreed = <T>(pick: (s: Section) => T, otherwise: T) =>
+    new Set(sections.map((s) => JSON.stringify(pick(s)))).size === 1 ? pick(first) : otherwise
+  const dates = own[0] ?? (new Set(sections.map(dated)).size === 1 ? first : null)
+  const [seats, capacity] = agreed((s) => [s.seats, s.capacity], [null, null])
+  return {
+    ...first,
+    mode: agreed((s) => s.mode, 'Unconfirmed'),
+    status: agreed((s) => s.status, 'Unknown'),
+    seats,
+    capacity,
+    meetings: dates?.meetings ?? first.meetings.map((m) => ({ ...m, starts: null, ends: null })),
+    instructors: agreed((s) => s.instructors, []),
+  }
 }
 
 /** Reads the visible options. `unread` counts visible option rows that could not be parsed. */
@@ -161,7 +199,7 @@ export function readOptions(doc: Document): { capture: Capture | null; unread: n
     !/^20\d\d (Spring|Summer|Fall|Winter)$/.test(term)
   )
     return { capture: null, unread: 0 }
-  const sections = new Map<string, Section>()
+  const readings = new Map<string, Reading[]>()
   const options = new Map<string, string[]>()
   let unread = 0
   const rows = doc.querySelectorAll('tr[id^="SSR_CLS_DTLS_VW$"]')
@@ -170,26 +208,20 @@ export function readOptions(doc: Document): { capture: Capture | null; unread: n
     const links = row.querySelectorAll<HTMLAnchorElement>('a[id^="' + prefix + 'CMPNT_DESCR_"]')
     const parsed = [...links].filter(visible).map((link) => parseSection(row, link))
     if (!parsed.length) continue
-    const bundle = parsed.filter((s): s is Section => s !== null)
-    const ids = bundle.map((s) => s.classNumber)
+    const bundle = parsed.filter((r): r is Reading => r !== null)
+    const ids = bundle.map((r) => r.section.classNumber)
     if (bundle.length < parsed.length || new Set(ids).size !== ids.length) {
       unread++
       continue
     }
-    for (const s of bundle) {
-      const prior = sections.get(s.classNumber)
-      if (
-        prior &&
-        (prior.number !== s.number ||
-          prior.timing !== s.timing ||
-          JSON.stringify(prior.meetings) !== JSON.stringify(s.meetings))
-      )
-        return { capture: null, unread }
-      sections.set(s.classNumber, s)
-    }
+    for (const r of bundle)
+      readings.set(r.section.classNumber, [...(readings.get(r.section.classNumber) ?? []), r])
     options.set([...ids].sort().join('-'), ids)
   }
   if (!options.size) return { capture: null, unread }
+  const sections = [...readings.values()].map(settle)
+  // A component shown with different times, rooms or own dates in two rows makes the listing inconsistent.
+  if (!sections.every((s) => s !== null)) return { capture: null, unread }
   const capture: Capture = {
     term,
     collected: new Date().toISOString(),
@@ -200,7 +232,7 @@ export function readOptions(doc: Document): { capture: Capture | null; unread: n
       prerequisites: '',
       corequisites: '',
       credits: null,
-      sections: [...sections.values()],
+      sections,
       options: [...options.values()],
       matches: [],
     },

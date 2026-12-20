@@ -59,7 +59,9 @@ selects **Save options**. It does not read form fields, the student's name or ID
 enrollment or academic records. It never clicks, fills or submits myUNT controls. Nothing
 is stored or sent until the student selects **Save options**, **Grade history** or
 **Open planner**. The buttons ignore clicks that the browser does not mark as user input,
-so scripts on the page cannot trigger them.
+so synthetic clicks do not trigger them. The panel uses a closed shadow root. The host
+page can still observe its size and input events during capture. See the
+[extension guide](extension.md#data-handling) for the limits of this isolation.
 
 ### What it stores
 
@@ -68,7 +70,8 @@ so scripts on the page cannot trigger them.
 course code and title, and the fields above for each saved option. The extension derives
 a campus from known building codes, a delivery mode from the room and an instructor ID
 from the class number. It stores no credits, descriptions or requisites. A listing holds
-at most 120 options and 150 sections. Saving the same course and term again replaces it.
+at most 120 options, 150 sections and 200,000 characters of serialized JSON. Saving the
+same course and term again replaces it.
 
 Only the extension's own worker, popup and planner pages can read this storage. The
 content script asks the worker whether a course is saved and receives only the save date.

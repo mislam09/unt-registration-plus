@@ -6,9 +6,12 @@ import type { Grades } from './messages'
 import { readOptions, searchRows } from './parser'
 import type { Capture } from '../../shared/public'
 
+// Unselectable text keeps a page script from reading the panel through a text selection, which
+// window.find and Selection.modify can otherwise extend into a closed shadow root. window.find still
+// matches displayed text, so the saved state is drawn as generated content, which it does not search.
 const css = `
 :host {display:block;position:relative;z-index:1}
-.bar {display:flex;align-items:center;flex-wrap:wrap;gap:6px;font:13px/1.4 system-ui,sans-serif;color:#183b30;padding:5px 0}
+.bar {display:flex;align-items:center;flex-wrap:wrap;gap:6px;font:13px/1.4 system-ui,sans-serif;color:#183b30;padding:5px 0;-webkit-user-select:none;user-select:none}
 .full {border:1px solid #c8dbd2;border-radius:6px;background:#f5fbf8;padding:10px 12px;margin:8px 0}
 button {display:inline-flex;gap:4px;align-items:center;border-radius:5px;background:white;color:#07583f;border:1px solid #9dbfb0;font:600 12px/1.3 system-ui,sans-serif;padding:6px 10px;cursor:pointer}
 button:hover {background:#ebf5f0}
@@ -22,6 +25,7 @@ b {margin-right:6px}
 .details ul {display:flex;flex-wrap:wrap;gap:2px 12px;list-style:none;margin:2px 0;padding:0}
 .details b {margin-right:3px}
 .details p {margin:4px 0 0;color:#36564b}
+.drawn::after {content:attr(data-text)}
 `
 
 type Click = { nativeEvent: Event }
@@ -41,8 +45,8 @@ function Enrichment({
   const [expanded, expand] = useState(false)
   const [details, setDetails] = useState<{ grades: Grades | null; saved?: string | null }>()
   const options = capture?.course.options.length ?? 0
-  // aria-disabled keeps focus on the activated control while it is busy. Page scripts can reach
-  // the open shadow root, so only clicks the browser marks as user input act.
+  // aria-disabled keeps focus on the activated control while it is busy. Only clicks the browser
+  // marks as user input act, so a script that obtains a control cannot act through it.
   async function history({ nativeEvent }: Click) {
     if (busy || !nativeEvent.isTrusted) return
     expand(!expanded)
@@ -79,11 +83,7 @@ function Enrichment({
   return (
     <>
       <style>{css}</style>
-      <div
-        className={capture ? 'bar full' : 'bar'}
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.stopPropagation()}
-      >
+      <div className={capture ? 'bar full' : 'bar'}>
         {capture && (
           <>
             <b>Course Planner</b>
@@ -93,11 +93,15 @@ function Enrichment({
               aria-describedby={unread ? 'unread' : undefined}
               onClick={store}
             >
-              {saved
-                ? 'Saved ✓'
-                : 'Save ' +
-                  (unread ? options + ' of ' + (options + unread) : options) +
-                  (options + unread === 1 ? ' option' : ' options')}
+              {saved ? (
+                <>
+                  Saved <span aria-hidden="true">✓</span>
+                </>
+              ) : (
+                'Save ' +
+                (unread ? options + ' of ' + (options + unread) : options) +
+                (options + unread === 1 ? ' option' : ' options')
+              )}
             </button>
             {unread > 0 && (
               <span className="warn" id="unread">
@@ -116,7 +120,9 @@ function Enrichment({
         >
           Grade history
         </button>
-        <button onClick={open}>Open planner ↗</button>
+        <button onClick={open}>
+          Open planner <span aria-hidden="true">↗</span>
+        </button>
         <span role="status">{status}</span>
         <div className="details" id="details" hidden={!expanded || !details}>
           {details?.grades ? (
@@ -139,13 +145,16 @@ function Enrichment({
             details && <p>No verified grade history for {code}.</p>
           )}
           {details?.saved !== undefined && (
-            <p>
-              {details.saved
-                ? 'Saved on this device · snapshot dated ' +
-                  new Date(details.saved).toLocaleDateString() +
-                  '.'
-                : 'Not saved on this device yet.'}
-            </p>
+            <p
+              className="drawn"
+              data-text={
+                details.saved
+                  ? 'Saved on this device · snapshot dated ' +
+                    new Date(details.saved).toLocaleDateString() +
+                    '.'
+                  : 'Not saved on this device yet.'
+              }
+            />
           )}
         </div>
       </div>
@@ -155,6 +164,15 @@ function Enrichment({
 
 type Mount = { anchor: HTMLElement; signature: string; host: HTMLElement; root: Root }
 const mounts = new Map<HTMLElement, Mount>()
+// A custom element the page defined before the host was created would construct it and could reach
+// even a closed root through ElementInternals, so each load gives the host a name the page cannot know.
+const tag = 'unt-planner-' + crypto.randomUUID()
+// Presses, releases and clicks end at the panel, so myUNT's row and document handlers neither act on
+// them nor observe them without a capture-phase listener.
+const contained = (
+  'click auxclick dblclick contextmenu keydown keypress keyup ' +
+  'pointerdown pointerup mousedown mouseup touchstart touchend'
+).split(' ')
 
 function refresh() {
   const active = new Set<HTMLElement>()
@@ -165,8 +183,12 @@ function refresh() {
     if (existing?.host.isConnected && existing.signature === signature) return
     existing?.root.unmount()
     existing?.host.remove()
-    const host = document.createElement('unt-planner')
-    const root = createRoot(host.attachShadow({ mode: 'open' }))
+    const host = document.createElement(tag)
+    // A closed root keeps the panel's nodes and text out of the DOM that page scripts read.
+    const shadow = host.attachShadow({ mode: 'closed' })
+    for (const type of contained)
+      shadow.addEventListener(type, (e) => e.stopPropagation(), { passive: true })
+    const root = createRoot(shadow)
     if (capture) anchor.before(host)
     else anchor.append(host)
     root.render(<Enrichment code={code} capture={capture} unread={unread} />)

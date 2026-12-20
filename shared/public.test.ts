@@ -118,6 +118,10 @@ it('skips malformed or misfiled listings instead of failing every reader', () =>
       'listing:public-2027-Spring:CSCE 2100': { ...other('CSCE 2100'), collected: [capture.collected] },
       'listing:public-2027-Spring:CSCE 2110': { ...other('CSCE 2110'), term: ['2027 Spring'] },
       'listing:public-2027-Spring:CSCE 2120': other(['CSCE 2120'] as unknown as string),
+      'listing:public-2027-Spring:CSCE 2130': {
+        ...other('CSCE 2130'),
+        course: { ...other('CSCE 2130').course, title: 'COMPUTER\r\nSCIENCE' },
+      },
       'planner:term': 'demo-2027',
     }),
   ).toEqual([capture, older])

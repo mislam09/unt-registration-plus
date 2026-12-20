@@ -1,13 +1,9 @@
 import { build } from 'esbuild'
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { apiBase } from './api-base.mjs'
 
 const out = 'dist/extension'
-const url = new URL(process.env.VITE_API_BASE || 'http://127.0.0.1:8080/api/v1')
-if (url.protocol !== 'https:' && !(url.protocol === 'http:' && url.hostname === '127.0.0.1')) {
-  throw new Error('Use HTTPS or a loopback API')
-}
-if (url.username || url.password || url.search || url.hash || url.pathname !== '/api/v1')
-  throw new Error('Invalid API base')
+const url = apiBase(process.env.VITE_API_BASE || undefined)
 const manifest = JSON.parse(await readFile('extension/manifest.json', 'utf8'))
 manifest.host_permissions = [url.origin + '/*']
 await rm(out, { recursive: true, force: true })

@@ -1,7 +1,7 @@
 import { chromium, expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import type { BrowserContext, Page } from '@playwright/test'
+import type { BrowserContext, CDPSession, Page } from '@playwright/test'
 import type { Capture } from '../shared/public'
 
 const extension = resolve('dist/extension')
@@ -46,60 +46,320 @@ async function popup() {
 const stored = (view: Page) =>
   view.evaluate(() => chrome.storage.local.get(null)) as Promise<Record<string, Capture>>
 
+type DomNode = {
+  nodeName: string
+  backendNodeId: number
+  shadowRootType?: string
+  children?: DomNode[]
+  shadowRoots?: DomNode[]
+}
+type Control = { name: string; description: string; focused: boolean; expanded?: boolean; node: number }
+const words = (value: unknown) =>
+  String(value ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+/**
+ * The injected panels sit in closed shadow roots, whose hosts are named `unt-planner-` and a suffix
+ * that changes with each page load. Locators cannot enter them. The DevTools protocol can: roles,
+ * names, descriptions and states come from the browser's accessibility tree, and clicks are real
+ * input events. Names match whole, so a spoken glyph would not match.
+ */
+function injected(target: Page) {
+  let session: Promise<CDPSession> | undefined
+  const cdp = () => (session ??= target.context().newCDPSession(target))
+  async function scan() {
+    const { root } = await (await cdp()).send('DOM.getDocument', { depth: -1, pierce: true })
+    const panels: { root: DomNode; nodes: Set<number> }[] = []
+    const below = (node: DomNode) => [...(node.children ?? []), ...(node.shadowRoots ?? [])]
+    const collect = (node: DomNode, nodes: Set<number>) => {
+      nodes.add(node.backendNodeId)
+      for (const child of below(node)) collect(child, nodes)
+    }
+    const walk = (node: DomNode) => {
+      if (node.nodeName.startsWith('UNT-PLANNER-'))
+        for (const shadow of node.shadowRoots ?? []) {
+          const nodes = new Set<number>()
+          collect(shadow, nodes)
+          panels.push({ root: shadow, nodes })
+        }
+      for (const child of below(node)) walk(child)
+    }
+    walk(root)
+    return { document: root.backendNodeId, panels }
+  }
+  // An accessibility query from a shadow root finds nothing, so query the document for panel nodes.
+  async function roles(role: string): Promise<Control[]> {
+    const { document, panels } = await scan()
+    const inside = (id?: number) => id !== undefined && panels.some((p) => p.nodes.has(id))
+    const query = { backendNodeId: document, role }
+    const { nodes } = await (await cdp()).send('Accessibility.queryAXTree', query)
+    return nodes
+      .filter((n) => !n.ignored && inside(n.backendDOMNodeId))
+      .map((n) => {
+        const state = (name: string) => n.properties?.find((p) => p.name === name)?.value.value
+        return {
+          name: words(n.name?.value),
+          description: words(n.description?.value),
+          focused: state('focused') === true,
+          expanded: state('expanded'),
+          node: n.backendDOMNodeId!,
+        }
+      })
+  }
+  const buttons = async (name: string | RegExp) =>
+    (await roles('button')).filter((b) =>
+      typeof name === 'string' ? b.name === name : name.test(b.name),
+    )
+  // Runs in the page's main world on each panel root, as a page script holding the root could.
+  async function each<T>(declaration: string, argument?: string) {
+    const results: T[] = []
+    for (const { root } of (await scan()).panels) {
+      const { object } = await (
+        await cdp()
+      ).send('DOM.resolveNode', { backendNodeId: root.backendNodeId })
+      const { result } = await (
+        await cdp()
+      ).send('Runtime.callFunctionOn', {
+        objectId: object.objectId,
+        functionDeclaration: declaration,
+        arguments: [{ value: argument }],
+        returnByValue: true,
+      })
+      results.push(...(result.value as T[]))
+    }
+    return results
+  }
+  /** Text the accessibility tree exposes in each panel, CSS generated content included. */
+  async function spoken() {
+    const texts: string[] = []
+    for (const { root } of (await scan()).panels)
+      for (const child of root.children ?? [])
+        if (child.nodeName === 'DIV') {
+          const query = { backendNodeId: child.backendNodeId, role: 'StaticText' }
+          const { nodes } = await (await cdp()).send('Accessibility.queryAXTree', query)
+          texts.push(...nodes.filter((n) => !n.ignored).map((n) => words(n.name?.value)))
+        }
+    return texts
+  }
+  const read = (selector: string) =>
+    each<{ text: string; visible: boolean }>(
+      'function (s) { return [...this.querySelectorAll(s)].map((e) => ({ text: e.innerText, visible: e.checkVisibility() })) }',
+      selector,
+    )
+  return {
+    roles,
+    buttons,
+    count: async (name: string | RegExp) => (await buttons(name)).length,
+    /** The only button with this name, or undefined while there is not exactly one. */
+    state: async (name: string | RegExp) => {
+      const found = await buttons(name)
+      return found.length === 1 ? found[0] : undefined
+    },
+    async click(name: string | RegExp) {
+      await expect.poll(async () => (await buttons(name)).length).toBe(1)
+      const [{ node }] = await buttons(name)
+      const devtools = await cdp()
+      await devtools.send('DOM.scrollIntoViewIfNeeded', { backendNodeId: node })
+      const { quads } = await devtools.send('DOM.getContentQuads', { backendNodeId: node })
+      const [x1, y1, , , x3, y3] = quads[0]
+      await target.mouse.click((x1 + x3) / 2, (y1 + y3) / 2)
+    },
+    /** Text and visibility of each element that matches the selector in any panel. */
+    read,
+    spoken,
+    status: async () => (await read('[role=status]')).map((s) => s.text).join('\n'),
+    details: async () => (await read('.details'))[0],
+    modes: async () => (await scan()).panels.map((p) => p.root.shadowRootType),
+    /** Calls click() on every panel button, which the browser marks as a synthetic click. */
+    scriptClicks: () =>
+      each('function () { for (const b of this.querySelectorAll("button")) b.click(); return [] }'),
+  }
+}
+
 test('injects once through PeopleSoft re-renders without changing the native listing', async () => {
   await fixture(search, 'search')
-  const history = page.getByRole('button', { name: 'Grade history for CSCE 1030' })
-  await expect(history).toHaveCount(1)
+  const ui = injected(page)
+  const history = 'Grade history for CSCE 1030'
+  await expect.poll(() => ui.count(history)).toBe(1)
   // The live region is exposed before its first message so the result is announced.
-  await expect(page.getByRole('status')).toHaveText('')
-  await expect(history).toHaveAttribute('aria-expanded', 'false')
-  await history.click()
-  await expect(page.getByRole('status')).toContainText(/outcomes|No verified grade/)
-  await expect(history).toBeFocused()
-  await expect(history).toHaveAttribute('aria-expanded', 'true')
-  const details = page.locator('unt-planner .details')
-  await expect(details).toBeVisible()
-  await expect(details).toContainText(/Past grades do not predict a future section|No verified grade/)
-  await history.click()
-  await expect(details).toBeHidden()
+  await expect.poll(async () => (await ui.roles('status')).length).toBe(1)
+  expect(await ui.status()).toBe('')
+  expect((await ui.state(history))?.expanded).toBe(false)
+  await ui.click(history)
+  await expect.poll(ui.status).toMatch(/outcomes|No verified grade/)
+  await expect.poll(async () => (await ui.state(history))?.focused).toBe(true)
+  await expect.poll(async () => (await ui.state(history))?.expanded).toBe(true)
+  await expect.poll(ui.details).toEqual({
+    text: expect.stringMatching(/Past grades do not predict a future section|No verified grade/),
+    visible: true,
+  })
+  await ui.click(history)
+  await expect.poll(async () => (await ui.details())?.visible).toBe(false)
   await page.evaluate(() => {
     const li = document.querySelector('li')!
     const next = li.cloneNode(true) as HTMLElement
-    next.querySelector('unt-planner')?.remove()
+    for (const e of next.querySelectorAll('*')) if (e.localName.startsWith('unt-planner-')) e.remove()
     li.replaceWith(next)
   })
-  await expect(history).toHaveCount(1)
+  await expect.poll(() => ui.count(history)).toBe(1)
   await expect(page.locator('a[id^=PTS_LIST_TITLE]')).toHaveText('CSCE 1030')
   await page.locator('li').evaluate((row) => row.remove())
-  await expect(history).toHaveCount(0)
+  await expect.poll(() => ui.count(history)).toBe(0)
 })
 
 test('reports unavailable grade history without disturbing myUNT', async () => {
   await context.route('**/api/v1/grades*', (route) => route.abort())
   await fixture(search, 'search')
-  const history = page.getByRole('button', { name: 'Grade history for CSCE 1030' })
-  await history.click()
-  await expect(page.getByRole('status')).toHaveText(
-    'Grade history unavailable. You can still use myUNT.',
-  )
-  await expect(history).toBeFocused()
-  await expect(history).toHaveAttribute('aria-expanded', 'false')
+  const ui = injected(page)
+  const history = 'Grade history for CSCE 1030'
+  await ui.click(history)
+  await expect.poll(ui.status).toBe('Grade history unavailable. You can still use myUNT.')
+  await expect.poll(async () => (await ui.state(history))?.focused).toBe(true)
+  await expect.poll(async () => (await ui.state(history))?.expanded).toBe(false)
   await expect(page.locator('a[id^=PTS_LIST_TITLE]')).toHaveText('CSCE 1030')
   await expect(page.getByText('2 Class Options Available')).toBeVisible()
 })
 
+test('keeps the closed panel usable by keyboard and its text away from page scripts', async () => {
+  await fixture(detail, 'class-options')
+  const ui = injected(page)
+  await expect.poll(() => ui.count('Save 3 options')).toBe(1)
+  expect(await ui.modes()).toEqual(['closed'])
+  await page.evaluate(() => {
+    const events: string[] = []
+    Object.assign(window, { events })
+    const name = (e: Element) => (e.localName.startsWith('unt-planner-') ? 'host' : e.localName)
+    const types = 'focusin keydown keypress keyup click pointerdown pointerup mousedown mouseup'
+    for (const type of types.split(' '))
+      for (const capture of [true, false])
+        document.addEventListener(
+          type,
+          (e) => events.push((capture ? '' : 'bubble ') + type + ' ' + name(e.target as Element)),
+          capture,
+        )
+  })
+  // Sequential focus enters the closed root, and Enter and Space activate its buttons.
+  await page.keyboard.press('Tab')
+  await expect.poll(async () => (await ui.state('Save 3 options'))?.focused).toBe(true)
+  await page.keyboard.press('Enter')
+  await expect.poll(ui.status).toBe('Saved on this device.')
+  await expect.poll(async () => (await ui.state('Saved'))?.focused).toBe(true)
+  const history = 'Grade history for CSCE 1030'
+  await page.keyboard.press('Tab')
+  await expect.poll(async () => (await ui.state(history))?.focused).toBe(true)
+  await page.keyboard.press('Space')
+  await expect.poll(async () => (await ui.state(history))?.expanded).toBe(true)
+  const today = await page.evaluate(() => new Date().toLocaleDateString())
+  const sentence = 'Saved on this device · snapshot dated ' + today + '.'
+  await expect.poll(ui.spoken).toContain(sentence)
+  await page.keyboard.press('Tab')
+  await expect.poll(async () => (await ui.state('Open planner'))?.focused).toBe(true)
+  // A pointer click on the disabled Saved button acts on nothing.
+  await ui.click('Saved')
+  await expect.poll(async () => (await ui.state('Saved'))?.focused).toBe(true)
+
+  const seen = await page.evaluate((sentence) => {
+    const host = [...document.querySelectorAll('*')].find((e) =>
+      e.localName.startsWith('unt-planner-'),
+    ) as HTMLElement
+    const focus = document.activeElement === host ? 'host' : document.activeElement?.localName
+    const find = (text: string) =>
+      (window as unknown as { find(...args: unknown[]): boolean }).find(text, false, false, true)
+    const selection = getSelection()!
+    selection.removeAllRanges()
+    // Generated content is not searched, so neither the saved state nor its date can be tested.
+    const found = [sentence, 'Saved on this device', 'snapshot dated'].map(find)
+    const selected = selection.toString()
+    const label = find('Open planner')
+    selection.removeAllRanges()
+    find('COMPUTER SCIENCE I')
+    selection.modify('extend', 'forward', 'documentboundary')
+    const across = selection.toString()
+    return {
+      root: host.shadowRoot,
+      focus,
+      found,
+      selected,
+      label,
+      across,
+      text: [host.innerText, host.textContent, document.body.innerText, document.body.textContent],
+      events: [...new Set((window as unknown as { events: string[] }).events)],
+    }
+  }, sentence)
+  // A page script sees the host element and focus, and with capture-phase listeners the input that
+  // reaches it, and can test whether a label is displayed. It cannot reach the root, read or select
+  // the panel's text, or test the saved state.
+  expect(seen).toMatchObject({
+    root: null,
+    focus: 'host',
+    found: [false, false, false],
+    selected: '',
+    label: true,
+  })
+  const reached = 'focusin keydown keyup click pointerdown pointerup mousedown mouseup'.split(' ')
+  expect(seen.events).toEqual(expect.arrayContaining(reached.map((type) => type + ' host')))
+  // Of these, only focus changes bubble out of the panel.
+  expect(seen.events.filter((e) => e.startsWith('bubble') && e.endsWith(' host'))).toEqual([
+    'bubble focusin host',
+  ])
+  const panel = /Course Planner|Saved|Grade history|snapshot|Open planner|outcomes/
+  expect(seen.text.slice(0, 2)).toEqual(['', ''])
+  for (const text of seen.text.slice(2)) {
+    expect(text).toContain('COMPUTER SCIENCE I')
+    expect(text).not.toMatch(panel)
+  }
+  expect(seen.across).toContain('Section 400 - Class Nbr 90001')
+  expect(seen.across).not.toMatch(panel)
+})
+
+test('keeps the closed root from a page that defines the host element first', async () => {
+  // The page registers unt-planner and defines any new unt-planner-* element on sight. Its
+  // constructor keeps each instance's ElementInternals, whose shadowRoot returns even a closed
+  // root when the element was already custom as the root was attached.
+  const probe = `<script>
+    window.internals = []
+    const grab = class extends HTMLElement {
+      constructor() { super(); window.internals.push(this.attachInternals()) }
+    }
+    customElements.define('unt-planner', class extends grab {})
+    new MutationObserver((records) => {
+      for (const record of records)
+        for (const node of record.addedNodes)
+          if (node.localName?.startsWith('unt-planner-') && !customElements.get(node.localName))
+            customElements.define(node.localName, class extends grab {})
+    }).observe(document, { subtree: true, childList: true })
+  </script>`
+  await fixture(detail, 'class-options', (body) => probe + body)
+  const ui = injected(page)
+  await ui.click('Save 3 options')
+  await expect.poll(ui.status).toBe('Saved on this device.')
+  const history = 'Grade history for CSCE 1030'
+  await ui.click(history)
+  await expect.poll(async () => (await ui.state(history))?.expanded).toBe(true)
+  const roots = await page.evaluate(() =>
+    (window as unknown as { internals: ElementInternals[] }).internals.map(
+      (i) => i.shadowRoot?.mode ?? null,
+    ),
+  )
+  // The page upgraded the host after the root was attached, so its internals expose no root.
+  expect(roots.length).toBeGreaterThan(0)
+  expect(roots).toEqual(roots.map(() => null))
+})
+
 test('preserves public options offline and opens the right term with a real solver', async () => {
   await fixture(detail, 'class-options')
-  const save = page.getByRole('button', { name: 'Save 3 options' })
-  await expect(save).toBeVisible()
+  const ui = injected(page)
+  await expect.poll(() => ui.count('Save 3 options')).toBe(1)
   await context.setOffline(true)
-  await save.click()
-  await expect(page.getByRole('status')).toContainText('Saved on this device')
-  await expect(page.getByRole('button', { name: 'Saved ✓' })).toBeFocused()
+  await ui.click('Save 3 options')
+  await expect.poll(ui.status).toContain('Saved on this device')
+  // The check mark is decorative, so the button is announced as "Saved".
+  await expect.poll(async () => (await ui.state('Saved'))?.focused).toBe(true)
   await context.setOffline(false)
   await expect(page.locator('tr')).toHaveCount(3)
   const opened = context.waitForEvent('page')
-  await page.getByRole('button', { name: 'Open planner' }).click()
+  await ui.click('Open planner')
   const planner = await opened
   await expect(planner.getByLabel('Academic term')).toHaveValue('public-2027-Spring')
   // The online lecture listed as "None" is asynchronous, so all three options can be scheduled.
@@ -118,8 +378,10 @@ test('preserves public options offline and opens the right term with a real solv
   await planner.close()
   const view = await popup()
   await expect(view.getByRole('button', { name: 'CSCE 1030 · 2027 Spring' })).toBeVisible()
+  // Arrows mark new tabs visually and are left out of the announced names.
+  await expect(view.getByRole('link', { name: 'Public class search', exact: true })).toBeVisible()
   const reopened = context.waitForEvent('page')
-  await view.getByRole('button', { name: 'Open planner' }).click()
+  await view.getByRole('button', { name: 'Open planner', exact: true }).click()
   const fresh = await reopened
   await expect(fresh.getByLabel('Academic term')).toHaveValue('public-2027-Spring')
   await expect(fresh.getByRole('heading', { name: 'Build your week' })).toBeVisible()
@@ -130,10 +392,11 @@ test('preserves public options offline and opens the right term with a real solv
 
 test('reuses the planner tab and drops pins for a removed listing', async () => {
   await fixture(detail, 'class-options')
-  await page.getByRole('button', { name: 'Save 3 options' }).click()
-  await expect(page.getByRole('status')).toContainText('Saved on this device')
+  const ui = injected(page)
+  await ui.click('Save 3 options')
+  await expect.poll(ui.status).toContain('Saved on this device')
   const opened = context.waitForEvent('page')
-  await page.getByRole('button', { name: 'Open planner' }).click()
+  await ui.click('Open planner')
   const planner = await opened
   await planner.getByRole('button', { name: /^CSCE 1030 COMPUTER SCIENCE I / }).click()
   await planner.getByRole('dialog').getByRole('button', { name: 'Pin section 002' }).click()
@@ -144,9 +407,9 @@ test('reuses the planner tab and drops pins for a removed listing', async () => 
   await fixture(detail, 'class-options', (body) =>
     body.replaceAll('CSCE 1030', 'CSCE 1040').replaceAll('Class Nbr 9000', 'Class Nbr 9100'),
   )
-  await page.getByRole('button', { name: 'Save 3 options' }).click()
-  await expect(page.getByRole('status')).toContainText('Saved on this device')
-  await page.getByRole('button', { name: 'Open planner' }).click()
+  await ui.click('Save 3 options')
+  await expect.poll(ui.status).toContain('Saved on this device')
+  await ui.click('Open planner')
   await expect(planner.getByRole('button', { name: 'Remove CSCE 1040' })).toBeVisible()
   await expect(planner.getByRole('button', { name: 'Remove CSCE 1030' })).toBeVisible()
   await expect(planner.locator('.event')).toHaveCount(4)
@@ -164,36 +427,38 @@ test('reuses the planner tab and drops pins for a removed listing', async () => 
 
 test('reads multi-line fields and seat states in Chromium and discloses unread rows', async () => {
   await fixture(detail, 'class-states')
+  const ui = injected(page)
   const link = page.getByText('Section 005 - Class Nbr 91005')
-  await expect(page.getByRole('button', { name: 'Save 5 options' })).toBeVisible()
+  await expect.poll(() => ui.count('Save 5 options')).toBe(1)
   await link.evaluate((a) => (a.textContent = 'Lecture 005 - Class Nbr 91005'))
-  const partial = page.getByRole('button', { name: 'Save 4 of 5 options' })
-  await expect(partial).toBeVisible()
-  await expect(partial).toHaveAccessibleDescription(
-    '1 shown option could not be read and will not be saved. Review it in myUNT.',
-  )
+  await expect
+    .poll(async () => (await ui.state('Save 4 of 5 options'))?.description)
+    .toBe('1 shown option could not be read and will not be saved. Review it in myUNT.')
   await page
     .getByText('Lecture 005 - Class Nbr 91005')
     .evaluate((a) => (a.textContent = 'Section 005 - Class Nbr 91005'))
-  const save = page.getByRole('button', { name: 'Save 5 options' })
-  await expect(save).toBeVisible()
-  // Page scripts can reach the open shadow root, but their synthetic clicks are ignored.
+  await expect.poll(() => ui.count('Save 5 options')).toBe(1)
+  // Page scripts cannot reach the closed root. Synthetic clicks on its buttons, as from a script
+  // that obtained them another way, are ignored.
   const tabs = context.pages().length
-  await page.evaluate(() => {
-    for (const button of document.querySelector('unt-planner')!.shadowRoot!.querySelectorAll('button'))
-      button.click()
-  })
-  const history = page.getByRole('button', { name: 'Grade history for CSCE 1030' })
-  await history.click()
-  await expect(history).toHaveAttribute('aria-expanded', 'true')
-  const details = page.locator('unt-planner .details')
-  await expect(details).toContainText('Not saved on this device yet.')
-  await expect(save).toBeVisible()
+  expect(
+    await page.evaluate(() =>
+      [...document.querySelectorAll('*')].flatMap((e) =>
+        e.localName.startsWith('unt-planner-') ? [e.shadowRoot] : [],
+      ),
+    ),
+  ).toEqual([null])
+  await ui.scriptClicks()
+  const history = 'Grade history for CSCE 1030'
+  await ui.click(history)
+  await expect.poll(async () => (await ui.state(history))?.expanded).toBe(true)
+  await expect.poll(ui.spoken).toContain('Not saved on this device yet.')
+  expect(await ui.count('Save 5 options')).toBe(1)
   expect(context.pages()).toHaveLength(tabs)
-  await save.click()
-  await expect(page.getByRole('status')).toContainText('Saved on this device')
+  await ui.click('Save 5 options')
+  await expect.poll(ui.status).toContain('Saved on this device')
   const today = await page.evaluate(() => new Date().toLocaleDateString())
-  await expect(details).toContainText('Saved on this device · snapshot dated ' + today + '.')
+  await expect.poll(ui.spoken).toContain('Saved on this device · snapshot dated ' + today + '.')
 
   const view = await popup()
   const sections = Object.fromEntries(
@@ -237,8 +502,9 @@ test('reads multi-line fields and seat states in Chromium and discloses unread r
 
 test('keeps eight-week dates from the listing in the planner and its calendar export', async () => {
   await fixture(detail, 'class-sessions')
-  await page.getByRole('button', { name: 'Save 3 options' }).click()
-  await expect(page.getByRole('status')).toContainText('Saved on this device')
+  const ui = injected(page)
+  await ui.click('Save 3 options')
+  await expect.poll(ui.status).toContain('Saved on this device')
   const view = await popup()
   const { sections } = (await stored(view))['listing:public-2027-Spring:CSCE 1030'].course
   expect(
@@ -250,7 +516,7 @@ test('keeps eight-week dates from the listing in the planner and its calendar ex
   ])
   await view.close()
   const opened = context.waitForEvent('page')
-  await page.getByRole('button', { name: 'Open planner' }).click()
+  await ui.click('Open planner')
   const planner = await opened
   const course = planner.getByRole('button', { name: /^CSCE 1030 COMPUTER SCIENCE I / })
   await expect(course).toBeVisible()
@@ -285,6 +551,47 @@ test('keeps eight-week dates from the listing in the planner and its calendar ex
   expect(calendar).toContain('RRULE:FREQ=WEEKLY;COUNT=8;BYDAY=TH')
 })
 
+test('offers a calendar export for each schedule whose meetings all have dates', async () => {
+  // A saved listing without readable dates leaves its captured term without dates.
+  await fixture(detail, 'class-options', (body) =>
+    body
+      .replaceAll('CSCE 1030', 'CSCE 1040')
+      .replaceAll('Class Nbr 9000', 'Class Nbr 9100')
+      .replaceAll('01/11/2027&nbsp;- 05/07/2027', 'TBA'),
+  )
+  const ui = injected(page)
+  await ui.click('Save 3 options')
+  await expect.poll(ui.status).toContain('Saved on this device')
+  await fixture(detail, 'class-sessions')
+  await ui.click('Save 3 options')
+  await expect.poll(ui.status).toContain('Saved on this device')
+  const opened = context.waitForEvent('page')
+  await ui.click('Open planner')
+  const planner = await opened
+  const dialog = planner.getByRole('dialog')
+  const undated = dialog.getByText(
+    'Some meetings in this schedule have no dates, so it has no calendar export.',
+  )
+  await expect(planner.getByRole('button', { name: 'Remove CSCE 1030' })).toBeVisible()
+  await expect(planner.getByRole('button', { name: 'Remove CSCE 1040' })).toHaveCount(0)
+  await planner.getByRole('button', { name: 'Registration list' }).click()
+  await expect(dialog.getByRole('button', { name: 'Calendar' })).toBeVisible()
+  await expect(dialog.getByText(/^Calendar exports repeat timed meetings weekly/)).toBeVisible()
+  await expect(undated).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Done' }).click()
+
+  await planner.getByRole('button', { name: /^CSCE 1040 COMPUTER SCIENCE I / }).click()
+  await dialog.getByRole('button', { name: 'Save course' }).click()
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(planner.getByRole('button', { name: 'Remove CSCE 1040' })).toBeVisible()
+  await expect(planner.locator('.event', { hasText: 'CSCE 1040' }).first()).toBeVisible()
+  await planner.getByRole('button', { name: 'Registration list' }).click()
+  await expect(dialog.getByText(/^#910/)).toHaveCount(2)
+  await expect(dialog.getByRole('button', { name: 'Course list' })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Calendar' })).toHaveCount(0)
+  await expect(undated).toBeVisible()
+})
+
 test('opens the demo catalog term when nothing is saved and loads it from the API', async () => {
   const sent: string[] = []
   context.on('request', (request) => {
@@ -311,23 +618,24 @@ test('opens the demo catalog term when nothing is saved and loads it from the AP
 })
 
 test('schedules first- and second-half sections at the same time through preview', async () => {
+  const ui = injected(page)
   const previews: string[] = []
   context.on('request', (request) => {
     if (request.url().endsWith('/schedules/preview')) previews.push(request.postData()!)
   })
   // Sections 081 (Jan 11 – Mar 5) and 082 (Mar 8 – May 7) both meet Tue / Thu 10:00–11:50 AM.
   await fixture(detail, 'class-sessions')
-  await page.getByRole('button', { name: 'Save 3 options' }).click()
-  await expect(page.getByRole('status')).toContainText('Saved on this device')
+  await ui.click('Save 3 options')
+  await expect.poll(ui.status).toContain('Saved on this device')
   const opened = context.waitForEvent('page')
-  await page.getByRole('button', { name: 'Open planner' }).click()
+  await ui.click('Open planner')
   const planner = await opened
   await fixture(detail, 'class-sessions', (body) =>
     body.replaceAll('CSCE 1030', 'CSCE 1040').replaceAll('Class Nbr 920', 'Class Nbr 930'),
   )
-  await page.getByRole('button', { name: 'Save 3 options' }).click()
-  await expect(page.getByRole('status')).toContainText('Saved on this device')
-  await page.getByRole('button', { name: 'Open planner' }).click()
+  await ui.click('Save 3 options')
+  await expect.poll(ui.status).toContain('Saved on this device')
+  await ui.click('Open planner')
   await expect(planner.getByRole('button', { name: 'Remove CSCE 1040' })).toBeVisible()
   const dialog = planner.getByRole('dialog')
   const pin = async (code: string, number: string) => {
@@ -379,13 +687,16 @@ test('never injects outside the supported page paths', async () => {
   await fixture(directory + 'UNSUPPORTED.GBL', 'class-options')
   await expect(page.locator('tr')).toHaveCount(3)
   await page.waitForTimeout(400)
-  await expect(page.locator('unt-planner')).toHaveCount(0)
+  const names = await page.evaluate(() => [...document.querySelectorAll('*')].map((e) => e.localName))
+  expect(names.filter((name) => name.startsWith('unt-planner'))).toEqual([])
 })
 
 test('signed-out public myUNT class search', async () => {
   test.skip(process.env.LIVE_MYUNT !== '1', 'Opt-in check against the public registrar')
   test.setTimeout(85000)
   page.setDefaultTimeout(20000)
+  const ui = injected(page)
+  const wait = { timeout: 20000 }
   await page.goto('https://my.unt.edu/psc/ps/EMPLOYEE/SA/c/NUI_FRAMEWORK.PT_LANDINGPAGE.GBL')
   await page.getByText('Search for Classes', { exact: true }).first().click()
   await page.locator('a[id^="SSR_CSTRMCUR_VW_DESCR"]').first().click()
@@ -393,18 +704,94 @@ test('signed-out public myUNT class search', async () => {
   await page.locator('#PTS_SRCH_BTN').click()
   const title = page.locator('a[id^="PTS_LIST_TITLE"]').first()
   await title.waitFor()
-  const history = page.getByRole('button', { name: 'Grade history for CSCE 1030' })
-  await expect(history).toHaveCount(1)
-  await history.click()
-  await expect(page.getByRole('status').filter({ hasText: /outcomes|No verified grade/ })).toHaveCount(1)
+  const history = 'Grade history for CSCE 1030'
+  await expect.poll(() => ui.count(history), wait).toBe(1)
+  await ui.click(history)
+  await expect
+    .poll(
+      async () =>
+        (await ui.read('[role=status]')).filter((s) => /outcomes|No verified grade/.test(s.text)),
+      wait,
+    )
+    .toHaveLength(1)
   await title.click()
   await page.locator('tr[id^="SSR_CLS_DTLS_VW"]').first().waitFor()
-  const save = page.getByRole('button', { name: /^Save \d+ (of \d+ )?options?$/ })
-  await expect(save).toHaveCount(1)
-  await save.click()
-  await expect(page.locator('unt-planner').getByRole('status')).toContainText('Saved on this device')
+  const save = /^Save (\d+) (?:of (\d+) )?options?$/
+  await expect.poll(() => ui.count(save), wait).toBe(1)
+  // The grid as shown, read before saving.
+  const shown = await page.evaluate(() => {
+    const visible = (e: Element) => (e as HTMLElement).checkVisibility()
+    const lines = (e: Element | null) =>
+      ((e as HTMLElement | null)?.innerText ?? '').split('\n').map((t) => t.replace(/\s+/g, ' ').trim())
+    const rows = [...document.querySelectorAll('tr[id^="SSR_CLS_DTLS_VW$"]')].filter(visible)
+    const ranges = rows.map((row) =>
+      [...row.querySelectorAll('span[id^="SSR_CLSRCH_F_WK_SSR_MTG_DT_LONG_"]')]
+        .filter(visible)
+        .flatMap(lines)
+        .filter((t) => /^\d\d\/\d\d\/\d{4} - \d\d\/\d\d\/\d{4}$/.test(t)),
+    )
+    return {
+      term: lines(document.getElementById('TERM_VAL_TBL_DESCR')).join(' '),
+      components: rows.flatMap((row) =>
+        [...row.querySelectorAll('a[id^="SSR_CLSRCH_F_WK_SSR_CMPNT_DESCR_"]')]
+          .filter(visible)
+          .map((a) => lines(a).join(' ')),
+      ),
+      ranges: ranges.flat(),
+      everyRow: ranges.every((r) => r.length > 0),
+    }
+  })
+  const [, count, of] = save.exec((await ui.state(save))!.name)!
+  await ui.click(save)
+  await expect.poll(ui.status).toContain('Saved on this device')
+  const view = await popup()
+  const { term, course } = (await stored(view))[
+    'listing:public-' + shown.term.replace(' ', '-') + ':CSCE 1030'
+  ]
+  await view.close()
+  expect(term).toBe(shown.term)
+  expect(course.options).toHaveLength(+count)
+  // Each saved component is listed on the grid under the same section number, and a fully read
+  // grid saves every listed component.
+  const listed = new Map(
+    shown.components.map((c) => {
+      const [, number, classNumber] = /^Section (\S+) - Class Nbr (\d+)$/.exec(c) ?? []
+      return [classNumber, number]
+    }),
+  )
+  expect(course.sections.length).toBeGreaterThan(0)
+  for (const s of course.sections) expect(listed.get(s.classNumber), s.classNumber).toBe(s.number)
+  if (!of) expect(course.sections.map((s) => s.classNumber).sort()).toEqual([...listed.keys()].sort())
+  // Saved dates come from ranges the grid shows, and a grid that shows ranges yields dated meetings.
+  const iso = (date: string) => date.replace(/^(\d\d)\/(\d\d)\/(\d{4})$/, '$3-$1-$2')
+  const starts = shown.ranges.map((r) => iso(r.split(' - ')[0]))
+  const ends = shown.ranges.map((r) => iso(r.split(' - ')[1]))
+  const timed = course.sections.flatMap((s) => s.meetings)
+  expect(timed.length).toBeGreaterThan(0)
+  const dated = timed.filter((m) => m.starts !== null || m.ends !== null)
+  for (const m of dated) {
+    expect(starts).toContain(m.starts)
+    expect(ends).toContain(m.ends)
+  }
+  expect(dated.length > 0).toBe(shown.ranges.length > 0)
+  // When every row shows the same single range, each component owns or borrows it.
+  if (shown.everyRow && new Set(shown.ranges).size === 1)
+    for (const m of timed) expect([m.starts, m.ends]).toEqual([starts[0], ends[0]])
+  test.info().annotations.push({
+    type: 'checked',
+    description: [
+      new Date().toISOString().slice(0, 10),
+      term,
+      course.code,
+      course.sections.length + ' sections',
+      course.options.length + ' options',
+      dated.length + ' of ' + timed.length + ' meetings dated',
+      'grid ranges ' + ([...new Set(shown.ranges)].join(', ') || 'none'),
+    ].join(' · '),
+  })
+
   const opened = context.waitForEvent('page')
-  await page.getByRole('button', { name: 'Open planner' }).click()
+  await ui.click('Open planner')
   const planner = await opened
   await expect(planner.getByLabel('Academic term')).toHaveValue(/^public-/)
   await expect(planner.getByRole('button', { name: /^CSCE 1030 Computer Science I /i })).toBeVisible()

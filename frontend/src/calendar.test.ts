@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { classDays, clock, layout, partialDates, partTerm, place, range, sectionDates } from './calendar'
-import { calendarFile, classList } from './export'
+import { calendarFile, calendarReady, classList } from './export'
 import { times } from './Week'
 import type { Choice } from './calendar'
 import type { Course, Meeting, Section, Term } from '../../shared/model'
@@ -133,5 +133,15 @@ describe('part-of-term meetings', () => {
       'ZZ 1010 · Lecture · 081 · #081 · Tue / Thu · 10:00–11:50 AM · Jan 11 – Mar 5',
       'ZZ 1030 · Lecture · 001 · #001 · Fri · 9:00–9:50 AM',
     ])
+  })
+  it("offers a calendar file when every chosen meeting has dates, its own or the term's", () => {
+    const captured = { ...term, kind: 'public', starts: '', ends: '' } as Term
+    expect(calendarReady([eight, later, full], term)).toBe(true)
+    // A captured term without dates still exports a schedule whose meetings carry their own.
+    expect(calendarReady([eight, later], captured)).toBe(true)
+    expect(calendarReady([eight, full], captured)).toBe(false)
+    const online = choice('ZZ 1040', '400', [])
+    expect(calendarReady([online], term)).toBe(false)
+    expect(calendarReady([online, eight], captured)).toBe(true)
   })
 })

@@ -3,8 +3,13 @@
 Run `npm ci && npm run build`. In Chrome, open `chrome://extensions`, enable Developer
 mode, choose **Load unpacked** and select `dist/extension`. The development build uses
 `http://127.0.0.1:8080/api/v1`. Start the API before requesting schedules or grades.
-Use `VITE_API_BASE=https://your-host.example/api/v1 npm run build` for an HTTPS host.
-The same setting controls the bundle and its host permission, which covers only that origin.
+Use `VITE_API_BASE=https://your-host.example/api/v1 npm run build` for an HTTPS host, or
+the loopback form `VITE_API_BASE=http://127.0.0.1:8081/api/v1 npm run build` for a local
+API on another port. Plain HTTP is accepted only for `127.0.0.1`, so `localhost` is
+refused. The value must be the origin followed by exactly `/api/v1`, written as the browser
+normalizes it: a lowercase host, no default port, and no credentials, trailing slash, `?` or
+`#`, even an empty one. The same setting controls the bundle and its host permission, which
+covers only that origin.
 
 1. Open [Public Class Search](https://my.unt.edu/psc/ps/EMPLOYEE/SA/c/NUI_FRAMEWORK.PT_LANDINGPAGE.GBL)
    from the popup. Choose **Search for Classes**, a term, and a course such as CSCE 1030.
@@ -42,17 +47,24 @@ pattern repeated in another room or date range on the same campus is one meeting
 each room and spans each range.
 
 Each meeting keeps the date range the grid shows, such as 01/11/2027 - 03/05/2027 for a
-first eight-week session. A component without its own date field takes the row's date
-field when the row shows a single range. A field with one range per meeting pattern pairs
-them in order. Dates that cannot be read, or a range without the meeting's weekday, are
-left unknown. The planner shows a meeting's dates wherever its times appear unless they
-match the term's dates. A captured term runs from the earliest to the latest captured
-meeting date once every timed meeting has dates. Its calendar export then repeats each
-meeting through its own dates; until then, captured schedules export text only. Schedules
-use each meeting's dates, so sessions in different parts of the term can meet at the same
-time, and a meeting with unknown dates counts as meeting all term. Check short sessions,
-online requirements, campus changes and seat counts in the official listing. The adapter
-is not verified on authenticated pages.
+first eight-week session. A component with no dates of its own borrows the row's dates
+when all the date fields agree. A shared component's own dates take precedence. Conflicting
+borrowed dates leave it undated. Differences in section number, times, rooms or the
+component's own dates prevent saving the course. Conflicting seat counts, instructors,
+status or mode leave the disputed fields unknown.
+
+One range per meeting pattern pairs them in order. An unreadable date or range without
+the meeting's weekday leaves the meeting undated. Meetings held in different parts of the
+term can share a time slot. A meeting with unknown dates counts as meeting all term.
+The planner shows dates alongside times when they differ from the term. For saved
+listings, the term runs from the earliest to the latest meeting date when all timed
+meetings have dates.
+
+Calendar export depends on the chosen schedule. Every timed meeting needs its own dates
+or the term's. Otherwise the registration list offers text export only. Refresh listings
+saved before date support by saving them again from myUNT. Check short sessions, online
+requirements, campus changes and seat counts in the official listing. The adapter has
+only been verified on signed-out public pages.
 
 ### Building directory
 
@@ -86,12 +98,20 @@ The extension uses local storage and host access for one configured API origin. 
 neither browser history nor cookies. Content scripts are limited to the two search paths,
 run in the top frame, and observe page changes without driving native controls. Only an
 explicit save stores visible academic fields. Changing filters and saving again replaces
-that course's snapshot. The extension stores up to 120 options and 150 sections per
-listing. Every field of a listing is checked for type and range before it is stored and
-again when it is read, and a malformed stored entry is skipped. The injected controls act
-only on clicks the browser marks as user input, so page scripts cannot save, open the
-planner or reveal grade and saved details through them. Without the API, you can still
-save listings and use myUNT.
+that course's snapshot. The extension stores up to 120 options, 150 sections and 200,000
+characters of JSON per listing. Every field of a listing is checked for type and range
+before it is stored and again when it is read, and a malformed stored entry is skipped.
+Stored text refuses control characters, U+0000 to U+001F and U+007F to U+009F. The adapter
+reads them as spaces, except line breaks, which separate the entries of a field such as its
+rooms, instructors, meeting patterns and date ranges. Without the API, you can still save
+listings and use myUNT.
+
+The controls live in a closed shadow root under a randomly named host. They respond
+only to trusted input events and stop those events from bubbling up to myUNT. The page
+can still observe focus, pointer movement, keystrokes during event capture and changes
+in panel size. It can also hide or move the host. The panel text is unselectable. Browser
+find can still match displayed phrases, so the saved-listing date and prior save state
+are rendered as generated content. A save on the current page shows a visible confirmation.
 
 A history request sends a public course code. For a captured schedule the browser replaces
 course and section identifiers with request-local ordinals. The solver receives meeting
@@ -108,6 +128,13 @@ Uninstalling clears the extension's local data.
 
 Run `npm run build && npm run test:e2e` with the API and demo available. Tests load the
 MV3 distribution in a disposable Chromium profile against sanitized public structures.
-Run `LIVE_MYUNT=1 npm run test:e2e -- e2e/extension.spec.ts -g signed-out` for a single
-public smoke test. It uses no login. The test depends on the active term and course
-availability. A change in those conditions may require a different public example.
+The tests read the closed shadow roots through the DevTools protocol, taking roles, names,
+descriptions, states and text, including generated content, from the browser's
+accessibility tree, and click with real input events. Run `LIVE_MYUNT=1 npm run test:e2e -- e2e/extension.spec.ts -g signed-out` for a
+single public smoke test. It uses no login and saves CSCE 1030 from the first listed term
+in a disposable profile. It checks that every saved component appears on the grid under
+its section number, that a fully read grid saves every listed component, and that saved
+meeting dates come from the ranges the grid shows. The saved listing has dated meetings
+exactly when the grid shows ranges, and every meeting carries the range when every row
+shows the same one. The test depends on the active term and course availability. A change
+in those conditions may require a different public example.
