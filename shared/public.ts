@@ -19,6 +19,7 @@ export function storageKey(capture: Capture) {
 export const coursePattern = /^[A-Z]{2,8} \d{1,6}[A-Z]?$/
 export const termPattern = /^20\d\d (Spring|Summer|Fall|Winter)$/
 export const unverifiedCampus = 'Campus unverified'
+export const campusNames = ['Denton', 'Discovery Park', 'Frisco', 'Inspire Park'] as const
 
 // RegExp.test converts its argument to a string, so ['CSCE 1030'] would pass a bare test.
 const match = (pattern: RegExp, value: unknown) => typeof value === 'string' && pattern.test(value)

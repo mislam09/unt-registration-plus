@@ -10,7 +10,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { api } from '../../shared/api'
-import { filterLocal } from '../../shared/public'
+import { campusNames, filterLocal } from '../../shared/public'
 import type { Course, Filters, Term } from '../../shared/model'
 import { days, timeValue, toMinutes } from './calendar'
 import { creditText } from './credits'
@@ -82,9 +82,9 @@ function FilterDialog({
             Campus
             <input list="campuses" placeholder="Any campus" {...field('campus')} />
             <datalist id="campuses">
-              <option>Denton</option>
-              <option>Discovery Park</option>
-              <option>Frisco</option>
+              {campusNames.map((name) => (
+                <option key={name}>{name}</option>
+              ))}
             </datalist>
           </label>
           <label>

@@ -1,5 +1,7 @@
+import type { campusNames } from '../../shared/public'
+
 // Only codes the public UNT sources in docs/extension.md list. Leave any other code unverified.
-export const campusBuildings: Readonly<Record<string, readonly string[]>> = {
+export const campusBuildings: Readonly<Record<(typeof campusNames)[number], readonly string[]>> = {
   Denton: [
     'ADMN',
     'ART',

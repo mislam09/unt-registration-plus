@@ -38,6 +38,12 @@ test('search, inspect, pin, save, compare and persist a new plan', async ({ page
 })
 test('filters, empty results and recoverable failures', async ({ page }) => {
   await page.getByRole('button', { name: 'Filters' }).click()
+  await expect(page.locator('#campuses option')).toHaveText([
+    'Denton',
+    'Discovery Park',
+    'Frisco',
+    'Inspire Park',
+  ])
   await page.getByLabel('Subject').fill('BIOL')
   await page.getByRole('button', { name: 'Apply filters' }).click()
   await expect(page.locator('.course-row')).toHaveCount(1)

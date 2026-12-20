@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildingCampus, campusBuildings } from './buildings'
 import { meetings } from './parser'
-import { unverifiedCampus } from '../../shared/public'
+import { campusNames, unverifiedCampus } from '../../shared/public'
 
 const campus = (room: string) => meetings('Monday 10:00AM to 10:50AM', room)[0].campus
 
@@ -35,6 +35,10 @@ describe('building directory', () => {
     ]
     for (const room of rooms) expect(campus(room)).toBe(unverifiedCampus)
     expect(campus('UNT Internet Course')).toBeNull()
+  })
+
+  it('suggests every campus it assigns', () => {
+    expect(Object.keys(campusBuildings)).toEqual([...campusNames])
   })
 
   it('lists each code once', () => {
