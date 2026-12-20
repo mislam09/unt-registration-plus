@@ -300,38 +300,40 @@ export function CourseDrawer({
                       ? ' · ' + (knownMode(s) || 'Instruction mode unconfirmed')
                       : ''}
                   </div>
-                  <div className="fact">
+                  <div className="fact people">
                     <UsersRound />
-                    {!synthetic && s.instructors.length
-                      ? s.instructors.map((i, n) => (
-                          <span key={i.id} className="instructor">
-                            <a
-                              href={
-                                'https://www.ratemyprofessors.com/search/professors?q=' +
-                                encodeURIComponent(i.name + ' University of North Texas')
-                              }
-                              target="_blank"
-                              rel="noreferrer"
-                            >
-                              {i.name}
-                              <ExternalLink />
-                            </a>
-                            {matches[n].length > 0 && (
-                              <button
-                                className="text"
-                                aria-describedby={note}
-                                onClick={() => {
-                                  setFocus(matches[n])
-                                  setGrades(true)
-                                }}
+                    <span className="instructors">
+                      {!synthetic && s.instructors.length
+                        ? s.instructors.map((i, n) => (
+                            <span key={i.id} className="instructor">
+                              <a
+                                href={
+                                  'https://www.ratemyprofessors.com/search/professors?q=' +
+                                  encodeURIComponent(i.name + ' University of North Texas')
+                                }
+                                target="_blank"
+                                rel="noreferrer"
                               >
-                                Grade history under this name
-                                <span className="visually-hidden">({i.name})</span>
-                              </button>
-                            )}
-                          </span>
-                        ))
-                      : instructorNames(s)}
+                                {i.name}
+                                <ExternalLink />
+                              </a>
+                              {matches[n].length > 0 && (
+                                <button
+                                  className="text"
+                                  aria-describedby={note}
+                                  onClick={() => {
+                                    setFocus(matches[n])
+                                    setGrades(true)
+                                  }}
+                                >
+                                  Grade history under this name
+                                  <span className="visually-hidden">({i.name})</span>
+                                </button>
+                              )}
+                            </span>
+                          ))
+                        : instructorNames(s)}
+                    </span>
                   </div>
                   {matches.some((labels) => labels.length > 0) && (
                     <small id={note}>

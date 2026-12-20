@@ -1096,6 +1096,21 @@ dialog.drawer {
   width: 14px;
   height: 14px;
 }
+/* The names wrap beside the icon, which stays level with the first line. */
+.people {
+  align-items: flex-start;
+}
+.people > svg {
+  margin-top: calc((1lh - 14px) / 2);
+}
+.instructors {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
 .instructor {
   display: inline-flex;
   flex-wrap: wrap;

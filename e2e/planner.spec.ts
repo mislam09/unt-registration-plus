@@ -943,6 +943,16 @@ test('offers grade history recorded under an identical instructor name in real t
   await expect(link('004')).toHaveCount(0)
   await expect(row('004')).not.toContainText(note)
   await audit(page)
+  // At the narrowest width the instructors icon stays on the line of the first name it labels.
+  await page.setViewportSize({ width: 320, height: 844 })
+  for (const number of ['001', '002', '005']) {
+    const facts = row(number).locator('.fact').nth(1)
+    const icon = (await facts.locator(':scope > svg').boundingBox())!
+    const name = (await facts.getByRole('link').first().boundingBox())!
+    const middle = icon.y + icon.height / 2
+    expect([middle > name.y, middle < name.y + name.height]).toEqual([true, true])
+  }
+  await page.setViewportSize({ width: 1366, height: 844 })
 
   const semester = dialog.getByLabel('Semester')
   const instructor = dialog.getByLabel('Historical instructor')
