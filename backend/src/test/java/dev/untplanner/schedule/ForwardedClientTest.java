@@ -44,4 +44,15 @@ class ForwardedClientTest {
             assertThat(preview(client, "198.51.100.8").statusCode()).isEqualTo(200);
         }
     }
+
+    @Test
+    void addressesInOneIpv6NetworkShareALimit() throws Exception {
+        try (var client = HttpClient.newHttpClient()) {
+            int admitted = 0;
+            while (preview(client, "2001:db8:5:6::" + Integer.toHexString(admitted + 1)).statusCode() == 200
+                    && admitted < 200) admitted++;
+            assertThat(admitted).isGreaterThanOrEqualTo(30).isLessThan(200);
+            assertThat(preview(client, "2001:db8:5:7::1").statusCode()).isEqualTo(200);
+        }
+    }
 }

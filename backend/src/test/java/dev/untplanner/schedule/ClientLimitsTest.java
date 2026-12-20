@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.ErrorResponseException;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -63,8 +64,39 @@ class ClientLimitsTest {
     }
 
     @Test
+    void forgettingABucketKeepsItsRequestsInFlight() {
+        var limits = new ClientLimits(10, 1, 2, 1, () -> 0);
+        assertThat(limits.acquire("a")).isZero();
+        assertThat(limits.acquire("a")).isZero();
+        assertThat(limits.acquire("b")).isZero();
+        assertThat(limits.acquire("a")).isEqualTo(1);
+        limits.release("a");
+        assertThat(limits.acquire("a")).isZero();
+        assertThat(limits.acquire("a")).isEqualTo(1);
+        limits.release("a");
+        limits.release("a");
+        limits.release("a");
+        assertThat(limits.acquire("a")).isZero();
+        assertThat(limits.acquire("a")).isZero();
+        assertThat(limits.acquire("a")).isEqualTo(1);
+    }
+
+    @Test
+    void groupsIpv6ClientsByNetwork() {
+        assertThat(ClientLimits.key("2001:db8:a:b:1:2:3:4")).isEqualTo("20010db8000a000b/64")
+                .isEqualTo(ClientLimits.key("2001:DB8:A:B::FFFF"));
+        assertThat(ClientLimits.key("2001:db8:a:c::1")).isEqualTo("20010db8000a000c/64");
+        assertThat(ClientLimits.key("0:0:0:0:0:0:0:1")).isEqualTo("0000000000000000/64");
+        assertThat(ClientLimits.key("::ffff:198.51.100.7")).isEqualTo("198.51.100.7");
+        assertThat(ClientLimits.key("198.51.100.7")).isEqualTo("198.51.100.7");
+        for (String other : List.of("fe80::1%en0", "2001:db8::g", "1:2:3", "", "a")) {
+            assertThat(ClientLimits.key(other)).isEqualTo(other);
+        }
+    }
+
+    @Test
     void oneClientCannotHoldEverySolverSlot() throws Exception {
-        var controller = new ScheduleController(null);
+        var controller = new ScheduleController(null, 30, Duration.ofMillis(250), 2, 4096);
         var release = new CountDownLatch(1);
         var started = new CountDownLatch(4);
         Supplier<List<Course>> slow = () -> {
@@ -78,10 +110,10 @@ class ClientLimitsTest {
         };
         var pool = Executors.newFixedThreadPool(4);
         try {
-            var running = List.of("a","a","b","c").stream()
+            var running = List.of("2001:db8:0:1::a","2001:db8:0:1::b","b","c").stream()
                     .map(client -> pool.submit(() -> controller.schedule(client,slow,1,defaults(),1))).toList();
             assertThat(started.await(10, SECONDS)).isTrue();
-            assertBusy(() -> controller.schedule("a",slow,1,defaults(),1),"this address");
+            assertBusy(() -> controller.schedule("2001:db8:0:1:ffff::c",slow,1,defaults(),1),"this address");
             assertBusy(() -> controller.schedule("d",slow,1,defaults(),1),"Scheduling is busy");
             release.countDown();
             for (Future<Scheduler.Result> result : running) assertThat(result.get(10, SECONDS).plans()).hasSize(1);
@@ -92,10 +124,14 @@ class ClientLimitsTest {
         }
     }
 
-    private static void assertBusy(Runnable call, String detail) {
+    static void assertBusy(Runnable call, String detail) {
+        assertBusy(call,detail,1);
+    }
+
+    static void assertBusy(Runnable call, String detail, long seconds) {
         assertThatThrownBy(call::run).isInstanceOfSatisfying(ErrorResponseException.class, error -> {
             assertThat(error.getStatusCode().value()).isEqualTo(429);
-            assertThat(error.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo("1");
+            assertThat(error.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo(String.valueOf(seconds));
             assertThat(error.getBody().getDetail()).contains(detail);
         });
     }

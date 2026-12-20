@@ -5,16 +5,17 @@ import dev.untplanner.catalog.Course;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.ErrorResponseException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
 import java.util.concurrent.Semaphore;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 @RestController
@@ -22,12 +23,14 @@ import java.util.function.Supplier;
 class ScheduleController {
     private final Catalog catalog;
     private final Semaphore slots = new Semaphore(4);
-    // Behind a private-network proxy, Tomcat's RemoteIpValve takes the address from X-Forwarded-For.
-    private final ClientLimits clients = new ClientLimits(30, TimeUnit.MILLISECONDS.toNanos(250), 2, 4096,
-            System::nanoTime);
+    private final ClientLimits clients;
 
-    ScheduleController(Catalog catalog) {
+    ScheduleController(Catalog catalog, @Value("${planner.schedule.client-burst:30}") int burst,
+                       @Value("${planner.schedule.client-interval:250ms}") Duration interval,
+                       @Value("${planner.schedule.client-concurrency:2}") int concurrent,
+                       @Value("${planner.schedule.tracked-clients:4096}") int tracked) {
         this.catalog = catalog;
+        clients = new ClientLimits(burst, interval.toNanos(), concurrent, tracked, System::nanoTime);
     }
 
     record Request(@NotBlank @Size(max=64) String term,
@@ -49,8 +52,10 @@ class ScheduleController {
                 preview.preferences(), preview.limit());
     }
 
-    Scheduler.Result schedule(String client, Supplier<List<Course>> load, int count, Preferences prefs,
+    /** Behind a private-network proxy, Tomcat's RemoteIpValve takes the address from X-Forwarded-For. */
+    Scheduler.Result schedule(String address, Supplier<List<Course>> load, int count, Preferences prefs,
                               int limit) {
+        String client = ClientLimits.key(address);
         long wait = clients.acquire(client);
         if (wait > 0) throw busy("Too many schedule requests from this address. Try again shortly.", wait);
         try {
