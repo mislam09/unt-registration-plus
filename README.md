@@ -247,8 +247,9 @@ catalog, historical grades and listings that students save from public myUNT pag
   pages: `e2e/extension.spec.ts` in `npm run test:e2e` after `npm run build`. Unit tests in
   `npm test` cover the parser, messages and the preview payload.
 - **Deployment configuration.** TLS-only PostgreSQL, least-privilege database roles,
-  HTTPS through Caddy, imports with the deployed settings and rollback to an earlier
-  revision, rehearsed on one machine: `infrastructure/aws/verify-local.sh`.
+  HTTPS through Caddy, imports with the deployed settings, and redeploying the revision
+  just built through `--revision`, the rollback command, without rebuilding.
+  `infrastructure/aws/verify-local.sh` rehearses these on one machine.
 - **Performance.** The solver, import and HTTP measurements in
   [benchmarks](benchmarks/README.md) come from `SchedulerComparisonTest` with a report path
   and `./benchmarks/run.sh`.
@@ -260,8 +261,6 @@ catalog, historical grades and listings that students save from public myUNT pag
   synthetic demo term. Real sections reach the planner only as listings students save.
 - **Spring 2019 grades.** The upstream Spring 2019 entries match Fall 2018 once the term
   is dropped, so they stay excluded until they are independently verified.
-- **Fall 2025 grades.** Another project reports a Fall 2025 grade dataset, but permission
-  to reuse it is not confirmed, so it is not imported.
 - **AWS deployment.** Creating the resources needs an AWS account and approval of their
   cost.
 - **Signed-in myUNT pages.** The extension is verified only on public, signed-out pages.
@@ -287,17 +286,8 @@ catalog, historical grades and listings that students save from public myUNT pag
 
 ### Planned
 
-In progress and not yet verified:
-
 - Date-aware schedule generation, so that meetings conflict only when their dates overlap.
-- Planner interface refinements from an accessibility and usability review.
-- Extension hardening.
 - A campus building directory, so that more rooms in saved listings map to a campus.
-- Deployment hardening.
-- Dependency updates.
-
-Later:
-
 - Optional courses, so that a schedule need not include every requested course.
 - Grade history that follows a course across renumbering.
 
