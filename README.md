@@ -298,4 +298,5 @@ catalog, historical grades and listings that students save from public myUNT pag
 - [Privacy](docs/privacy.md): what the planner, extension and API store, send and log.
 - [API reference](docs/api.md), [course and grade data](docs/data.md),
   [extension guide](docs/extension.md) and [deployment](docs/deployment.md).
+- [Dependency maintenance](docs/maintenance.md): pinned versions, advisory checks and updates.
 - [Benchmarks](benchmarks/README.md): reproducible measurements.

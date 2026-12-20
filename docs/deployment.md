@@ -102,8 +102,12 @@ docker buildx build --platform linux/arm64,linux/amd64 -f ingestion/Dockerfile \
 - Containers run read-only without Linux capabilities, except `NET_BIND_SERVICE` for Caddy.
   The application user cannot write to the database, and `planner_app` has a 5 s statement timeout.
 - Backups come from RDS automated backups. Take a manual snapshot before migrations.
-- Security updates for the host install through `unattended-upgrades`. Rebuild images
-  periodically to pick up base image fixes.
+- Security updates for the host install through `unattended-upgrades`. The images build from
+  base images pinned by digest, so rebuilding alone picks up no fixes. At least monthly and
+  after each Java or Python patch release, refresh the digests as described in
+  [dependency maintenance](maintenance.md#updating-pins), commit, and run `deploy.sh`.
+  Deployments that build or pull the application images also pull the current Caddy 2.11
+  image.
 
 ## Local rehearsal
 

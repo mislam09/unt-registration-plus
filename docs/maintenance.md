@@ -2,15 +2,17 @@
 
 ## Policy
 
-Dependencies are pinned to exact versions, most of them with checksums.
+Libraries, build tools and container base images are pinned to exact versions, most of them
+with checksums. The PostgreSQL and Caddy service images follow a release tag instead.
 
-| Dependency            | Where it is pinned                                                                                                                              |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Java libraries        | The Spring Boot parent in [backend/pom.xml](../backend/pom.xml) manages the versions. Properties in the same file override some of them.        |
-| Maven                 | Version and SHA-256 in [maven-wrapper.properties](../backend/.mvn/wrapper/maven-wrapper.properties).                                            |
-| npm packages          | Exact versions in `package.json`, and resolved versions with integrity hashes in `package-lock.json`. Install with `npm ci`.                    |
-| Python packages       | Exact versions with the SHA-256 of every file PyPI publishes for them in `ingestion/requirements-runtime.txt` and `ingestion/requirements.txt`. |
-| Container base images | Tag and digest in [Dockerfile](../Dockerfile), including its syntax image, and in [ingestion/Dockerfile](../ingestion/Dockerfile).              |
+| Dependency            | Where it is pinned                                                                                                                                                                                                                |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Java libraries        | The Spring Boot parent in [backend/pom.xml](../backend/pom.xml) manages the versions. Properties in the same file override some of them.                                                                                          |
+| Maven                 | Version and SHA-256 in [maven-wrapper.properties](../backend/.mvn/wrapper/maven-wrapper.properties).                                                                                                                              |
+| npm packages          | Exact versions in `package.json`, and resolved versions with integrity hashes in `package-lock.json`. Install with `npm ci`.                                                                                                      |
+| Python packages       | Exact versions with the SHA-256 of every file PyPI publishes for them in `ingestion/requirements-runtime.txt` and `ingestion/requirements.txt`.                                                                                   |
+| Container base images | Tag and digest in [Dockerfile](../Dockerfile), including its syntax image, and in [ingestion/Dockerfile](../ingestion/Dockerfile).                                                                                                |
+| Service images        | Tag only: `postgres:17-alpine` in [compose.yaml](../compose.yaml) and [verify-local.sh](../infrastructure/aws/verify-local.sh), and `caddy:2.11-alpine` in [infrastructure/aws/compose.yaml](../infrastructure/aws/compose.yaml). |
 
 Take security fixes as patch releases of the line already in use. When the Spring Boot parent
 manages a library version with a published advisory and no Spring Boot release on the current
@@ -63,11 +65,11 @@ library.
 Spring Framework 6.2.19, which Spring Boot 3.5.16 manages, is the last open-source 6.2
 release. The application does not use the features these advisories affect.
 
-| Advisory                       | Affected feature                                                        | Use in this application                                                                                          |
-| ------------------------------ | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| CVE-2026-59281 (spring-web)    | HTML views that render binding errors through `Errors.getFieldErrors()` | None. No template engine or JSP support is on the classpath, and validation errors return fixed problem details. |
-| CVE-2026-47890 (spring-webmvc) | Server-Sent Events that render view fragments                           | None. No `SseEmitter`, fragment rendering or `text/event-stream` responses.                                      |
-| CVE-2026-47884 (spring-webmvc) | `XsltView`                                                              | None. No XSLT view is configured, and the planner is served as static resources.                                 |
+| Advisory                                            | Affected feature                                                        | Use in this application                                                                                          |
+| --------------------------------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| GHSA-549f-4rpc-3rw9, CVE-2026-59281 (spring-web)    | HTML views that render binding errors through `Errors.getFieldErrors()` | None. No template engine or JSP support is on the classpath, and validation errors return fixed problem details. |
+| GHSA-j9f9-w8pj-32f8, CVE-2026-47890 (spring-webmvc) | Server-Sent Events that render view fragments                           | None. No `SseEmitter`, fragment rendering or `text/event-stream` responses.                                      |
+| GHSA-pc63-qcmh-9cmg, CVE-2026-47884 (spring-webmvc) | `XsltView`                                                              | None. No XSLT view is configured, and the planner is served as static resources.                                 |
 
 Recheck this table when adding a controller that renders views or streams events.
 
@@ -79,7 +81,15 @@ tests.
 For a base image, `docker buildx imagetools inspect IMAGE:TAG` prints the tag's current digest
 on its `Digest:` line. Replace the digest after the tag in the `FROM` or `# syntax` line, then
 run `docker compose build app ingest`. A newer digest of the same tag usually carries the
-distribution's security updates.
+distribution's security updates. Builds always use the pinned digests, so the images receive
+those updates only through this refresh. Refresh every base image at least monthly and after
+each Java or Python patch release, then deploy as described under
+[updates and rollback](deployment.md#updates-and-rollback).
+
+The service images change when Docker pulls their tag again. `deploy.sh` pulls the Caddy image
+whenever it builds or pulls the application images, so the public proxy moves to the newest
+2.11 release on those deployments. Docker keeps using a pulled PostgreSQL image until the tag
+is pulled again, for example with `docker compose pull db`.
 
 For Python packages, edit the `name==version` pins, then regenerate the hashes from the PyPI
 JSON API by running this from the repository root. It keeps environment markers, comments
