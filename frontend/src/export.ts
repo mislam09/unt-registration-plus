@@ -51,12 +51,12 @@ export function calendarFile(items: Choice[], term: Term) {
     'END:STANDARD',
     'END:VTIMEZONE',
   ]
-  const start = Date.parse(term.starts)
   const stamp = localDate(Date.now()) + 'Z'
   for (const { course, section } of items)
     for (const m of section.meetings) {
+      const start = Date.parse(m.starts || term.starts)
       const first = start + ((m.day - new Date(start).getUTCDay() + 7) % 7) * 86400000
-      const count = Math.floor((Date.parse(term.ends) - first) / 604800000) + 1
+      const count = Math.floor((Date.parse(m.ends || term.ends) - first) / 604800000) + 1
       if (count < 1) continue
       const prefix = term.kind === 'synthetic' ? '[Demo] ' : ''
       lines.push(
@@ -78,7 +78,7 @@ export function classList(items: Choice[], term: Term) {
   return [
     term.label + ' · ' + term.source,
     ...items.map(({ course: c, section: s }) =>
-      [c.code, s.component, s.number, '#' + s.classNumber, times(s)].join(' · '),
+      [c.code, s.component, s.number, '#' + s.classNumber, times(s, term)].join(' · '),
     ),
   ].join('\n')
 }

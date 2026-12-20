@@ -5,7 +5,7 @@ import { duration } from './calendar'
 import type { Choice } from './calendar'
 import { calendarFile, classList, saveFile } from './export'
 import { Modal } from './ui'
-import { StatusFlag } from './Week'
+import { SessionDates, StatusFlag } from './Week'
 
 export function Compare({
   plans,
@@ -13,12 +13,14 @@ export function Compare({
   close,
   select,
   courses,
+  term,
 }: {
   plans: Plan[]
   index: number
   close: () => void
   select: (n: number) => void
   courses: Course[]
+  term: Term
 }) {
   const [option, setOption] = useState(index)
   const plan = plans[option]
@@ -78,7 +80,8 @@ export function Compare({
                 .map((s, i) => (
                   <span key={s.classNumber}>
                     {i > 0 && ' + '}
-                    {s.component} {s.number} <StatusFlag section={s} />
+                    {s.component} {s.number} <SessionDates section={s} term={term} />
+                    <StatusFlag section={s} />
                   </span>
                 ))}
             </span>
@@ -138,7 +141,9 @@ export function Registration({
         {items.map(({ course: c, section: s }) => (
           <div key={s.classNumber} className="compare-line">
             <span>
-              <strong>{c.code}</strong> · {s.component} {s.number} <StatusFlag section={s} />
+              <strong>{c.code}</strong> · {s.component} {s.number}{' '}
+              <SessionDates section={s} term={term} />
+              <StatusFlag section={s} />
             </span>
             <b>#{s.classNumber}</b>
           </div>
@@ -155,7 +160,7 @@ export function Registration({
             <Download />
             Course list
           </button>
-          {items.some((i) => i.section.meetings.length > 0) && term.kind !== 'public' && (
+          {items.some((i) => i.section.meetings.length > 0) && term.starts && term.ends && (
             <button
               className="secondary"
               onClick={() => saveFile('schedule.ics', 'text/calendar', calendarFile(items, term))}
@@ -168,10 +173,10 @@ export function Registration({
         <p role="status" className={message ? '' : 'visually-hidden'}>
           {message && message + ' ' + numbers}
         </p>
-        {term.kind !== 'public' && (
+        {term.starts && term.ends && (
           <p className="muted">
-            Calendar exports repeat timed meetings through the term in Central Time. Check holidays, exam
-            changes and short sessions separately.
+            Calendar exports repeat timed meetings weekly between their dates in Central Time. Check
+            holidays and exam changes separately.
           </p>
         )}
       </div>

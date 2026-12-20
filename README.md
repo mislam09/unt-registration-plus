@@ -116,6 +116,10 @@ Open [the planner](http://127.0.0.1:5173). The demo starts with a four-course ex
 Select **Start empty** to build a new plan. Add courses, inspect compatible sections and
 pin or exclude individual classes. The planner generates up to five ranked schedules as
 you edit. Compare alternatives and export the registration list from the selected option.
+Meetings that run for only part of the term, such as eight-week sessions, show their dates
+in the calendar, list, course details, comparison and registration list. Calendar exports
+repeat each meeting through its own dates. Schedule generation still treats every meeting
+as weekly for the whole term.
 
 Run `npm test` for unit tests, `npm run build` for a type-checked production bundle
 in `dist/web`, and `npm run test:e2e` for the Chromium suite. The latter starts Vite if

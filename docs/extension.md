@@ -38,11 +38,21 @@ schedules. NTDP rooms are Discovery Park, FRLD is Frisco, and GAB, BLB, LANG, WH
 LIFE, PHYS, AUD and EESAT are Denton. Other in-person rooms show “Campus unverified”. The
 travel buffer applies only between two different listed campuses, so unverified, online
 and TBA rooms receive none. Check the time between an unverified building and your other
-classes yourself. A pattern repeated in another room on the same campus is one meeting
-that lists each room. Meetings are conservatively treated as weekly for the entire term.
-Check short sessions, online requirements, campus changes and seat counts in the official
-listing. Captured schedules export text only because the grid does not reliably establish
-semester bounds. The adapter is not verified on authenticated pages.
+classes yourself. A pattern repeated in another room or date range on the same campus is
+one meeting that lists each room and spans each range.
+
+Each meeting keeps the date range the grid shows, such as 01/11/2027 - 03/05/2027 for a
+first eight-week session. A component without its own date field takes the row's date
+field when the row shows a single range. A field with one range per meeting pattern pairs
+them in order. Dates that cannot be read, or a range without the meeting's weekday, are
+left unknown. The planner shows a meeting's dates wherever its times appear unless they
+match the term's dates. A captured term runs from the earliest to the latest captured
+meeting date once every timed meeting has dates. Its calendar export then repeats each
+meeting through its own dates; until then, captured schedules export text only. Schedule
+generation still treats every meeting as weekly for the entire term, so sessions in
+different parts of the term that meet at the same time are reported as conflicts. Check
+short sessions, online requirements, campus changes and seat counts in the official
+listing. The adapter is not verified on authenticated pages.
 
 ## Data handling
 
@@ -60,10 +70,10 @@ save listings and use myUNT.
 A history request sends a public course code. For a captured schedule the browser replaces
 course and section identifiers with request-local ordinals. The solver receives meeting
 intervals, anonymous campus groups, open and preference flags, compatibility and user
-constraints. Instructor names, rooms, term, titles and class numbers stay local. The web
-catalog instead uses server-side offering codes. External instructor links open only on
-request. Removing a listing in the popup and clearing its term in the planner are separate
-actions. Uninstalling clears the extension's local data.
+constraints. Instructor names, rooms, meeting dates, term, titles and class numbers stay
+local. The web catalog instead uses server-side offering codes. External instructor links
+open only on request. Removing a listing in the popup and clearing its term in the planner
+are separate actions. Uninstalling clears the extension's local data.
 
 ## Verification
 

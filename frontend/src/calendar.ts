@@ -1,4 +1,4 @@
-import type { Block, Course, Meeting, Plan, Section } from '../../shared/model'
+import type { Block, Course, Meeting, Plan, Section, Term } from '../../shared/model'
 
 export const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 export function clock(minutes: number, short = false) {
@@ -11,6 +11,17 @@ export function clock(minutes: number, short = false) {
 }
 export function range(b: Pick<Block, 'start' | 'end'>) {
   return clock(b.start).replace(clock(b.end).slice(-3), '') + '–' + clock(b.end)
+}
+const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const shortDate = (iso: string) => months[+iso.slice(5, 7) - 1] + ' ' + +iso.slice(8, 10)
+/** A meeting's own dates, such as "Jan 11 – Mar 5", or '' when it spans the whole term. */
+export function partialDates(m: Pick<Meeting, 'starts' | 'ends'>, term: Pick<Term, 'starts' | 'ends'>) {
+  if (!m.starts || !m.ends || (m.starts === term.starts && m.ends === term.ends)) return ''
+  return shortDate(m.starts) + ' – ' + shortDate(m.ends)
+}
+/** The distinct partial-term ranges of a section's meetings. */
+export function sectionDates(s: Section, term: Pick<Term, 'starts' | 'ends'>) {
+  return [...new Set(s.meetings.map((m) => partialDates(m, term)).filter(Boolean))].join(', ')
 }
 export function duration(minutes: number) {
   const hrs = Math.floor(minutes / 60),

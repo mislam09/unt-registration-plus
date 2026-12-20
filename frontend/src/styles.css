@@ -809,6 +809,10 @@ button.event:hover:not(:disabled) {
 .event-box .flag {
   font-size: 10.5px;
 }
+/* Dates wrap rather than truncate when overlapping meetings share a column. */
+.event-box .event-dates {
+  white-space: normal;
+}
 .event-room {
   display: flex;
   align-items: center;

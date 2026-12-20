@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { clock, layout, place, range } from './calendar'
-import { calendarFile } from './export'
+import { clock, layout, partialDates, place, range, sectionDates } from './calendar'
+import { calendarFile, classList } from './export'
+import { times } from './Week'
 import type { Choice } from './calendar'
-import type { Term } from '../../shared/model'
+import type { Course, Meeting, Section, Term } from '../../shared/model'
 
 describe('weekly positioning', () => {
   it('assigns overlapping meetings separate lanes, then reuses the available width', () => {
@@ -50,5 +51,69 @@ describe('weekly positioning', () => {
     expect(text).toContain('COUNT=2;BYDAY=TU')
     expect(text).toContain('[Demo]')
     expect(text).toContain('LOCATION:A\\, B')
+  })
+})
+
+describe('part-of-term meetings', () => {
+  const term = {
+    id: 'test',
+    kind: 'official',
+    label: 'Spring 2027',
+    source: 'Test catalog',
+    starts: '2027-01-11',
+    ends: '2027-05-07',
+  } as Term
+  const first = { starts: '2027-01-11', ends: '2027-03-05' },
+    second = { starts: '2027-03-08', ends: '2027-05-07' },
+    whole = { starts: null, ends: null }
+  const meeting = (day: number, start: number, end: number, dates: object) =>
+    ({ day, start, end, campus: null, room: null, ...dates }) as Meeting
+  const choice = (code: string, number: string, meetings: Meeting[]) =>
+    ({
+      course: { code } as Course,
+      section: { component: 'Lecture', number, classNumber: number, meetings } as Section,
+      color: 0,
+    }) as Choice
+  const eight = choice('ZZ 1010', '081', [meeting(2, 600, 710, first), meeting(4, 600, 710, first)])
+  const later = choice('ZZ 1020', '082', [meeting(2, 630, 710, second), meeting(4, 780, 830, second)])
+  const full = choice('ZZ 1030', '001', [meeting(5, 540, 590, whole)])
+
+  it('shows dates only for meetings that do not span the term', () => {
+    expect(partialDates(whole, term)).toBe('')
+    expect(partialDates({} as Meeting, term)).toBe('')
+    expect(partialDates({ starts: term.starts, ends: term.ends }, term)).toBe('')
+    expect(partialDates(first, term)).toBe('Jan 11 – Mar 5')
+    expect(partialDates({ starts: '2027-01-11', ends: '2027-05-07' }, { starts: '', ends: '' })).toBe(
+      'Jan 11 – May 7',
+    )
+    expect(times(eight.section, term)).toBe('Tue / Thu · 10:00–11:50 AM · Jan 11 – Mar 5')
+    expect(times(later.section, term)).toBe(
+      'Tue · 10:30–11:50 AM · Mar 8 – May 7 • Thu · 1:00–1:50 PM · Mar 8 – May 7',
+    )
+    expect(times(full.section, term)).toBe('Fri · 9:00–9:50 AM')
+    const mixed = { meetings: [...eight.section.meetings, ...later.section.meetings] } as Section
+    expect(sectionDates(mixed, term)).toBe('Jan 11 – Mar 5, Mar 8 – May 7')
+    expect(sectionDates(full.section, term)).toBe('')
+  })
+  it('places meetings in different parts of the term side by side when their times overlap', () => {
+    const tuesday = layout([eight, later], []).columns[1].events
+    expect(tuesday.map((e) => [e.choice?.course.code, e.lane, e.columns])).toEqual([
+      ['ZZ 1010', 0, 2],
+      ['ZZ 1020', 1, 2],
+    ])
+  })
+  it('exports each meeting through its own dates and lists them in the course list', () => {
+    const text = calendarFile([eight, later, full], term)
+    expect(text).toContain('DTSTART;TZID=America/Chicago:20270112T100000')
+    expect(text).toContain('COUNT=8;BYDAY=TU')
+    expect(text).toContain('DTSTART;TZID=America/Chicago:20270311T130000')
+    expect(text).toContain('COUNT=9;BYDAY=TH')
+    expect(text).toContain('DTSTART;TZID=America/Chicago:20270115T090000')
+    expect(text).toContain('COUNT=17;BYDAY=FR')
+    expect(classList([eight, full], term).split('\n')).toEqual([
+      'Spring 2027 · Test catalog',
+      'ZZ 1010 · Lecture · 081 · #081 · Tue / Thu · 10:00–11:50 AM · Jan 11 – Mar 5',
+      'ZZ 1030 · Lecture · 001 · #001 · Fri · 9:00–9:50 AM',
+    ])
   })
 })

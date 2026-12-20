@@ -235,6 +235,47 @@ test('reads multi-line fields and seat states in Chromium and discloses unread r
   await expect(planner.locator('.event')).toHaveCount(3)
 })
 
+test('keeps eight-week dates from the listing in the planner and its calendar export', async () => {
+  await fixture(detail, 'class-sessions')
+  await page.getByRole('button', { name: 'Save 3 options' }).click()
+  await expect(page.getByRole('status')).toContainText('Saved on this device')
+  const view = await popup()
+  const { sections } = (await stored(view))['listing:public-2027-Spring:CSCE 1030'].course
+  expect(
+    sections.map((s) => [s.classNumber, ...s.meetings.map((m) => m.starts + ' ' + m.ends)]),
+  ).toEqual([
+    ['92001', '2027-01-11 2027-05-07', '2027-01-11 2027-05-07'],
+    ['92081', '2027-01-11 2027-03-05', '2027-01-11 2027-03-05'],
+    ['92082', '2027-03-08 2027-05-07', '2027-03-08 2027-05-07'],
+  ])
+  await view.close()
+  const opened = context.waitForEvent('page')
+  await page.getByRole('button', { name: 'Open planner' }).click()
+  const planner = await opened
+  await planner.getByRole('button', { name: /Inspect CSCE 1030/ }).click()
+  const dialog = planner.getByRole('dialog')
+  const row = (number: string) => dialog.locator('.section-row', { hasText: 'Section ' + number })
+  await expect(row('081')).toContainText('Tue / Thu · 10:00–11:50 AM · Jan 11 – Mar 5')
+  await expect(row('082')).toContainText('Tue / Thu · 10:00–11:50 AM · Mar 8 – May 7')
+  await expect(row('001')).toContainText('Mon / Wed · 9:00–9:50 AM')
+  await expect(row('001')).not.toContainText(/Jan|May/)
+  await dialog.getByRole('button', { name: 'Pin section 081' }).click()
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(
+    planner.getByRole('button', {
+      name: /^CSCE 1030 · Section 081 · Thursday · 10:00–11:50 AM · Jan 11 – Mar 5 · NTDP B185/,
+    }),
+  ).toContainText('Jan 11 – Mar 5')
+  await planner.getByRole('button', { name: 'Registration list' }).click()
+  const download = planner.waitForEvent('download')
+  await planner.getByRole('dialog').getByRole('button', { name: 'Calendar' }).click()
+  const calendar = await readFile((await (await download).path())!, 'utf8')
+  expect(calendar).toContain('DTSTART;TZID=America/Chicago:20270112T100000')
+  expect(calendar).toContain('RRULE:FREQ=WEEKLY;COUNT=8;BYDAY=TU')
+  expect(calendar).toContain('DTSTART;TZID=America/Chicago:20270114T100000')
+  expect(calendar).toContain('RRULE:FREQ=WEEKLY;COUNT=8;BYDAY=TH')
+})
+
 test('never injects outside the supported page paths', async () => {
   await fixture(directory + 'UNSUPPORTED.GBL', 'class-options')
   await expect(page.locator('tr')).toHaveCount(3)

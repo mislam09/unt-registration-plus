@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Check, ExternalLink, MapPin, Pin, Plus, UsersRound, X } from 'lucide-react'
-import type { Course, History, Plan } from '../../shared/model'
+import type { Course, History, Plan, Term } from '../../shared/model'
 import { api } from '../../shared/api'
 import type { Workspace } from './state'
 import { changeSection, toggleCourse } from './state'
@@ -98,7 +98,7 @@ export function CourseDrawer({
   workspace: ws,
   update,
   plan,
-  synthetic,
+  term,
   returnFocus,
 }: {
   course: Course
@@ -106,10 +106,11 @@ export function CourseDrawer({
   workspace: Workspace
   update: (ws: Workspace) => void
   plan?: Plan
-  synthetic: boolean
+  term: Term
   returnFocus?: () => HTMLElement | null
 }) {
   const [grades, setGrades] = useState(false)
+  const synthetic = term.kind === 'synthetic'
   const saved = ws.codes.includes(c.code)
   const full = !saved && ws.codes.length >= 10
   const selected = plan?.classes[c.code] || []
@@ -204,7 +205,7 @@ export function CourseDrawer({
                       {filtered && c.matches.includes(id) && <span>Search match</span>}
                     </div>
                   )}
-                  <strong>{times(s)}</strong>
+                  <strong>{times(s, term)}</strong>
                   <div className="fact">
                     <MapPin />
                     {locations(s)}

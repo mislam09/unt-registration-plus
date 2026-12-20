@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
+import { readFile } from 'node:fs/promises'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
@@ -302,4 +304,172 @@ test('closing the drawer after pinning from the calendar keeps keyboard focus', 
       focused.id === 'schedule-title' ||
       !!focused.label?.startsWith('HIST 2610 · Lecture ' + other),
   ).toBe(true)
+})
+
+// Two eight-week courses meet at overlapping times on the same days, and one course spans the term.
+async function partialTerm(page: Page) {
+  const term = {
+    id: 'test-2027',
+    label: 'Spring 2027',
+    starts: '2027-01-11',
+    ends: '2027-05-07',
+    source: 'Test catalog',
+    kind: 'official',
+    collected: '2026-12-19',
+  }
+  type Dates = readonly [string | null, string | null]
+  const place = { campus: 'Denton', room: 'GAB 105' }
+  const meeting = (day: number, start: number, end: number, [starts, ends]: Dates) => ({
+    day,
+    start,
+    end,
+    ...place,
+    starts,
+    ends,
+  })
+  const course = (code: string, number: string, meetings: ReturnType<typeof meeting>[]) => ({
+    code,
+    title: 'Test course ' + number,
+    credits: 3,
+    description: '',
+    prerequisites: '',
+    corequisites: '',
+    sections: [
+      {
+        classNumber: '5' + number,
+        number,
+        component: 'Lecture',
+        mode: 'In person',
+        status: 'Open',
+        seats: 5,
+        capacity: 30,
+        timing: 'scheduled',
+        instructors: [{ id: 'test:' + number, name: 'Instructor ' + number }],
+        meetings,
+      },
+    ],
+    options: [['5' + number]],
+    matches: [],
+  })
+  const first: Dates = ['2027-01-11', '2027-03-05'],
+    second: Dates = ['2027-03-08', '2027-05-07']
+  const courses = [
+    course('MATH 1100', '081', [meeting(2, 600, 710, first), meeting(4, 600, 710, first)]),
+    course('ENGL 1310', '082', [meeting(2, 630, 750, second), meeting(4, 630, 750, second)]),
+    course('HIST 2610', '001', [
+      meeting(1, 540, 590, [null, null]),
+      meeting(3, 540, 590, [term.starts, term.ends]),
+    ]),
+  ]
+  const plan = {
+    classes: Object.fromEntries(courses.map((c) => [c.code, [c.sections[0].classNumber]])),
+    penalty: 0,
+    breakdown: { outsideHours: 0, gaps: 0, instructors: 0, days: 0, transfers: 0, longDays: 0 },
+    days: 4,
+    gapMinutes: 0,
+    transfers: 0,
+    longestDay: 150,
+    outsideMinutes: 0,
+  }
+  await page.route('**/api/v1/terms', (route) => route.fulfill({ json: [term] }))
+  await page.route('**/api/v1/courses?*', (route) =>
+    route.fulfill({ json: { items: courses, hasMore: false } }),
+  )
+  await page.route('**/api/v1/courses/batch?*', (route) => route.fulfill({ json: courses }))
+  await page.route('**/api/v1/schedules/generate', (route) =>
+    route.fulfill({ json: { plans: [plan], reasons: [], truncated: false } }),
+  )
+  await page.evaluate(
+    (codes) =>
+      localStorage.setItem(
+        'planner:v1:test-2027',
+        JSON.stringify({
+          codes,
+          option: 0,
+          sample: false,
+          prefs: { pinned: [], excluded: [], blocked: [], preferredInstructors: [] },
+        }),
+      ),
+    courses.map((c) => c.code),
+  )
+  await page.reload()
+}
+test('meetings for part of the term show their dates side by side in each view', async ({ page }) => {
+  await partialTerm(page)
+  const math = page.getByRole('button', {
+    name: 'MATH 1100 · Lecture 081 · Tuesday · 10:00–11:50 AM · Jan 11 – Mar 5 · GAB 105 · Instructor 081',
+  })
+  const english = page.getByRole('button', {
+    name: /^ENGL 1310 · Lecture 082 · Tuesday · 10:30 AM–12:30 PM · Mar 8 – May 7 · /,
+  })
+  await expect(math).toContainText('Jan 11 – Mar 5')
+  await expect(english).toContainText('Mar 8 – May 7')
+  await expect(math).toHaveAttribute('title', /Jan 11 – Mar 5/)
+  const [a, b] = [(await math.boundingBox())!, (await english.boundingBox())!]
+  expect(a.x + a.width).toBeLessThanOrEqual(b.x + 1)
+  expect(b.y).toBeLessThan(a.y + a.height)
+  expect(b.width).toBeCloseTo(a.width, 0)
+  // Each half-width event shows its whole date range rather than truncating it.
+  for (const event of [math, english])
+    expect(
+      await event.locator('.event-dates').evaluate((dates) => {
+        const box = dates.parentElement!.getBoundingClientRect(),
+          own = dates.getBoundingClientRect()
+        return dates.scrollWidth <= dates.clientWidth && own.top >= box.top && own.bottom <= box.bottom
+      }),
+    ).toBe(true)
+  await expect(page.getByRole('button', { name: /^HIST 2610 · Lecture 001 · / })).toHaveCount(2)
+  await expect(page.getByRole('button', { name: /^HIST 2610 .*(Jan|May)/ })).toHaveCount(0)
+  const audit = async () => {
+    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
+    expect(results.violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([])
+  }
+  await audit()
+
+  await page.getByRole('button', { name: 'List', exact: true }).click()
+  const row = (code: string) => page.locator('.agenda-row', { hasText: code })
+  await expect(row('MATH 1100')).toContainText('Tue / Thu · 10:00–11:50 AM · Jan 11 – Mar 5')
+  await expect(row('ENGL 1310')).toContainText('Tue / Thu · 10:30 AM–12:30 PM · Mar 8 – May 7')
+  await expect(row('HIST 2610')).toContainText('Mon / Wed · 9:00–9:50 AM')
+  await expect(row('HIST 2610')).not.toContainText(/Jan|May/)
+  await row('ENGL 1310').click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.locator('.section-row')).toContainText(
+    'Tue / Thu · 10:30 AM–12:30 PM · Mar 8 – May 7',
+  )
+  await audit()
+  await page.keyboard.press('Escape')
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.reload()
+  await expect(row('MATH 1100')).toContainText('Jan 11 – Mar 5')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+})
+test('comparisons, registration lists and exports carry part-of-term dates', async ({ page }) => {
+  await partialTerm(page)
+  const dialog = page.getByRole('dialog')
+  const line = (code: string) => dialog.locator('.compare-line', { hasText: code })
+  await page.getByRole('button', { name: 'Compare schedules' }).click()
+  await expect(line('MATH 1100')).toContainText('Lecture 081 · Jan 11 – Mar 5')
+  await expect(line('HIST 2610')).not.toContainText(/Jan|May/)
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+
+  await page.getByRole('button', { name: 'Registration list' }).click()
+  await expect(line('ENGL 1310')).toContainText('Lecture 082 · Mar 8 – May 7')
+  await expect(line('HIST 2610')).not.toContainText(/Jan|May/)
+  const saved = async (name: string) => {
+    const download = page.waitForEvent('download')
+    await dialog.getByRole('button', { name }).click()
+    return readFile((await (await download).path())!, 'utf8')
+  }
+  const calendar = await saved('Calendar')
+  expect(calendar).toContain('DTSTART;TZID=America/Chicago:20270112T100000')
+  expect(calendar).toContain('RRULE:FREQ=WEEKLY;COUNT=8;BYDAY=TU')
+  expect(calendar).toContain('DTSTART;TZID=America/Chicago:20270309T103000')
+  expect(calendar).toContain('RRULE:FREQ=WEEKLY;COUNT=9;BYDAY=TU')
+  expect(calendar).toContain('DTSTART;TZID=America/Chicago:20270111T090000')
+  expect(calendar).toContain('RRULE:FREQ=WEEKLY;COUNT=17;BYDAY=MO')
+  expect(await saved('Course list')).toContain(
+    'MATH 1100 · Lecture · 081 · #5081 · Tue / Thu · 10:00–11:50 AM · Jan 11 – Mar 5',
+  )
 })

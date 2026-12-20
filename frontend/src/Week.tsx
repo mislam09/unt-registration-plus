@@ -1,13 +1,13 @@
 import { CalendarDays, CircleAlert, Clock3, MapPin } from 'lucide-react'
-import { clock, days, layout, range } from './calendar'
+import { clock, days, layout, partialDates, range, sectionDates } from './calendar'
 import type { Choice } from './calendar'
-import type { Block, Course, Section } from '../../shared/model'
+import type { Block, Course, Section, Term } from '../../shared/model'
 
-export function times(s: Section) {
+export function times(s: Section, term: Term) {
   if (!s.meetings.length) return s.timing === 'async' ? 'Asynchronous' : 'Time unconfirmed'
   const patterns = new Map<string, string[]>()
   for (const m of s.meetings) {
-    const time = range(m)
+    const time = [range(m), partialDates(m, term)].filter(Boolean).join(' · ')
     patterns.set(time, [...(patterns.get(time) ?? []), days[m.day - 1].slice(0, 3)])
   }
   return [...patterns].map(([time, names]) => names.join(' / ') + ' · ' + time).join(' • ')
@@ -37,12 +37,26 @@ export function StatusFlag({ section }: { section: Section }) {
   )
 }
 
+/** The dates of a section that meets for only part of the term. */
+export function SessionDates({ section, term }: { section: Section; term: Term }) {
+  const dates = sectionDates(section, term)
+  return dates ? <span>· {dates} </span> : null
+}
+
 export function seatSummary(s: Section) {
   if (s.seats == null) return s.status
   return s.status + ' · ' + s.seats + (s.capacity != null ? ' of ' + s.capacity : '') + ' seats'
 }
 
-export function Agenda({ items, open }: { items: Choice[]; open: (course: Course) => void }) {
+export function Agenda({
+  items,
+  term,
+  open,
+}: {
+  items: Choice[]
+  term: Term
+  open: (course: Course) => void
+}) {
   return (
     <div className="agenda">
       {items.map(({ course: c, section: s, color }) => (
@@ -56,7 +70,7 @@ export function Agenda({ items, open }: { items: Choice[]; open: (course: Course
             </small>
           </span>
           <span>
-            <strong>{times(s)}</strong>
+            <strong>{times(s, term)}</strong>
             <small>{locations(s)}</small>
           </span>
           <span>{instructorNames(s)}</span>
@@ -68,10 +82,12 @@ export function Agenda({ items, open }: { items: Choice[]; open: (course: Course
 
 export function Week({
   items,
+  term,
   blocked,
   open,
 }: {
   items: Choice[]
+  term: Term
   blocked: Block[]
   open: (c: Course) => void
 }) {
@@ -127,11 +143,16 @@ export function Week({
                       </div>
                     )
                   const { course, section: s, color } = e.choice
+                  const when = e.meeting ? partialDates(e.meeting, term) : ''
+                  // Dates take the place of the time in short events, and push later lines down.
+                  const length = e.end - e.start,
+                    extra = when ? 25 : 0
                   const detail = [
                     course.code,
                     s.component + ' ' + s.number,
                     label,
                     range(e),
+                    when,
                     e.meeting?.room,
                     instructorNames(s),
                     s.status === 'Closed' || s.status === 'Waitlist' ? s.status : '',
@@ -157,14 +178,15 @@ export function Week({
                           )}
                         </strong>
                         <StatusFlag section={s} />
-                        {e.end - e.start >= 45 && <span>{range(e)}</span>}
-                        {e.end - e.start >= 70 && (
+                        {length >= 45 + extra && <span>{range(e)}</span>}
+                        {when && length >= 45 && <span className="event-dates">{when}</span>}
+                        {length >= 70 + extra && (
                           <span className="event-room">
                             <MapPin />
                             {e.meeting?.room || s.mode}
                           </span>
                         )}
-                        {e.end - e.start >= 100 && <span>{instructorNames(s)}</span>}
+                        {length >= 100 + extra && <span>{instructorNames(s)}</span>}
                       </span>
                     </button>
                   )

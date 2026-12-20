@@ -371,9 +371,9 @@ function Planner({
             ) : (
               <div className={'plan-view' + (updating ? ' updating' : '')} aria-busy={updating}>
                 {view === 'week' ? (
-                  <Week items={items} blocked={prefs.blocked} open={setDetail} />
+                  <Week items={items} term={term} blocked={prefs.blocked} open={setDetail} />
                 ) : (
-                  <Agenda items={items} open={setDetail} />
+                  <Agenda items={items} term={term} open={setDetail} />
                 )}
               </div>
             )}
@@ -392,7 +392,7 @@ function Planner({
           workspace={ws}
           update={update}
           plan={plan}
-          synthetic={term.kind === 'synthetic'}
+          term={term}
           returnFocus={() =>
             document.querySelector<HTMLElement>(
               '.course-row[data-course="' + CSS.escape(detail.code) + '"] .course-link',
@@ -409,7 +409,14 @@ function Planner({
         />
       )}
       {dialog === 'compare' && plan && (
-        <Compare plans={plans} courses={courses} index={index} select={setIndex} close={close} />
+        <Compare
+          plans={plans}
+          courses={courses}
+          term={term}
+          index={index}
+          select={setIndex}
+          close={close}
+        />
       )}
       {dialog === 'registration' && <Registration items={items} term={term} close={close} />}
       {dialog === 'reset' && (
