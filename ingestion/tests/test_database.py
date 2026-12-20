@@ -15,14 +15,19 @@ from planner_etl.grades import Release, import_release, import_releases
 @pytest.fixture
 def db():
     name = os.getenv("PLANNER_TEST_DB", "planner_test")
+    setup = (
+        "run scripts/test-db.sh, then ./mvnw verify in backend"
+        if name == "planner_test"
+        else "create and migrate it as the Course data section of README.md describes"
+    )
     try:
         connection = connect(dbname=name)
     except psycopg.OperationalError as error:
         reason = str(error).strip().splitlines()[0]
-        pytest.skip(f"{name} unavailable ({reason}); run scripts/test-db.sh and mvnw verify")
+        pytest.skip(f"{name} unavailable ({reason}); {setup}")
     with connection, connection.transaction(force_rollback=True):
         if connection.execute("SELECT to_regclass('public.distribution')").fetchone() == (None,):
-            pytest.skip(f"{name} has no schema; run ./mvnw verify in backend first")
+            pytest.skip(f"{name} has no schema; {setup}")
         yield connection
 
 

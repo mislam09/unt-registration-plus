@@ -50,15 +50,12 @@ repository root to stop PostgreSQL without removing your data.
 
 ## Course data
 
-The ingestion tests use the `planner_test` database that `./scripts/test-db.sh` creates
-and `./mvnw verify` migrates (see Local development). They run inside rolled-back
+The ingestion database tests use the `planner_test` database that `./scripts/test-db.sh`
+creates and `./mvnw verify` migrates (see Local development). They run inside rolled-back
 transactions and are skipped with a message when that database or its schema is missing.
 The imports write to `planner`, so start the API first to apply migrations. Connection
 settings come from `DATABASE_URL`, or from `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and
-`POSTGRES_PASSWORD`. The tests replace the database name with `PLANNER_TEST_DB`, which
-defaults to `planner_test`. To test against another database, create it, migrate it with
-`./mvnw verify -Dspring.datasource.url=jdbc:postgresql://127.0.0.1:5437/NAME` and set
-`PLANNER_TEST_DB=NAME`. From the repository root, run
+`POSTGRES_PASSWORD`. From the repository root, run
 
 ```sh
 cd ingestion
@@ -68,6 +65,20 @@ python -m pip install -r requirements.txt
 python -m pytest
 python -m planner_etl demo
 ```
+
+The tests replace the database name with `PLANNER_TEST_DB`, which defaults to
+`planner_test`. Another database must be created and migrated before pytest uses it. With
+the Compose database running, run these commands from the repository root, replacing `NAME`.
+The backend tests apply the migrations to that database as they start.
+
+```sh
+docker compose exec -T db createdb -U planner NAME
+cd backend
+./mvnw verify -Dspring.datasource.url=jdbc:postgresql://127.0.0.1:${DB_PORT:-5437}/NAME
+```
+
+Then run `PLANNER_TEST_DB=NAME python -m pytest` from `ingestion` in the activated
+environment.
 
 The demo contains fictional sections, instructors and seat counts. To inspect the complete
 input format, run `python -m planner_etl example`. Check an authorized snapshot with
