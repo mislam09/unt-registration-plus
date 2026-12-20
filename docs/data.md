@@ -39,13 +39,14 @@ discrepancies against total enrollment and groups under five. Excluded sections 
 missing from course totals. Keep withdrawals and incomplete grades in the denominator.
 
 Instructor names are source labels and do not establish identity across terms. `Last,First`
-becomes `First Last` and all-caps or all-lowercase names are title-cased. Within a file,
-names that differ only in case share the first spelling. Team-taught sections repeat the
-full grade listing under each instructor.
-When every copy matches, the section is kept once under a combined label such as
-`Avery Reed; Jordan Lee`, separate from each instructor's own sections. Sections whose
-copies differ are excluded as ambiguous. Grades are matched to the course code recorded
-at the time, so a renumbered course shows no history from its earlier code.
+becomes `First Last`, a suffix such as PhD moves after the name (`Marlowe,PhD,Quentin D`
+becomes `Quentin D Marlowe, PhD`) and all-caps or all-lowercase names are title-cased. Within
+a file, names that differ only in case share the first spelling. Team-taught sections
+repeat the full grade listing under each instructor. When every copy matches, the section
+is kept once under a combined label such as `Avery Reed; Jordan Lee`, separate from each
+instructor's own sections. Sections whose copies differ are excluded as ambiguous. Grades
+are matched to the course code recorded at the time, so a renumbered course shows no
+history from its earlier code.
 
 Counts from importing the pinned files into an empty database:
 

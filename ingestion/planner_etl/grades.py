@@ -15,9 +15,9 @@ from .catalog import PLACEHOLDERS, display_name
 from .database import batch, copy_rows, ensure_courses
 
 log = logging.getLogger(__name__)
-# Hashed into each batch checksum. Bump it when the cohort rules change so that a rerun
-# replaces the distributions built under the earlier rules.
-RULES = "2"
+# Hashed into each batch checksum. Bump it when the cohort or name rules change so that a
+# rerun replaces the distributions built under the earlier rules.
+RULES = "3"
 REVISION = "83dfcbae8a8fd0810584264149ebf99a22f258a7"
 REPOSITORY = "jeffw16/unt-grade-distributions"
 SOURCE = "unt-grade-distributions"

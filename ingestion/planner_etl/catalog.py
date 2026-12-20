@@ -30,9 +30,13 @@ PLACEHOLDERS = {"staff", "tba", "tbd", "to be announced"}
 def display_name(value: str) -> str:
     if value.isupper() or value.islower():
         value = re.sub(r"\b(?:Ii|Iii|Iv|Phd)\b", lambda m: SUFFIXES[m[0].casefold()], value.title())
-    parts = [" ".join(part.split()) for part in value.split(",")]
-    if len(parts) == 2 and all(parts) and parts[1].replace(".", "").casefold() not in SUFFIXES:
-        return f"{parts[1]} {parts[0]}"
+    last, *rest = [" ".join(part.split()) for part in value.split(",")]
+    suffixes = [part for part in rest if part.replace(".", "").casefold() in SUFFIXES]
+    rest = [part for part in rest if part not in suffixes]
+    if not rest:
+        return ", ".join([last, *suffixes])
+    if len(rest) == 1 and last and rest[0]:
+        return ", ".join([f"{rest[0]} {last}", *suffixes])
     return " ".join(value.split())
 
 
