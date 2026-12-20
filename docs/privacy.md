@@ -44,8 +44,11 @@ sites, cookies or history.
 
 ### What it reads
 
-Its content script runs only in the top frame of two public class search pages under
+Its content script runs only in the top frame of two class search pages under
 `https://my.unt.edu/psc/ps*/EMPLOYEE/SA/c/`: course search results and class options.
+These pages are public, but the script selects them by address alone, so it also runs on
+them while you are signed in to myUNT. It reads the same fields listed below in either case.
+It has been verified only on signed-out pages.
 
 - **Search results**: the course code in each visible result title, to place a
   **Grade history** button beside it.
@@ -167,5 +170,8 @@ through Fall 2025 come from UNT's response to
 [a request by Grades LLC](https://foia.grades.llc/schools/unt/requests/2e79c251), which
 hosts the published copy. The files hold grade counts per course section, not records of
 individual students, and the importer excludes sections with fewer than five grades.
+Sections with five or more grades are shown as released, even when every student in a
+section received the same grade. Someone who knows that a person took such a section can
+then infer that person's grade, as they could from UNT's own release.
 Instructor names are labels from the source. See [historical grade data](data.md) for the
 pinned files and import rules.

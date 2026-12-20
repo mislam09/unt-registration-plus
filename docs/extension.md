@@ -76,7 +76,8 @@ Calendar export depends on the chosen schedule. Every timed meeting needs its ow
 or the term's. Otherwise the registration list offers text export only. Refresh listings
 saved before date support by saving them again from myUNT. Check short sessions, online
 requirements, campus changes and seat counts in the official listing. The adapter has
-only been verified on signed-out public pages.
+only been verified on signed-out public pages. It also runs on the same two pages during a
+signed-in session, because it selects pages by address, and reads the same fields there.
 
 ### Building directory
 
