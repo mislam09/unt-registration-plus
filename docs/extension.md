@@ -34,12 +34,12 @@ hours, requirements, delivery mode or meeting times from section numbers.
 
 A component shown as “None” in the UNT Internet Course room is treated as asynchronous.
 Other unconfirmed times, including “None” in any other room and TBA, are excluded from
-schedules. NTDP rooms are Discovery Park, FRLD is Frisco, and GAB, BLB, LANG, WH, ART,
-LIFE, PHYS, AUD and EESAT are Denton. Other in-person rooms show “Campus unverified”. The
-travel buffer applies only between two different listed campuses, so unverified, online
-and TBA rooms receive none. Check the time between an unverified building and your other
-classes yourself. A pattern repeated in another room or date range on the same campus is
-one meeting that lists each room and spans each range.
+schedules. The first word of a room, such as GAB in GAB 105, is looked up in the building
+directory below. Other in-person rooms show “Campus unverified”. The travel buffer applies
+only between two different listed campuses, so unverified, online and TBA rooms receive
+none. Check the time between an unverified building and your other classes yourself. A
+pattern repeated in another room or date range on the same campus is one meeting that lists
+each room and spans each range.
 
 Each meeting keeps the date range the grid shows, such as 01/11/2027 - 03/05/2027 for a
 first eight-week session. A component without its own date field takes the row's date
@@ -53,6 +53,33 @@ generation still treats every meeting as weekly for the entire term, so sessions
 different parts of the term that meet at the same time are reported as conflicts. Check
 short sessions, online requirements, campus changes and seat counts in the official
 listing. The adapter is not verified on authenticated pages.
+
+### Building directory
+
+`extension/src/buildings.ts` holds only codes from these public UNT sources, each retrieved
+on December 20, 2026:
+
+- UNT Facilities, [Building Information](https://facilities.unt.edu/resources/building-information.html):
+  each building's mnemonic and building number.
+- UNT Facilities GIS, [Building Carto](https://services6.arcgis.com/nwPkaLXTDexHnmsW/arcgis/rest/services/Buildings_at_the_University_of_North_TexasA_WFL1/FeatureServer/27),
+  the building layer of the [UNT Parking Map](https://map.unt.edu): each building number's site.
+- UNT Facilities GIS, [UNT Property Map](https://facilities.unt.edu/images/default/files/unt_properties_map.pdf)
+  (May 2024): Main Campus, Eagle Point and Mean Green Village in one panel, apart from
+  Discovery Park and the outlying sites.
+- UNT Registrar, [Fall 2025 Final Exam Schedule - Discovery Park (NTDP)](https://registrar.unt.edu/sites/default/files/fall-2025-exam-schedule-discovery-park.pdf):
+  NTDP for Discovery Park.
+- UNT Registrar, [Schedule of Classes](https://registrar.unt.edu/registration/schedule-of-classes.html):
+  Main, Discovery Park, Frisco Landing, Inspire Park and the Collin Higher Education Center
+  (CHEC) as separate class locations.
+- UNT at Frisco, [Spring Courses](https://frisco.unt.edu/current-courses/spring-courses.html)
+  (Spring 2027): FRLD rooms at Frisco Landing and FRIP rooms at Inspire Park.
+
+Denton holds each Building Information mnemonic whose building number the GIS layer places
+at Main Campus, Eagle Point or Mean Green Village. Discovery Park holds NTDP and the
+mnemonics placed at Discovery Park. FRLD is Frisco. FRIP is Inspire Park, so the travel
+buffer applies between it and Frisco Landing, and the campus filter finds those rooms under
+Inspire Park, not Frisco. Buildings at other sites, such as the Rafes Urban Astronomy Center
+(AST1, AST2) or CHEC, and codes these sources do not list show “Campus unverified”.
 
 ## Data handling
 

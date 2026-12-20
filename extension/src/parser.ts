@@ -1,6 +1,7 @@
 import { unverifiedCampus, validDates } from '../../shared/public'
 import type { Capture } from '../../shared/public'
 import type { Meeting, Section } from '../../shared/model'
+import { buildingCampus } from './buildings'
 
 const codePattern = /^[A-Z]{2,8} \d{1,6}[A-Z]?$/
 const dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
@@ -27,12 +28,10 @@ export function searchRows(doc: Document) {
   })
 }
 
-// Rooms in buildings outside this verified list are labeled so students check the walk themselves.
+// Rooms in buildings outside the building directory are labeled so students check the walk themselves.
 function campusFor(room: string) {
-  const code = room.toUpperCase().split(/\s+/)[0]
-  if (code === 'NTDP') return 'Discovery Park'
-  if (code === 'FRLD') return 'Frisco'
-  if (['GAB', 'BLB', 'LANG', 'WH', 'ART', 'LIFE', 'PHYS', 'AUD', 'EESAT'].includes(code)) return 'Denton'
+  const campus = buildingCampus.get(room.toUpperCase().split(/\s+/)[0])
+  if (campus) return campus
   return !room || /Internet Course|^(TBA|To be announced)$/i.test(room) ? null : unverifiedCampus
 }
 
