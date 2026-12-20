@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { expect, it, vi, afterEach } from 'vitest'
 import { collections, filterLocal, preview } from './public'
+import type { Course, Filters, Meeting, Section } from './model'
 import { initial } from '../frontend/src/state'
 import { readCourse } from '../extension/src/parser'
 import grid from '../extension/fixtures/class-options.html?raw'
@@ -35,4 +36,62 @@ it('filters only locally captured sections', () => {
     '90002',
     '90003',
   ])
+})
+
+const meetings = (...times: [number, number, number, string][]): Meeting[] =>
+  times.map(([day, start, end, campus]) => ({ day, start, end, campus, room: null }))
+const section = (classNumber: string, mode: string, times: Meeting[]): Section => ({
+  classNumber,
+  number: '001',
+  component: 'Lecture',
+  mode,
+  status: 'Open',
+  seats: 1,
+  capacity: 20,
+  timing: times.length ? 'scheduled' : 'async',
+  instructors: [],
+  meetings: times,
+})
+const course = (code: string, sections: Section[]): Course => ({
+  code,
+  title: code,
+  credits: 3,
+  description: '',
+  prerequisites: '',
+  corequisites: '',
+  sections,
+  options: sections.map((s) => [s.classNumber]),
+  matches: [],
+})
+const sample = [
+  course('ZZ 1', [
+    section('200', 'Hybrid', meetings([1, 600, 650, 'Denton'], [2, 800, 850, 'Discovery Park'])),
+    section('201', 'In person', meetings([3, 660, 720, 'Denton'])),
+  ]),
+  course('ZZ 2', [
+    section('202', 'In person', meetings([1, 600, 700, 'Denton'])),
+    section('203', 'Web', []),
+  ]),
+]
+it.each<[Filters, string[]]>([
+  [{ day: '1' }, ['200', '202']],
+  [{ day: '2' }, ['200']],
+  [{ from: '600' }, ['200', '201', '202']],
+  [{ from: '601' }, ['201']],
+  [{ from: '700' }, []],
+  [{ to: '849' }, ['201', '202']],
+  [{ to: '850' }, ['200', '201', '202']],
+  [{ campus: 'denton' }, ['201', '202']],
+  [{ campus: 'Discovery Park' }, []],
+  [{ day: '1', campus: 'Denton' }, ['202']],
+  [{ day: '2', campus: 'Denton' }, []],
+  [{ day: '2', from: '600', to: '850' }, ['200']],
+  [{ day: '3', from: '660', to: '720' }, ['201']],
+  [{ mode: 'web' }, ['203']],
+  [
+    { q: ' ', instructor: ' ', campus: ' ', mode: ' ', status: '', day: '' },
+    ['200', '201', '202', '203'],
+  ],
+])('filters captured meetings like the catalog API: %o', (filters, classes) => {
+  expect(filterLocal(sample, filters, 0).items.flatMap((c) => c.matches)).toEqual(classes)
 })

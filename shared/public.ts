@@ -45,8 +45,11 @@ export function collections(saved: Capture[]) {
   return terms
 }
 
-export function filterLocal(courses: Course[], filters: Filters, offset: number): Page {
-  const contains = (text: string, query = '') => text.toLowerCase().includes(query.trim().toLowerCase())
+export function filterLocal(courses: Course[], given: Filters, offset: number): Page {
+  const filters: Filters = {}
+  for (const [key, value] of Object.entries(given))
+    if (value?.trim()) filters[key as keyof Filters] = value.trim()
+  const contains = (text: string, query = '') => text.toLowerCase().includes(query.toLowerCase())
   const result: Course[] = []
   for (const course of courses) {
     if (filters.subject && course.code.split(' ')[0] !== filters.subject.toUpperCase()) continue
@@ -66,13 +69,17 @@ export function filterLocal(courses: Course[], filters: Filters, offset: number)
       if (filters.status && section.status !== filters.status) return false
       if (filters.mode && section.mode.toLowerCase() !== filters.mode.toLowerCase()) return false
       if (!contains(names, filters.instructor)) return false
-      if (filters.day || filters.campus || filters.from || filters.to)
-        return section.meetings.some(
-          (m) =>
-            (!filters.day || m.day === +filters.day) &&
-            (!filters.campus || m.campus?.toLowerCase() === filters.campus.toLowerCase()) &&
-            (!filters.from || m.start >= +filters.from) &&
-            (!filters.to || m.end <= +filters.to),
+      const { day, campus, from, to } = filters
+      if (day && !section.meetings.some((m) => m.day === +day)) return false
+      if (campus || from || to)
+        return (
+          section.meetings.length > 0 &&
+          section.meetings.every(
+            (m) =>
+              (!campus || m.campus?.toLowerCase() === campus.toLowerCase()) &&
+              (!from || m.start >= +from) &&
+              (!to || m.end <= +to),
+          )
         )
       return true
     })
