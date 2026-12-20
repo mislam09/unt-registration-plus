@@ -3,9 +3,10 @@
 # connections stands in for RDS, and a stub aws command stands in for SSM Parameter Store.
 # The script applies roles.sql as a non-superuser administrator, runs deploy.sh behind
 # Caddy's local CA, imports the demo as the ingest role through deploy.sh compose, redeploys
-# by revision, and checks HTTPS reads, schedule generation, credentials, database privileges,
-# that no password reaches the database server, rate limiting through the proxy and browser
-# headers on error responses. Needs python3.
+# an image without the migrate command and then the revision it built, and checks HTTPS
+# reads, schedule generation, credentials, database privileges, that no password reaches the
+# database server, rate limiting through the proxy and browser headers on error responses.
+# Needs python3.
 # The disposable Compose project and its volumes are removed on exit. VERIFY_PROJECT,
 # VERIFY_HTTP_PORT and VERIFY_HTTPS_PORT choose the project name and host ports.
 set -eu
@@ -18,6 +19,7 @@ export COMPOSE_FILE="$here/compose.yaml:$work/db.yaml"
 export PLANNER_ENV_FILE="$work/verify.env" PLANNER_STATE_FILE="$work/deployed"
 https_port=${VERIFY_HTTPS_PORT:-18443}
 ca_name=verify-ca.pem
+unlabelled=$COMPOSE_PROJECT_NAME-unlabelled
 
 # Through deploy.sh, so every Compose call resolves the SSM passwords the way operators do.
 compose() { "$here/deploy.sh" compose "$@"; }
@@ -25,6 +27,7 @@ cleanup() {
   status=$?
   [ "$status" -eq 0 ] || compose logs --tail 30 >&2 2>/dev/null || true
   compose --profile tools down -v --remove-orphans >/dev/null 2>&1 || true
+  docker image rm "unt-planner-app:$unlabelled" "unt-planner-ingest:$unlabelled" >/dev/null 2>&1 || true
   rm -rf "$work" "certs/$ca_name"
   exit "$status"
 }
@@ -35,6 +38,23 @@ check() { printf '  %-58s' "$1"; }
 failed() {
   echo "failed: $*" >&2
   exit 1
+}
+# Runs a command with its output in a file and fails unless it succeeds within the limit.
+within() {
+  limit=$1 log=$2
+  shift 2
+  "$@" >"$log" 2>&1 &
+  pid=$!
+  (
+    n=0
+    while [ "$n" -lt "$limit" ]; do sleep 1 && n=$((n + 1)); done
+    kill "$pid"
+  ) 2>/dev/null &
+  watchdog=$!
+  status=0
+  wait "$pid" || status=$?
+  kill "$watchdog" 2>/dev/null || true
+  [ "$status" = 0 ] || failed "$* did not succeed within $limit s: $(tail -n 5 "$log")"
 }
 command -v python3 >/dev/null || failed "python3 is required"
 
@@ -176,6 +196,19 @@ echo "Running deploy.sh"
 
 echo "Importing the demo catalog as planner_ingest through deploy.sh compose"
 ./deploy.sh compose --profile tools run --rm ingest demo
+
+# Images built before the migrate command ignore their arguments and start the web server.
+# A copy of this revision that drops its arguments and lacks the label stands in for one.
+echo "Redeploying an image that predates the migrate command"
+container=$(docker create "unt-planner-app:$revision")
+docker commit --change 'LABEL dev.untplanner.migrate-command=""' \
+  --change 'ENTRYPOINT ["sh", "-c", "exec java -XX:MaxRAMPercentage=70 -jar /app/planner.jar"]' \
+  "$container" "unt-planner-app:$unlabelled" >/dev/null
+docker rm "$container" >/dev/null
+docker tag "unt-planner-ingest:$revision" "unt-planner-ingest:$unlabelled"
+within 300 "$work/unlabelled.log" ./deploy.sh --revision "$unlabelled"
+grep -q 'predates the migrate command; skipping the migration step' "$work/unlabelled.log" ||
+  failed "deploy.sh did not skip the migration step"
 
 echo "Redeploying revision $revision without building"
 ./deploy.sh --revision "$revision"

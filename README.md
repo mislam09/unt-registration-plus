@@ -248,9 +248,9 @@ catalog, historical grades and listings that students save from public myUNT pag
   `npm test` cover the parser, the building directory, messages and the preview payload.
 - **Deployment configuration.** TLS-only PostgreSQL, least-privilege database roles
   created without sending their passwords to the server, HTTPS through Caddy, imports with
-  the deployed settings, and redeploying the revision just built through `--revision`, the
-  rollback command, without rebuilding. `infrastructure/aws/verify-local.sh` rehearses
-  these on one machine.
+  the deployed settings, and redeploying through `--revision`, the rollback command,
+  without rebuilding, both the revision just built and an image without the `migrate`
+  command. `infrastructure/aws/verify-local.sh` rehearses these on one machine.
 - **Performance.** The solver, import and HTTP measurements in
   [benchmarks](benchmarks/README.md) come from `SchedulerComparisonTest` with a report path
   and `./benchmarks/run.sh`.

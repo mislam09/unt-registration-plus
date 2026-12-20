@@ -22,6 +22,8 @@ RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -ntp -DskipTests package
 FROM eclipse-temurin:21-jre-jammy AS app
 WORKDIR /app
 COPY --from=backend /src/target/planner-*.jar planner.jar
+# deploy.sh runs "planner.jar migrate" only in images that declare the command.
+LABEL dev.untplanner.migrate-command="1"
 ENV BIND_ADDRESS=0.0.0.0
 USER 10001:10001
 EXPOSE 8080

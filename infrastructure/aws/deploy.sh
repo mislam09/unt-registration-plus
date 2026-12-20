@@ -7,8 +7,8 @@
 #   ./deploy.sh compose ARGS    run docker compose with the deployed settings and images:
 #                               ./deploy.sh compose logs app proxy
 #                               ./deploy.sh compose --profile tools run --rm ingest grades
-# The first three run the one-shot migration as the schema owner, start the app with only the
-# read-only role's credentials, and wait for HTTPS health.
+# The first three run the one-shot migration as the schema owner (unless the image predates
+# it), start the app with only the read-only role's credentials, and wait for HTTPS health.
 # PLANNER_ENV_FILE selects another settings file.
 set -eu
 cd "$(dirname "$0")"
@@ -98,7 +98,16 @@ elif [ -z "${1:-}" ]; then
 else
   fail "unknown argument $1"
 fi
-compose --profile tools run --rm migrate
+# Images built before the migrate command ignore the argument and start the web server, so
+# the step would never finish. They can only be rollback targets, whose migrations the later
+# image already applied.
+migrate=$(docker image inspect --format '{{index .Config.Labels "dev.untplanner.migrate-command"}}' \
+  "$PLANNER_IMAGE") || fail "cannot inspect $PLANNER_IMAGE"
+if [ "$migrate" = 1 ]; then
+  compose --profile tools run --rm migrate
+else
+  echo "deploy: $PLANNER_IMAGE predates the migrate command; skipping the migration step"
+fi
 compose up -d --wait --remove-orphans app proxy
 printf 'PLANNER_IMAGE=%s\nINGEST_IMAGE=%s\n' "$PLANNER_IMAGE" "$INGEST_IMAGE" >"$state"
 

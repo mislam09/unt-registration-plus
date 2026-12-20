@@ -104,6 +104,13 @@ against a schema with newer migrations, but Flyway migrations only move forward,
 back across an incompatible schema change by restoring an RDS snapshot taken before the
 deployment. To migrate without deploying, run `./deploy.sh compose --profile tools run --rm migrate`.
 
+Images built before the planner had a `migrate` command ignore that argument and start the
+web server, so the migration step would never finish. They lack the image label
+`dev.untplanner.migrate-command`, and `deploy.sh` skips the step for them, with
+`--revision` and `--pull` alike, and says so. Such an image is only fit as a rollback
+target: it ignores `PLANNER_FLYWAY_MODE` and migrates at startup as `planner_app`, which
+succeeds only because the later image already applied every migration it contains.
+
 To run images built elsewhere, push both to ECR from a machine with Docker Buildx, set
 `PLANNER_IMAGE` and `INGEST_IMAGE` in `.env`, and run `./deploy.sh --pull`, which logs in to
 ECR with the instance role first.
@@ -217,9 +224,12 @@ that `roles.sql` refuses a blank verifier or a password in place of one, applies
 as a non-superuser administrator with verifiers from `scram-verifier.py`, and checks that a
 second run is refused and keeps the passwords. It runs `deploy.sh` with
 `PLANNER_DOMAIN=localhost` (Caddy's local CA) on port 18443 (`VERIFY_HTTPS_PORT`; HTTP on
-18480, `VERIFY_HTTP_PORT`), imports the demo as `planner_ingest` through `deploy.sh compose`,
-and redeploys with `--revision`. The rehearsal sets a one-hour refill interval for the
-per-client scheduling limit so that the limit checks are deterministic.
+18480, `VERIFY_HTTP_PORT`) and imports the demo as `planner_ingest` through
+`deploy.sh compose`. It then redeploys with `--revision` a copy of the planner image that
+lacks the migrate label and starts the web server for any argument, as images from before
+the `migrate` command do, requires `deploy.sh` to skip the migration step and finish within
+five minutes, and redeploys the revision it built. The rehearsal sets a one-hour refill
+interval for the per-client scheduling limit so that the limit checks are deterministic.
 
 It then checks that follow-up commands use the deployed images, HTTPS search and schedule
 generation, that the planner container's configuration holds only `planner_app`'s
@@ -233,5 +243,6 @@ Compose network has IPv6 enabled, that the planner container publishes no port, 
 client rotating `X-Forwarded-For` through Caddy still gets 429 after its burst of 30, that
 spoofed public and private `X-Forwarded-For` values do not reset the limit, that the browser
 headers appear once each on 200, 404, Tomcat's own 400, 429 and Caddy's own 413 responses,
-and that the planner page keeps the planner's policy. It removes the project and its volumes
-on exit. ECR login, real SSM access and IPv6 client addresses are not covered.
+and that the planner page keeps the planner's policy. It removes the project, its volumes
+and the copied image on exit. ECR login, real SSM access and IPv6 client addresses are not
+covered.
