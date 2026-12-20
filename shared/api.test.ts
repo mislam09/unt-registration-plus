@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it, vi } from 'vitest'
-import { api } from './api'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { api, request } from './api'
 
 afterEach(() => vi.unstubAllGlobals())
 it('escapes inputs and omits credentials', async () => {
@@ -13,4 +13,74 @@ it('escapes inputs and omits credentials', async () => {
 it('distinguishes rate limits from empty results', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 429 })))
   await expect(api.grades('CSCE 1030')).rejects.toThrow('busy')
+})
+
+describe('error responses', () => {
+  const problem = (status: number, detail: unknown) =>
+    new Response(JSON.stringify({ status, detail }), {
+      status,
+      headers: { 'Content-Type': 'application/problem+json' },
+    })
+  const fails = (response: Response) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
+    return expect(request('/terms')).rejects
+  }
+
+  it('explains each client error family when the service gives no detail', async () => {
+    await fails(new Response('', { status: 400 })).toThrow(
+      new Error('Check your filters, times and saved sections.'),
+    )
+    await fails(new Response('not json', { status: 422 })).toThrow(
+      new Error('A course is unavailable this term. Review your saved courses.'),
+    )
+    await fails(new Response('', { status: 429 })).toThrow(
+      new Error('Scheduling is busy. Try again shortly.'),
+    )
+    await fails(new Response('', { status: 404 })).toThrow(
+      new Error('The planner service is unavailable.'),
+    )
+  })
+  it('prefers the problem detail of a client error', async () => {
+    for (const status of [400, 404, 422, 429])
+      await fails(problem(status, 'HIST 2610 is not offered.')).toThrow(
+        new Error('HIST 2610 is not offered.'),
+      )
+  })
+  it('ignores details that are not text', async () => {
+    await fails(problem(400, { field: 'term' })).toThrow(
+      new Error('Check your filters, times and saved sections.'),
+    )
+  })
+  it('never shows server error details', async () => {
+    for (const status of [500, 502, 503, 504])
+      await fails(problem(status, 'java.lang.IllegalStateException at db')).toThrow(
+        new Error('The planner service is unavailable.'),
+      )
+  })
+  it('lets network failures and timeouts reach the caller unchanged', async () => {
+    const offline = new TypeError('Failed to fetch')
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(offline))
+    await expect(request('/terms')).rejects.toBe(offline)
+    const timeout = new DOMException('The operation timed out.', 'TimeoutError')
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(timeout))
+    await expect(request('/terms')).rejects.toBe(timeout)
+  })
+  it('posts schedule requests as JSON and returns the parsed body', async () => {
+    const results = { plans: [], reasons: ['None fit'], truncated: false }
+    const fetch = vi.fn().mockResolvedValue(Response.json(results))
+    vi.stubGlobal('fetch', fetch)
+    const preferences = {} as Parameters<typeof api.solve>[2]
+    const body = await api.solve('demo', ['CSCE 1030'], preferences, new AbortController().signal)
+    expect(body).toEqual(results)
+    const [url, init] = fetch.mock.calls[0]
+    expect(url).toBe('/api/v1/schedules/generate')
+    expect(init.method).toBe('POST')
+    expect(init.headers).toEqual({ 'Content-Type': 'application/json' })
+    expect(JSON.parse(init.body)).toEqual({
+      term: 'demo',
+      courses: ['CSCE 1030'],
+      preferences,
+      limit: 5,
+    })
+  })
 })
