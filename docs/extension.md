@@ -130,5 +130,10 @@ MV3 distribution in a disposable Chromium profile against sanitized public struc
 The tests read the closed shadow roots through the DevTools protocol, taking roles, names,
 descriptions and states from the browser's accessibility tree, and click with real input
 events. Run `LIVE_MYUNT=1 npm run test:e2e -- e2e/extension.spec.ts -g signed-out` for a
-single public smoke test. It uses no login. The test depends on the active term and course
-availability. A change in those conditions may require a different public example.
+single public smoke test. It uses no login and saves CSCE 1030 from the first listed term
+in a disposable profile. It checks that every saved component appears on the grid under
+its section number, that a fully read grid saves every listed component, and that saved
+meeting dates come from the ranges the grid shows. Meetings are dated exactly when the grid
+shows ranges, and all of them carry the range when every row shows the same one. The test
+depends on the active term and course availability. A change in those conditions may
+require a different public example.

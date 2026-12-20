@@ -526,10 +526,80 @@ test('signed-out public myUNT class search', async () => {
     .toHaveLength(1)
   await title.click()
   await page.locator('tr[id^="SSR_CLS_DTLS_VW"]').first().waitFor()
-  const save = /^Save \d+ (of \d+ )?options?$/
+  const save = /^Save (\d+) (?:of (\d+) )?options?$/
   await expect.poll(() => ui.count(save), wait).toBe(1)
+  // The grid as shown, read before saving.
+  const shown = await page.evaluate(() => {
+    const visible = (e: Element) => (e as HTMLElement).checkVisibility()
+    const lines = (e: Element | null) =>
+      ((e as HTMLElement | null)?.innerText ?? '').split('\n').map((t) => t.replace(/\s+/g, ' ').trim())
+    const rows = [...document.querySelectorAll('tr[id^="SSR_CLS_DTLS_VW$"]')].filter(visible)
+    const ranges = rows.map((row) =>
+      [...row.querySelectorAll('span[id^="SSR_CLSRCH_F_WK_SSR_MTG_DT_LONG_"]')]
+        .filter(visible)
+        .flatMap(lines)
+        .filter((t) => /^\d\d\/\d\d\/\d{4} - \d\d\/\d\d\/\d{4}$/.test(t)),
+    )
+    return {
+      term: lines(document.getElementById('TERM_VAL_TBL_DESCR')).join(' '),
+      components: rows.flatMap((row) =>
+        [...row.querySelectorAll('a[id^="SSR_CLSRCH_F_WK_SSR_CMPNT_DESCR_"]')]
+          .filter(visible)
+          .map((a) => lines(a).join(' ')),
+      ),
+      ranges: ranges.flat(),
+      everyRow: ranges.every((r) => r.length > 0),
+    }
+  })
+  const [, count, of] = save.exec((await ui.state(save))!.name)!
   await ui.click(save)
   await expect.poll(ui.status).toContain('Saved on this device')
+  const view = await popup()
+  const { term, course } = (await stored(view))[
+    'listing:public-' + shown.term.replace(' ', '-') + ':CSCE 1030'
+  ]
+  await view.close()
+  expect(term).toBe(shown.term)
+  expect(course.options).toHaveLength(+count)
+  // Each saved component is listed on the grid under the same section number, and a fully read
+  // grid saves every listed component.
+  const listed = new Map(
+    shown.components.map((c) => {
+      const [, number, classNumber] = /^Section (\S+) - Class Nbr (\d+)$/.exec(c) ?? []
+      return [classNumber, number]
+    }),
+  )
+  expect(course.sections.length).toBeGreaterThan(0)
+  for (const s of course.sections) expect(listed.get(s.classNumber), s.classNumber).toBe(s.number)
+  if (!of) expect(course.sections.map((s) => s.classNumber).sort()).toEqual([...listed.keys()].sort())
+  // Saved dates come from ranges the grid shows, and a grid that shows ranges yields dated meetings.
+  const iso = (date: string) => date.replace(/^(\d\d)\/(\d\d)\/(\d{4})$/, '$3-$1-$2')
+  const starts = shown.ranges.map((r) => iso(r.split(' - ')[0]))
+  const ends = shown.ranges.map((r) => iso(r.split(' - ')[1]))
+  const timed = course.sections.flatMap((s) => s.meetings)
+  expect(timed.length).toBeGreaterThan(0)
+  const dated = timed.filter((m) => m.starts !== null || m.ends !== null)
+  for (const m of dated) {
+    expect(starts).toContain(m.starts)
+    expect(ends).toContain(m.ends)
+  }
+  expect(dated.length > 0).toBe(shown.ranges.length > 0)
+  // When every row shows the same single range, each component owns or borrows it.
+  if (shown.everyRow && new Set(shown.ranges).size === 1)
+    for (const m of timed) expect([m.starts, m.ends]).toEqual([starts[0], ends[0]])
+  test.info().annotations.push({
+    type: 'checked',
+    description: [
+      new Date().toISOString().slice(0, 10),
+      term,
+      course.code,
+      course.sections.length + ' sections',
+      course.options.length + ' options',
+      dated.length + ' of ' + timed.length + ' meetings dated',
+      'grid ranges ' + ([...new Set(shown.ranges)].join(', ') || 'none'),
+    ].join(' · '),
+  })
+
   const opened = context.waitForEvent('page')
   await ui.click('Open planner')
   const planner = await opened
