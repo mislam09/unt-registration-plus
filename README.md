@@ -245,7 +245,7 @@ catalog, historical grades and listings that students save from public myUNT pag
   in the right term, schedules for saved listings through the anonymous preview endpoint,
   the catalog requests for the demo term when nothing is saved and staying off unsupported
   pages: `e2e/extension.spec.ts` in `npm run test:e2e` after `npm run build`. Unit tests in
-  `npm test` cover the parser, messages and the preview payload.
+  `npm test` cover the parser, the building directory, messages and the preview payload.
 - **Deployment configuration.** TLS-only PostgreSQL, least-privilege database roles,
   HTTPS through Caddy, imports with the deployed settings, and redeploying the revision
   just built through `--revision`, the rollback command, without rebuilding.
@@ -272,8 +272,10 @@ catalog, historical grades and listings that students save from public myUNT pag
 - **Part-of-term meetings.** Dates are imported, captured, shown and exported, but
   schedule generation treats every meeting as weekly for the whole term. Sessions in
   different parts of a term that meet at the same time are reported as conflicts.
-- **Campuses in saved listings.** Only a short list of building codes maps to a campus.
-  Other rooms show “Campus unverified” and get no travel buffer.
+- **Campuses in saved listings.** A [building directory](docs/extension.md#building-directory)
+  from cited UNT sources maps room codes to Denton, Discovery Park, Frisco and Inspire
+  Park. Rooms at other sites, such as Mean Green Village, and codes those sources do not
+  list show “Campus unverified” and get no travel buffer.
 - **Unconfirmed times.** TBA times and “None” outside the UNT Internet Course room are
   excluded from schedules rather than modeled.
 - **Saved listing details.** Saved listings carry no credits, descriptions or requisites,
@@ -287,7 +289,6 @@ catalog, historical grades and listings that students save from public myUNT pag
 ### Planned
 
 - Date-aware schedule generation, so that meetings conflict only when their dates overlap.
-- A campus building directory, so that more rooms in saved listings map to a campus.
 - Optional courses, so that a schedule need not include every requested course.
 - Grade history that follows a course across renumbering.
 

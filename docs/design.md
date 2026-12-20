@@ -116,9 +116,11 @@ placements and removals, because an overestimated bound would prune the best pla
   current UNT sections has been imported. Benchmark terms are hidden from `/terms`.
 - **Saved listings.** These come from public class search pages as they looked when the
   student saved them, so seats and times can go stale. They carry no credits,
-  descriptions or requisites. Campuses come from a short list of building codes. Other
-  rooms show “Campus unverified” and get no travel buffer. Times shown as TBA or “None”
-  outside the UNT Internet Course room are unconfirmed and are excluded from schedules.
+  descriptions or requisites. Campuses come from a
+  [building directory](extension.md#building-directory) compiled from cited UNT sources.
+  Other rooms show “Campus unverified” and get no travel buffer. Times shown as TBA or
+  “None” outside the UNT Internet Course room are unconfirmed and are excluded from
+  schedules.
 - **Meeting dates.** Meetings held for part of the term, such as eight-week sessions, keep
   their dates, and the planner shows and exports them. Schedule generation still treats
   every meeting as weekly for the whole term, so sessions in different halves of a term
