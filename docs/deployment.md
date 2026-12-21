@@ -49,8 +49,10 @@ many courses can take, still charges its address. One /64 network that sends suc
 such as a hostile neighbour's, charges only itself, and so do up to fifteen, but sixteen
 that do so within a minute charge their whole /48, a campus network included, and its
 students then share the charged slot until fewer than sixteen were charged within the last
-minute. From four, the campus students wait for the free slot behind other uncharged
-addresses. A search that only finds the free slot stops after 50 ms, so the slot soon frees
+minute. A single subscriber holding a /60 or more can reach sixteen alone, and so charge every
+other subscriber in its provider's /48. From four, the campus students wait for the free slot
+behind uncharged addresses outside a flagged /48, and in arrival order with other flagged
+/48s. A search that only finds the free slot stops after 50 ms, so the slot soon frees
 again whoever holds it, and requests waiting for a slot take one in the order they arrived.
 
 In one-minute tests of a two-slot planner, attackers sent requests whenever allowed, most of
@@ -96,9 +98,10 @@ changes a search of 50 ms charges its address and leaves it the charged slot.
 
 An attacker that rotates through IPv4 addresses or IPv6 /48s is charged by each search that
 reaches 50 ms, so each address or network gets about one search in the free slot a minute.
-Rotating through 256 of them had 11 to 14 of the 555 ordinary requests refused, and through
-about 1,000, 260 to 279 on two slots and 179 to 195 on four. IPv4 addresses are not grouped,
-because many students can share a /24 behind campus or carrier address pools. Spacing
+Rotating through 256 of them had 11 to 22 of the 555 ordinary requests refused across repeat
+runs, and through about 1,000, 260 to 279 on two slots and 179 to 195 on four. IPv4
+addresses are not grouped, because many students can share a /24 behind campus or carrier
+address pools. Spacing
 searches does not escape a /48's charge, which counts its charged /64 networks rather than
 its search time: ten /48s sending 15 costly searches a second between them, each from a new
 /56 and /64, had 210 of them run in the minute, and twenty /48s sending 30 a second, 366,

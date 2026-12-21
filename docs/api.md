@@ -277,14 +277,18 @@ whenever one is charged has only about sixteen searches a minute treated as unch
 each /48 it holds. Fewer charged /64 networks, or any number that are not charged, charge no
 other. Students on many /64 networks of a campus /48, or subscribers of a provider that
 gives each of them a /64 or a /60 from one /48, are charged together only when sixteen of
-their /64 networks are charged within a minute, such as by searches of 50 ms or more. A /56
-is not counted apart, because it is one subscriber's network at some providers and is shared
-by many at others. Searches from charged addresses share all but one slot with each other,
-and only as many of their requests may wait for a slot as there are such slots. The last
+their /64 networks are charged within a minute, such as by searches of 50 ms or more. This
+protects subscribers only from each other: one subscriber holding a /60 or a larger prefix
+can reach sixteen charged /64 networks alone, which charges every address in its /48 for a
+minute, other subscribers of the same provider /48 included. That is the cost of grouping by
+/48. A /56 is not counted apart, because it is one subscriber's network at some providers and
+is shared by many at others. Searches from charged addresses share all but one slot with each
+other, and only as many of their requests may wait for a slot as there are such slots. The last
 slot is for the rest, and goes to the first of their waiting requests. A /48 with four /64
 networks charged within the last minute is flagged, and requests from its uncharged
 addresses take the last slot only when no request from an uncharged address outside a
-flagged /48 waits for it, so that a subscriber moving between /64 networks uses that slot
+flagged /48 waits for it, so that a subscriber moving between /64 networks, once four of
+them have been charged, uses that slot
 only when others leave it free, and a campus /48 whose students ran a few long searches
 still has it then. A search that runs there because the other slots are busy stops after
 50 ms, so the slot soon frees again whoever holds it. Uncharged addresses in one IPv4 /24 or
