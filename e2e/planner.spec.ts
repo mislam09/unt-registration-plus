@@ -643,6 +643,69 @@ test('a failed schedule update keeps the last schedules on screen', async ({ pag
   await page.getByRole('button', { name: 'Compare schedules' }).click()
   await expect(page.getByRole('dialog').locator('.warning')).toHaveCount(0)
 })
+test('a failed saved-course request keeps the last schedules and is retried', async ({ page }) => {
+  await expect(page.locator('.event')).toHaveCount(11)
+  const batch = '**/api/v1/courses/batch?*'
+  const board = page.locator('.schedule-board')
+  await page.route(batch, (route) => route.fulfill({ status: 503, body: '' }))
+  await page.getByRole('button', { name: 'Save BIOL 1710' }).click()
+  await expect(board.getByRole('alert')).toHaveText(
+    'Could not update schedules. The planner service is unavailable. Showing the last results. Try again',
+  )
+  await expect(page.locator('.event')).toHaveCount(11)
+  await page.unroute(batch)
+  await board.getByRole('alert').getByRole('button', { name: 'Try again' }).click()
+  await expect(board.getByRole('alert')).toHaveCount(0)
+  await expect(page.locator('.event', { hasText: 'BIOL 1710' }).first()).toBeVisible()
+
+  // Without schedules to keep, the board's own Try again loads the saved courses again.
+  await page.route(batch, (route) => route.fulfill({ status: 503, body: '' }))
+  await page.reload()
+  await expect(board.getByRole('alert')).toHaveText('The planner service is unavailable. Try again')
+  await page.unroute(batch)
+  await board.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.locator('.event', { hasText: 'BIOL 1710' }).first()).toBeVisible()
+})
+test('a refused update hides the last schedules and offers clearing', async ({ page }) => {
+  await expect(page.locator('.event')).toHaveCount(11)
+  const detail = 'Section 14001 is not offered in Spring 2027 (demo).'
+  await page.route('**/api/v1/schedules/generate', (route) =>
+    route.fulfill({
+      status: 422,
+      contentType: 'application/problem+json',
+      body: JSON.stringify({ status: 422, detail }),
+    }),
+  )
+  await page.getByRole('button', { name: /^HIST 2610 United States History/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Pin section 001' }).click()
+  await page.keyboard.press('Escape')
+  // The saved selections themselves are the problem, so no earlier schedule stands in for them.
+  await expect(page.locator('.schedule-board').getByRole('alert')).toHaveText(detail + ' Try again')
+  await expect(page.locator('.event')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Clear saved selections' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Registration list' })).toBeDisabled()
+})
+test('a failed update hides the busy notice of the schedules it keeps', async ({ page }) => {
+  let busy = true
+  await page.route('**/api/v1/schedules/generate', async (route) => {
+    if (!busy) return route.fulfill({ status: 503, body: '' })
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), truncated: true, busy: true } })
+  })
+  await page.reload()
+  await expect(page.locator('.event')).toHaveCount(11)
+  await expect(page.getByText('The planner was busy', { exact: false })).toBeVisible()
+  busy = false
+  await page.getByRole('button', { name: /^HIST 2610 United States History/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Pin section 001' }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.schedule-board').getByRole('alert')).toContainText(
+    'Could not update schedules.',
+  )
+  // Only the failure offers Try again, which also searches again in full.
+  await expect(page.getByText('The planner was busy', { exact: false })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(1)
+})
 test('a failed update after an empty result shows the failure alone', async ({ page }) => {
   await page.getByRole('button', { name: 'Preferences' }).click()
   await page.getByLabel('From', { exact: true }).fill('09:00')
