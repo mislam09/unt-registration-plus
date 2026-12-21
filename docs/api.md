@@ -86,11 +86,17 @@ and the burst times the interval is under about 292 years, the most nanoseconds 
 
 ## Generate schedules
 
-POST `/schedules/generate` with JSON, up to 10 distinct courses and a result limit of 1–20.
-Both scheduling endpoints limit request bodies to 256 KiB, including chunked transfers.
-Oversized requests return 413. Unknown or repeated fields, trailing JSON and fractional
-minutes return 400. Use integer minutes for all times. Validation errors return
-`application/problem+json`.
+POST `/schedules/generate` with a JSON object. Both scheduling endpoints limit request
+bodies to 256 KiB, including chunked transfers. Oversized requests return 413. A body that
+breaks the rules below returns 400 as described under [request errors](#request-errors).
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `term` | Yes | Term ID, a non-blank string of at most 64 characters |
+| `courses` | Yes | Array of 1–10 course codes, each a non-blank string of at most 32 characters, no two the same course |
+| `optional` | No | Array of at most 10 codes that are also in `courses`, each a non-blank string of at most 32 characters, no two the same course. Absent or `null` means that every course is required |
+| `preferences` | Yes | Object described under [preferences](#preferences) |
+| `limit` | Yes | Integer from 1 to 20, the most plans to return |
 
 ```json
 {
@@ -106,6 +112,31 @@ minutes return 400. Use integer minutes for all times. Validation errors return
     "blocked": [{"day": 1, "start": 720, "end": 780}]
   }
 }
+```
+
+### Preferences
+
+Both scheduling endpoints take the same `preferences` object. Every field is required and
+none has a default. Times are integer minutes after midnight.
+
+| Field | Value |
+| --- | --- |
+| `travelMinutes` | Integer from 0 to 180, the buffer needed between meetings at different known campuses |
+| `earliest`, `latest` | Integers from 0 to 1439 and from 1 to 1440, with `earliest` before `latest`, bounding the preferred window |
+| `openOnly` | `true` or `false`. When `true`, an option is eligible only if all its sections are open |
+| `minimizeGaps`, `fewerDays`, `fewerTransfers`, `shorterDays` | `true` or `false` each, enabling the penalty for gap minutes, occupied days, campus changes or daily span beyond eight hours |
+| `preferredInstructors` | Array of at most 40 instructor `id` values from course sections, each a non-blank string of at most 129 characters |
+| `pinned` | Array of at most 48 class numbers, each a string of 1 to 8 digits |
+| `excluded` | Array of at most 200 class numbers, each a string of 1 to 8 digits |
+| `blocked` | Array of at most 30 times to keep free, each an object with required integers `day` from 1 to 7, `start` from 0 to 1439 and `end` from 1 to 1440, with `start` before `end`. An option with a meeting that overlaps a blocked time on its day is ineligible |
+
+Repeated entries in `preferredInstructors`, `pinned` and `excluded` count once. These
+preferences rule out no option and add no penalty:
+
+```json
+{"travelMinutes": 0, "earliest": 0, "latest": 1440, "openOnly": false,
+ "minimizeGaps": false, "fewerDays": false, "fewerTransfers": false, "shorterDays": false,
+ "preferredInstructors": [], "pinned": [], "excluded": [], "blocked": []}
 ```
 
 Pin or exclude class numbers. A choice must contain every pin for that course. A pin that
@@ -214,15 +245,26 @@ hold.
 
 ## Preview saved public listings
 
-POST `/schedules/preview` accepts one to ten anonymous `groups`, the same preferences and
-result limit. Each group has 1–150 `slots` and 1–120 allowed `options`, each listing one to
-six distinct IDs of that group's slots. A slot has an `id` from 1 to 1500, unique across
-groups, booleans `open` and `preferred`, a `timing` value (scheduled, async or unknown) and
-a `times` array of at most 12 entries that is non-empty exactly when the slot is scheduled.
-Time entries contain day, start and end, with start before end, and an integer campus
-`zone` from 0 to 100 (0 denotes an unknown location). An entry held for only part of the
-term also has integer day offsets `from` and `to`, inclusive, given together with 0 ≤
-`from` ≤ `to` ≤ 400. Offsets count days from a Monday that the browser chooses, so offset 0
+POST `/schedules/preview` with a JSON object of three required fields: `groups`, an array of
+1–10 anonymous groups, and the [preferences](#preferences) and `limit` of a generate
+request. The groups hold slots, which stand for sections, and their times. Every field
+below is required unless the table says otherwise.
+
+| Object | Field | Value |
+| --- | --- | --- |
+| Group | `slots` | Array of 1–150 slots |
+| Group | `options` | Array of 1–120 allowed options, each an array of one to six distinct IDs of that group's slots |
+| Group | `optional` | Optional, `true` or `false`. Absent or `null` means `false` |
+| Slot | `id` | Integer from 1 to 1500, unique across groups |
+| Slot | `open`, `preferred` | `true` or `false` each |
+| Slot | `timing` | `scheduled`, `async` or `unknown` |
+| Slot | `times` | Array of at most 12 times, non-empty exactly when `timing` is `scheduled` |
+| Time | `day` | Integer from 1 (Monday) to 7 |
+| Time | `start`, `end` | Integers from 0 to 1439 and from 1 to 1440, with `start` before `end` |
+| Time | `zone` | Integer campus zone from 0 to 100, where 0 denotes an unknown location |
+| Time | `from`, `to` | Optional integer day offsets from 0 to 400, inclusive, given together with `from` no greater than `to`. Both absent or `null` for a time held throughout |
+
+Offsets count days from a Monday that the browser chooses, so offset 0
 and every multiple of seven fall on a Monday, and no calendar dates are sent. The offsets
 must include a day that falls on the entry's `day`. Ranking periods then span from the
 smallest `from` to the largest `to` in the request, or seven days from the smallest `from`
@@ -233,7 +275,45 @@ it, a request may hold at most 2,400 meeting blocks. Requests outside these limi
 the groups C0, C1 and so on in request order, and the browser maps these labels and the
 numeric slot IDs back to the local course records. A group with `optional` set to `true`
 works like an optional course: plans may leave it out and then list its label in `omitted`,
-and `unavailable` uses its label as the key and in the reason.
-When `optional` is absent, null or false, the group is required. The service does not
+and `unavailable` uses its label as the key and in the reason. The service does not
 persist previews. Conflicts, ranking periods, reasons, truncation and request limits work
 as for generated schedules.
+
+## Request errors
+
+A scheduling request whose body breaks the rules above returns 400 with
+`application/problem+json`. For the problems below, the `detail` names the field by its
+path, with array positions counted from 0, and the rule it breaks, without repeating a
+submitted value or the name of an unknown field. When a body has several problems, the
+detail names one of them.
+
+| Problem | Detail |
+| --- | --- |
+| Not JSON, such as truncated input or characters after the object that are not a JSON value | `The request body is not valid JSON.` |
+| Empty, `null`, not an object, or followed by another JSON value | `The request body must be a single JSON object.` |
+| Required field missing or `null` | `preferences.openOnly is required` |
+| Array entry `null` | `preferences.blocked[0] must not be null` |
+| Value of another type, including a fractional number for an integer | `preferences.earliest must be an integer`, or `must be true or false`, `must be a string`, `must be an array` or `must be an object` |
+| Unknown field | `preferences.blocked[0] has an unknown field. Known fields: day, start, end.` |
+| Field repeated in one object | `limit is repeated` |
+| Integer out of range | `limit must be between 1 and 20`, or `groups[0].options[0][0] is out of range` for a slot ID too large for an integer |
+| Text or array size | `term must be at most 64 characters`, `courses must have 1 to 10 entries` |
+| Blank text | `courses[0] must not be blank` |
+| Text pattern | `optional[0] must not contain control characters`, `groups[0].slots[0].timing must be scheduled, unknown or async` |
+| Entry of `preferredInstructors`, `pinned` or `excluded` | `An entry in preferences.pinned must be a class number of 1 to 8 digits` |
+| Order of two fields | `preferences.earliest must be before latest`, `preferences.blocked[0].start must be before end` |
+
+```sh
+curl -sS http://127.0.0.1:8080/api/v1/schedules/generate -H 'Content-Type: application/json' \
+  -d '{"term":"demo-2027","courses":["CSCE 1030"],"limit":5}'
+```
+
+```json
+{"title":"Bad Request","status":400,"detail":"preferences is required"}
+```
+
+The remaining rules are checked after the body is read and return their own details, such
+as `Duplicate courses`, `Optional courses must also be listed in courses`, `Invalid meeting
+dates` or `Too many options. Pin sections to narrow the search.` For compatibility, an
+integer or boolean may also be sent as a JSON string, such as `"5"` or `"true"`, a boolean as
+an integer, where 0 is `false` and any other integer `true`, and a text field as a number.
