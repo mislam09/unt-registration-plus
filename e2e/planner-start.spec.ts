@@ -576,6 +576,41 @@ test.describe('on the website', () => {
     }
   })
 
+  test('cuts the name of the term short rather than the name of the app', async ({ page }) => {
+    await page.route('**/api/v1/terms', async (route) => {
+      const response = await route.fetch()
+      const [demo] = await response.json()
+      await route.fulfill({ response, json: [{ ...demo, label: 'Demo term (fictional classes)' }] })
+    })
+    await page.goto('/demo')
+    const layout = () =>
+      page.locator('.app-header').evaluate((header) => {
+        const text = document.createRange()
+        text.selectNodeContents(header.querySelector('.brand span')!)
+        const [name, box] = [text.getBoundingClientRect(), header.getBoundingClientRect()]
+        const term = header.querySelector('.term-select')!.getBoundingClientRect()
+        const actions = header.querySelector('.top-actions')!.getBoundingClientRect()
+        return {
+          whole: name.top >= box.top && name.bottom <= box.bottom && name.left >= box.left,
+          apart: term.left >= name.right || term.top >= name.bottom,
+          beside: term.right <= actions.left && actions.right <= box.right,
+          room: term.width >= 100,
+        }
+      })
+    const widths = [320, 480, 620, 621, 640, 700, 900, 901, 1024, 1180, 1181, 1366]
+    const right = { whole: true, apart: true, beside: true, room: true }
+    for (const spacing of [
+      '',
+      '* { letter-spacing: 0.12em !important; word-spacing: 0.16em !important }',
+    ])
+      for (const width of widths) {
+        if (spacing) await page.addStyleTag({ content: spacing })
+        await page.setViewportSize({ width, height: 800 })
+        await expect.poll(layout, width + ' ' + spacing).toEqual(right)
+        expect(await fits(page), width + ' ' + spacing).toBe(true)
+      }
+  })
+
   test('keeps the banner while the demo cannot load and says so', async ({ page }) => {
     await page.route('**/api/v1/terms', (route) => route.abort())
     await page.goto('/demo')

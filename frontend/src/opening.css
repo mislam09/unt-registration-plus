@@ -41,6 +41,19 @@
   font-size: 13px;
 }
 
+/* A long term name gives way to the app's name and the buttons beside it. */
+.app-header .brand,
+.app-header .top-actions {
+  flex: none;
+}
+.term-select,
+.term-select select {
+  min-width: 0;
+}
+.term-select select {
+  text-overflow: ellipsis;
+}
+
 /* The data notice and the first run. */
 .opening {
   width: min(600px, 100%);
@@ -142,14 +155,10 @@ a.secondary:hover {
 }
 
 @media (max-width: 620px) {
-  /* A long term name gives way to the buttons beside it. */
   .app-header {
     grid-template-columns: minmax(0, 1fr) auto;
   }
   .term-select {
     max-width: 100%;
-  }
-  .term-select select {
-    text-overflow: ellipsis;
   }
 }
