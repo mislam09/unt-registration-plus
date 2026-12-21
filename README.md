@@ -40,18 +40,30 @@ All three are University of North Texas records released under the Texas Public
 Information Act.
 The [extension guide](docs/extension.md) covers saving real course options from myUNT.
 
-The application and PostgreSQL bind to loopback, by default on ports 8080 and 5437.
-[.env.example](.env.example) lists the Compose port and password settings; apply overrides
-before initializing the volume. With another `API_PORT` the packaged app is at
+The application and PostgreSQL bind to loopback, by default on ports 8080 and 5437. To
+change the ports or the password, copy [.env.example](.env.example) to `.env` in the
+repository root and edit `.env` before the database volume is first created. Compose reads
+`.env`, not the example. With another `API_PORT` the packaged app is at
 `http://127.0.0.1:API_PORT`, so replace 8080 in the links and commands below. Maven, the
 jar, the importer and the development server read only the process environment, so export
 changed values in the shell that runs them as well (`set -a; . ./.env; set +a`). This also
 exports `API_PORT`, which the development server under [Browser planner](#browser-planner)
-uses as the API's port, while the jar listens on `PORT`.
+uses as the API's port, while the jar listens on `PORT`. It exports `COMPOSE_PROJECT_NAME`
+too, which then names every Compose project started from that shell without `-p`.
+
+Containers and the database volume belong to the Compose project, not to the checkout. The
+project is `unt-planner` unless `COMPOSE_PROJECT_NAME` in the shell or in `.env` names
+another, and the commands below, `./scripts/test-db.sh` and `docker compose exec` act on
+that project. A second checkout on the same machine therefore needs its own
+`COMPOSE_PROJECT_NAME` in its `.env`, as well as free ports. Otherwise it shares the first
+checkout's containers and database: starting it with other ports recreates the first
+checkout's containers, and the clean-up commands below delete the shared volume. A new name
+starts with an empty database volume.
 
 ### Stop and clean up
 
-Run these from the repository root.
+Run these from the repository root. Their effects below were checked with Docker Compose
+5.8.1.
 
 - `docker compose --profile app stop`, or `docker compose stop app db`, stops the packaged
   app and PostgreSQL and keeps the containers and data. Start them again with
@@ -71,7 +83,11 @@ another `PORT`.
 
 Use Java 21 and Docker with Compose. On Apple Silicon with Homebrew, `. scripts/env.sh`
 adds the keg-only JDK and PostgreSQL client to the current shell. Start your Docker engine
-first (`colima start` if using Colima).
+first (`colima start` if using Colima). If you created `.env`, export it first by running
+`set -a; . ./.env; set +a` from the repository root in the same shell.
+`./scripts/test-db.sh` reads `.env` through Compose, but Maven and the jar read only the
+environment. Without the export they connect to port 5437 with the default password,
+whatever `.env` sets.
 
 ```sh
 ./scripts/test-db.sh
@@ -88,9 +104,10 @@ build bundles the planner into it. For the planner in development, run `npm run 
 described under [Browser planner](#browser-planner). It forwards API requests to the port
 in `API_PORT`, 8080 by default, so give it the jar's port, as in `API_PORT=8081 npm run dev`
 for a jar started with `PORT=8081`.
-Compose exposes PostgreSQL on loopback port 5437. Flyway migrates `planner` on startup
-and the tests use a separate `planner_test` database. Use `docker compose stop` from the
-repository root to stop PostgreSQL without removing your data.
+Compose exposes PostgreSQL on loopback port `DB_PORT`, 5437 by default. Flyway migrates
+`planner` on startup and the tests use a separate `planner_test` database. Use
+`docker compose stop` from the repository root to stop PostgreSQL without removing your
+data.
 
 ## Course data
 
@@ -99,7 +116,8 @@ creates and `./mvnw verify` migrates (see Local development). They run inside ro
 transactions and are skipped with a message when that database or its schema is missing.
 The imports write to `planner`, so start the API first to apply migrations. Connection
 settings come from `DATABASE_URL`, or from `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and
-`POSTGRES_PASSWORD`. From the repository root, run
+`POSTGRES_PASSWORD`, so export `.env` as under Local development if you created one. From
+the repository root, run
 
 ```sh
 cd ingestion
