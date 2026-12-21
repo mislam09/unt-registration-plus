@@ -111,7 +111,9 @@ test('blocked time disqualifies the pinned sample lecture', async ({ page }) => 
   await page.getByRole('button', { name: 'Add', exact: true }).click()
   await page.getByRole('button', { name: 'Apply preferences' }).click()
   await expect(page.getByText('No compatible schedule')).toBeVisible()
-  await expect(page.getByText(/CSCE 1030 has no eligible option/)).toBeVisible()
+  await expect(
+    page.getByText(/^CSCE 1030 cannot be scheduled because of your pinned sections/),
+  ).toBeVisible()
 })
 test('a failed preference update keeps the blocks from the last schedule', async ({ page }) => {
   await expect(page.locator('.event')).toHaveCount(11)
@@ -145,8 +147,13 @@ test('optional courses without an eligible section say why they are left out', a
   await page.getByLabel('From', { exact: true }).fill('09:00')
   await page.getByRole('button', { name: 'Add', exact: true }).click()
   await page.getByRole('button', { name: 'Apply preferences' }).click()
-  const csce = 'CSCE 1030 has no eligible option. Check pinned sections, unavailable times, open seats.'
-  const art = 'ART 1300 has no eligible option. Check unavailable times, unconfirmed times.'
+  const csce =
+    'CSCE 1030 cannot be scheduled because of your pinned sections, the open-sections setting and ' +
+    'your unavailable times. Unpin a section, turn off “Only use open sections” or change your ' +
+    'unavailable times in Preferences.'
+  const art =
+    'ART 1300 cannot be scheduled because of unconfirmed class times and your unavailable times. ' +
+    'Change your unavailable times in Preferences.'
   await expect(page.getByText(csce)).toBeVisible()
   const hint = page.getByText('Mark a saved course optional to see schedules that leave it out.')
   await expect(hint).toBeVisible()
@@ -1078,7 +1085,7 @@ test('a failed update after an empty result shows the failure alone', async ({ p
   await expect(board.getByRole('alert')).toHaveText('Scheduling is busy. Try again')
   // The earlier result's reasons and advice no longer apply to the optional course.
   await expect(board).not.toContainText('No compatible schedule')
-  await expect(board).not.toContainText('CSCE 1030 has no eligible option')
+  await expect(board).not.toContainText('CSCE 1030 cannot be scheduled')
   await page.unroute('**/api/v1/schedules/generate')
   await board.getByRole('button', { name: 'Try again' }).click()
   await expect(board.locator('.omitted')).toContainText('Optional course not scheduled: CSCE 1030')

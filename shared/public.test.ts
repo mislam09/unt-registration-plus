@@ -83,14 +83,17 @@ it('marks optional groups and maps the courses a plan leaves out back to their c
   // Reasons for optional courses without an eligible option are keyed and worded by course code.
   fetch.mockImplementation(
     respond([plan({ C0: ['1'] }, ['C1'])], {
-      C1: 'C1 has no eligible option. Check open seats.',
+      C1: 'C1 cannot be scheduled because of the open-sections setting. Turn off “Only use open sections” in Preferences.',
     }),
   )
   const closed = await preview(courses, prefs, new AbortController().signal, ['ZZ 2'])
   expect(
     JSON.parse(fetch.mock.calls[1][1].body).groups.map((g: { optional: boolean }) => g.optional),
   ).toEqual([false, true])
-  expect(closed.unavailable).toEqual({ 'ZZ 2': 'ZZ 2 has no eligible option. Check open seats.' })
+  expect(closed.unavailable).toEqual({
+    'ZZ 2':
+      'ZZ 2 cannot be scheduled because of the open-sections setting. Turn off “Only use open sections” in Preferences.',
+  })
   // Requests without optional courses get no omitted or unavailable lists.
   fetch.mockImplementation(respond([plan({ C0: ['1'] })]))
   const plain = await preview(courses, prefs, new AbortController().signal)
