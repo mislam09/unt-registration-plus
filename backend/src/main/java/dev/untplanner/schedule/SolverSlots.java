@@ -18,28 +18,34 @@ import java.util.regex.Pattern;
  * {@code pooled} from uncharged clients in one {@link #pool}. Further ones are refused at once.
  *
  * <p>Search time is summed per client, and each whole unit the sum passes costs the client a
- * token. Separately, each search adds its time to a load kept for the client and, for an IPv6
- * /64, for its /56 and /48, so a subscriber cannot escape a charge by moving to another /64. A
- * load drains continuously by its network's {@link #ALLOWANCE} in units every
- * {@link #DRAIN_NANOS}, and whenever it reaches that many units its network counts as charged
- * for {@link #CHARGED_NANOS}. A single search of a whole unit therefore charges its client,
- * while searches that keep below the drain never do. Only the most recently used sums, loads
- * and charges are remembered. Waits run on the system clock; the supplied clock times charges.
+ * token. Separately, each search adds its time to a load kept for the client. The load drains
+ * continuously by {@link #ALLOWANCE} units every {@link #DRAIN_NANOS}, and whenever it reaches
+ * that many units the client counts as charged for {@link #CHARGED_NANOS}. A single search of a
+ * whole unit therefore charges its client, while searches that keep below the drain never do.
+ * An IPv6 /56 or /48 counts as charged while {@link #NEIGHBOURS} of its /64 clients have been
+ * charged within that time, so a subscriber cannot escape a charge by moving to another /64,
+ * while one /64, or any number of /64s that are not charged, cannot charge the others. Only the
+ * most recently used sums, loads and charges are remembered. Waits run on the system clock; the
+ * supplied clock times charges.
  */
 final class SolverSlots {
     enum Slot { SHARED, RESERVED }
 
     static final long CHARGED_NANOS = 60_000_000_000L, DRAIN_NANOS = 2_000_000_000L;
-    /** Units of load a client, its /56 and its /48 may carry, and drain every {@link #DRAIN_NANOS}. */
-    static final List<Integer> ALLOWANCE = List.of(1, 2, 4);
+    /** Units of load a client may carry, and drains every {@link #DRAIN_NANOS}. */
+    static final int ALLOWANCE = 1;
+    /** How many charged /64 clients charge their /56 and their /48. */
+    static final List<Integer> NEIGHBOURS = List.of(2, 4);
     private static final Pattern IPV4 = Pattern.compile("\\d{1,3}(\\.\\d{1,3}){3}");
     private final int shared, pooled;
     private final long unit;
     private final LongSupplier clock;
-    /** Search time below a whole unit per client, and the time of the last charge per network. */
+    /** Per client, search time below a whole unit and the time of its last charge. */
     private final Map<String,Long> unspent, charged;
-    /** Per network, its load and when that was last updated. */
+    /** Per client, its load and when that was last updated. */
     private final Map<String,long[]> load;
+    /** Per IPv6 /56 or /48, its most recently charged /64 clients and when, oldest first. */
+    private final Map<String,LinkedHashMap<String,Long>> neighbours;
     /** Requests waiting for a slot, in the order they arrived. */
     private final List<Waiter> queue = new ArrayList<>();
     /** Uncharged requests waiting for a slot, per pool. */
@@ -65,6 +71,7 @@ final class SolverSlots {
         unspent = recent(tracked);
         charged = recent(tracked);
         load = recent(tracked);
+        neighbours = recent(tracked);
     }
 
     private static <V> Map<String,V> recent(int tracked) {
@@ -188,37 +195,51 @@ final class SolverSlots {
     }
 
     /**
-     * Adds a search's time to the client's sum and to the loads of the client and its networks,
-     * and returns how many whole units the client's sum passed, the tokens to charge it.
+     * Adds a search's time to the client's sum and load, and returns how many whole units the sum
+     * passed, the tokens to charge it.
      */
     synchronized long charge(String client, long nanos) {
         long now = clock.getAsLong(), spent = Math.max(0, nanos), prior = unspent.getOrDefault(client, 0L);
         long sum = spent > Long.MAX_VALUE - prior ? Long.MAX_VALUE : prior + spent;
         unspent.put(client, sum % unit);
-        var networks = networks(client);
-        for (int i = 0; i < networks.size(); i++) {
-            String network = networks.get(i);
-            long allowance = ALLOWANCE.get(i);
-            long threshold = unit > Long.MAX_VALUE / allowance ? Long.MAX_VALUE : allowance * unit;
-            long[] last = load.get(network);
-            long level = 0;
-            if (last != null) {
-                double drained = (double) Math.max(0, now - last[1]) / DRAIN_NANOS * threshold;
-                level = (long) Math.max(0, last[0] - drained);
-            }
-            level = level > Long.MAX_VALUE - spent ? Long.MAX_VALUE : level + spent;
-            load.put(network, new long[] {level, now});
-            if (level >= threshold) charged.put(network, now);
+        long threshold = unit > Long.MAX_VALUE / ALLOWANCE ? Long.MAX_VALUE : ALLOWANCE * unit;
+        long[] last = load.get(client);
+        long level = 0;
+        if (last != null) {
+            double drained = (double) Math.max(0, now - last[1]) / DRAIN_NANOS * threshold;
+            level = (long) Math.max(0, last[0] - drained);
         }
+        level = level > Long.MAX_VALUE - spent ? Long.MAX_VALUE : level + spent;
+        load.put(client, new long[] {level, now});
+        if (level >= threshold) mark(client, now);
         return sum / unit;
     }
 
-    /** Whether the client or one of its networks was charged within the last {@link #CHARGED_NANOS}. */
+    /** Charges the client, and counts it among the recently charged /64s of its networks. */
+    private void mark(String client, long now) {
+        charged.put(client, now);
+        var networks = networks(client);
+        for (int i = 1; i < networks.size(); i++) {
+            var recent = neighbours.computeIfAbsent(networks.get(i), network -> new LinkedHashMap<>());
+            recent.remove(client);
+            recent.put(client, now);
+            if (recent.size() > NEIGHBOURS.get(i - 1)) recent.pollFirstEntry();
+        }
+    }
+
+    /**
+     * Whether the client was charged within the last {@link #CHARGED_NANOS}, or enough /64s of
+     * one of its networks were.
+     */
     synchronized boolean charged(String client) {
         long now = clock.getAsLong();
-        for (String network : networks(client)) {
-            Long last = charged.get(network);
-            if (last != null && now - last < CHARGED_NANOS) return true;
+        Long last = charged.get(client);
+        if (last != null && now - last < CHARGED_NANOS) return true;
+        var networks = networks(client);
+        for (int i = 1; i < networks.size(); i++) {
+            var recent = neighbours.get(networks.get(i));
+            if (recent != null && recent.size() >= NEIGHBOURS.get(i - 1)
+                    && now - recent.firstEntry().getValue() < CHARGED_NANOS) return true;
         }
         return false;
     }

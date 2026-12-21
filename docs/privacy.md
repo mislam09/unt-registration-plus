@@ -139,14 +139,14 @@ database role can only read (see [deployment](deployment.md)). For schedule requ
 limiting keeps the next allowed request time for the 4,096 most recently seen client
 addresses by default, with IPv6 addresses grouped by /64 network. It keeps search time not
 yet charged, a recent search-time load with the time it was last updated, and when search
-time was last charged, for as many recently seen addresses and IPv6 /56 and /48 networks. It
-counts requests in flight or waiting for an earlier request from the same address, and
-requests waiting for a solver slot, by IPv4 /24 or IPv6 /48 network for addresses not
-charged. A separate limit on catalog and grade reads and other API requests, apart from the
-health check and the two scheduling endpoints, keeps another next allowed request time for
-the 4,096 most recently seen client addresses by default, grouped the same way. This state
-lives in memory and is lost on restart. API responses are sent with
-`Cache-Control: no-store`.
+time was last charged, for as many recently seen addresses, and for as many IPv6 /56 and /48
+networks which of their /64 networks were charged most recently, and when. It counts
+requests in flight or waiting for an earlier request from the same address, and requests
+waiting for a solver slot, by IPv4 /24 or IPv6 /48 network for addresses not charged. A
+separate limit on catalog and grade reads and other API requests, apart from the health
+check and the two scheduling endpoints, keeps another next allowed request time for the
+4,096 most recently seen client addresses by default, grouped the same way. This state lives
+in memory and is lost on restart. API responses are sent with `Cache-Control: no-store`.
 
 The API writes no access log. It does not log client addresses, query strings or request
 bodies. Its log records startup, database migrations and connection pool events, a warning

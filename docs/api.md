@@ -260,47 +260,46 @@ address may wait as may run. Requests waiting for a slot take one in the order t
 Each search also adds its time to a load kept for its address. The load drains by 25 ms each
 second, and whenever it reaches 50 ms, the address counts as charged for a minute. One
 search of 50 ms or more therefore charges its address, while an address whose searches never
-add up to 25 ms within a second is never charged. An IPv6 address's searches also add to
-loads kept for its /56 and /48 networks, which drain by 50 and 100 ms a second. When one of
-them reaches 100 or 200 ms, every address in the network counts as charged for a minute, so
-a subscriber cannot avoid the charge by moving to another /64, while light use elsewhere in
-a network does not charge it. Searches from charged addresses share all but one slot with
-each other, and only as many of their requests may wait for a slot as there are such slots.
-The last slot is for the rest, and goes to the first of their waiting requests. A search
-that runs there because the other slots are busy stops after 50 ms, so the slot soon frees
-again whoever holds it. Uncharged addresses in one IPv4 /24 or IPv6 /48 network may together
-have at most an eighth of the server's request threads waiting for a slot, 8 by default, so
-one address pool cannot hold them all. Requests that would have to wait beyond these limits
-are refused at once.
+add up to 25 ms within a second is never charged. Every address in an IPv6 /56 network
+counts as charged while two of its /64 networks have been charged within the last minute,
+and every address in a /48 while four have, so a subscriber cannot avoid the charge by
+moving to another /64. One /64 that is charged, or any number that are not, charges no
+other. Searches from charged addresses share all but one slot with each other, and only as
+many of their requests may wait for a slot as there are such slots. The last slot is for the
+rest, and goes to the first of their waiting requests. A search that runs there because the
+other slots are busy stops after 50 ms, so the slot soon frees again whoever holds it.
+Uncharged addresses in one IPv4 /24 or IPv6 /48 network may together have at most an eighth
+of the server's request threads waiting for a slot, 8 by default, so one address pool cannot
+hold them all. Requests that would have to wait beyond these limits are refused at once.
 
 A request over its address's rate, refused, or still waiting after 200 ms returns 429 with a
 `Retry-After` header in seconds. A request that would be refused at once gets the same
 response before its body is read. The API keeps request rates for the 4,096 most recently
-seen clients, and search time, loads and charges for the 4,096 most recently seen addresses
-and networks, where each IPv6 client takes three entries, for its /64, /56 and /48. A load
-or charge pushed out by newer ones is forgotten. The API counts every request in flight or
-waiting, in memory only, and does not log addresses. Behind a proxy on a loopback or private
-address, the client address comes from `X-Forwarded-For`. The header is ignored from other
-peers.
+seen clients, search time, loads and charges for the 4,096 most recently seen addresses,
+and, for up to 4,096 recently used IPv6 /56 and /48 networks, the /64 networks in them
+charged most recently. A load or charge pushed out by newer ones is forgotten. The API
+counts every request in flight or waiting, in memory only, and does not log addresses.
+Behind a proxy on a loopback or private address, the client address comes from
+`X-Forwarded-For`. The header is ignored from other peers.
 
 The properties `planner.schedule.client-burst`, `planner.schedule.client-interval` (for
 example `250ms`), `planner.schedule.client-concurrency` and
 `planner.schedule.tracked-clients` change the per-client limits, and
-`planner.schedule.token-solver-time` the search time charged as one more request. The loads
-that charge an address, its /56 and its /48 are one, two and four times that time, and each
-drains by its own amount every two seconds. That time also limits a search in the last slot
-when it is shorter than the time limit. `planner.schedule.solver-slots`,
-`planner.schedule.slot-wait` and `planner.schedule.time-limit` change the solver slots, the
-wait for an address's earlier requests and a slot, and the time limit, and
-`server.tomcat.threads.max`, 64 by default, the request threads and so the waiting limit
-per address pool. The matching environment variables, such as
-`PLANNER_SCHEDULE_SOLVER_SLOTS` and `SERVER_TOMCAT_THREADS_MAX`, work too. The service does
-not start unless there are at least two solver slots, requests in flight per address are at
-least one and fewer than the solver slots, the burst and the tracked clients are at least
-one, the client interval and the slot wait are not negative, the time limit and the charged
-search time are positive, and every duration, and the burst times the client interval, is
-under about 292 years, the most nanoseconds a signed 64-bit count can hold. An address can
-owe at most about 73 years of requests, however long its searches.
+`planner.schedule.token-solver-time` the search time charged as one more request. The load
+that charges an address is that time, and drains by it every two seconds. That time also
+limits a search in the last slot when it is shorter than the time limit.
+`planner.schedule.solver-slots`, `planner.schedule.slot-wait` and
+`planner.schedule.time-limit` change the solver slots, the wait for an address's earlier
+requests and a slot, and the time limit, and `server.tomcat.threads.max`, 64 by default, the
+request threads and so the waiting limit per address pool. The matching environment
+variables, such as `PLANNER_SCHEDULE_SOLVER_SLOTS` and `SERVER_TOMCAT_THREADS_MAX`, work
+too. The service does not start unless there are at least two solver slots, requests in
+flight per address are at least one and fewer than the solver slots, the burst and the
+tracked clients are at least one, the client interval and the slot wait are not negative,
+the time limit and the charged search time are positive, and every duration, and the burst
+times the client interval, is under about 292 years, the most nanoseconds a signed 64-bit
+count can hold. An address can owe at most about 73 years of requests, however long its
+searches.
 
 ## Preview saved public listings
 
