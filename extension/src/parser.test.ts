@@ -113,6 +113,23 @@ describe('public PeopleSoft pages', () => {
     document.getElementById('TERM_VAL_TBL_DESCR')!.remove()
     expect(readCourse(document)).toBeNull()
   })
+  it('counts the option rows on the page when it can read none of them', () => {
+    const read = (html: string) => {
+      document.body.innerHTML = html
+      const { code, capture, rows } = readOptions(document)
+      expect(capture).toBeNull()
+      return [code, rows]
+    }
+    expect(read(grid.replaceAll('Section ', 'Class '))).toEqual(['CSCE 1030', 3])
+    // Rows whose links have other IDs, or whose components disagree, hold no readable option either.
+    expect(read(grid.replaceAll('CMPNT_DESCR', 'COMPONENT'))).toEqual(['CSCE 1030', 3])
+    expect(read(grid.replace('>UNT Internet Course<', '>NTDP F218<'))).toEqual(['CSCE 1030', 3])
+    expect(read(grid.replace('2027 Spring', 'Spring'))).toEqual(['CSCE 1030', 3])
+    expect(read(grid.replace('>CSCE 1030<', '>Course<'))).toEqual(['', 3])
+    // Hidden rows, and pages without the grid, show the student no options.
+    expect(read(grid.replaceAll('<tr ', '<tr hidden '))).toEqual(['CSCE 1030', 0])
+    expect(read(results)).toEqual(['', 0])
+  })
   it('reads seat states, unconfirmed times and multi-line fields', () => {
     document.body.innerHTML = states
     const { capture, unread } = readOptions(document)

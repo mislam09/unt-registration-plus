@@ -34,7 +34,7 @@ export function searchRows(doc: Document) {
   })
 }
 
-// Rooms in buildings outside the building directory are labeled so students check the walk themselves.
+// Rooms in buildings outside the building directory get a label and no travel buffer.
 function campusFor(room: string) {
   const campus = buildingCampus.get(room.toUpperCase().split(/\s+/)[0])
   if (campus) return campus
@@ -191,24 +191,29 @@ function settle(readings: Reading[]): Section | null {
   }
 }
 
-/** Reads the visible options. `unread` counts visible option rows that could not be parsed. */
-export function readOptions(doc: Document): { capture: Capture | null; unread: number } {
+/**
+ * Reads the visible options. `rows` counts the visible option rows and `unread` those whose
+ * components could not be parsed. With rows and no capture, none of the options can be saved. `code`
+ * is empty when the page shows no readable course code.
+ */
+export function readOptions(doc: Document): {
+  code: string
+  capture: Capture | null
+  unread: number
+  rows: number
+} {
   const term = normalized(doc.getElementById('TERM_VAL_TBL_DESCR'))
-  const code = normalized(doc.getElementById('SSR_CRSE_INFO_V_SSS_SUBJ_CATLG'))
+  const heading = normalized(doc.getElementById('SSR_CRSE_INFO_V_SSS_SUBJ_CATLG'))
+  const code = codePattern.test(heading) ? heading : ''
   const title = normalized(doc.getElementById('SSR_CRSE_INFO_V_COURSE_TITLE_LONG'))
-  if (
-    !codePattern.test(code) ||
-    !title ||
-    title.length > 160 ||
-    !/^20\d\d (Spring|Summer|Fall|Winter)$/.test(term)
-  )
-    return { capture: null, unread: 0 }
+  const shown = [...doc.querySelectorAll('tr[id^="SSR_CLS_DTLS_VW$"]')].filter(visible)
+  const rows = shown.length
+  if (!code || !title || title.length > 160 || !/^20\d\d (Spring|Summer|Fall|Winter)$/.test(term))
+    return { code, capture: null, unread: 0, rows }
   const readings = new Map<string, Reading[]>()
   const options = new Map<string, string[]>()
   let unread = 0
-  const rows = doc.querySelectorAll('tr[id^="SSR_CLS_DTLS_VW$"]')
-  for (const row of rows) {
-    if (!visible(row)) continue
+  for (const row of shown) {
     const links = row.querySelectorAll<HTMLAnchorElement>('a[id^="' + prefix + 'CMPNT_DESCR_"]')
     const parsed = [...links].filter(visible).map((link) => parseSection(row, link))
     if (!parsed.length) continue
@@ -222,10 +227,10 @@ export function readOptions(doc: Document): { capture: Capture | null; unread: n
       readings.set(r.section.classNumber, [...(readings.get(r.section.classNumber) ?? []), r])
     options.set([...ids].sort().join('-'), ids)
   }
-  if (!options.size) return { capture: null, unread }
+  if (!options.size) return { code, capture: null, unread, rows }
   const sections = [...readings.values()].map(settle)
   // A component shown with different times, rooms or own dates in two rows makes the listing inconsistent.
-  if (!sections.every((s) => s !== null)) return { capture: null, unread }
+  if (!sections.every((s) => s !== null)) return { code, capture: null, unread, rows }
   const capture: Capture = {
     term,
     collected: new Date().toISOString(),
@@ -241,7 +246,7 @@ export function readOptions(doc: Document): { capture: Capture | null; unread: n
       matches: [],
     },
   }
-  return { capture, unread }
+  return { code, capture, unread, rows }
 }
 
 export const readCourse = (doc: Document) => readOptions(doc).capture
