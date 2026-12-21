@@ -94,6 +94,7 @@ services:
     # Pinned by digest; the tag is for readers. docs/deployment.md describes updating it.
     image: caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     restart: unless-stopped
+    user: '1000:1000'
     environment:
       ORIGIN_SECRET: ${ORIGIN_SECRET:?run this through deploy.sh}
       XDG_CONFIG_HOME: /tmp

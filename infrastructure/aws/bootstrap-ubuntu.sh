@@ -1,8 +1,8 @@
 #!/bin/sh
 # Prepare an Ubuntu 24.04 instance to run deploy.sh, as root. release.sh runs this before every
-# deployment, so it changes only what differs. It installs Docker with Compose, sets up swap,
-# automatic security updates with a reboot in a quiet hour, bounded logs, and the timers for
-# backups, restore checks and metrics.
+# deployment, so it changes only what differs. It installs Docker with Compose, switches the SSH
+# server off, and sets up swap, automatic security updates with a reboot in a quiet hour, bounded
+# logs, and the timers for backups, restore checks and metrics.
 set -eu
 cd "$(dirname "$0")"
 [ "$(id -u)" -eq 0 ] || { echo "run as root" >&2; exit 1; }
@@ -44,6 +44,10 @@ if ! systemd-detect-virt --quiet --container && [ ! -e /swapfile ]; then
   echo '/swapfile none swap sw 0 0' >>/etc/fstab
   swapon /swapfile
 fi
+
+# Systems Manager is the way in. The security group blocks SSH from outside, but containers
+# could reach the server through the gateway address of their networks.
+systemctl mask --quiet --now ssh.socket ssh.service
 
 # Containers keep running while an update restarts Docker.
 mkdir -p /etc/docker
