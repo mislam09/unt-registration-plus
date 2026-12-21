@@ -225,7 +225,10 @@ function Distribution({
           )}
           {left?.ungraded && <p>{left.ungraded}</p>}
           {unrecorded.length > 0 && (
-            <p>No count of left-out sections was recorded for {listed(unrecorded.map(periodLabel))}.</p>
+            <p>
+              No count of left-out sections was recorded for {listed(unrecorded.map(periodLabel))}
+              {left && `, so the counts above do not cover ${unrecorded.length === 1 ? 'it' : 'them'}`}.
+            </p>
           )}
           <p>{underFive}</p>
         </section>

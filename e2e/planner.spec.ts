@@ -793,7 +793,7 @@ test('grade history says which sections each view leaves out and why', async ({ 
     '1 section (6 students): a grade listed twice',
     '3 sections (1,398 students): grade totals that do not match enrollment',
     '3 more sections list no grades.',
-    'No count of left-out sections was recorded for Fall 2024.',
+    'No count of left-out sections was recorded for Fall 2024, so the counts above do not cover it.',
     underFive,
   ])
   await dialog.getByLabel('Historical instructor').selectOption('Avery Reed')
