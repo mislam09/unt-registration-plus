@@ -2,6 +2,7 @@ import { chromium, expect, test } from '@playwright/test'
 import type { BrowserContext, Page, Worker } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { resolve } from 'node:path'
+import { notice } from '../shared/consent'
 import type { Capture } from '../shared/public'
 
 /** How the planner opens: in the extension from `dist/extension`, and as the website's demo. */
@@ -95,9 +96,11 @@ test.describe('in the extension', () => {
   test('shows the data notice first and calls nothing before the student agrees', async () => {
     await store(listing('CSCE 1030', 1, 9))
     await open()
-    await expect(heading(planner, 'Before you start')).toBeFocused()
-    for (const part of ['What it reads', 'What stays in this browser', 'What it sends'])
-      await expect(heading(planner, part)).toBeVisible()
+    await expect(heading(planner, notice.title)).toBeFocused()
+    for (const point of notice.points) {
+      await expect(heading(planner, point.heading)).toBeVisible()
+      await expect(planner.getByText(point.text)).toBeVisible()
+    }
     await expect(planner.getByRole('link', { name: 'Privacy policy' })).toHaveAttribute(
       'href',
       /^http.*\/privacy$/,
@@ -106,18 +109,18 @@ test.describe('in the extension', () => {
     await planner.setViewportSize({ width: 360, height: 740 })
     expect(await fits(planner)).toBe(true)
 
-    await planner.getByRole('button', { name: 'Not now' }).click()
+    await planner.getByRole('button', { name: notice.decline }).click()
     await expect(heading(planner, 'UNT Registration Plus is off')).toBeFocused()
     await expect(planner.getByText('CSCE 1030')).toHaveCount(0)
     await audit(planner)
     await planner.reload()
-    await expect(heading(planner, 'Before you start')).toBeVisible()
-    await planner.getByRole('button', { name: 'Not now' }).click()
+    await expect(heading(planner, notice.title)).toBeVisible()
+    await planner.getByRole('button', { name: notice.decline }).click()
     await planner.getByRole('button', { name: 'Read the notice' }).click()
-    await expect(heading(planner, 'Before you start')).toBeFocused()
+    await expect(heading(planner, notice.title)).toBeFocused()
     expect(requests).toEqual([])
 
-    await planner.getByRole('button', { name: 'Agree and turn on' }).click()
+    await planner.getByRole('button', { name: notice.agree }).click()
     await expect(planner.getByLabel('Academic term')).toHaveValue('public-2027-Spring')
     await expect(heading(planner, 'Weekly schedule')).toBeFocused()
     expect(await stored()).toMatchObject({ 'data-notice': { version: 1 } })
@@ -127,12 +130,12 @@ test.describe('in the extension', () => {
 
   test('opens once the student agrees on another page of the extension', async () => {
     await open()
-    await expect(heading(planner, 'Before you start')).toBeVisible()
+    await expect(heading(planner, notice.title)).toBeVisible()
     await agree()
     await expect(heading(planner, 'Save your first course')).toBeVisible()
     // Without the agreement, everything stops again.
     await remove('data-notice')
-    await expect(heading(planner, 'Before you start')).toBeVisible()
+    await expect(heading(planner, notice.title)).toBeVisible()
   })
 
   test('starts with the steps to a first course and shows it once it is saved', async () => {
