@@ -51,7 +51,7 @@ export function Compare({
                 <th>Days</th>
                 <th>Total gaps</th>
                 <th>Longest day</th>
-                <th>Transfers</th>
+                <th>Campus changes</th>
                 <th>Penalty</th>
                 {omitting && <th>Not scheduled</th>}
               </tr>

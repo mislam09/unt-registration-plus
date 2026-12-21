@@ -37,6 +37,8 @@ test('search, inspect, pin, save, compare and persist a new plan', async ({ page
   await expect(page.getByText('2 courses', { exact: false })).toBeVisible()
   await expect(page.locator('.event').first()).toBeVisible()
   await page.getByRole('button', { name: 'Compare schedules' }).click()
+  // The comparison names campus changes as the summary bar and penalties do.
+  await expect(dialog.getByRole('columnheader', { name: 'Campus changes' })).toBeVisible()
   await dialog.getByRole('button', { name: 'Option 2', exact: true }).click()
   await dialog.getByRole('button', { name: 'Use option 2' }).click()
   await expect(page.locator('.arrows')).toContainText('Option 2')
