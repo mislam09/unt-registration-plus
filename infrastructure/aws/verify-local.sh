@@ -10,8 +10,8 @@
 # missing from the host, redeploys the revision it built, rotates the app role's password and
 # redeploys again. It then checks HTTPS reads, schedule generation, credentials, database
 # privileges, that no password reaches the database server, rate limiting through the proxy,
-# that slowly sent request bodies leave the planner answering and browser headers on error
-# responses.
+# that slowly sent request bodies leave the planner answering and are dropped after 30 s, and
+# browser headers on error responses.
 # Needs Docker Engine 27 or later and python3.
 # The disposable Compose project and its volumes are removed on exit. VERIFY_PROJECT,
 # VERIFY_HTTP_PORT and VERIFY_HTTPS_PORT choose the project prefix and host ports.
@@ -569,10 +569,11 @@ https "$base/health" >/dev/null
 echo ok
 check "slowly sent request bodies leave the planner answering"
 # A hundred connections, more than the planner's 64 request threads, each send a scheduling
-# request's headers and then one byte of its body every two seconds.
-python3 - "$https_port" "$cacert" "$work/slow.ready" <<'SLOW' &
-import socket, ssl, sys, time
-port, cafile, ready = int(sys.argv[1]), sys.argv[2], sys.argv[3]
+# request's headers and then one byte of its body every two seconds until the proxy answers
+# or closes the connection. The script then writes how many are still open and when.
+python3 - "$https_port" "$cacert" "$work/slow" <<'SLOW' &
+import select, socket, ssl, sys, time
+port, cafile, prefix = int(sys.argv[1]), sys.argv[2], sys.argv[3]
 context = ssl.create_default_context(cafile=cafile)
 connections = []
 for _ in range(100):
@@ -580,11 +581,19 @@ for _ in range(100):
     connection.sendall(b"POST /api/v1/schedules/preview HTTP/1.1\r\nHost: localhost\r\n"
                        b"Content-Type: application/json\r\nContent-Length: 200000\r\n\r\n{")
     connections.append(connection)
-open(ready, "w").close()
-for _ in range(30):
+started = time.monotonic()
+open(prefix + ".ready", "w").close()
+while connections and time.monotonic() - started < 60:
     time.sleep(2)
-    for connection in connections:
-        connection.sendall(b" ")
+    for connection in select.select(connections, [], [], 0)[0]:
+        connections.remove(connection)
+    for connection in list(connections):
+        try:
+            connection.sendall(b" ")
+        except OSError:
+            connections.remove(connection)
+with open(prefix + ".closed", "w") as closed:
+    closed.write(f"{len(connections)} {time.monotonic() - started:.0f}\n")
 SLOW
 slow=$!
 n=0
@@ -597,8 +606,12 @@ https --max-time 5 "$base/health" >/dev/null || {
   kill "$slow"
   failed "no health check answer within 5 s"
 }
-kill "$slow"
-wait "$slow" 2>/dev/null || true
+echo ok
+check "the proxy drops request bodies unfinished after 30 s"
+wait "$slow" || failed "the slow connections failed"
+read -r open seconds <"$work/slow.closed"
+[ "$open" = 0 ] && [ "$seconds" -ge 20 ] && [ "$seconds" -le 40 ] ||
+  failed "$open of 100 still open after $seconds s"
 echo ok
 check "browser headers on a refused read"
 headers 429 "$base/courses?term=demo-2027&q=CSCE"

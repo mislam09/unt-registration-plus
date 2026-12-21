@@ -423,7 +423,8 @@ captures skipped.
   rollback command, without rebuilding, both the revision just built and an image without
   the `migrate` command, which runs Flyway's migrate at startup as the read-only role and
   which `deploy.sh compose` refuses to run as the `migrate` service, and health checks that
-  still answer while many clients send request bodies slowly.
+  still answer while many clients send request bodies slowly, which the proxy drops after
+  30 s.
   `infrastructure/aws/verify-local.sh` rehearses these on one machine. None of them has run
   on AWS, and [deployment](docs/deployment.md#local-rehearsal) lists the parts that the
   rehearsal does not cover. A failed migration run applies none of its pending migrations,

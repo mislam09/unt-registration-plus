@@ -479,9 +479,14 @@ Caddy reads each request body, up to the 512 KB limit, before it passes the requ
 (`request_buffers` in the `Caddyfile`). A client that sends a body slowly then holds a
 connection to Caddy but none of the planner's 64 request threads. When Caddy streams bodies
 instead, its default, enough slow connections hold every thread, and even health checks
-wait. The [local rehearsal](#local-rehearsal) checks that the health check answers within
-5 s while 100 connections each send one byte of a 200,000-byte body every 2 s. With Caddy
-streaming bodies, the rehearsal's health check got no answer within those 5 s.
+wait. Caddy keeps the bodies it reads in memory, so it also drops a request that has not
+arrived in full, body included, within 30 s (`read_body` in the `Caddyfile`). A client that
+stops sending a body then holds up to 512 KB of the proxy's memory for at most 30 s, and has
+to send it again to hold it longer, while a body of 512 KB still arrives in time at 17 KB/s.
+The [local rehearsal](#local-rehearsal) checks that the health check answers within 5 s
+while 100 connections each send one byte of a 200,000-byte body every 2 s, and that Caddy
+closes all of those connections 20 to 40 s after they started. With Caddy streaming bodies,
+the rehearsal's health check got no answer within those 5 s.
 
 ### Client addresses and IPv6
 
@@ -567,9 +572,9 @@ that the browser headers appear once each on 200, 404, Tomcat's own 400, 429 and
 search, that the same client rotating `X-Forwarded-For` gets 429 for searches once it has
 had 30 catalog reads and spoofed values do not reset that limit, that its health check still
 succeeds, that the health check answers within 5 s while 100 connections each send a request
-body one byte every 2 s, that the browser headers appear once each on the 429 for a search,
-and that the planner page keeps the planner's policy. It removes the project, its volumes
-and the copied images on exit.
+body one byte every 2 s and that Caddy closes those connections after about 30 s, that the
+browser headers appear once each on the 429 for a search, and that the planner page keeps
+the planner's policy. It removes the project, its volumes and the copied images on exit.
 
 Nothing has run against AWS yet. The rehearsal does not cover `bootstrap-ubuntu.sh` on a
 real instance, Let's Encrypt certificate issuance, the RDS CA bundle and `verify-full`

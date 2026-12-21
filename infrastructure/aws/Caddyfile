@@ -2,6 +2,16 @@
 # certificates for PLANNER_DOMAIN automatically. Access logging stays off by default.
 # No trusted_proxies: Caddy replaces any X-Forwarded-For from clients with the peer address.
 
+# A request, body included, must arrive within 30 s, so a client that stops sending a body
+# holds its buffer below for no longer than that.
+{
+	servers {
+		timeouts {
+			read_body 30s
+		}
+	}
+}
+
 # The planner sends its own browser headers. The ? defaults cover responses Caddy writes
 # itself, such as 413 for an oversized body or 502 while the app restarts.
 (browser_headers) {
