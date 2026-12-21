@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { StrictMode, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowLeftRight,
@@ -14,22 +14,13 @@ import {
   X,
 } from 'lucide-react'
 import { api } from '../../shared/api'
-import { captures, collections, preview } from '../../shared/public'
-import type { Course, Term, Results } from '../../shared/model'
+import { captures, collections } from '../../shared/public'
+import type { Course, Term } from '../../shared/model'
 import { choices, classDays, duration, partTerm } from './calendar'
 import { creditTotal } from '../../shared/credits'
-import {
-  initial,
-  parseWorkspace,
-  readWorkspace,
-  reconcile,
-  saveWorkspace,
-  storageKey,
-  toggleCourse,
-  toggleOptional,
-  undoRemoval,
-} from './state'
-import type { Removal, Workspace } from './state'
+import { initial, toggleCourse, toggleOptional, undoRemoval } from './state'
+import type { Removal } from './state'
+import { usePlannerWorkspace } from './workspace'
 import { Discovery } from './Discovery'
 import { Agenda, Week } from './Week'
 import { Failure, Modal, useResource } from './ui'
@@ -77,94 +68,17 @@ function Planner({
   local?: Course[]
   selectTerm: (id: string) => void
 }) {
-  const [ws, update] = useState<Workspace>(() => {
-    const prior = readWorkspace(term)
-    if (!local) return prior
-    const add = new URLSearchParams(location.search).get('add')
-    const codes = prior.codes.filter((code) => local.some((c) => c.code === code))
-    if (add && !codes.includes(add) && codes.length < 10 && local.some((c) => c.code === add))
-      codes.push(add)
-    const ids = new Set(
-      local.filter((c) => codes.includes(c.code)).flatMap((c) => c.sections.map((s) => s.classNumber)),
-    )
-    const prefs = {
-      ...prior.prefs,
-      pinned: prior.prefs.pinned.filter((id) => ids.has(id)),
-      excluded: prior.prefs.excluded.filter((id) => ids.has(id)),
-    }
-    return {
-      ...prior,
-      codes,
-      optional: prior.optional.filter((code) => codes.includes(code)),
-      prefs,
-      option: codes.length === prior.codes.length ? prior.option : 0,
-    }
-  })
-  const [persisted, setPersisted] = useState(true)
+  const { ws, update, persisted, notice, setNotice, optional, saved, courses, result } =
+    usePlannerWorkspace(term, local)
   const [dialog, setDialog] = useState<Dialog>(null)
   const [detail, setDetail] = useState<Course>()
   const [view, setView] = useState<'week' | 'list'>(() => (window.innerWidth < 680 ? 'list' : 'week'))
   const [selected, setSelected] = useState(false)
   const [mobileBrowse, browse] = useState(false)
-  const [notice, setNotice] = useState('')
   const [removed, setRemoved] = useState<Removal>()
   const undoButton = useRef<HTMLButtonElement>(null)
   const restoredRow = useRef<string>(undefined)
   const { codes, prefs } = ws
-  const optional = codes.filter((code) => ws.optional.includes(code))
-  const key = JSON.stringify([term.id, codes])
-  const selectedLocal = local ? codes.flatMap((code) => local.filter((c) => c.code === code)) : []
-  const saved = useResource(key, (signal) =>
-    local
-      ? Promise.resolve(selectedLocal)
-      : codes.length
-        ? api.batch(term.id, codes, signal)
-        : Promise.resolve([]),
-  )
-  const loaded = saved.data ?? saved.previous ?? []
-  const courses = codes.flatMap((code) => loaded.filter((c) => c.code === code))
-  // Solve only once the saved courses are known to exist with their pinned sections.
-  const consistent = !!local || (!!saved.data && reconcile(ws, saved.data).ws === ws)
-  const result = useResource<Results>(
-    JSON.stringify([key, optional, prefs]),
-    (signal) =>
-      codes.length
-        ? local
-          ? preview(selectedLocal, prefs, signal, optional)
-          : api.solve(term.id, codes, optional, prefs, signal)
-        : Promise.resolve({ plans: [], reasons: [], truncated: false }),
-    80,
-    consistent || !codes.length,
-  )
-  const reconcileSaved = useEffectEvent((offered: Course[]) => {
-    const next = reconcile(ws, offered)
-    if (next.ws === ws) return
-    update(next.ws)
-    setNotice(
-      [
-        next.missing.length &&
-          'Removed ' + next.missing.join(', ') + ' because ' + term.label + ' no longer lists it.',
-        next.stale && 'Cleared pinned or excluded sections that are no longer listed.',
-      ]
-        .filter(Boolean)
-        .join(' '),
-    )
-  })
-  useEffect(() => {
-    if (!local && saved.data) reconcileSaved(saved.data)
-  }, [local, saved.data])
-  // Keep planner tabs for the same term in step instead of letting the last write win.
-  const adopt = useEffectEvent((stored: string | null) => {
-    const next = parseWorkspace(term, stored)
-    if (next && JSON.stringify(next) !== JSON.stringify(ws)) update(next)
-  })
-  useEffect(() => {
-    const listener = (e: StorageEvent) => {
-      if (e.key === storageKey(term)) adopt(e.newValue)
-    }
-    window.addEventListener('storage', listener)
-    return () => window.removeEventListener('storage', listener)
-  }, [term])
   const failed = saved.error ? saved : result.error ? result : undefined
   // 400 and 422 mean the service refused the saved courses or sections themselves. Any other
   // failure, such as a busy or unreachable service, leaves the last schedules on screen.
@@ -228,10 +142,6 @@ function Planner({
     browse(true)
     close()
   }
-  useEffect(() => {
-    setPersisted(saveWorkspace(term, ws))
-    if (local && location.search) history.replaceState(null, '', location.pathname)
-  }, [term, ws])
   return (
     <div className="app">
       <header className="app-header">
