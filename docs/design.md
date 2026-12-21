@@ -103,7 +103,7 @@ reads them.
 | `option_member`      | `term_id`, `course_code`, `option_number`, `class_number` | The class numbers that make up each option of a course.                                                                                                                                                                      |
 | `distribution`       | generated `id`                                            | One grade cohort from a batch: semester, course, section, session, instructor label and grading convention, unique by semester, course, session and section within the batch and indexed by course and semester.             |
 | `grade_count`        | `distribution_id`, `grade`                                | A positive count for one grade code, stored as released: one to five visible ASCII characters.                                                                                                                               |
-| `grade_coverage`     | `batch_id`, `period`, `course_code`, `status`             | For one course and semester of a grade batch, the sections shown or excluded for one reason: grading convention, section count and enrollment, withheld (null) for groups under five and sections without grades.            |
+| `grade_coverage`     | `batch_id`, `period`, `course_code`, `status`             | For one course and semester of a grade batch, the sections of five or more shown or excluded for one reason: grading convention, section count and enrollment, withheld (null) for sections without grades.                  |
 
 Seats and capacity may be unknown. Known values are not negative, and seats never exceed a
 known capacity. A section's course and term must name an offering, and meetings, instructor

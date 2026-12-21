@@ -317,25 +317,6 @@ class CatalogTest {
                         equalTo(Arrays.asList(null, 22, 61))));
     }
 
-    /** The fixture's 2017 Fall has a section under five beside one whose totals do not match. */
-    @Test
-    void gradeCoverageIsTheSameWithOrWithoutSectionsUnderFive() throws Exception {
-        db.update("""
-                INSERT INTO grade_coverage VALUES (-2,'2016 Fall','ZZ 1','Historical','small_group',2,NULL),
-                    (-2,'2017 Spring','ZZ 1','Historical','no_grades',1,NULL),
-                    (-2,'2017 Spring','ZZ 1','Historical','small_group',1,NULL)""");
-        var with = http.perform(get("/api/v1/grades").param("code","ZZ 1"))
-                .andExpect(jsonPath("$.coverage[*].period").value(equalTo(List.of("2017 Fall", "2017 Spring"))))
-                .andExpect(jsonPath("$.coverage[0].excluded[*].reason").value(
-                        equalTo(List.of("enrollment_mismatch"))))
-                .andExpect(jsonPath("$.coverage[0].excluded[*].students").value(equalTo(List.of(40))))
-                .andExpect(jsonPath("$.coverage[1].shown").value(0))
-                .andExpect(jsonPath("$.coverage[1].excluded[*].reason").value(equalTo(List.of("no_grades"))))
-                .andReturn().getResponse().getContentAsString();
-        assertThat(db.update("DELETE FROM grade_coverage WHERE status='small_group'")).isEqualTo(4);
-        http.perform(get("/api/v1/grades").param("code","ZZ 1")).andExpect(content().string(with));
-    }
-
     @Test
     void gradeCoverageCoversSemestersWithNoSectionShownAndOnlyThoseRecorded() throws Exception {
         db.update("INSERT INTO grade_coverage VALUES (-2,'2017 Spring','ZZ 2','Historical','shown',1,5)");

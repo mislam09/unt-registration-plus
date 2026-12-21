@@ -28,9 +28,11 @@ GRADES = {"A", "B", "C", "D", "F", "I", "W", "WF", "P", "NP", "PR", "NPR", "Z"}
 # Any code is stored as released. A blank grade cell is not a code.
 CODE = re.compile(r"[!-~]{1,5}")
 # Reasons for leaving a section out, in the order they are checked. Sections under five students
-# come first, so that no other reason ever counts one, even one that lists no grade.
+# come first, so that no other reason ever counts one, even one that lists no grade. Only the
+# import report counts them, for each file: grade_coverage stores nothing about them.
+SMALL = "small_group"
 REASONS = (
-    "small_group",
+    SMALL,
     "no_grades",
     "missing_instructor",
     "ambiguous_instructor",
@@ -39,9 +41,10 @@ REASONS = (
     "duplicate_grade",
     "enrollment_mismatch",
 )
-# Reasons whose enrollment is never stored: the size of a group under five is private, and a
-# section without grades mostly repeats students graded in another section of the course.
-WITHHELD = {"no_grades", "small_group"}
+# The statuses grade_coverage stores, and those whose enrollment it never stores: a section
+# without grades mostly repeats students graded in another section of the course.
+STATUSES = ("shown", *(reason for reason in REASONS if reason != SMALL))
+WITHHELD = {"no_grades"}
 
 
 @dataclass(frozen=True)
@@ -253,13 +256,18 @@ def parse(release: Release, data: bytes) -> tuple[list[Distribution], list[Exclu
 
 
 def coverage(records: list[Distribution], excluded: list[Excluded]) -> list[tuple]:
-    """Sections and students per semester, course and status: shown or the reason excluded."""
+    """
+    Sections and students per semester, course and status: shown or the reason excluded. Sections
+    under five students have no entry.
+    """
     tally = defaultdict(lambda: [0, 0])
     for d in records:
         entry = tally[(d.period, d.course, "shown")]
         entry[0] += 1
         entry[1] += sum(d.counts.values())
     for e in excluded:
+        if e.reason == SMALL:
+            continue
         entry = tally[(e.period, e.course, e.reason)]
         entry[0] += 1
         entry[1] += e.students
@@ -318,7 +326,8 @@ def import_release(db: Connection, release: Release, data: bytes) -> dict:
             len(records),
         )
         # A batch from earlier rules may exist without rows after another batch replaced
-        # it, so only stored rows that all came from this batch make the run a replay.
+        # it, so only stored rows that all came from this batch, as many as this run would
+        # write, make the run a replay. No coverage row describes sections under five.
         current = [
             stored(db, table, batch_id, source.id, semesters)
             for table in ("distribution", "grade_coverage")
@@ -336,7 +345,7 @@ def import_release(db: Connection, release: Release, data: bytes) -> dict:
             WHERE b.id=c.batch_id AND b.source_id=%s AND c.period=ANY(%s)""",
             (source.id, semesters),
         )
-        ensure_courses(db, [d.course for d in records] + [e.course for e in excluded])
+        ensure_courses(db, {course for _, course, *_ in tallies})
         copy_rows(
             db,
             """COPY distribution

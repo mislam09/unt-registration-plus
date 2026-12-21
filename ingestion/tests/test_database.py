@@ -296,18 +296,19 @@ EXCLUDED = (
 def test_coverage_counts_shown_and_excluded_sections_per_course(db):
     data = to_csv(*grade_lines("2017 Fall", SECTIONS), *EXCLUDED)
     report = import_release(db, release_for(data), data)
+    # Only the report counts sections under five, for the whole file.
     assert report["excluded"] == {"no_grades": 1, "small_group": 3, "enrollment_mismatch": 1}
     convention = grades.ARCHIVE.convention
     assert stored_coverage(db) == [
         ("2017 Fall", convention, "enrollment_mismatch", 1, 7, True),
         ("2017 Fall", convention, "no_grades", 1, None, True),
         ("2017 Fall", convention, "shown", 2, 16, True),
-        ("2017 Fall", convention, "small_group", 2, None, True),
     ]
-    # A course with no section shown still records why.
-    assert stored_coverage(db, "ZZGRADE 1011") == [
-        ("2017 Fall", convention, "small_group", 1, None, True)
-    ]
+    # A course known only from a section under five leaves no trace.
+    assert stored_coverage(db, "ZZGRADE 1011") == []
+    assert count(db, "select count(*) from course where code='ZZGRADE 1011'") == 0
+    assert count(db, "select count(*) from grade_coverage where status='small_group'") == 0
+    assert import_release(db, release_for(data), data)["imported"] == 0
 
 
 def test_missing_coverage_makes_a_rerun_import_again(db):

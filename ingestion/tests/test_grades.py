@@ -13,6 +13,7 @@ from planner_etl.grades import (
     REASONS,
     RECENT,
     RELEASES,
+    STATUSES,
     WITHHELD,
     WORKBOOK,
     Excluded,
@@ -125,14 +126,15 @@ def test_coverage_counts_sections_and_withholds_enrollment_where_private():
         Excluded("2025 Fall", "HIST 2610", "small_group", 3),
         Excluded("2025 Fall", "HIST 2610", "no_grades", 30),
         Excluded("2025 Spring", "HIST 2610", "missing_instructor", 50),
+        Excluded("2025 Summer", "HIST 2610", "small_group", 4),
     ]
     data = sample([("Reed, Avery", "A", 6), ("Reed, Avery", "WA", 4)])
     records, _ = parse(RELEASES[0], data)
+    # Sections under five leave no entry, even for a semester that has no other section.
     assert coverage(records, rows) == [
         ("2017 Fall", "ACCT 2010", "shown", 1, 10),
         ("2025 Fall", "HIST 2610", "enrollment_mismatch", 2, 65),
         ("2025 Fall", "HIST 2610", "no_grades", 1, None),
-        ("2025 Fall", "HIST 2610", "small_group", 1, None),
         ("2025 Spring", "HIST 2610", "missing_instructor", 1, 50),
     ]
 
@@ -140,9 +142,10 @@ def test_coverage_counts_sections_and_withholds_enrollment_where_private():
 def test_coverage_statuses_match_the_migration():
     sql = (MIGRATIONS / "V5__grade_coverage.sql").read_text()
     listed = re.search(r"status IN \(([^)]*)\)", sql)[1]
-    assert re.findall(r"'(\w+)'", listed) == ["shown", *REASONS]
-    withheld = re.search(r"\(students IS NULL\) = \(status IN \(([^)]*)\)\)", sql)[1]
-    assert set(re.findall(r"'(\w+)'", withheld)) == WITHHELD
+    assert re.findall(r"'(\w+)'", listed) == list(STATUSES)
+    assert STATUSES == ("shown", *REASONS[1:])
+    withheld = re.search(r"\(students IS NULL\) = \(status = '(\w+)'\)", sql)[1]
+    assert {withheld} == WITHHELD
 
 
 def test_team_taught_listing_is_kept_once():

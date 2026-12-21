@@ -359,8 +359,8 @@ captures skipped.
   schema through the `migrate` command, checks that validate mode refuses a partly migrated
   one and that every table takes the owner's default privileges. `GradeSourceMigrationTest`
   checks V4 on rows stored under V3, and `GradeCoverageMigrationTest` checks the grade codes
-  V5 admits and that coverage rows withhold enrollment exactly for groups under five and
-  sections without grades.
+  V5 admits, that coverage rows cannot hold sections under five and that they withhold
+  enrollment exactly for sections without grades.
   `test_database.py` in `python -m pytest` imports into the migrated schema and checks that
   a row the schema rejects leaves the previous snapshot in place.
 - **Schedule search.** The optimized solver returns the same ordered plans, scores and
@@ -392,8 +392,9 @@ captures skipped.
   `python -m pytest`.
 - **Grade import.** Exclusion rules and their order, codes kept as released, coverage per
   course and semester, instructor labels, replays and rule changes: `test_grades.py` and
-  `test_database.py` in `python -m pytest`. Importing the pinned files
-  with `python -m planner_etl grades --release all` gives the per-term counts in [data.md](docs/data.md).
+  `test_database.py` in `python -m pytest`. Importing the pinned files with
+  `python -m planner_etl grades --release all` gives the per-term counts in
+  [data.md](docs/data.md), apart from sections under five, which its report counts per file.
 - **Planner.** Search, course details with grade history by semester or across semesters,
   other codes and the sections each view leaves out, pins and exclusions, optional
   courses, ranked comparisons, calendar and list views, part-of-term dates, variable

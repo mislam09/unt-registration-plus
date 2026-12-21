@@ -198,16 +198,16 @@ received WA would tell someone who knows that a person took it that the person d
 The planner and the grade API also say, for each course and semester, how many sections of
 five or more students were left out and why, with their total enrollment as released, so
 that a student knows what a distribution omits. Sections under five appear in none of these
-figures. The importer checks size before any other reason, so no other count includes such
-a section, and the API leaves out the count of them that the database records. Every figure
-the planner or the API publishes is therefore the same whether or not a course had sections
-under five in a semester, and no combination of those figures gives the number, sizes or
-grades of such sections. A count of them per semester would not be safe. Where such a
-section was the only one left out, someone who knew the course's total enrollment for that
-semester from elsewhere could subtract the shown outcomes and learn that one section's
-size, and for 2017–18, whose file lists no section under four, the count alone would say
-that each of them held exactly four students. Every grade view says instead that sections
-under five are not shown or counted and that UNT's releases omit them.
+figures. The importer checks size before any other reason, so no other count includes such a
+section, and it stores no count of them. Only its report counts them, for each file. Every
+figure the planner or the API publishes is therefore the same whether or not a course had
+sections under five in a semester, and no combination of those figures gives the number,
+sizes or grades of such sections. A count of them per semester would not be safe. Where such
+a section was the only one left out, someone who knew the course's total enrollment for that
+semester from elsewhere could subtract the shown outcomes and learn that one section's size,
+and for 2017–18, whose file lists no section under four, the count alone would say that each
+of them held exactly four students. Every grade view says instead that sections under five
+are not shown or counted and that UNT's releases omit them.
 
 That guarantee covers the planner's own figures, not an outside total. Subtracting the
 shown outcomes and the stated enrollment from such a total leaves the students of every

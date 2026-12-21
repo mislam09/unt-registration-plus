@@ -72,20 +72,20 @@ class GradeCoverageMigrationTest {
     }
 
     @Test
-    void coverageWithholdsEnrollmentOnlyForSmallGroupsAndSectionsWithoutGrades() {
+    void coverageWithholdsEnrollmentOnlyForSectionsWithoutGrades() {
         migrate("latest");
         insertSection();
         coverage("shown", 3, 90);
         coverage("enrollment_mismatch", 1, 5);
-        coverage("small_group", 2, null);
         coverage("no_grades", 4, null);
-        assertThat(db.queryForObject("select count(*) from " + PROBE + ".grade_coverage", Integer.class)).isEqualTo(4);
+        assertThat(db.queryForObject("select count(*) from " + PROBE + ".grade_coverage", Integer.class)).isEqualTo(3);
     }
 
+    /** Sections under five have no status, so no reader of the table can return or count them. */
     @ParameterizedTest
-    @CsvSource({"small_group,1,4", "no_grades,1,30", "shown,1,", "missing_instructor,1,", "shown,1,4",
-            "enrollment_mismatch,0,20", "unknown,1,20"})
-    void coverageRejectsRevealedSmallGroupsAndUnknownStatuses(String status, int sections, Integer students) {
+    @CsvSource({"small_group,1,", "small_group,1,4", "no_grades,1,30", "shown,1,", "missing_instructor,1,",
+            "shown,1,4", "enrollment_mismatch,0,20", "unknown,1,20"})
+    void coverageRejectsSmallGroupsAndUnknownStatuses(String status, int sections, Integer students) {
         migrate("latest");
         insertSection();
         assertThatThrownBy(() -> coverage(status, sections, students))

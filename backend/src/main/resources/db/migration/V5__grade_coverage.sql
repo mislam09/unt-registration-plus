@@ -5,20 +5,21 @@ ALTER TABLE grade_count DROP CONSTRAINT grade_count_grade_check,
 
 -- For each course and semester of a grade release, how many sections the planner shows and, for
 -- each reason the importer left sections out, how many it left out. students is the enrollment of
--- those sections. It is null where the planner withholds it: for sections under five students,
--- which are hidden for privacy, and for sections that list no grades at all. A course and semester
--- without rows here was imported before these counts were recorded. Like every table, it takes
--- the owner's default privileges (infrastructure/aws/roles.sql): the app reads, the importer writes.
+-- those sections. It is null for sections that list no grades at all, whose students are mostly
+-- graded in another section. Sections under five students are hidden for privacy and have no
+-- status here, so nothing stored depends on them. A course and semester without rows here was
+-- imported before these counts were recorded. Like every table, it takes the owner's default
+-- privileges (infrastructure/aws/roles.sql): the app reads, the importer writes.
 CREATE TABLE grade_coverage (
     batch_id bigint NOT NULL REFERENCES import_batch,
     period text NOT NULL,
     course_code text NOT NULL REFERENCES course,
     convention text NOT NULL,
-    status text NOT NULL CHECK (status IN ('shown', 'small_group', 'no_grades', 'missing_instructor',
+    status text NOT NULL CHECK (status IN ('shown', 'no_grades', 'missing_instructor',
         'ambiguous_instructor', 'blank_grade', 'zero_count', 'duplicate_grade', 'enrollment_mismatch')),
     sections integer NOT NULL CHECK (sections > 0),
     students integer CHECK (students >= 5),
-    CHECK ((students IS NULL) = (status IN ('no_grades', 'small_group'))),
+    CHECK ((students IS NULL) = (status = 'no_grades')),
     PRIMARY KEY (batch_id, period, course_code, status)
 );
 

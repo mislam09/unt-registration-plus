@@ -31,8 +31,8 @@ public class GradeHistory {
 
     /**
      * How many sections of the course one release shows for a semester, and which it left out.
-     * Sections under five students are left out of these counts too, so that nothing the API
-     * returns depends on them, and a semester with no other section has no entry.
+     * The table holds no status for sections under five students, so nothing the API returns
+     * depends on them, and a semester with no other section has no entry.
      */
     public record Coverage(String period, String source, String url, String convention, int shown,
                            List<Exclusion> excluded) {}
@@ -86,7 +86,6 @@ public class GradeHistory {
                 select c.period,s.label,s.url,c.convention,c.status,c.sections,c.students
                 from grade_coverage c join import_batch b on b.id=c.batch_id join source s on s.id=b.source_id
                 where c.course_code=upper(:code) and s.kind in ('external','official')
-                    and c.status <> 'small_group'
                 order by %s, array_position(array['shown','no_grades','missing_instructor',
                     'ambiguous_instructor','blank_grade','zero_count','duplicate_grade','enrollment_mismatch'],
                     c.status)

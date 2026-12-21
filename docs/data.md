@@ -117,11 +117,12 @@ without grades enroll exactly as many students as those with grades. The planner
 them apart from sections with grades that are not shown.
 
 For each course and semester, the import records how many sections are shown and how many
-are left out for each reason, with the total enrollment that the release gives for the
-left-out sections. It records no enrollment for sections under five or for sections that
-list no grades. The grade API returns these counts apart from those of sections under five,
-which it neither shows nor counts, as [privacy.md](privacy.md#grade-data) explains.
-Semesters imported under an earlier rule version have none until the import runs again.
+are left out for each reason other than size, with the total enrollment that the release
+gives for the left-out sections. It records no enrollment for sections that list no grades,
+and nothing about sections under five: only the import report counts those, for each file.
+The grade API returns the recorded counts, so it neither shows nor counts sections under
+five, as [privacy.md](privacy.md#grade-data) explains. Semesters imported under an earlier
+rule version have none until the import runs again.
 
 Instructor names are source labels and do not establish identity across terms. `Last,First`
 becomes `First Last`, a suffix such as PhD moves after the name (`Marlowe,PhD,Quentin D`
@@ -135,8 +136,9 @@ renumbered course shows no history from its earlier code.
 The pinned files yield the following counts after validation. Left out with grades counts
 the sections and students left out for every reason except sections under five and
 sections that list no grades, which the last two columns count. Hidden under five counts
-the sections of four that the 2017–18 file lists and the importer leaves out. The other
-files list no section under five, so their 0 does not mean that no such section existed.
+the sections of four that the 2017–18 file lists for each term and the importer leaves out,
+storing nothing about them. Its report counts them only for the whole file. The other files
+list no section under five, so their 0 does not mean that no such section existed.
 
 | Term        | Shown sections | Team-taught | Recorded outcomes | Left out with grades | Their students | Hidden under five | No grades |
 | ----------- | -------------: | ----------: | ----------------: | -------------------: | -------------: | ----------------: | --------: |
