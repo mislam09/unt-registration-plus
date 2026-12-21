@@ -35,6 +35,12 @@ it('escapes every line break and drops control characters in text fields', () =>
   expect(text.split('\r\n').filter((line) => line.startsWith('BEGIN:VEVENT'))).toHaveLength(1)
 })
 
+it('names the app as the producer of the calendar', () => {
+  expect(property(event('ZZ 1010', 'Lecture', 'GAB 105'), 'PRODID')).toBe(
+    'PRODID:-//UNT Registration Plus//Schedule//EN',
+  )
+})
+
 it('keeps unique identifiers on one line without control characters', () => {
   const uid = property(event('ZZ 1010', 'Lecture', 'GAB 105', '9\r9', 'te\nst'), 'UID')
   expect(uid).toBe('UID:te\\nst-9\\n9-1-540@untplanner.local')

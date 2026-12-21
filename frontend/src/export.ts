@@ -49,7 +49,7 @@ export function calendarFile(items: Choice[], term: Term) {
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//UNT Course Planner//Schedule//EN',
+    'PRODID:-//UNT Registration Plus//Schedule//EN',
     'BEGIN:VTIMEZONE',
     'TZID:America/Chicago',
     'BEGIN:DAYLIGHT',
