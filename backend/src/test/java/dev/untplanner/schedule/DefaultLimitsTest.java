@@ -44,7 +44,7 @@ class DefaultLimitsTest {
             var running = IntStream.range(0, 3)
                     .mapToObj(i -> pool.submit(() -> controller.schedule("campus",slow,1,defaults(),1))).toList();
             assertThat(started.await(10, SECONDS)).isTrue();
-            assertBusy(() -> controller.schedule("campus",one,1,defaults(),1),"this address");
+            assertBusy(() -> controller.schedule("campus",one,1,defaults(),1),"Too many schedule requests");
             // The fourth solver slot stays free for another address.
             assertThat(controller.schedule("elsewhere",one,1,defaults(),1).plans()).hasSize(1);
             release.countDown();

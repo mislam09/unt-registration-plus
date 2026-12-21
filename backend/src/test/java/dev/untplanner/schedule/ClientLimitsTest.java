@@ -286,7 +286,7 @@ class ClientLimitsTest {
             var running = List.of("2001:db8:0:1::a","2001:db8:0:1::b","b","c").stream()
                     .map(client -> pool.submit(() -> controller.schedule(client,slow,1,defaults(),1))).toList();
             assertThat(started.await(10, SECONDS)).isTrue();
-            assertBusy(() -> controller.schedule("2001:db8:0:1:ffff::c",slow,1,defaults(),1),"this address");
+            assertBusy(() -> controller.schedule("2001:db8:0:1:ffff::c",slow,1,defaults(),1),"Too many schedule requests");
             assertBusy(() -> controller.schedule("d",slow,1,defaults(),1),"Scheduling is busy");
             release.countDown();
             for (Future<Scheduler.Result> result : running) assertThat(result.get(10, SECONDS).plans()).hasSize(1);

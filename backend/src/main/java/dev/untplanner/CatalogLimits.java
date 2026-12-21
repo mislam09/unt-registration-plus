@@ -20,13 +20,14 @@ import java.time.Duration;
  * scheduling endpoints, which have their own limits, so heavy browsing and scheduling never use
  * up each other's budget. Clients are identified as for scheduling: IPv6 addresses by /64, and
  * behind a private-network proxy by Tomcat's RemoteIpValve. The check runs before a request's
- * parameters are read, so rejected and unknown requests cost a token too.
+ * parameters are read, so rejected and unknown requests cost a token too. CORS preflights are
+ * answered before it and cost none.
  */
 @Component
 class CatalogLimits implements HandlerInterceptor, WebMvcConfigurer {
     private static final byte[] REFUSED = """
-            {"title":"Too Many Requests","status":429,"detail":"Too many catalog requests from this \
-            address. Try again shortly."}""".getBytes(StandardCharsets.UTF_8);
+            {"title":"Too Many Requests","status":429,"detail":"Too many requests at once. Try \
+            again shortly."}""".getBytes(StandardCharsets.UTF_8);
     private final ClientLimits clients;
 
     /** The burst leaves room for students behind one campus address. */
@@ -56,9 +57,8 @@ class CatalogLimits implements HandlerInterceptor, WebMvcConfigurer {
     }
 
     /**
-     * Writes the refusal itself rather than throwing it: exception handlers apply only to some
-     * kinds of handler, and for others, such as CORS preflights, Spring would log the exception
-     * and Spring Boot would answer with its own error body.
+     * Writes the refusal itself rather than throwing it, so that a refusal costs little and reads the
+     * same whatever would have handled the request.
      */
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)

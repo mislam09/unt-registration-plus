@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.net.URI;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -373,6 +374,23 @@ class CatalogTest {
         http.perform(get("/api/v1/courses/{code}", "ZZ 9").param("term", "fixture"))
                 .andExpect(content().string("""
                         {"title":"Not Found","status":404,"detail":"Course not offered"}"""));
+    }
+
+    @Test
+    void anImportChangesTheValidatorsOfTheTermsAndGradesItTouches() throws Exception {
+        var paths = List.of("/api/v1/terms", "/api/v1/grades?code=ZZ 1");
+        var validators = new ArrayList<String>();
+        for (var path : paths) {
+            validators.add(http.perform(get(path)).andExpect(status().isOk()).andReturn().getResponse().getHeader("ETag"));
+            http.perform(get(path).header("If-None-Match", validators.getLast())).andExpect(status().isNotModified())
+                    .andExpect(content().string(""));
+        }
+        db.update("update term set label = 'Renamed' where id = 'fixture'");
+        db.update("update grade_count set count = 11 where grade = 'A' and distribution_id = -1");
+        http.perform(get(paths.get(0)).header("If-None-Match", validators.get(0))).andExpect(status().isOk())
+                .andExpect(jsonPath("$[1].label").value("Renamed"));
+        http.perform(get(paths.get(1)).header("If-None-Match", validators.get(1))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.records[0].counts.A").value(11));
     }
 
     @Test

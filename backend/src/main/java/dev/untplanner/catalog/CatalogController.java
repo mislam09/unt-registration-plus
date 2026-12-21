@@ -4,17 +4,22 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.*;
 
 @RestController
 @RequestMapping("/api/v1")
 class CatalogController {
+    /** Grades change with a release, a few times a year, and terms with every import. */
+    private static final Duration GRADES = Duration.ofHours(1), TERMS = Duration.ofMinutes(5);
     private final Catalog catalog;
     private final GradeHistory grades;
     private final JdbcClient db;
@@ -29,12 +34,12 @@ class CatalogController {
                 String source, String kind, LocalDate collected) {}
 
     @GetMapping("/terms")
-    List<Term> terms() {
-        return db.sql("""
+    ResponseEntity<List<Term>> terms(@RequestHeader(name=HttpHeaders.ORIGIN, required=false) String origin) {
+        return Caching.keep(TERMS, origin, db.sql("""
                 select t.id,t.label,t.starts,t.ends,s.label as source,s.kind,b.collected_on as collected
                 from term t join import_batch b on b.id=t.batch_id join source s on s.id=b.source_id
                 where s.kind <> 'benchmark' order by t.starts desc,t.id
-                """).query(Term.class).list();
+                """).query(Term.class).list());
     }
 
     @GetMapping("/courses")
@@ -57,7 +62,9 @@ class CatalogController {
     }
 
     @GetMapping("/grades")
-    GradeHistory.Grades grades(@RequestParam @NotBlank @Size(max=32) @Pattern(regexp=Search.TEXT) String code) {
-        return grades.of(code.strip());
+    ResponseEntity<GradeHistory.Grades> grades(
+            @RequestParam @NotBlank @Size(max=32) @Pattern(regexp=Search.TEXT) String code,
+            @RequestHeader(name=HttpHeaders.ORIGIN, required=false) String origin) {
+        return Caching.keep(GRADES, origin, grades.of(code.strip()));
     }
 }

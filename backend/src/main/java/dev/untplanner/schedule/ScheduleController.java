@@ -19,7 +19,7 @@ import java.util.function.Supplier;
 @RestController
 @RequestMapping("/api/v1/schedules")
 class ScheduleController {
-    private static final String ADDRESS = "Too many schedule requests from this address. Try again shortly.",
+    private static final String ADDRESS = "Too many schedule requests at once. Try again shortly.",
             BUSY = "Scheduling is busy. Try again.";
     private final Offerings offerings;
     private final SolverSlots slots;

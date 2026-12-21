@@ -13,7 +13,7 @@
   <!-- The API's version, as in /api/v1. The release's version is in package.json. -->
   <version>1</version>
   <name>UNT Registration Plus API</name>
-  <description>Course search, grade history and schedule generation for UNT Registration Plus, an independent course planner</description>
+  <description>Course search, grade history and schedule generation for UNT Registration Plus, a course planner for University of North Texas students</description>
   <licenses>
     <license>
       <name>MIT</name>

@@ -45,8 +45,8 @@ class CatalogLimitsTest {
              "preferredInstructors":[],"pinned":[],"excluded":[],"blocked":[]}}
             """;
     private static final String REFUSED = """
-            {"title":"Too Many Requests","status":429,"detail":"Too many catalog requests from this \
-            address. Try again shortly."}""";
+            {"title":"Too Many Requests","status":429,"detail":"Too many requests at once. Try \
+            again shortly."}""";
     @Autowired MockMvc http;
 
     private ResultActions read(String client, String path) throws Exception {
@@ -116,7 +116,7 @@ class CatalogLimitsTest {
         refused(read("198.51.100.30", "/api/v1/terms"), 3600);
         for (int i = 0; i < 2; i++) preview("198.51.100.30").andExpect(status().isOk());
         preview("198.51.100.30").andExpect(status().isTooManyRequests()).andExpect(
-                jsonPath("$.detail").value("Too many schedule requests from this address. Try again shortly."));
+                jsonPath("$.detail").value("Too many schedule requests at once. Try again shortly."));
 
         for (int i = 0; i < 2; i++) preview("198.51.100.31").andExpect(status().isOk());
         preview("198.51.100.31").andExpect(status().isTooManyRequests());
@@ -127,18 +127,17 @@ class CatalogLimitsTest {
         refused(read("198.51.100.32", "/api/v1/terms"), 3600);
         for (int i = 0; i < 2; i++) generate("198.51.100.32").andExpect(status().isOk());
         generate("198.51.100.32").andExpect(status().isTooManyRequests()).andExpect(
-                jsonPath("$.detail").value("Too many schedule requests from this address. Try again shortly."));
+                jsonPath("$.detail").value("Too many schedule requests at once. Try again shortly."));
     }
 
-    // Spring answers a CORS preflight with its own handler, which exception handlers do not cover.
     @Test
     @ExtendWith(OutputCaptureExtension.class)
-    void preflightsCountAndGetTheSameRefusalUnlogged(CapturedOutput output) throws Exception {
-        preflight("198.51.100.50").andExpect(status().isOk());
-        read("198.51.100.50", "/api/v1/terms").andExpect(status().isOk());
-        refused(preflight("198.51.100.50"), 3600);
+    void preflightsAreNotCountedAndRefusalsNotLogged(CapturedOutput output) throws Exception {
+        for (int i = 0; i < 3; i++) preflight("198.51.100.50").andExpect(status().isOk());
+        for (int i = 0; i < 2; i++) read("198.51.100.50", "/api/v1/terms").andExpect(status().isOk());
         refused(read("198.51.100.50", "/api/v1/terms"), 3600);
-        refused(preflight("198.51.100.50"), 3600);
+        preflight("198.51.100.50").andExpect(status().isOk());
+        refused(read("198.51.100.50", "/api/v1/terms"), 3600);
         assertThat(output).doesNotContain("TOO_MANY_REQUESTS", "HandlerExceptionResolver");
     }
 
