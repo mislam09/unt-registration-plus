@@ -37,8 +37,9 @@ It does not read form fields, the student's name or ID, carts, enrollment or aca
 
 **Remove** in the popup deletes the listing and takes the course out of the term's plan, with its
 pinned and excluded class numbers and its preferred instructors. **Remove them** in the planner does
-the same for listings that cannot be read. The plan goes with the term's last listing. A listing that cannot be read counts as one, and the plan keeps its course. If two cannot be
-read, removing one leaves its class numbers in the plan until the other can be. The code is in
+the same for listings that cannot be read. The plan goes with the term's last listing. A listing that
+cannot be read counts as one, and the plan keeps its course. If two cannot be read, removing one
+leaves its class numbers in the plan until the other can be. The code is in
 [`removal.ts`](../frontend/src/removal.ts).
 
 The API marks its answers to the extension `no-store`, so a looked-up course does not stay in the

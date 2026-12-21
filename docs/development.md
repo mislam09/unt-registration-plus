@@ -240,8 +240,8 @@ Versions are pinned, most with a checksum.
 
 Once a month Dependabot proposes new versions, in one pull request for each kind of dependency and
 a separate one for each major release of an npm or Python package. `.github/dependabot.yml` keeps
-Java, Spring Boot, Node.js, Python, PostgreSQL and Ubuntu on the version lines in use. Move to a new line by
-hand, with the [steps below](#update-a-pin).
+Java, Spring Boot, Node.js, Python, PostgreSQL and Ubuntu on the version lines in use. Move to a
+new line by hand, with the [steps below](#update-a-pin).
 
 Take security fixes as patch releases of the version line in use. For Java, move the Spring Boot
 parent first. Override a single library only when no Spring Boot release has the fix, and remove
