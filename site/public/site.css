@@ -177,6 +177,9 @@ section > h2 + * {
 section > p:not([class]) {
   max-width: 44em;
 }
+section > p + p {
+  margin-top: 12px;
+}
 
 figure {
   margin-top: 40px;
