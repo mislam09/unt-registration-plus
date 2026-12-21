@@ -202,11 +202,29 @@ not empty, `deploy.sh` prints a warning that names it to standard error.
    ```
 
    To keep the source and any repository credential off the instance, deploy images built
-   elsewhere with `./deploy.sh --pull`, as described under
-   [Updates and rollback](#updates-and-rollback). That mode builds nothing and reads no Git
-   metadata, so the instance needs only the files in `infrastructure/aws`, copied from a
-   checkout made elsewhere, and the image names in `.env`. The later steps then run in that
-   directory instead, with `./deploy.sh --pull` in place of `./deploy.sh` in step 5.
+   elsewhere with `./deploy.sh --pull`, as described under [Registry images](#registry-images).
+   That mode builds nothing and reads no Git metadata, so the instance needs only the files
+   in `infrastructure/aws` and the image names in `.env`. One way to copy the files through
+   Session Manager alone is to pack them on a workstation with a checkout, upload the
+   archive to an S3 bucket and print a link that expires after ten minutes:
+
+   ```sh
+   git archive --format=tar.gz -o unt-planner-aws.tar.gz HEAD:infrastructure/aws
+   aws s3 cp unt-planner-aws.tar.gz s3://BUCKET/unt-planner-aws.tar.gz
+   aws s3 presign s3://BUCKET/unt-planner-aws.tar.gz --expires-in 600
+   ```
+
+   On the instance, unpack the archive into a new directory and prepare the host from
+   there. Then delete the object with `aws s3 rm` from the workstation.
+
+   ```sh
+   mkdir unt-planner && cd unt-planner && curl -fsSL 'LINK' | tar -xz
+   sudo ./bootstrap-ubuntu.sh   # then log out and back in
+   ```
+
+   The later steps run in that directory: `.env` goes beside `deploy.sh`, step 4 starts at
+   `mkdir -p certs` without `cd infrastructure/aws`, and step 5 runs `./deploy.sh --pull`
+   in place of `./deploy.sh` once both images are in the registry.
 
 3. Copy `infrastructure/aws/.env.example` to `infrastructure/aws/.env`, set the hostname and
    RDS endpoint, and run `chmod 600 .env`. `deploy.sh` refuses a settings file that its
@@ -262,15 +280,16 @@ not empty, `deploy.sh` prints a warning that names it to standard error.
 
 ## Updates and rollback
 
-Run `git pull && infrastructure/aws/deploy.sh`, passing a new token to `git pull` as in step 2
-of the [first deployment](#first-deployment) if the clone used one. Each deployment runs the
-migration step before replacing the running planner. The step applies all pending migrations
-in one transaction, so if one fails, none of them is applied and the previous container keeps
-serving the schema it was built for. Earlier images stay on the host under their commit
-tags, so `./deploy.sh --revision OLDSHA` rolls back without rebuilding. An older image
-validates against a schema with newer migrations, but Flyway migrations only move forward,
-so roll back across an incompatible schema change by restoring an RDS snapshot taken before
-the deployment.
+On a host with a checkout, run `git pull && infrastructure/aws/deploy.sh`, passing a new
+token to `git pull` as in step 2 of the [first deployment](#first-deployment) if the clone
+used one. Each deployment runs the migration step before replacing the running planner. The
+step applies all pending migrations in one transaction, so if one fails, none of them is
+applied and the previous container keeps serving the schema it was built for. Earlier
+images stay on the host under their commit tags, so `./deploy.sh --revision OLDSHA` rolls
+back without rebuilding. A host that runs registry images rolls back through `.env`
+instead, as described [below](#registry-images). An older image validates against a schema
+with newer migrations, but Flyway migrations only move forward, so roll back across an
+incompatible schema change by restoring an RDS snapshot taken before the deployment.
 
 To apply an image's migrations without deploying it, name the image:
 `PLANNER_IMAGE=unt-planner-app:SHA ./deploy.sh compose --profile tools run --rm migrate`.
@@ -295,6 +314,8 @@ Such an image is only fit as a rollback target: it ignores `PLANNER_FLYWAY_MODE`
 migrates at startup as `planner_app`, which succeeds only because the later image already
 applied every migration it contains.
 
+### Registry images
+
 To run images built elsewhere, push both to ECR from a machine with Docker Buildx, set
 `PLANNER_IMAGE` and `INGEST_IMAGE` in `.env`, and run `./deploy.sh --pull`, which logs in to
 ECR with the instance role first.
@@ -306,6 +327,12 @@ docker buildx build --platform linux/arm64,linux/amd64 -t "$registry/unt-planner
 docker buildx build --platform linux/arm64,linux/amd64 -f ingestion/Dockerfile \
   -t "$registry/unt-planner-ingest:$tag" --push .
 ```
+
+A host that runs registry images updates and rolls back through `.env`: set
+`PLANNER_IMAGE` and `INGEST_IMAGE` to the new tags, or to earlier ones that the registry
+still holds, and run `./deploy.sh --pull` again. `--pull` takes both names from `.env`, and
+`--revision` finds only the `unt-planner-app:SHA` and `unt-planner-ingest:SHA` tags that
+`./deploy.sh` builds on the host itself.
 
 ### Updating Caddy
 
