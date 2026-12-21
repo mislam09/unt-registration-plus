@@ -54,6 +54,33 @@ curl -fsS 'http://127.0.0.1:8080/api/v1/courses?term=demo-2027&q=CSCE&day=2&stat
 curl -fsS 'http://127.0.0.1:8080/api/v1/grades?code=MATH%201710'
 ```
 
+## Catalog request limits
+
+Each client address may send a burst of 300 requests to paths under `/api/v1` other than
+`/health` and the scheduling endpoints, then one per 50 ms. This covers the term, course,
+batch and grade reads. A request counts before its parameters are checked, so invalid
+requests and unknown paths use up the burst too. `/health` is never limited. Scheduling has
+its own limits, described below, so browsing cannot use up an address's scheduling budget,
+nor scheduling its catalog budget. As for scheduling, IPv6 addresses in the same /64 network
+count as one client, and behind a proxy on a loopback or private address the client address
+comes from `X-Forwarded-For`. The header is ignored from other peers. There is no limit on
+catalog requests in flight. A request over the limit returns 429 with a `Retry-After` header
+in whole seconds and this `application/problem+json` body:
+
+```json
+{"title":"Too Many Requests","status":429,"detail":"Too many catalog requests from this address. Try again shortly."}
+```
+
+The API keeps the next allowed request time for the 4,096 most recently seen clients,
+separately from the scheduling limits and in memory only, and does not log addresses.
+[Deployment](deployment.md) describes the measurements behind the defaults. The properties
+`planner.catalog.client-burst`, `planner.catalog.client-interval` (for example `50ms`) and
+`planner.catalog.tracked-clients`, or the matching `PLANNER_CATALOG_*` environment
+variables, such as `PLANNER_CATALOG_CLIENT_BURST`, change these limits. The service does not
+start unless the burst and the tracked clients are at least one, the interval is positive,
+and the burst times the interval is under about 292 years, the most nanoseconds a signed
+64-bit count can hold.
+
 ## Generate schedules
 
 POST `/schedules/generate` with JSON, up to 10 distinct courses and a result limit of 1–20.

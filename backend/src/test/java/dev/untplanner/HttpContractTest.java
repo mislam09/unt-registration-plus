@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "server.address=127.0.0.1")
 class HttpContractTest {
-    private static final Map<String,String> BROWSER_HEADERS = Map.of(
+    static final Map<String,String> BROWSER_HEADERS = Map.of(
             "Content-Security-Policy", "default-src 'self'; object-src 'none'; base-uri 'none'; "
                     + "frame-ancestors 'none'; form-action 'self'",
             "Cross-Origin-Opener-Policy", "same-origin",

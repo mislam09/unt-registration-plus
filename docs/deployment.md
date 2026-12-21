@@ -42,11 +42,24 @@ slot. An address can still take the free slot once a minute, so about 60 address
 one every second, could keep both slots busy. More processors add slots, and a smaller
 `token-solver-time` lowers each address's share.
 
-The [API reference](api.md#generate-schedules) lists these limits and the variables that
-change them. The `.env` file only fills in values in `compose.yaml` and does not reach the
-planner, so set them on the `app` service in a `compose.override.yaml` beside
-`compose.yaml`. Docker Compose merges that file into every command `deploy.sh` runs, Git
-ignores it, and `verify-local.sh` does not read it.
+Catalog and grade reads have a separate budget per address, by default a burst of 300 and
+then one request per 50 ms, five times the scheduling budget. These defaults rest on local
+measurements with the demo term. The planner's Playwright suite, running two tests at a
+time against one API, sent it 170 catalog reads in 22.6 s from one address, at most 18 in
+any second, and passes with the default limits. A scripted session at a brisk pace, which
+typed two searches at 120 and 250 ms a key, turned the open-sections filter on and off,
+opened each of twelve courses with its grade history, saved six courses and reloaded three
+times, sent 43 reads in under 50 s, at most 22 in any 10 s, and 4.3 reads for each
+scheduling request. The burst covers the busiest 10 s of 13 such sessions at once, and the
+refill about 23 of them without pause, so students behind one campus address with that mix
+of requests reach the scheduling limit first.
+
+The API reference lists the [scheduling](api.md#generate-schedules) and
+[catalog](api.md#catalog-request-limits) limits and the variables that change them, such as
+`PLANNER_SCHEDULE_SOLVER_SLOTS` and `PLANNER_CATALOG_CLIENT_BURST`. The `.env` file only
+fills in values in `compose.yaml` and does not reach the planner, so set them on the `app`
+service in a `compose.override.yaml` beside `compose.yaml`. Docker Compose merges that file
+into every command `deploy.sh` runs, Git ignores it, and `verify-local.sh` does not read it.
 
 ```yaml
 services:
@@ -317,11 +330,11 @@ these headers.
 ### Client addresses and IPv6
 
 Caddy has no trusted proxies, so it replaces any `X-Forwarded-For` header from a client
-with the address of the connection, and the planner keys its scheduling rate limit on that
+with the address of the connection, and the planner keys its rate limits on that
 address. Docker forwards published IPv4 ports with NAT, which keeps client addresses. When
 the Compose network has no IPv6, Docker's userland proxy (`docker-proxy`) accepts IPv6
 connections instead and opens a new IPv4 connection from the bridge gateway, so every IPv6
-client appears as one private address and all of them share one rate limit.
+client appears as one private address and all of them share the same limits.
 `compose.yaml` therefore enables IPv6 on its network. Docker Engine 27 and later then
 allocate a private IPv6 subnet and forward IPv6 with ip6tables NAT, which keeps client
 addresses; `deploy.sh` refuses older engines. Do not turn off the daemon's `ip6tables`

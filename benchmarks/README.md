@@ -191,7 +191,9 @@ Set up Docker Compose and the [Python environment](../README.md#course-data). Ru
 `./benchmarks/run.sh` from the repository root. The script creates a disposable
 Compose project on loopback ports 55438 and 18082, builds the packaged app, waits for
 migrations and cleans up on exit. Override ports with `BENCH_DB_PORT` and
-`BENCH_API_PORT`. The run replaces [catalog-results.json](catalog-results.json).
+`BENCH_API_PORT`. Every request comes from one address, so
+[compose.yaml](compose.yaml) raises the planner's per-client catalog limit for the run.
+The run replaces [catalog-results.json](catalog-results.json).
 
 The import, HTTP and SQL figures below come from the run committed in `47b85d6`. They
 predate the Spring Boot 4 upgrade in `0bdd114` and later changes to catalog queries,

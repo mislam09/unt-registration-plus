@@ -1,0 +1,6 @@
+# The HTTP workload sends every request from one address, far beyond the planner's per-client
+# catalog limit, so the benchmark raises it.
+services:
+  app:
+    environment:
+      PLANNER_CATALOG_CLIENT_BURST: '1000000'

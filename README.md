@@ -287,6 +287,10 @@ tests that each entry names.
   `DatabaseTest` in `./mvnw verify`. `HttpContractTest` covers request size limits,
   malformed and excess query parameters, response headers and the absence of client
   addresses, query strings and bodies from the log for rejected requests.
+  `CatalogLimitsTest`, `DefaultCatalogLimitsTest` and `ForwardedCatalogClientTest` cover
+  the per-address limit on every read endpoint, separate from the scheduling limits, with
+  forwarded and IPv6 clients, unlimited health checks, the 429 response and its headers,
+  and the startup checks on its settings.
 - **Database schema.** Flyway migrations V1–V4 create the normalized schema described in
   [design](docs/design.md#database-schema), and `./mvnw verify` applies them to
   `planner_test` before its database tests run. `DatabaseTest` checks that an option cannot
