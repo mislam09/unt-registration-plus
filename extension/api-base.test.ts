@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { apiBase } from './api-base.mjs'
+import { apiBase, publicApiBase } from './api-base.mjs'
 
 it('accepts an HTTPS or loopback origin followed by exactly /api/v1', () => {
   expect(apiBase().href).toBe('http://127.0.0.1:8080/api/v1')
@@ -31,4 +31,36 @@ it('accepts an HTTPS or loopback origin followed by exactly /api/v1', () => {
     ' https://planner.example/api/v1',
   ])
     expect(() => apiBase(base), base).toThrow('Invalid API base')
+})
+
+it('accepts only a public HTTPS host for a release', () => {
+  for (const base of [
+    'https://planner.example.com/api/v1',
+    'https://api.planner.example.com:8443/api/v1',
+  ])
+    expect(publicApiBase(base).href).toBe(base)
+  for (const base of [
+    undefined,
+    '',
+    'http://127.0.0.1:8080/api/v1',
+    'https://127.0.0.1/api/v1',
+    'https://10.0.0.4/api/v1',
+    'https://203.0.113.5/api/v1',
+    'https://[::1]/api/v1',
+    'https://localhost/api/v1',
+    'https://planner.localhost/api/v1',
+    'https://planner/api/v1',
+    'https://planner.local/api/v1',
+    'https://planner.internal/api/v1',
+    // Names that never resolve, which appear in instructions and tests as placeholders.
+    'https://your-host.example/api/v1',
+    'https://planner.test/api/v1',
+    'https://planner.invalid/api/v1',
+    // The root dot hides the last label.
+    'https://localhost./api/v1',
+  ])
+    expect(() => publicApiBase(base), base).toThrow('Set VITE_API_BASE to the public HTTPS address')
+  // A public host still has to be written exactly as the bundles use it.
+  expect(() => publicApiBase('http://planner.example.com/api/v1')).toThrow('Use HTTPS')
+  expect(() => publicApiBase('https://planner.example.com/api/v1/')).toThrow('Invalid API base')
 })
