@@ -308,7 +308,8 @@ test.describe('API', () => {
     for (const record of records) {
       expect(record.period).toMatch(/^20\d\d (Spring|Summer|Fall|Winter)$/)
       expect(record.sample).toBe(sum(record.counts))
-      expect(record.sample).toBeGreaterThanOrEqual(4)
+      // Smaller sections are never published (docs/data.md).
+      expect(record.sample).toBeGreaterThanOrEqual(5)
       expect(sourceLink(record.url)).toBeTruthy()
     }
     // Both releases were imported, and the shares are those of a class rather than of a mistake.
