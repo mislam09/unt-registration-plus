@@ -19,9 +19,9 @@ export const notice = {
       heading: 'What it reads',
       text:
         'On the course results and class options pages of myUNT class search, signed in or not, it ' +
-        'reads the class details shown: term, course, description, credits, requirements, sections, ' +
-        'times, dates, rooms, instructors, seats and status. It does not read your name, ID, ' +
-        'password, cart, enrollment or grades, or anything you type.',
+        'reads the class details shown: term, course, description, credits, requirements, class and ' +
+        'section numbers, times, dates, rooms, teaching mode, instructors, seats and status. It does ' +
+        'not read your name, ID, password, cart, enrollment or grades, or anything you type.',
     },
     {
       heading: 'What stays in this browser',
@@ -32,19 +32,25 @@ export const notice = {
     {
       heading: 'What it sends',
       text:
-        'Opening grade history or a course’s details sends the course code to this project’s server. ' +
-        'Building a schedule from saved options sends meeting times and relative dates, which ' +
-        'sections are open or have an instructor you prefer, numbers in place of campuses, and your ' +
-        'schedule preferences. It sends no course codes, class numbers or instructor names. In a term ' +
-        'from the server’s own catalog, your searches and the courses, classes and instructors you ' +
-        'choose are sent too. Opening the planner asks the server for its terms and any service ' +
-        'message. An instructor link searches Rate My Professors for that name when you select it.',
+        'Opening grades or a course’s details sends the course code to this project’s server. Opening ' +
+        'the planner asks the server for its terms and any service message. In a term from the ' +
+        'server’s own catalog, your searches and the courses, classes and instructors you choose are ' +
+        'sent too. An instructor link searches Rate My Professors for that name when you select it.',
+    },
+    {
+      heading: 'What a schedule sends',
+      text:
+        'Building a schedule from saved options sends their meeting times and relative dates, which ' +
+        'sections go together, are open or have an instructor you prefer, numbers in place of ' +
+        'campuses, and your schedule preferences. It sends no course codes, class numbers or ' +
+        'instructor names.',
     },
     {
       heading: 'What the server keeps',
       text:
-        'It holds your network address in memory, only to limit request rates. It writes neither the ' +
-        'address nor your requests to a log or database. There are no accounts, ads or analytics.',
+        'It holds your network address in memory to limit request rates, until newer addresses ' +
+        'replace it or the server restarts. It saves neither the address nor what you send in a ' +
+        'database. There are no accounts, ads or analytics.',
     },
   ],
   agree: 'Agree and turn on',
