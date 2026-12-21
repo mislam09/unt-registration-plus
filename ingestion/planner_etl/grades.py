@@ -18,7 +18,7 @@ from .database import batch, copy_rows, ensure_courses
 log = logging.getLogger(__name__)
 # Hashed into each batch checksum. Bump it when the cohort or name rules change so that a
 # rerun replaces the distributions built under the earlier rules.
-RULES = "4"
+RULES = "5"
 REVISION = "83dfcbae8a8fd0810584264149ebf99a22f258a7"
 REPOSITORY = "jeffw16/unt-grade-distributions"
 # The codes UNT's grading system lists, and WF, which it discontinued in Fall 2018:
@@ -27,12 +27,11 @@ REPOSITORY = "jeffw16/unt-grade-distributions"
 GRADES = {"A", "B", "C", "D", "F", "I", "W", "WF", "P", "NP", "PR", "NPR", "Z"}
 # Any code is stored as released. A blank grade cell is not a code.
 CODE = re.compile(r"[!-~]{1,5}")
-# Reasons for leaving a section out, in the order they are checked. Sections that list no grade
-# and sections under five students come first, so that a small section is never counted under a
-# reason whose enrollment the planner shows.
+# Reasons for leaving a section out, in the order they are checked. Sections under five students
+# come first, so that no other reason ever counts one, even one that lists no grade.
 REASONS = (
-    "no_grades",
     "small_group",
+    "no_grades",
     "missing_instructor",
     "ambiguous_instructor",
     "blank_grade",
@@ -229,10 +228,10 @@ def parse(release: Release, data: bytes) -> tuple[list[Distribution], list[Exclu
         listing = next(iter(unique))
         counts = {grade: n for grade, n, _ in listing}
         totals = {total for rows in listings.values() for *_, total in rows}
-        if not any(grade for rows in listings.values() for grade, *_ in rows):
-            reason = "no_grades"
-        elif min(totals) < 5:
+        if min(totals) < 5:
             reason = "small_group"
+        elif not any(grade for rows in listings.values() for grade, *_ in rows):
+            reason = "no_grades"
         elif "" in listings or listings.keys() & PLACEHOLDERS:
             reason = "missing_instructor"
         elif len(unique) != 1:

@@ -120,7 +120,7 @@ class CatalogController {
                         then null else c.students end
                 from grade_coverage c join import_batch b on b.id=c.batch_id join source s on s.id=b.source_id
                 where c.course_code=upper(:code) and s.kind in ('external','official')
-                order by %s, array_position(array['shown','no_grades','small_group','missing_instructor',
+                order by %s, array_position(array['shown','small_group','no_grades','missing_instructor',
                     'ambiguous_instructor','blank_grade','zero_count','duplicate_grade','enrollment_mismatch'],
                     c.status)
                 """.formatted(NEWEST_FIRST))

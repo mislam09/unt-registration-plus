@@ -98,18 +98,24 @@ def test_excludes_small_groups():
         [("A", "A", 2), ("A", "", 2)],
         [("A", "A", 2), ("A", "A", 2)],
         [("A", "A", 12)],
+        [("A", "", 4)],
     ],
 )
 def test_any_other_fault_in_a_section_under_five_counts_as_a_small_group(rows):
-    # Other reasons report enrollment, so a small section never counts under one of them.
+    # The planner shows the other reasons, so a small section never counts under one of them.
     records, excluded = parse(RELEASES[0], sample(rows, total=4))
     assert not records
     assert reasons(excluded) == {"small_group": 1}
 
 
-def test_a_section_without_grades_is_not_counted_as_a_small_group():
-    _, excluded = parse(RELEASES[0], sample([("", "", 3)], total=3))
-    assert reasons(excluded) == {"no_grades": 1}
+def test_a_left_out_section_reports_its_largest_released_enrollment():
+    header = "Term,Session,Subject,Catalog,Section,Name,Tot Enrl,Grade,Actual Count\n"
+    lines = [
+        '2017 Fall,1,ACCT,2010,001,"Reed, Avery",10,A,6\n',
+        '2017 Fall,1,ACCT,2010,001,"Reed, Avery",12,B,4\n',
+    ]
+    _, excluded = parse(RELEASES[0], (header + "".join(lines)).encode("mac_roman"))
+    assert excluded == [Excluded("2017 Fall", "ACCT 2010", "enrollment_mismatch", 12)]
 
 
 def test_coverage_counts_sections_and_withholds_enrollment_where_private():

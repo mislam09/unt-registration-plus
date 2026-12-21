@@ -14,7 +14,7 @@ CREATE TABLE grade_coverage (
     period text NOT NULL,
     course_code text NOT NULL REFERENCES course,
     convention text NOT NULL,
-    status text NOT NULL CHECK (status IN ('shown', 'no_grades', 'small_group', 'missing_instructor',
+    status text NOT NULL CHECK (status IN ('shown', 'small_group', 'no_grades', 'missing_instructor',
         'ambiguous_instructor', 'blank_grade', 'zero_count', 'duplicate_grade', 'enrollment_mismatch')),
     sections integer NOT NULL CHECK (sections > 0),
     students integer CHECK (students >= 5),

@@ -189,9 +189,8 @@ The planner and the grade API also say, for each course and semester, how many s
 were left out and why, so that a student knows what a distribution omits. For sections
 under five they give only how many there are. That count says no more than that each such
 section enrolled between one and four students, and no other reason can include such a
-section, because the importer checks size before every reason except a listing with no
-grades. Their enrollment is never shown, and neither is the enrollment of sections that list
-no grades, which can also be under five. The other reasons come with the left-out sections'
+section, because the importer checks size first. Their enrollment is never shown, and
+neither is the enrollment of sections that list no grades. The other reasons come with the left-out sections'
 total enrollment as released, each section at least five. That total is withheld too in any
 semester where the course has a section under five. Otherwise someone who knew the course's
 total enrollment for that semester from elsewhere could subtract the shown outcomes and the

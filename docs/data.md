@@ -91,8 +91,8 @@ out for the first of these reasons that applies.
 
 | Reason | The section |
 | --- | --- |
-| `no_grades` | lists no grade: every grade cell is blank |
 | `small_group` | enrolls fewer than five students |
+| `no_grades` | lists no grade: every grade cell is blank |
 | `missing_instructor` | has a copy with a blank or placeholder instructor, such as Staff or TBA, even if another copy names one |
 | `ambiguous_instructor` | repeats a different grade listing under each instructor |
 | `blank_grade` | lists some grades and leaves other grade cells blank |
@@ -100,8 +100,8 @@ out for the first of these reasons that applies.
 | `duplicate_grade` | lists one grade twice |
 | `enrollment_mismatch` | has counts that do not sum to its total enrollment |
 
-Sections under five are checked before every reason except a listing with no grades, so no
-other reason reports their enrollment. Left-out sections are missing from course totals.
+Sections under five are checked first, so no other reason counts them. Left-out sections
+are missing from course totals.
 Withdrawals, incomplete grades and codes outside the grading list stay in the denominator.
 
 Sections that list no grades are mostly components whose students are graded in another

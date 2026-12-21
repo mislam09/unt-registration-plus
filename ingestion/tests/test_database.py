@@ -281,11 +281,13 @@ def stored_coverage(db, code=CODE):
     ).fetchall()
 
 
-# Two sections shown, then one whose counts exceed its enrollment, one under five students,
-# one that lists no grades and, in another course, only a section under five.
+# Two sections shown, then one whose counts exceed its enrollment, two under five students, of
+# which one lists no grades, one of forty that lists no grades and, in another course, only a
+# section under five.
 EXCLUDED = (
     '2017 Fall,1,ZZGRADE,1010,003,"Lee, Jordan",7,A,9',
     '2017 Fall,1,ZZGRADE,1010,004,"Lee, Jordan",3,A,3',
+    '2017 Fall,1,ZZGRADE,1010,302,"Lee, Jordan",4,,4',
     '2017 Fall,1,ZZGRADE,1010,301,"Lee, Jordan",40,,40',
     '2017 Fall,1,ZZGRADE,1011,001,"Park, Sam",4,B,4',
 )
@@ -294,13 +296,13 @@ EXCLUDED = (
 def test_coverage_counts_shown_and_excluded_sections_per_course(db):
     data = to_csv(*grade_lines("2017 Fall", SECTIONS), *EXCLUDED)
     report = import_release(db, release_for(data), data)
-    assert report["excluded"] == {"no_grades": 1, "small_group": 2, "enrollment_mismatch": 1}
+    assert report["excluded"] == {"no_grades": 1, "small_group": 3, "enrollment_mismatch": 1}
     convention = grades.ARCHIVE.convention
     assert stored_coverage(db) == [
         ("2017 Fall", convention, "enrollment_mismatch", 1, 7, True),
         ("2017 Fall", convention, "no_grades", 1, None, True),
         ("2017 Fall", convention, "shown", 2, 16, True),
-        ("2017 Fall", convention, "small_group", 1, None, True),
+        ("2017 Fall", convention, "small_group", 2, None, True),
     ]
     # A course with no section shown still records why.
     assert stored_coverage(db, "ZZGRADE 1011") == [
@@ -400,12 +402,28 @@ def test_rerun_keeps_semesters_of_other_files(db, monkeypatch):
 
 
 def test_failed_release_rolls_back_the_run(db):
-    data = grade_file(*SECTIONS)
+    data = to_csv(*grade_lines("2017 Fall", SECTIONS), *EXCLUDED)
     tiny = grade_file(("003", "Lee, Jordan", {"A": 2}))
     with pytest.raises(ValueError, match="no validated"):
         import_releases(db, [(release_for(data), data), (release_for(tiny), tiny)])
     assert stored_grades(db) == []
+    assert count(db, "select count(*) from grade_coverage where course_code like 'ZZGRADE %%'") == 0
     assert count(db, "select count(*) from course where code=%s", CODE) == 0
+
+
+def test_failed_coverage_copy_keeps_the_earlier_import(db, monkeypatch):
+    data = to_csv(*grade_lines("2017 Fall", SECTIONS), *EXCLUDED)
+    release = release_for(data)
+    import_release(db, release, data)
+    expected = stored_grades(db), stored_coverage(db), stored_batches(db)
+    monkeypatch.setattr(grades, "RULES", "changed")
+    tallies = grades.coverage
+    monkeypatch.setattr(
+        grades, "coverage", lambda *args: [(*row[:3], 0, row[4]) for row in tallies(*args)]
+    )
+    with pytest.raises(psycopg.errors.CheckViolation):
+        import_release(db, release, data)
+    assert (stored_grades(db), stored_coverage(db), stored_batches(db)) == expected
 
 
 def test_grade_sources_with_overlapping_periods_are_independent(db, monkeypatch):

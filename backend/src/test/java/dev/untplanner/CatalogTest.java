@@ -335,7 +335,7 @@ class CatalogTest {
                 .andExpect(jsonPath("$.coverage[*].period").value(equalTo(List.of("2018 Fall", "2017 Spring"))))
                 .andExpect(jsonPath("$.coverage[*].shown").value(equalTo(List.of(0, 1))))
                 .andExpect(jsonPath("$.coverage[0].excluded[*].reason").value(
-                        equalTo(List.of("no_grades", "small_group"))))
+                        equalTo(List.of("small_group", "no_grades"))))
                 .andExpect(jsonPath("$.coverage[0].excluded[*].students").value(
                         equalTo(Arrays.asList(null, null))))
                 .andExpect(jsonPath("$.coverage[1].excluded").isEmpty());
