@@ -16,7 +16,7 @@ finish() {
   ./metrics.sh || true
 }
 trap finish EXIT
-key=$(aws s3 ls "s3://$bucket/backups/" | awk '{ print $4 }' | sort | tail -n 1)
+key=$(backups | tail -n 1)
 [ -n "$key" ] || fail "the bucket holds no backup"
 aws s3 cp --only-show-errors "s3://$bucket/backups/$key" "$work/backup.tar"
 restore_copy "$work/backup.tar" restore_check "$work"

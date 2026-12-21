@@ -53,6 +53,7 @@ for name in MIGRATION_DB_PASSWORD APP_DB_PASSWORD INGEST_DB_PASSWORD ORIGIN_SECR
   export "$name=$value"
 done
 deployed=$(cat "$state/deployed" 2>/dev/null || true)
+backup=before-migration
 
 case ${1:-} in
 compose)
@@ -89,6 +90,7 @@ import)
   REVISION=$deployed
   [ -e "$state/deploying" ] || REVISION=$(cat "$state/previous" 2>/dev/null || true)
   [ -n "$REVISION" ] || fail "no earlier revision was deployed on this host"
+  backup=before-rollback
   ;;
 *)
   fail "expected --revision SHORT_SHA, --rollback, import or compose; see the top of this script"
@@ -99,6 +101,8 @@ case $REVISION in
 esac
 export REVISION
 lock
+# Left behind by a deployment that fails from here on, for --rollback.
+printf '%s\n' "$REVISION" >"$state/deploying"
 
 app_image=unt-planner-app:$REVISION ingest_image=unt-planner-ingest:$REVISION
 if ! docker image inspect "$app_image" "$ingest_image" >/dev/null 2>&1; then
@@ -164,10 +168,15 @@ export PLANNER_OWNER_VERIFIER PLANNER_APP_VERIFIER PLANNER_INGEST_VERIFIER
 docker exec -i -u postgres -e PLANNER_OWNER_VERIFIER -e PLANNER_APP_VERIFIER -e PLANNER_INGEST_VERIFIER \
   "$(db_container)" psql -X -q -d planner -f - <roles.sql
 if [ "$(sql -d planner -c "SELECT to_regclass('public.flyway_schema_history') IS NOT NULL")" = t ]; then
-  ./backup.sh before-migration
+  ./backup.sh "$backup"
 fi
 compose --profile tools run --rm -T migrate </dev/null
-compose up -d --wait app
+if ! compose up -d --wait app; then
+  # Before the log, because Systems Manager keeps only the start of the error output.
+  echo "deploy: revision $REVISION does not start, so the planner is down; ./release.sh --rollback returns to the last healthy revision. The end of its log:" >&2
+  compose logs --no-log-prefix --tail 30 app >&2
+  exit 1
+fi
 # Compose does not notice a changed Caddyfile, so the proxy always starts anew.
 compose up -d --wait --force-recreate --remove-orphans proxy
 

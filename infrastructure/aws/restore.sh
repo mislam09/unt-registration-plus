@@ -14,7 +14,7 @@ revision=$(cat "$state/deployed" 2>/dev/null) || fail "deploy a revision first"
 lock
 key=$1
 if [ "$key" = latest ]; then
-  key=$(aws s3 ls "s3://$bucket/backups/" | awk '$4 !~ /-empty\.tar$/ { print $4 }' | sort | tail -n 1)
+  key=$(backups | grep -v -e '-empty\.tar$' | tail -n 1)
   [ -n "$key" ] || fail "the bucket holds no backup with imported data"
 fi
 work=$(mktemp -d "$state/restore.XXXXXX")

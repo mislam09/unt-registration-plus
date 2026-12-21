@@ -57,6 +57,13 @@ SQL
 }
 # Rows of imported data listed in a manifest.
 imported_rows() { awk '$1 == "rows" && $2 != "flyway_schema_history" { n += $3 } END { print n + 0 }' "$1"; }
+# Names of the backups in the bucket that backup.sh made, the oldest first. The instance can add
+# a file of any name, and one with a date in the future would win over every real backup.
+backups() {
+  aws s3 ls "s3://$bucket/backups/" | awk '{ print $4 }' |
+    grep -E '^[0-9]{8}T[0-9]{6}Z-schema-[0-9.]+-[a-z-]+\.tar$' |
+    awk -v now="$(date -u +%Y%m%dT%H%M%SZ)" 'substr($0, 1, 16) <= now' | sort
+}
 # Restores a backup archive into a new database and compares the copy with the manifest that
 # the backup recorded. Leaves the manifests in the directory it is given.
 restore_copy() {
