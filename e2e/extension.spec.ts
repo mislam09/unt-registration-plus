@@ -718,7 +718,7 @@ test('preserves public options offline and opens the right term with a real solv
   await expect(planner.getByRole('heading', { name: 'Build your week' })).toBeVisible()
   await planner.close()
   const view = await popup()
-  await expect(view.getByRole('button', { name: 'CSCE 1030 · Spring 2027' })).toBeVisible()
+  await expect(view.getByRole('button', { name: 'CSCE 1030 · Spring 2027', exact: true })).toBeVisible()
   // Arrows mark new tabs visually and are left out of the announced names.
   await expect(view.getByRole('link', { name: 'Public class search', exact: true })).toBeVisible()
   const reopened = context.waitForEvent('page')
@@ -804,7 +804,7 @@ test('reuses the planner tab and drops pins for a removed listing', async () => 
 
   const view = await popup()
   await view.getByRole('button', { name: 'Remove CSCE 1030' }).click()
-  await expect(view.getByRole('button', { name: 'CSCE 1040 · Spring 2027' })).toBeVisible()
+  await expect(view.getByRole('button', { name: 'CSCE 1040 · Spring 2027', exact: true })).toBeVisible()
   await planner.reload()
   await expect(planner.locator('.event')).toHaveCount(1)
   await expect(planner.locator('.event')).toHaveAccessibleName(/^CSCE 1040 · Section 301 · Monday/)
@@ -874,10 +874,10 @@ test('reads multi-line fields and seat states in Chromium and discloses unread r
     chrome.storage.local.set({ 'listing:public-2027-Spring:MATH 1710': { term: 1 } }),
   )
   await view.reload()
-  await expect(view.getByRole('button', { name: 'CSCE 1030 · Spring 2027' })).toBeVisible()
+  await expect(view.getByRole('button', { name: 'CSCE 1030 · Spring 2027', exact: true })).toBeVisible()
   await expect(view.getByRole('alert')).toHaveCount(0)
   const opened = context.waitForEvent('page')
-  await view.getByRole('button', { name: 'CSCE 1030 · Spring 2027' }).click()
+  await view.getByRole('button', { name: 'CSCE 1030 · Spring 2027', exact: true }).click()
   const planner = await opened
   await expect(planner.getByLabel('Academic term')).toHaveValue('public-2027-Spring')
   // Only the open section with confirmed times can be scheduled while open seats are required.
@@ -961,7 +961,7 @@ test('offers a calendar export for each schedule whose meetings all have dates',
   await expect(planner.getByRole('button', { name: 'Remove CSCE 1040' })).toHaveCount(0)
   await planner.getByRole('button', { name: 'Registration list' }).click()
   await expect(dialog.getByRole('button', { name: 'Calendar' })).toBeVisible()
-  await expect(dialog.getByText(/^Calendar exports repeat timed meetings weekly/)).toBeVisible()
+  await expect(dialog.getByText(/calendar.* repeat.* week.* in Central Time\./i)).toBeVisible()
   await expect(undated).toHaveCount(0)
   await expect(dialog.getByRole('link', { name: 'Open myUNT' })).toHaveAttribute(
     'href',
@@ -1071,7 +1071,9 @@ test('schedules first- and second-half sections at the same time through preview
   ).toBeVisible()
 
   // Marked optional, the conflicting course is left out instead.
-  await planner.getByRole('button', { name: 'Saved 2' }).click()
+  const panels = planner.getByRole('navigation', { name: 'Course panels' })
+  const scheduled = panels.getByRole('button', { name: / 2$/ })
+  await scheduled.click()
   await planner.getByRole('checkbox', { name: 'Optional CSCE 1040' }).check()
   await expect(planner.locator('.omitted')).toHaveText('Optional course not scheduled: CSCE 1040')
   await expect(planner.locator('.option-bar b')).toHaveText('Option 1 of 1')
@@ -1081,7 +1083,7 @@ test('schedules first- and second-half sections at the same time through preview
   expect(marked.groups.map((group: { optional: boolean }) => group.optional)).toEqual([false, true])
   expect(previews.at(-1)).not.toMatch(/CSCE/)
   await planner.reload()
-  await planner.getByRole('button', { name: 'Saved 2' }).click()
+  await scheduled.click()
   await expect(planner.getByRole('checkbox', { name: 'Optional CSCE 1040' })).toBeChecked()
   await expect(planner.locator('.omitted')).toHaveText('Optional course not scheduled: CSCE 1040')
 })
