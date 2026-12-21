@@ -1,5 +1,5 @@
 # Project metadata for tools that read it. Install with the hashed pins in
-# requirements-runtime.txt or requirements.txt, as the README and the ingestion image do. The
+# requirements-runtime.txt or requirements.txt, as docs/development.md and the image do. The
 # dependencies repeat the runtime pins without hashes, and tests/test_project.py keeps them equal.
 # The importer is released with the rest of the project, whose version is in package.json.
 [project]

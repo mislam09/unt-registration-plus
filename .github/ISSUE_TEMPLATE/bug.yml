@@ -1,0 +1,50 @@
+name: Bug report
+description: Something in the extension or planner does not work.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Leave out your EUID, student ID, schedule and screenshots of signed-in myUNT pages.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: Include the text of any error message.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to repeat it
+      placeholder: |
+        1. Open ...
+        2. Select ...
+    validations:
+      required: true
+  - type: input
+    id: extension
+    attributes:
+      label: Extension version
+      description: Shown on the extension's card in chrome://extensions.
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and operating system
+      description: chrome://version shows both.
+      placeholder: Chrome 143, Windows 11
+    validations:
+      required: true
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot
+      description: Optional. Show the planner or a public class page.

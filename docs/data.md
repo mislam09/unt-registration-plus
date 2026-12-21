@@ -1,162 +1,193 @@
-# Historical grade data
+# Course and grade data
 
-After the API has applied migrations, choose a release in the activated ingestion environment.
+The database holds two kinds of data: catalog snapshots, one per term, and historical grade
+records. `planner_etl` in [ingestion](../ingestion) validates and imports both. This page
+describes the inputs, the rules and what the grade records contain. Commands assume the setup in
+[development.md](development.md#importer).
 
-| Command                                         | Coverage                        | Files            |
-| ----------------------------------------------- | ------------------------------- | ---------------- |
-| `python -m planner_etl grades`                  | Fall 2017, Spring and Fall 2018 | Two archive CSVs |
-| `python -m planner_etl grades --release recent` | Spring, Summer and Fall 2023–25 | One workbook     |
-| `python -m planner_etl grades --release all`    | Both releases                   | All three files  |
+## Catalog snapshots
 
-The same options work with `docker compose run --rm ingest grades`. To reuse local
-downloads, put the selected files in `raw/` and add `--directory PATH`. For example
+The repository includes one snapshot, a demo term of fictional classes, which
+`python -m planner_etl demo` imports. `python -m planner_etl example` prints it as an example of
+the input format. To check a file, run
 
 ```sh
-docker compose run --rm -v "$PWD/raw:/data:ro" ingest grades --release all --directory /data
+python -m planner_etl catalog path/to/term.json --validate-only
 ```
 
-When Docker runs in a virtual machine, as with Colima or Docker Desktop, the checkout must
-be in a directory that the machine shares. Colima shares only the home directory by
-default, and from a checkout elsewhere `/data` is empty in the container, so the import
-stops with `No such file or directory` for the first file.
+and drop the flag to import it.
 
-[grades.py](../ingestion/planner_etl/grades.py) pins the filenames and SHA-256 hashes.
-A checksum failure stops the import before parsing. All selected files load in one
-transaction. Identical imports leave stored counts alone. A different file or rule version
-replaces the covered semesters for that source only. The import stops if a source's stored
-label or URL differs from the one in grades.py, so changing either takes a database
-migration that updates the stored source. The command logs to stderr and writes a JSON
-report to stdout with source links, section and outcome counts, exclusions, codes outside
-UNT's grading list and replacements.
+A snapshot names its source, data kind (`official`, `external`, `synthetic` or `benchmark`),
+collection date and term, and lists every offering with its sections, meetings, instructors and
+options.
 
-## 2023–25 workbook
+- **Options** list the class numbers that must be taken together, such as a lecture and its lab.
+- **Meetings** use ISO weekdays (Monday is 1) and local minutes from midnight. A section's
+  meetings on one weekday must not overlap.
+- **Part-of-term meetings** give inclusive `starts` and `ends` dates, both or neither, that lie
+  within the term and include the meeting's weekday. No dates, or the term's own, mean the whole
+  term.
+- **Variable credits**, such as a 1–6 unit research course, give the lowest count in `credits` and
+  the highest in `credits_max`. Both range from 0 to 30 with at most one decimal place. An equal
+  or missing `credits_max` means fixed credits.
+- **Placeholder instructors** such as Staff or TBA are dropped.
 
-These are University of North Texas records, released under the Texas Public Information
-Act in response to [a request by Grades LLC](https://foia.grades.llc/schools/unt/requests/2e79c251),
-which hosts the published copy. The planner credits them as University of North Texas, via
-Grades LLC. Without `--directory`, the importer downloads the one pinned file
-`unt-2e79c251-2026-03-27-1.xlsx` from `https://files.grades.llc/unt/2e79c251/`. Keep a
-local copy for repeated imports.
+An import replaces the whole term in one transaction. Importing the snapshot a term already holds
+changes nothing, and a snapshot collected before the current one is refused. A source keeps the
+label, kind and URL of its first import, and a term keeps its first source, so give a source a URL
+that stays valid across terms.
 
-The request names Fall 2022 through Summer 2025. The worksheet itself contains nine codes
-from 1231 through 1258.
-The importer uses the codes in the file, following [UNT's term numbering](https://registrar.unt.edu/online-degree-audit/course-information/)
-and published syllabi for [Spring 2023](https://class.unt.edu/anthropology/images/anthropology.unt.edu/files/anthropology/anth_4011_1231-1.pdf)
-and [Fall 2025](https://class.unt.edu/anthropology/resources/anth-4011.pdf).
-`Count ID` holds the count for each grade: in all 32,342 accepted sections, the counts
-sum to `Tot Enrl`. Of the 293 sections excluded because they do not, 279 sum to two to
-nine times `Tot Enrl` and 14 differ from it by one. The workbook's WA, WB and AU codes are
-kept as released, as [Grade codes](#grade-codes) describes.
+Each import prints a JSON summary on stdout and progress on stderr. The summary counts courses,
+sections, meetings, instructors and gaps such as sections without seat counts, and how many
+sections were added, removed or changed since the previous snapshot. A section counts as changed
+when any of its own fields, meetings or instructors differ, or its course's credits do.
 
-## 2017–18 archive
+## Grade records
+
+All grade records are from the University of North Texas, which released them under the Texas
+Public Information Act. They are grade counts per class section. They contain no student records.
+[Third-party notices](../THIRD_PARTY_NOTICES.md#grade-records) carry the credits.
+
+| Command                                         | Terms                                   | Files         |
+| ----------------------------------------------- | --------------------------------------- | ------------- |
+| `python -m planner_etl grades`                  | Fall 2017, Spring 2018 and Fall 2018    | Two CSV files |
+| `python -m planner_etl grades --release recent` | Spring, Summer and Fall of 2023 to 2025 | One workbook  |
+| `python -m planner_etl grades --release all`    | All of the above                        | Three files   |
+
+Each command downloads its files from the copies that
+[grades.py](../ingestion/planner_etl/grades.py) pins by address and SHA-256 hash. Keep a local
+copy and reuse it, so that each file is downloaded once:
 
 - `UNT_Grade_Distribution_Request_2017-2018.csv`
 - `UNT_Grade_Distributions-Fall2018.csv`
+- `unt-2e79c251-2026-03-27-1.xlsx`
 
-These are University of North Texas records that the
-[UNT Grade Distributions](https://github.com/jeffw16/unt-grade-distributions/tree/83dfcbae8a8fd0810584264149ebf99a22f258a7/static)
-project obtained through a public information request to the UNT Registrar and publishes
-in its repository. The planner credits them as University of North Texas, via UNT Grade
-Distributions. Without `--directory`, the importer downloads both files from that commit
-at `https://raw.githubusercontent.com/jeffw16/unt-grade-distributions/83dfcbae8a8fd0810584264149ebf99a22f258a7/static/`.
-The project [disclaims their accuracy](https://github.com/jeffw16/unt-grade-distributions/blob/83dfcbae8a8fd0810584264149ebf99a22f258a7/LICENSE.md).
+Put them in the ignored `raw/` folder and add `--directory`. From `ingestion`, or with Docker from
+the repository root:
 
-The 2017–18 CSV reports both a count ID and an actual count, which differ on all 34,967
-rows. The importer uses the latter. The Fall 2018 file uses Count. Both are decoded as Mac Roman.
+```sh
+python -m planner_etl grades --release all --directory ../raw
+docker compose run --rm -v "$PWD/raw:/data:ro" ingest grades --release all --directory /data
+```
 
-## Grade codes
+A hash that does not match stops the import before parsing. All selected files load in one
+transaction. Repeating an import changes nothing, and a new file or rule version replaces the
+semesters it covers for that source. The import also stops when a source's stored label or URL
+differs from the one in `grades.py`, so changing either needs a database migration. The JSON
+report on stdout lists the sources, section and outcome counts, exclusions and codes outside UNT's
+grading list.
 
-Codes are stored as released. [UNT's grading system](https://registrar.unt.edu/grades/understand-your-grade-report.html)
-lists A, B, C, D, F, P, NP, I, PR, NPR, W and Z and notes that WF was discontinued in Fall 2018. The planner shows each of these codes with its own bar and groups every other code
-under Other, listing each with its count. In accepted sections, the 2023–25 workbook
-records 228 WA, 108 WB and 8 AU outcomes, and the 2017–18 CSV records one outcome as
-`***`. The Registration and Schedule Adjustment page of UNT's
-[2026–2027 Undergraduate Catalog](https://catalog.unt.edu/content.php?catoid=40&navoid=4645)
-says that when a [non-academic administrative withdrawal](https://catalog.unt.edu/content.php?catoid=40&navoid=4645#non-academic-administrative-withdrawal)
-is approved and the effective date of the unforeseen circumstance occurred after the census
-date, the classes stay on the transcript "with a grade of WA, an administrative withdrawal",
-and that students who [audit a course](https://catalog.unt.edu/content.php?catoid=40&navoid=4645#auditing)
-are assigned a grade of AU. The planner shows WA as an administrative withdrawal and AU as
-an audit. Neither the grading system page nor that catalog defines WB or `***`, and the
-release defines no code, so the planner shows them as not defined in UNT's catalog.
+### Reading the files
 
-Rule versions before 4 left out every section with such a code, and large sections carry
-them more often. Of the workbook's sections that enroll 5–29 students, 0.4% list WA, WB or
-AU, against 1.5% of those with 30–99, 3.3% of those with 100–199 and 7.0% of those with 200
-or more. In HIST 2610 in Fall 2025, 4 of 14 sections, with 1,088 of 2,732 students, list
-WA, and one instructor's only section is among them.
+- **2017–18 CSV.** It gives a count ID and an actual count, which differ on every row. The
+  importer uses the actual count. The Fall 2018 file has one `Count` column. Both decode as Mac
+  Roman.
+- **2023–25 workbook.** Its term codes run from 1231 (Spring 2023) to 1258 (Fall 2025), following
+  [UNT's term numbering](https://registrar.unt.edu/online-degree-audit/course-information/).
+  `Count ID` holds the count for each grade: in all 32,342 accepted sections the counts add up to
+  the section's total enrollment.
+- **Spring 2019.** An upstream combined file lists 6,702 entries for it that match Fall 2018 once
+  the term is dropped, and both semester files carry the code for Fall 2018. The importer leaves
+  Spring 2019 out.
 
-## Validation and coverage
+### Grade codes
 
-Course, semester, session and section define a cohort within a source. A section is left
-out for the first of these reasons that applies.
+Codes are stored as released.
+[UNT's grading system](https://registrar.unt.edu/grades/understand-your-grade-report.html) lists
+A, B, C, D, F, P, NP, I, PR, NPR, W and Z, and notes that WF ended in Fall 2018. Each of these
+gets its own bar. Every other code is grouped under Other, with its count:
 
-| Reason                 | The section                                                                                             |
-| ---------------------- | ------------------------------------------------------------------------------------------------------- |
-| `small_group`          | enrolls fewer than five students                                                                        |
-| `no_grades`            | lists no grade: every grade cell is blank                                                               |
-| `missing_instructor`   | has a copy with a blank or placeholder instructor, such as Staff or TBA, even if another copy names one |
-| `ambiguous_instructor` | repeats a different grade listing under each instructor                                                 |
-| `blank_grade`          | lists some grades and leaves other grade cells blank                                                    |
-| `zero_count`           | gives a grade a count below one                                                                         |
-| `duplicate_grade`      | lists one grade twice                                                                                   |
-| `enrollment_mismatch`  | has counts that do not sum to its total enrollment                                                      |
+| Code  | Meaning                                                                                                                                                                        | Where                         |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------- |
+| WA    | [Administrative withdrawal](https://catalog.unt.edu/content.php?catoid=40&navoid=4645#non-academic-administrative-withdrawal) for a non-academic reason, after the census date | 228 outcomes in the workbook  |
+| AU    | [Audit](https://catalog.unt.edu/content.php?catoid=40&navoid=4645#auditing)                                                                                                    | 8 outcomes in the workbook    |
+| WB    | Not defined in UNT's catalog                                                                                                                                                   | 108 outcomes in the workbook  |
+| `***` | Not defined in UNT's catalog                                                                                                                                                   | 1 outcome in the 2017–18 file |
 
-Sections under five are checked first, so no other reason counts them. Left-out sections
-are missing from course totals. Withdrawals, incomplete grades and codes outside the grading
-list stay in the denominator.
+Sections with these codes are kept because leaving them out would mostly remove large classes. Of
+the workbook's sections with 5 to 29 students, 0.4% list WA, WB or AU, against 7.0% of those with
+200 or more.
 
-UNT's releases already omit small sections. Counting distinct sections by `Tot Enrl`, the
-Fall 2018 file and the 2023–25 workbook have none under five, and the 2017–18 file has none
-under four and 427 of exactly four, which the importer leaves out. Coverage counts therefore
-describe sections of five or more, and the planner and the extension say so beside them.
+### Instructor names
 
-Sections that list no grades are mostly components whose students are graded in another
-section of the same course. Of the 1,479 course-semesters that have such sections of five
-or more, 1,437 also have sections of five or more with grades, and in 1,189 the sections
-without grades enroll exactly as many students as those with grades. The planner counts
-them apart from sections with grades that are not shown.
+Names are labels from the source files. `Last,First` becomes `First Last`, a suffix moves after
+the name (`Hartwell,PhD,Avery M` becomes `Avery M Hartwell, PhD`), and names in all capitals or
+all lowercase are title-cased. Within a file, names that differ only in case share the first
+spelling.
 
-For each course and semester, the import records how many sections are shown and how many
-are left out for each reason other than size, with the total enrollment that the release
-gives for the left-out sections. It records no enrollment for sections that list no grades,
-and nothing about sections under five: only the import report counts those, for each file.
-The grade API returns the recorded counts, so it neither shows nor counts sections under
-five, as [privacy.md](privacy.md#grade-data) explains. Semesters imported under an earlier
-rule version have none until the import runs again.
+Team-taught sections repeat the full grade listing under each instructor. When every copy matches,
+the section is kept once under a combined label such as `Avery Reed; Jordan Lee`, apart from each
+instructor's own sections.
 
-Instructor names are source labels and do not establish identity across terms. `Last,First`
-becomes `First Last`, a suffix such as PhD moves after the name (`Marlowe,PhD,Quentin D`
-becomes `Quentin D Marlowe, PhD`) and all-caps or all-lowercase names are title-cased. Within
-a file, names that differ only in case share the first spelling. Team-taught sections
-repeat the full grade listing under each instructor. When every copy matches, the section
-is kept once under a combined label such as `Avery Reed; Jordan Lee`, separate from each
-instructor's own sections. Grades are matched to the course code recorded at the time, so a
-renumbered course shows no history from its earlier code.
+The planner links a section's instructor to grades recorded under the same name, ignoring letter
+case and spacing. A combined label or a different spelling does not match. Grades are filed under
+the course code used at the time, so a renumbered course starts a new history.
 
-The pinned files yield the following counts after validation. Left out with grades counts
-the sections and students left out for every reason except sections under five and
-sections that list no grades, which the last two columns count. Hidden under five counts
-the sections of four that the 2017–18 file lists for each term and the importer leaves out,
-storing nothing about them. Its report counts them only for the whole file. The other files
-list no section under five, so their 0 does not mean that no such section existed.
+### Which sections are counted
 
-| Term        | Shown sections | Team-taught | Recorded outcomes | Left out with grades | Their students | Hidden under five | No grades |
-| ----------- | -------------: | ----------: | ----------------: | -------------------: | -------------: | ----------------: | --------: |
-| Fall 2017   |          4,117 |          68 |           152,325 |                  124 |          1,606 |               230 |       799 |
-| Spring 2018 |          4,088 |          83 |           140,664 |                   22 |            427 |               197 |       659 |
-| Fall 2018   |          4,236 |          70 |           153,774 |                  122 |          1,066 |                 0 |       797 |
-| Spring 2023 |          4,650 |          71 |           166,255 |                   43 |          1,497 |                 0 |       591 |
-| Summer 2023 |          1,121 |           7 |            34,988 |                    6 |            185 |                 0 |        69 |
-| Fall 2023   |          4,928 |          63 |           187,692 |                   42 |          1,440 |                 0 |       640 |
-| Spring 2024 |          4,789 |          59 |           172,767 |                   71 |          2,223 |                 0 |       595 |
-| Summer 2024 |          1,091 |          12 |            35,310 |                    3 |             65 |                 0 |        88 |
-| Fall 2024   |          5,034 |          69 |           188,656 |                   52 |          1,288 |                 0 |       688 |
-| Spring 2025 |          4,845 |          76 |           172,380 |                   58 |          1,491 |                 0 |       621 |
-| Summer 2025 |          1,048 |           9 |            36,354 |                   22 |            390 |                 0 |        90 |
-| Fall 2025   |          4,836 |         117 |           183,050 |                   53 |          1,245 |                 0 |       673 |
+Course, semester, session and section identify one section within a source. A section is left out
+for the first of these reasons that applies:
 
-All 6,702 Spring 2019 entries in the upstream combined JSON match the Fall 2018 entries
-after dropping the term. Both semester CSVs use term code 1188. Spring 2019 is excluded
-pending independent verification. These historical samples have incomplete coverage and
-cannot predict performance or describe a current instructor assignment.
+| Reason                 | The section                                                             |
+| ---------------------- | ----------------------------------------------------------------------- |
+| `small_group`          | enrolls fewer than five students                                        |
+| `no_grades`            | lists no grade at all                                                   |
+| `missing_instructor`   | has a copy with a blank or placeholder instructor, such as Staff or TBA |
+| `ambiguous_instructor` | repeats a different grade listing under each instructor                 |
+| `blank_grade`          | lists some grades and leaves other grade cells blank                    |
+| `zero_count`           | gives a grade a count below one                                         |
+| `duplicate_grade`      | lists one grade twice                                                   |
+| `enrollment_mismatch`  | has counts that do not add up to its total enrollment                   |
+
+Withdrawals, incompletes and codes outside the grading list stay in the denominator of every
+percentage. Sections without grades are mostly labs and recitations whose students are graded in
+another section of the course, so they are counted apart from the rest and without their
+enrollment.
+
+The pinned files give these counts. "Left out" covers every reason except small sections and
+sections without grades, which have their own columns.
+
+| Term        | Sections shown | Team-taught | Outcomes shown | Left out | Their students | Under five | No grades |
+| ----------- | -------------: | ----------: | -------------: | -------: | -------------: | ---------: | --------: |
+| Fall 2017   |          4,117 |          68 |        152,325 |      124 |          1,606 |        230 |       799 |
+| Spring 2018 |          4,088 |          83 |        140,664 |       22 |            427 |        197 |       659 |
+| Fall 2018   |          4,236 |          70 |        153,774 |      122 |          1,066 |          0 |       797 |
+| Spring 2023 |          4,650 |          71 |        166,255 |       43 |          1,497 |          0 |       591 |
+| Summer 2023 |          1,121 |           7 |         34,988 |        6 |            185 |          0 |        69 |
+| Fall 2023   |          4,928 |          63 |        187,692 |       42 |          1,440 |          0 |       640 |
+| Spring 2024 |          4,789 |          59 |        172,767 |       71 |          2,223 |          0 |       595 |
+| Summer 2024 |          1,091 |          12 |         35,310 |        3 |             65 |          0 |        88 |
+| Fall 2024   |          5,034 |          69 |        188,656 |       52 |          1,288 |          0 |       688 |
+| Spring 2025 |          4,845 |          76 |        172,380 |       58 |          1,491 |          0 |       621 |
+| Summer 2025 |          1,048 |           9 |         36,354 |       22 |            390 |          0 |        90 |
+| Fall 2025   |          4,836 |         117 |        183,050 |       53 |          1,245 |          0 |       673 |
+
+UNT's releases already leave out most small sections. The Fall 2018 file and the workbook list
+none under five students, and the 2017–18 file lists none under four. The "Under five" column is
+that file's sections of exactly four, which the importer removes.
+
+### What the figures reveal
+
+A distribution for a very small section can reveal one student's grade, so the project follows two
+rules.
+
+**Sections under five are neither shown nor counted.** Size is checked before any other reason, so
+no other count includes such a section. The database, the API and the interface hold no count of
+them for a course, and only the import report counts them, for a whole file. Every figure shown
+for a course is therefore the same whether or not it had small sections. A per-course count would
+give something away: where a small section was the only one left out, anyone who knew the course's
+total enrollment could subtract the grades shown and learn that section's size.
+
+**What is left out is stated.** For each course and semester the import records how many sections
+of five or more are shown, how many are left out for each reason and the enrollment of those left
+out. The [grade API](api.md#grades) returns these counts, and the planner shows them beside the
+chart, so the sample behind a percentage is visible. For sections without grades the enrollment is
+withheld, because those students are mostly counted in another section.
+
+The rules cover the project's own figures. A total from another source can still be compared with
+them: subtracting the grades shown and the stated enrollment from an outside enrollment total
+leaves the students of the sections this project does not describe. The released files allow the
+same subtraction.
+
+Sections of five or more appear as UNT released them, including those where every student received
+the same grade.
