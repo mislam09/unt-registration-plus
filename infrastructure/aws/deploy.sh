@@ -1,12 +1,14 @@
 #!/bin/sh
 # Deploy and operate the planner on one host. Every mode resolves the same settings, SSM
 # passwords and image tags, so follow-up commands see what the deployment used.
-#   ./deploy.sh                 build images from this checkout, tagged with the commit
-#   ./deploy.sh --pull          pull PLANNER_IMAGE and INGEST_IMAGE named in the settings
-#   ./deploy.sh --revision SHA  redeploy images built earlier on this host (rollback)
-#   ./deploy.sh compose ARGS    run docker compose with the deployed settings and images:
-#                               ./deploy.sh compose logs app proxy
-#                               ./deploy.sh compose --profile tools run --rm ingest grades
+#   ./deploy.sh                       build images from this checkout, tagged with the short
+#                                     commit that git rev-parse --short prints
+#   ./deploy.sh --pull                pull PLANNER_IMAGE and INGEST_IMAGE named in the settings
+#   ./deploy.sh --revision SHORT_SHA  redeploy images built earlier on this host (rollback);
+#                                     .deployed names the images deployed last
+#   ./deploy.sh compose ARGS          run docker compose with the deployed settings and images:
+#                                     ./deploy.sh compose logs app proxy
+#                                     ./deploy.sh compose --profile tools run --rm ingest grades
 # The first three check that containers cannot reach the instance metadata service, run the
 # one-shot migration as the schema owner (unless the image predates it), start the app with
 # only the read-only role's credentials, and wait for HTTPS health. compose refuses the
@@ -157,7 +159,7 @@ elif [ "${1:-}" = --revision ]; then
   [ -n "${2:-}" ] || fail "--revision needs the short commit of an earlier build"
   export PLANNER_IMAGE="unt-planner-app:$2" INGEST_IMAGE="unt-planner-ingest:$2"
   docker image inspect "$PLANNER_IMAGE" "$INGEST_IMAGE" >/dev/null 2>&1 ||
-    fail "no images for revision $2 on this host"
+    fail "no images for revision $2 on this host; docker image ls unt-planner-app lists the revisions built here"
 elif [ -z "${1:-}" ]; then
   revision=${PLANNER_BUILD_REVISION:-$(git rev-parse --short HEAD 2>/dev/null || echo local)}
   export PLANNER_IMAGE="unt-planner-app:$revision" INGEST_IMAGE="unt-planner-ingest:$revision"

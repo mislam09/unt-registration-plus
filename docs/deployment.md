@@ -350,12 +350,15 @@ On a host with a checkout, run `git pull && infrastructure/aws/deploy.sh`, passi
 token to `git pull` as in step 2 of the [first deployment](#first-deployment) if the clone
 used one. Each deployment runs the migration step before replacing the running planner. The
 step applies all pending migrations in one transaction, so if one fails, none of them is
-applied and the previous container keeps serving the schema it was built for. Earlier
-images stay on the host under their commit tags, so `./deploy.sh --revision OLDSHA` rolls
-back without rebuilding. A host that runs registry images rolls back through `.env`
-instead, as described [below](#registry-images). An older image validates against a schema
-with newer migrations, but Flyway migrations only move forward, so roll back across an
-incompatible schema change by restoring an RDS snapshot taken before the deployment.
+applied and the previous container keeps serving the schema it was built for. Earlier images
+stay on the host, tagged with the short commit that `git rev-parse --short HEAD` printed
+when they were built, so `./deploy.sh --revision SHORT_SHA` rolls back without rebuilding. A
+full commit hash names no image. `docker image ls unt-planner-app` lists the tags on the
+host, and `.deployed` beside `deploy.sh` names the images deployed last. A host that runs
+registry images rolls back through `.env` instead, as described [below](#registry-images).
+An older image validates against a schema with newer migrations, but Flyway migrations only
+move forward, so roll back across an incompatible schema change by restoring an RDS snapshot
+taken before the deployment.
 
 The first deployment with migration V5, which adds grade coverage, needs two more steps.
 Grades imported before it leave out every section with a code such as WA and have no
@@ -374,7 +377,7 @@ It finds the stored records under another import batch, so it does not treat the
 replay, and it replaces both the records and the coverage counts of the semesters it covers.
 
 To apply an image's migrations without deploying it, name the image:
-`PLANNER_IMAGE=unt-planner-app:SHA ./deploy.sh compose --profile tools run --rm migrate`.
+`PLANNER_IMAGE=unt-planner-app:SHORT_SHA ./deploy.sh compose --profile tools run --rm migrate`.
 Without `PLANNER_IMAGE` the command uses the deployed image, whose migrations are already
 applied. Only images labelled `dev.untplanner.migrate-command` have the command. An image
 without the label would ignore it and start a web server that holds the owner's password and
@@ -410,10 +413,10 @@ docker buildx build --platform linux/arm64,linux/amd64 -f ingestion/Dockerfile \
   -t "$registry/unt-planner-ingest:$tag" --push .
 ```
 
-A host that runs registry images updates and rolls back through `.env`: set
-`PLANNER_IMAGE` and `INGEST_IMAGE` to the new tags, or to earlier ones that the registry
-still holds, and run `./deploy.sh --pull` again. `--pull` takes both names from `.env`, and
-`--revision` finds only the `unt-planner-app:SHA` and `unt-planner-ingest:SHA` tags that
+A host that runs registry images updates and rolls back through `.env`: set `PLANNER_IMAGE`
+and `INGEST_IMAGE` to the new tags, or to earlier ones that the registry still holds, and
+run `./deploy.sh --pull` again. `--pull` takes both names from `.env`, and `--revision`
+finds only the `unt-planner-app:SHORT_SHA` and `unt-planner-ingest:SHORT_SHA` tags that
 `./deploy.sh` builds on the host itself.
 
 ### Updating Caddy
@@ -519,9 +522,10 @@ PLANNER_ROLE=planner_app PLANNER_VERIFIER=$(verifier app) \
 ```
 
 The running planner keeps its open connections but cannot open new ones until it receives
-the new password, so redeploy at once with `./deploy.sh --revision SHA` for the deployed
-commit, or `./deploy.sh --pull`. Compose recreates the containers whose settings changed.
-New passwords for `planner_owner` and `planner_ingest` apply from their next use.
+the new password, so redeploy at once with `./deploy.sh --revision SHORT_SHA`, naming the
+tag of the image that `.deployed` lists, or `./deploy.sh --pull`. Compose recreates the
+containers whose settings changed. New passwords for `planner_owner` and `planner_ingest`
+apply from their next use.
 
 ### Browser headers
 
