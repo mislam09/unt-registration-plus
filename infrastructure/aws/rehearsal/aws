@@ -75,7 +75,8 @@ def ssm():
         commands = json.loads(content(option("--parameters")))["commands"]
         # Run Command's shell has a short PATH and neither HOME nor the operator's environment.
         done = subprocess.run(
-            ["docker", "exec", "-i", os.environ["AWS_STUB_INSTANCE"], "env", "-i"]
+            ["docker", "exec", "-i", os.environ["AWS_STUB_NAME"] + "-" + option("--instance-ids")]
+            + ["env", "-i"]
             + ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "sh", "-s"],
             input="\n".join(commands),
             capture_output=True,
@@ -86,7 +87,7 @@ def ssm():
             "Status": "Success" if done.returncode == 0 else "Failed",
             "ResponseCode": done.returncode,
             "StandardOutputContent": done.stdout[:24000],
-            "StandardErrorContent": done.stderr[:24000],
+            "StandardErrorContent": done.stderr[:8000],
         }
         (state / f"{name}.json").write_text(json.dumps(answer))
         print(name)
@@ -118,11 +119,21 @@ def s3():
         shutil.copyfile(object_path(source), target)
 
 
-def outputs(name, parameters):
+# The parameters in host.yaml that only a new instance can take on.
+REPLACING = ("ImageId", "SubnetId", "Generation")
+
+
+def outputs(name, parameters, before):
     if name.endswith("-guardrails"):
         return {"AlertTopicArn": "arn:aws:sns:us-east-2:000000000000:alerts"}
     if name.endswith("-host"):
-        instance = os.environ["AWS_STUB_INSTANCE_ID"]
+        instance = before.get("Outputs", {}).get("InstanceId")
+        if not instance:
+            instance = "i-1"
+        elif any(parameters[key] != before["Parameters"][key] for key in REPLACING):
+            if "Update:Replace" in (state / "stacks" / f"{name}.policy").read_text():
+                fail("the stack policy denies replacing the instance")
+            instance = f"i-{int(instance.removeprefix('i-')) + 1}"
         return {
             "BucketName": "rehearsal-bucket",
             "InstanceId": instance,
@@ -143,29 +154,33 @@ def cloudformation():
     name = option("--stack-name")
     path = stack_file(name)
     if action == "deploy":
-        stack = json.loads(path.read_text()) if path.exists() else {"Parameters": {}}
+        before = json.loads(path.read_text()) if path.exists() else {"Parameters": {}}
         given = json.loads(content(option("--parameter-overrides", "[]")))
-        stack["Parameters"] |= dict(value.split("=", 1) for value in given)
-        stack["Outputs"] = outputs(name, stack["Parameters"])
+        parameters = before["Parameters"] | dict(value.split("=", 1) for value in given)
+        stack = {"Parameters": parameters, "Outputs": outputs(name, parameters, before)}
         path.parent.mkdir(exist_ok=True)
         path.write_text(json.dumps(stack))
         if name.endswith("-edge"):
-            # What the stand-in distribution sends to its origin. Nothing once it is off.
-            enabled = stack["Parameters"]["Enabled"] == "true"
-            secret = stack["Parameters"]["OriginSecret"] if enabled else "off"
+            # What the stand-in distribution sends to which origin. Nothing once it is off.
+            secret = parameters["OriginSecret"] if parameters["Enabled"] == "true" else "off"
             (state / "distribution" / "origin-secret").write_text(secret)
+            (state / "distribution" / "origin").write_text(parameters["InstanceDnsName"])
     elif action == "describe-stacks":
         if not path.exists():
             fail("the stack does not exist")
         # Stacks[0].Outputs[?OutputKey=='Url'].OutputValue
         kind = option("--query").split(".")[1].partition("[")[0]
-        print(json.loads(path.read_text())[kind].get(option("--query").split("'")[1], ""))
+        values = json.loads(path.read_text()).get(kind)
+        # The CLI's answer for a stack without outputs, such as one whose creation failed.
+        print("None" if values is None else values.get(option("--query").split("'")[1], ""))
     elif action == "describe-stack-resource":
         if not path.exists():
             fail("the stack does not exist")
         if json.loads(path.read_text())["Parameters"]["CreateBudget"] != "true":
             fail("the resource does not exist")
-    elif action not in ("update-termination-protection", "set-stack-policy"):
+    elif action == "set-stack-policy":
+        (state / "stacks" / f"{name}.policy").write_text(option("--stack-policy-body"))
+    elif action != "update-termination-protection":
         fail("not rehearsed")
 
 

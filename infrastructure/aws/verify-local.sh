@@ -17,7 +17,7 @@ suffix=$(printf '%s' "${work##*.}" | tr '[:upper:]' '[:lower:]')
 name=planner-verify-$suffix
 port=${VERIFY_HTTPS_PORT:-18443}
 first=verify-$suffix-1 second=verify-$suffix-2 broken=verify-$suffix-broken crashing=verify-$suffix-crashing
-nocurl=verify-$suffix-nocurl
+nocurl=verify-$suffix-nocurl torn=verify-$suffix-torn newer=verify-$suffix-newer
 # Public ranges reserved for tests, so that nothing treats a viewer as a private proxy.
 octet=$(($(od -An -N1 -tu1 /dev/urandom)))
 internet=198.18.$octet vpc=198.19.$octet internet6=2001:db8:$(printf %x "$octet")
@@ -43,11 +43,11 @@ cleanup() {
       exit "$status"
     fi
   fi
-  docker rm -f "$name-instance" "$name-edge" "$name-slow" "$name-viewer1" "$name-viewer2" "$name-viewer3" >/dev/null 2>&1 || true
+  docker rm -f "$name-i-1" "$name-i-2" "$name-edge" "$name-slow" "$name-viewer1" "$name-viewer2" "$name-viewer3" >/dev/null 2>&1 || true
   docker volume rm "$name-docker" "$name-containerd" >/dev/null 2>&1 || true
   docker network rm "$name-internet" "$name-vpc" >/dev/null 2>&1 || true
   docker image rm "$name-host" >/dev/null 2>&1 || true
-  for revision in "$first" "$second" "$broken" "$crashing" "$nocurl"; do
+  for revision in "$first" "$second" "$broken" "$crashing" "$nocurl" "$newer"; do
     docker image rm "unt-planner-app:$revision" "unt-planner-ingest:$revision" >/dev/null 2>&1 || true
   done
   rm -rf "$work"
@@ -61,7 +61,7 @@ mkdir -p "$work/bin" "$work/aws/ssm/aws/service" "$work/aws/distribution"
 : >"$work/output.log"
 cp rehearsal/aws "$work/bin/aws"
 PATH="$work/bin:$PATH"
-export AWS_STUB_STATE="$work/aws" AWS_STUB_INSTANCE="$name-instance" AWS_STUB_INSTANCE_ID=i-first \
+export AWS_STUB_STATE="$work/aws" AWS_STUB_NAME="$name" \
   AWS_STUB_URL="https://localhost:$port" CURL_CA_BUNDLE="$work/ca.crt"
 PLANNER_PLATFORM=linux/$(docker version --format '{{.Server.Arch}}')
 export PLANNER_PLATFORM PLANNER_POLL_SECONDS=0
@@ -81,7 +81,7 @@ refuses() {
   if run "$@"; then failed "$* succeeded"; fi
   grep -q "$message" "$work/last.log" || failed "unexpected output from $*: $(tail -n 5 "$work/last.log")"
 }
-on_host() { docker exec -i "$name-instance" "$@"; }
+on_host() { docker exec -i "$instance" "$@"; }
 # A command in the directory of the release, with the short environment of a systemd unit.
 in_release() {
   on_host env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
@@ -89,14 +89,15 @@ in_release() {
 }
 container() { on_host docker ps -q --filter "label=com.docker.compose.service=$1"; }
 secret() { cat "$work/aws/ssm/unt-registration-plus/$1"; }
-# A new Ubuntu machine with the size of a t4g.small. The CLI is there already, because snaps do
-# not run in a container.
+# A new Ubuntu machine with the size of a t4g.small, for the instance ID it is given. The CLI is
+# there already, because snaps do not run in a container.
 start_instance() {
+  instance=$name-$1
   docker volume create "$name-docker" >/dev/null
   docker volume create "$name-containerd" >/dev/null
-  docker run -d --name "$name-instance" --hostname "$1" --privileged --cgroupns private \
+  docker run -d --name "$instance" --hostname "$1" --privileged --cgroupns private \
     --memory 2g --memory-swap 3g --cpus 2 --tmpfs /run --tmpfs /run/lock --tmpfs /tmp \
-    --network "$name-vpc" --network-alias instance -v "$name-docker:/var/lib/docker" \
+    --network "$name-vpc" --network-alias instance --network-alias "$1.internal" -v "$name-docker:/var/lib/docker" \
     -v "$name-containerd:/var/lib/containerd" -v "$work/aws:/rehearsal" "$name-host" >/dev/null
   printf '#!/bin/sh\nAWS_STUB_STATE=/rehearsal AWS_STUB_ROLE=instance exec /usr/local/lib/aws-stub "$@"\n' |
     on_host sh -c 'cat >/usr/local/bin/aws && chmod 755 /usr/local/bin/aws'
@@ -113,7 +114,7 @@ echo "Creating the stand-ins for the instance, CloudFront and three viewers"
 docker build -q -t "$name-host" rehearsal >/dev/null
 docker network create --subnet "$vpc.0/24" "$name-vpc" >/dev/null
 docker network create --subnet "$internet.0/24" --ipv6 --subnet "$internet6::/48" "$name-internet" >/dev/null
-start_instance first
+start_instance i-1
 
 echo "Provisioning with the stand-in for AWS"
 touch "$work/aws/budget"
@@ -135,12 +136,14 @@ ingest_password=$(secret db/ingest-password) origin_secret=$(secret origin-secre
 [ "$(printf '%s\n' "$owner_password" "$app_password" "$ingest_password" "$origin_secret" | sort -u | wc -l)" -eq 4 ] ||
   failed "repeated secrets"
 ok
-check "provision.sh host again keeps the secrets and the instance's image"
+check "provision.sh host again keeps the secrets and the instance"
 # The newest Ubuntu image changes every few weeks, and passing it on would replace the instance.
 : >"$work/aws/calls.log"
 succeeds ./provision.sh host
 [ "$(secret db/app-password)" = "$app_password" ] || failed "the secret changed"
 if grep -q -e canonical -e put-parameter "$work/aws/calls.log"; then failed "looked up an image or stored a secret"; fi
+[ "$(./provision.sh show instance)" = i-1 ] || failed "replaced the instance"
+refuses 'host takes no argument but --replace-instance' ./provision.sh host --replace
 ok
 
 docker run -d --name "$name-edge" --network "$name-internet" -p "127.0.0.1:$port:443" \
@@ -157,15 +160,59 @@ edge4=$(docker inspect --format "{{(index .NetworkSettings.Networks \"$name-inte
 edge6=$(docker inspect --format "{{(index .NetworkSettings.Networks \"$name-internet\").GlobalIPv6Address}}" "$name-edge")
 
 echo "Releasing revision $first to the empty instance"
+# Prints which of the given ports of the instance answer from outside.
+open_ports() {
+  docker run --rm --network "$name-vpc" "$name-host" python3 -c '
+import socket, sys
+found = []
+for port in map(int, sys.argv[1:]):
+    with socket.socket() as probe:
+        probe.settimeout(1)
+        if probe.connect_ex(("instance", port)) == 0:
+            found.append(port)
+print(found)' "$@"
+}
+[ "$(open_ports 22 80)" = '[22]' ] || failed "the stand-in has no SSH server, unlike Ubuntu's images"
+# Ubuntu's daily update. It lets go of the package lists some seconds after the release has
+# asked for them.
+docker exec -d "$instance" python3 -c '
+import fcntl, glob, time
+lock = open("/var/lib/apt/lists/lock", "w")
+fcntl.lockf(lock, fcntl.LOCK_EX)
+def asked():
+    for path in glob.glob("/proc/[0-9]*/cmdline"):
+        try:
+            command = open(path, "rb").read().split(b"\0")
+        except OSError:
+            continue
+        if command[0].endswith(b"apt-get") and b"update" in command:
+            return True
+while not asked():
+    time.sleep(0.02)
+time.sleep(5)'
 started=$(date +%s)
 succeeds env PLANNER_REVISION="$first" ./release.sh
 echo "  took $(($(date +%s) - started)) s"
 
 echo "Host"
+check "the first release waits while Ubuntu's daily update holds the package lists"
+grep -q 'Could not get lock /var/lib/apt/lists/lock' "$work/last.log" || failed "it did not have to wait"
+ok
+# As a creation that failed leaves it.
+echo '{"Parameters": {}}' >"$work/aws/stacks/unt-registration-plus-edge.json"
 check "a second release of the same revision reuses the upload"
 restarts=$(on_host systemctl show docker --property ExecMainStartTimestamp)
 succeeds env PLANNER_REVISION="$first" ./release.sh
 grep -q "images of revision $first are already uploaded" "$work/last.log" || failed "built again"
+ok
+check "a stack without outputs counts as missing"
+grep -q 'create the public address with ./provision.sh edge' "$work/last.log" || failed "$(tail -n 1 "$work/last.log")"
+rm "$work/aws/stacks/unt-registration-plus-edge.json"
+mv "$work/aws/stacks/unt-registration-plus-host.json" "$work/host.json"
+echo '{"Parameters": {}}' >"$work/aws/stacks/unt-registration-plus-host.json"
+refuses 'the host stack names no bucket' env PLANNER_REVISION="$first" ./release.sh
+refuses 'the host stack names no instance' ./remote.sh true
+mv "$work/host.json" "$work/aws/stacks/unt-registration-plus-host.json"
 ok
 check "bootstrap-ubuntu.sh changes nothing the second time"
 [ "$(on_host systemctl show docker --property ExecMainStartTimestamp)" = "$restarts" ] || failed "restarted Docker"
@@ -207,7 +254,7 @@ ok
 echo "Importing the demo catalog"
 succeeds ./remote.sh ./deploy.sh import demo
 check "an import ends with a backup"
-grep -qE 'stored backups/[0-9TZ]+-after-import.tar, [0-9]+ bytes, [1-9][0-9]* imported rows' "$work/last.log" ||
+grep -qE 'stored backups/[0-9TZ]+-schema-[0-9]+-after-import.tar, [0-9]+ bytes, [1-9][0-9]* imported rows' "$work/last.log" ||
   failed "no backup: $(cat "$work/last.log")"
 ok
 check "a catalog file imports from the bucket"
@@ -239,21 +286,24 @@ on_host sh -c 'docker exec -u postgres $(docker ps -q --filter label=com.docker.
 echo "Releasing revision $second"
 succeeds env PLANNER_REVISION="$second" ./release.sh
 check "a release backs up the database before it migrates"
-grep -q 'stored backups/.*-before-migration.tar' "$work/last.log" || failed "no backup"
+grep -qE 'stored backups/[0-9TZ]+-schema-[0-9]+-before-migration.tar' "$work/last.log" || failed "no backup"
 ok
 
 echo "Exposure"
 check "only port 80 of the instance answers from outside"
-open=$(docker run --rm --network "$name-vpc" "$name-host" python3 -c '
-import socket
-found = []
-for port in [22, 53, 80, 443, 2375, 2376, 3000, 5432, 5437, 8080, 8081, 9090]:
-    with socket.socket() as probe:
-        probe.settimeout(1)
-        if probe.connect_ex(("instance", port)) == 0:
-            found.append(port)
-print(found)')
+open=$(open_ports 22 53 80 443 2375 2376 3000 5432 5437 8080 8081 9090)
 [ "$open" = '[80]' ] || failed "open ports: $open"
+ok
+check "containers reach no other service of the instance either, such as SSH"
+listening=$(on_host ss -Hltn | awk '$4 !~ /^(127\.|\[::1\])/ { print $4 }' | sort | tr '\n' ' ')
+[ "$listening" = '0.0.0.0:80 [::]:80 ' ] || failed "listening: $listening"
+gateway=$(on_host docker network inspect --format '{{(index .IPAM.Config 0).Gateway}}' unt-registration-plus_edge)
+from_app() { on_host docker exec "$(container app)" timeout 5 bash -c "exec 3<>/dev/tcp/$gateway/$1" 2>/dev/null; }
+# Shows that the containers can reach the instance at all.
+docker exec -d "$instance" timeout 20 python3 -m http.server 2222
+sleep 2
+from_app 2222 || failed "cannot reach the instance"
+if from_app 22; then failed "SSH answered"; fi
 ok
 check "PostgreSQL publishes no port and Caddy cannot reach it"
 db=$(container db) proxy=$(container proxy) app=$(container app)
@@ -271,10 +321,13 @@ for id in "$db" "$app"; do
   fi
 done
 ok
-check "containers run read-only, and only Caddy keeps one capability"
+check "containers run read-only, not as root, and only Caddy keeps a capability"
 [ "$(on_host sh -c 'docker inspect --format "{{index .Config.Labels \"com.docker.compose.service\"}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.HostConfig.CapAdd}}" $(docker ps -q)' |
   sort | tr '\n' ';')" = 'app true [ALL] [];db true [ALL] [];proxy true [ALL] [CAP_NET_BIND_SERVICE];' ] ||
   failed "unexpected hardening"
+for id in "$db" "$app" "$proxy"; do
+  [ "$(on_host docker exec "$id" id -u)" != 0 ] || failed "$(on_host docker inspect --format '{{.Name}}' "$id") runs as root"
+done
 ok
 # Prints the status of a request to the instance that did not come through the distribution.
 direct() { docker run --rm --network "$name-vpc" --entrypoint curl "unt-planner-app:$first" -sS -o /dev/null -w '%{http_code}' "$@"; }
@@ -379,7 +432,7 @@ echo "Responses"
 headers() {
   expected=$1
   shift
-  response=$(curl -sS -o /dev/null -D - --cacert "$work/ca.crt" "$@" | tr -d '\r')
+  response=$(curl -sS -o "$work/body" -D - --cacert "$work/ca.crt" "$@" | tr -d '\r')
   printf '%s\n' "$response" | head -n 1 | grep -q "^HTTP/[0-9.]* $expected" ||
     failed "expected $expected, got $(printf '%s\n' "$response" | head -n 1)"
   for header in strict-transport-security content-security-policy x-content-type-options \
@@ -393,26 +446,31 @@ headers 404 "$base/missing"
 # Tomcat rejects an encoded slash before any servlet runs.
 headers 400 "$base/courses%2Fx"
 printf '%s\n' "$response" | grep -qi '^content-type: text/html' || failed "400 did not come from Tomcat"
-# Caddy rejects a body over 512 KB itself, so its fallback policy applies.
-head -c 600000 /dev/zero | tr '\0' ' ' >"$work/large.json"
+ok
+check "the proxy refuses a body over 255 KiB in the planner's words"
+head -c 261120 /dev/zero | tr '\0' ' ' >"$work/large.json"
+# The planner itself finds no JSON in the largest body that passes.
+headers 400 -H 'Content-Type: application/json' --data-binary "@$work/large.json" "$base/schedules/preview"
+printf ' ' >>"$work/large.json"
 headers 413 -H 'Content-Type: application/json' --data-binary "@$work/large.json" "$base/schedules/preview"
 printf '%s\n' "$response" | grep -qi "^content-security-policy: default-src 'none'" || failed "413 did not come from Caddy"
+grep -q '"detail":"Request exceeds 255 KiB' "$work/body" || failed "$(cat "$work/body")"
 ok
 check "the planner page keeps the application's policy"
 https -o /dev/null -D - "https://localhost:$port/" |
   grep -qi "^content-security-policy: default-src 'self'; object-src 'none'" || failed "policy replaced"
 ok
 check "slowly sent request bodies leave the planner answering"
-# Two hundred connections, more than the planner's 64 request threads, each send most of a
-# large scheduling request and then one byte every two seconds until it is answered or closed.
+# Six hundred connections, more than the planner's 64 request threads, each send most of the
+# largest scheduling request and then one byte every two seconds until it is answered or closed.
 # They go to the instance directly, as if CloudFront passed every byte on at once.
 docker run -d --name "$name-slow" --network "$name-vpc" -e "ORIGIN_SECRET=$origin_secret" "$name-host" python3 -uc '
 import os, select, socket, time
 request = ("POST /api/v1/schedules/preview HTTP/1.1\r\nHost: localhost\r\nX-Forwarded-For: 203.0.113.9\r\n"
            "X-Origin-Secret: " + os.environ["ORIGIN_SECRET"] + "\r\n"
-           "Content-Type: application/json\r\nContent-Length: 500000\r\n\r\n{").encode() + b" " * 499000
+           "Content-Type: application/json\r\nContent-Length: 261120\r\n\r\n{").encode() + b" " * 261000
 connections = []
-for _ in range(200):
+for _ in range(600):
     connection = socket.create_connection(("instance", 80))
     connection.sendall(request)
     connections.append(connection)
@@ -435,15 +493,14 @@ until docker logs "$name-slow" 2>&1 | grep -qx ready; do
   [ "$tries" -lt 30 ] || failed "could not open the slow connections: $(docker logs "$name-slow" 2>&1)"
   sleep 1
 done
-sleep 3
 https --max-time 5 "$base/health" >/dev/null || failed "no health check answer within 5 s"
 ok
-check "the proxy drops request bodies unfinished after 30 s"
+check "the proxy holds 600 unfinished bodies and drops them after 10 s"
 docker wait "$name-slow" >/dev/null
 read -r open seconds <<LAST
 $(docker logs "$name-slow" 2>&1 | tail -n 1)
 LAST
-[ "$open" = 0 ] && [ "$seconds" -ge 20 ] && [ "$seconds" -le 40 ] || failed "$open of 200 still open after $seconds s"
+[ "$open" = 0 ] && [ "$seconds" -ge 5 ] && [ "$seconds" -le 20 ] || failed "$open of 600 still open after $seconds s"
 [ "$(on_host sh -c 'docker inspect --format "{{.RestartCount}}" $(docker ps -aq)' | sort -u)" = 0 ] ||
   failed "the uploads used up a container's memory"
 ok
@@ -454,7 +511,7 @@ psql_as() (
   user=$1 PGPASSWORD=$2
   export PGPASSWORD
   shift 2
-  docker exec -i -e PGPASSWORD "$name-instance" docker exec -i -e PGPASSWORD "$(container db)" \
+  docker exec -i -e PGPASSWORD "$instance" docker exec -i -e PGPASSWORD "$(container db)" \
     psql -X -q -v ON_ERROR_STOP=1 "host=db dbname=planner user=$user" "$@"
 )
 superuser() { on_host docker exec -i -u postgres "$(container db)" psql -X -q -At -v ON_ERROR_STOP=1 -d planner "$@"; }
@@ -492,11 +549,21 @@ privileges="
         and has_table_privilege('planner_ingest', c.oid, 'DELETE') end)"
 [ "$(psql_as planner_app "$app_password" -At -c "$privileges")" = 0 ] || failed "unexpected table privileges"
 ok
-check "planner_app cannot write"
-if psql_as planner_app "$app_password" -c \
-  "insert into source values ('probe', 'probe', 'synthetic', null)" 2>/dev/null; then
-  failed "insert succeeded"
+# Tables are not the only place: PostgreSQL also lets every role create large objects.
+app_cannot_write() {
+  for statement in "insert into source values ('probe', 'probe', 'synthetic', null)" 'create temp table probe (id int)' \
+    'select lo_create(0)' 'select lo_creat(-1)' "select lo_from_bytea(0, 'probe')" 'set temp_file_limit = -1'; do
+    if psql_as planner_app "$app_password" -c "$statement" >/dev/null 2>"$work/refused"; then failed "allowed: $statement"; fi
+    grep -q 'permission denied' "$work/refused" || failed "$(cat "$work/refused")"
+  done
+}
+check "planner_app cannot write or fill the disk with a sort"
+app_cannot_write
+if psql_as planner_app "$app_password" -c 'set statement_timeout = 0' \
+  -c 'select count(*) from (select md5(n::text) from generate_series(1, 5000000) n order by 1) sorted' >/dev/null 2>"$work/refused"; then
+  failed "a sort wrote more than its limit"
 fi
+grep -q 'temporary file size exceeds temp_file_limit' "$work/refused" || failed "$(cat "$work/refused")"
 ok
 check "only the owner can run functions it creates"
 # shellcheck disable=SC2016 # SQL dollar quotes
@@ -528,6 +595,13 @@ https "$base/health" >/dev/null || failed "the planner stopped answering"
 ok
 
 echo "Deployment guards"
+check "deploy.sh compose config shows no secret"
+succeeds ./remote.sh ./deploy.sh compose --profile '*' config
+[ "$(grep -c 'POSTGRES_PASSWORD: hidden' "$work/last.log")" = 3 ] || failed "$(grep PASSWORD "$work/last.log")"
+for value in "$owner_password" "$app_password" "$ingest_password" "$origin_secret"; do
+  if grep -qF "$value" "$work/last.log"; then failed "printed one"; fi
+done
+ok
 check "deploy.sh refuses a group-readable settings file"
 on_host chmod 640 /opt/unt-registration-plus/.env
 refuses 'must not be accessible to group or others' ./remote.sh ./deploy.sh compose config --quiet
@@ -604,14 +678,28 @@ ok
 check "a planner that does not start fails the deployment"
 # Migrates like the real image but exits instead of serving.
 # shellcheck disable=SC2016 # the container's shell expands $1
-printf 'FROM unt-planner-app:%s\nENTRYPOINT ["sh", "-c", "[ \\"$1\\" = migrate ] && exec java -jar /app/planner.jar migrate", "sh"]\n' \
+printf 'FROM unt-planner-app:%s\nENTRYPOINT ["sh", "-c", "[ \\"$1\\" = migrate ] && exec java -jar /app/planner.jar migrate; echo cannot serve; exit 1", "sh"]\n' \
   "$second" | craft "$crashing"
-refuses . ./remote.sh ./deploy.sh --revision "$crashing"
+refuses 'the planner is down; ./release.sh --rollback returns' ./remote.sh ./deploy.sh --revision "$crashing"
+grep -qx 'cannot serve' "$work/last.log" || failed "does not show the planner's log"
 ok
 check "release.sh --rollback returns to the last healthy revision"
 succeeds ./release.sh --rollback
 [ "$(running)" = "unt-planner-app:$second" ] || failed "$(running) is running"
 https "$base/health" >/dev/null || failed "no answer"
+ok
+check "a rollback after a release that stopped early keeps the running revision"
+mkdir "$work/aws/s3/rehearsal-bucket/releases/$torn"
+echo damaged >"$work/aws/s3/rehearsal-bucket/releases/$torn/host.tar.gz"
+head -c 1000000 "$work/aws/s3/rehearsal-bucket/releases/$second/images.tar.gz" \
+  >"$work/aws/s3/rehearsal-bucket/releases/$torn/images.tar.gz"
+# The first stops before deploy.sh starts, the second when it loads the images.
+refuses 'not in gzip format' env PLANNER_REVISION="$torn" ./release.sh
+succeeds ./release.sh --rollback
+[ "$(running)" = "unt-planner-app:$second" ] || failed "$(running) is running after the first"
+refuses 'unexpected EOF' ./remote.sh ./deploy.sh --revision "$torn"
+succeeds ./release.sh --rollback
+[ "$(running)" = "unt-planner-app:$second" ] || failed "$(running) is running after the second"
 ok
 check "after a healthy deployment it returns to the one before"
 succeeds ./release.sh --rollback
@@ -619,19 +707,36 @@ succeeds ./release.sh --rollback
 https "$base/courses?term=demo-2027&q=MATH" | grep -q '"classNumber"' || failed "no courses"
 succeeds ./remote.sh ./deploy.sh --revision "$second"
 ok
+bucket=$work/aws/s3/rehearsal-bucket/backups
+schema=$(superuser -c 'select version from flyway_schema_history order by installed_rank desc limit 1')
+check "backups name their schema, to go back across an incompatible migration"
+# The same planner, which cannot read the renamed table.
+printf '%s\n' "FROM unt-planner-app:$second AS planner" "FROM unt-planner-ingest:$second AS jar" 'USER 0' \
+  'COPY --from=planner /app/planner.jar /planner.jar' \
+  "RUN [\"python\", \"-c\", \"import zipfile; zipfile.ZipFile('/planner.jar', 'a').writestr('BOOT-INF/classes/db/migration/V9999__rename.sql', 'alter table section rename to class_section;')\"]" \
+  'FROM planner' 'COPY --from=jar /planner.jar /app/planner.jar' | craft "$newer"
+succeeds ./remote.sh ./deploy.sh --revision "$newer"
+succeeds ./release.sh --rollback
+[ "$(running)" = "unt-planner-app:$second" ] || failed "$(running) is running"
+# What the guide tells readers to look for, and the backup it tells them to restore.
+grep -q "has a version (9999) that is newer than the latest available migration ($schema)" "$work/last.log" ||
+  failed "the rollback does not mention the newer schema"
+grep -q 'stored backups/.*-schema-9999-before-rollback.tar' "$work/last.log" || failed "no backup"
+if https "$base/courses?term=demo-2027&q=MATH" >/dev/null 2>&1; then failed "the migration was not incompatible"; fi
+succeeds ./remote.sh ./restore.sh "$(basename "$(find "$bucket" -name "*-schema-$schema-*" | sort | tail -n 1)")"
+https "$base/courses?term=demo-2027&q=MATH" | grep -q '"classNumber"' || failed "no courses"
+ok
 check "the instance keeps the images of two revisions"
 [ "$(on_host docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -c '^unt-planner-')" = 4 ] ||
   failed "$(on_host docker image ls)"
 ok
 
 echo "Backups"
-bucket=$work/aws/s3/rehearsal-bucket/backups
 unit() { on_host systemctl start "unt-registration-plus-$1.service"; }
 check "the nightly unit stores a backup with its record of rows"
 unit backup || failed "the unit failed"
 newest=$(find "$bucket" -name '*-nightly.tar' | sort | tail -n 1)
 sections=$(superuser -c 'select count(*) from section')
-schema=$(superuser -c 'select version from flyway_schema_history order by installed_rank desc limit 1')
 tar -xOf "$newest" manifest >"$work/manifest"
 if [ "$sections" = 0 ] || ! grep -qx "schema $schema" "$work/manifest" ||
   ! grep -qx "rows section $sections" "$work/manifest"; then
@@ -653,14 +758,23 @@ check "a backup that lost rows fails the check and raises the alarm metric"
 mkdir "$work/damaged"
 tar -C "$work/damaged" -xf "$newest"
 sed -i.orig -e 's/^rows section .*/rows section 999999/' "$work/damaged/manifest"
-tar -C "$work/damaged" -cf "$bucket/99990101T000000Z-nightly.tar" manifest planner.dump
+# Names have whole seconds, and this one must not replace the real backup.
+sleep 1
+damaged=$bucket/$(on_host date -u +%Y%m%dT%H%M%SZ)-schema-$schema-nightly.tar
+tar -C "$work/damaged" -cf "$damaged" manifest planner.dump
 : >"$work/aws/metrics.log"
 if unit restore-check 2>/dev/null; then failed "the check passed"; fi
 grep -q 'RestoreCheckFailing,Unit=None,Value=1' "$work/aws/metrics.log" || failed "no metric"
-head -c 20000 "$newest" >"$bucket/99990101T000000Z-nightly.tar"
+head -c 20000 "$newest" >"$damaged"
 if unit restore-check 2>/dev/null; then failed "accepted a truncated backup"; fi
-rm "$bucket/99990101T000000Z-nightly.tar"
+rm "$damaged"
 unit restore-check || failed "the check does not recover"
+ok
+check "files that someone added under a later name do not count as the newest"
+# They stay for the rebuild below, which restores the latest backup.
+echo planted >"$bucket/99991231T235959Z-schema-$schema-nightly.tar"
+echo planted >"$bucket/zz.tar"
+unit restore-check || failed "the check took one"
 ok
 check "a restore brings deleted rows back, with roles and privileges"
 superuser -c 'set client_min_messages = warning' -c 'truncate section cascade'
@@ -668,6 +782,7 @@ superuser -c 'set client_min_messages = warning' -c 'truncate section cascade'
 succeeds ./remote.sh ./restore.sh "$(basename "$newest")"
 [ "$(superuser -c 'select count(*) from section')" = "$sections" ] || failed "rows are missing"
 [ "$(psql_as planner_app "$app_password" -At -c "$privileges")" = 0 ] || failed "unexpected table privileges"
+app_cannot_write
 https "$base/courses?term=demo-2027&q=CSCE%201030" | grep -q '"classNumber":"11001"' || failed "no demo section"
 ok
 
@@ -699,14 +814,30 @@ ok
 check "provision.sh edge off stops the public address, and edge returns it"
 succeeds ./provision.sh edge off
 if https "$base/health" >/dev/null 2>&1; then failed "still answers"; fi
+succeeds env PLANNER_REVISION="$second" ./release.sh
+grep -q 'is switched off until ./provision.sh edge' "$work/last.log" || failed "$(tail -n 1 "$work/last.log")"
 succeeds ./provision.sh edge
 https "$base/health" >/dev/null || failed "no answer"
 ok
 check "everything returns by itself after the instance restarts"
-docker restart -t 60 "$name-instance" >/dev/null
+# As if the instance had been off when both timers were due.
+on_host touch -d '8 days ago' /var/lib/systemd/timers/stamp-unt-registration-plus-backup.timer \
+  /var/lib/systemd/timers/stamp-unt-registration-plus-restore-check.timer
+backups=$(find "$bucket" -name '*-nightly.tar' | wc -l) stopped=$(on_host date +%s)
+docker restart -t 60 "$instance" >/dev/null
 https --retry 60 --retry-delay 2 --retry-all-errors "$base/health" >/dev/null 2>&1 || failed "no answer"
 on_host systemctl is-active --quiet unt-registration-plus-backup.timer || failed "the timers did not start"
 [ "$(superuser -c 'select count(*) from section')" = "$sections" ] || failed "rows are missing"
+ok
+check "the backup and restore check it missed run once PostgreSQL is healthy"
+tries=0
+until [ "$(find "$bucket" -name '*-nightly.tar' | wc -l)" -gt "$backups" ] &&
+  [ "$(on_host cut -d ' ' -f 2 /var/lib/unt-registration-plus/restore-check)" -gt "$stopped" ]; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 60 ] || failed "$(on_host journalctl -b -u 'unt-registration-plus-*' --no-pager | tail -n 10)"
+  sleep 2
+done
+on_host grep -q '^passed ' /var/lib/unt-registration-plus/restore-check || failed "the restore check failed"
 ok
 
 echo "Privacy and secrets"
@@ -749,16 +880,20 @@ ok
 
 echo "Rebuild from nothing"
 started=$(date +%s)
-check "provision.sh host --replace-instance starts a new instance"
-docker rm -f "$name-instance" >/dev/null
-docker volume rm "$name-docker" "$name-containerd" >/dev/null
-export AWS_STUB_INSTANCE_ID=i-second
-start_instance second
+check "host --replace-instance replaces the instance though the image is the same"
 succeeds ./provision.sh host --replace-instance
+[ "$(./provision.sh show instance)" = i-2 ] || failed "kept the instance"
 [ "$(secret db/app-password)" = "$app_password" ] || failed "the secrets changed"
+docker rm -f "$instance" >/dev/null
+docker volume rm "$name-docker" "$name-containerd" >/dev/null
+start_instance i-2
 ok
-check "a release and the latest backup bring the catalog back"
+check "a release to it succeeds while the address still leads to the old one"
 succeeds env PLANNER_REVISION="$second" ./release.sh
+grep -q 'still leads to the old one' "$work/last.log" || failed "$(tail -n 1 "$work/last.log")"
+if https "$base/health" >/dev/null 2>&1; then failed "the address answers before provision.sh edge"; fi
+ok
+check "the latest backup brings the catalog back"
 succeeds ./remote.sh ./restore.sh latest
 [ "$(superuser -c 'select count(*) from section')" = "$sections" ] || failed "rows are missing"
 ok
