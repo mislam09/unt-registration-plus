@@ -347,6 +347,9 @@ catalog, historical grades and listings that students save from public myUNT pag
 - **Signed-in myUNT pages.** The extension is verified only on public, signed-out pages.
   Checking signed-in pages needs a student's own session, and the project never automates
   signing in to myUNT or acting in a student's account.
+- **Grade history across renumbered courses.** Following a course across renumbering needs
+  a crosswalk from earlier to current UNT course codes. No public crosswalk has been found,
+  so grades match only the code recorded at the time.
 
 ### Partial
 
@@ -370,7 +373,6 @@ catalog, historical grades and listings that students save from public myUNT pag
 ### Planned
 
 - Optional courses, so that a schedule need not include every requested course.
-- Grade history that follows a course across renumbering.
 
 ## Documentation
 
