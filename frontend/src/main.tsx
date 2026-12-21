@@ -18,6 +18,7 @@ import { choices, classDays } from './calendar'
 import { creditTotal } from '../../shared/credits'
 import { choice, choiceKey, newest, openingTerm, readListings, savedTerm } from './listings'
 import type { Listings } from './listings'
+import { removeListing } from './removal'
 import { openExtensionStore, webStore } from './storage'
 import type { Store } from './storage'
 import { addCourses, courseLimit, initial, toggleCourse, toggleOptional, undoRemoval } from './state'
@@ -618,7 +619,8 @@ function Extension() {
   const unread = unreadableMessage(listings?.unread ?? [])
   // The offer goes with the listings, so the focus moves to the page they leave.
   function removeUnread() {
-    void chrome.storage.local.remove(listings!.unread.map((item) => item.key))
+    // A listing that stays because a removal failed keeps its place in the message.
+    void Promise.allSettled(listings!.unread.map((item) => removeListing(item.key)))
     document.querySelector('h1')?.focus()
   }
   const [dismissed, dismiss] = useState('')

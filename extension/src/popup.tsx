@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { removeListing } from '../../frontend/src/removal'
 import { periodLabel } from '../../shared/grades'
 import { captures, storageKey, unreadableCaptures, unreadableMessage } from '../../shared/public'
 import type { Capture, Unreadable } from '../../shared/public'
 import { ClassSearch, Heading, Notice, Steps, Title, useConsent, useFocusNext } from './first-use'
 import { send } from './messages'
-import { removeListing } from './removal'
 
 /** A saved course, in full and by its code. One that cannot be read has no `onOpen`. */
 function Course(props: { name: string; code: string; onOpen?: () => void; onRemove: () => void }) {

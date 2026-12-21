@@ -1,8 +1,8 @@
-import { initial, keepListed, parseWorkspace, storageKey, toggleCourse } from '../../frontend/src/state'
-import type { Workspace } from '../../frontend/src/state'
-import { openExtensionStore } from '../../frontend/src/storage'
 import type { Course, Term } from '../../shared/model'
 import { listings, unreadable } from '../../shared/public'
+import { initial, keepListed, parseWorkspace, storageKey, toggleCourse } from './state'
+import type { Workspace } from './state'
+import { openExtensionStore } from './storage'
 
 /** A plan without this course, the sections chosen for it and its instructors. */
 function without(plan: Workspace, course: Course): Workspace {
