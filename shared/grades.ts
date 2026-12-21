@@ -66,7 +66,8 @@ const counted = (n: number, noun: string) =>
  * What the grades of these coverage entries leave out, in words: `text` says how many sections
  * with grades are not shown, `items` lists each reason when there is more than one, and
  * `ungraded` counts sections that list no grades, whose students are mostly graded in another
- * section. Enrollment is given only where the API reports it, never for groups under five.
+ * section. `left` of `graded` sections with grades are not shown. Enrollment is given only where
+ * the API reports it, never for groups under five.
  */
 export function coverageNote(entries: Coverage[]) {
   if (!entries.length) return null
@@ -102,5 +103,5 @@ export function coverageNote(entries: Coverage[]) {
   const none = reasons.get('no_grades')?.sections ?? 0
   const lists = none === 1 ? ' lists no grades.' : ' list no grades.'
   const ungraded = none ? counted(none, graded ? 'more section' : 'section') + lists : ''
-  return { text, items, ungraded }
+  return { text, items, ungraded, left, graded }
 }

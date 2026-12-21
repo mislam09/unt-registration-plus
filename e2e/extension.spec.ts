@@ -284,11 +284,63 @@ test('summarizes the newest grade series and links its source only at a safe add
     expect((await ui.read('.details p')).map((p) => p.text)).toEqual([
       '15 outcomes in 2025 Fall from Synthetic release A. This series starts in 2024 Spring. ' +
         'Past grades do not predict a future section.',
+      'No count of left-out sections was recorded for 2025 Fall.',
     ])
     expect(await ui.links()).toEqual(
       safe ? [{ text: 'Synthetic release A', href: link, rel: 'noreferrer', target: '_blank' }] : [],
     )
   }
+})
+
+test('notes other codes and the sections the grade summary leaves out', async () => {
+  // Synthetic grades and coverage for the newest period of one release.
+  const series = { source: 'Synthetic release', url: '', convention: 'Synthetic codes' }
+  await context.route('**/api/v1/grades*', (route) =>
+    route.fulfill({
+      json: {
+        records: [
+          {
+            ...series,
+            period: '2025 Fall',
+            instructor: 'Synthetic Instructor',
+            counts: { A: 40, B: 30, W: 10, WA: 15, WB: 5 },
+            sample: 100,
+          },
+        ],
+        coverage: [
+          {
+            ...series,
+            period: '2025 Fall',
+            shown: 10,
+            excluded: [
+              { reason: 'no_grades', sections: 2, students: null },
+              { reason: 'enrollment_mismatch', sections: 4, students: 1088 },
+            ],
+          },
+        ],
+      },
+    }),
+  )
+  await fixture(search, 'search')
+  const ui = injected(page)
+  await ui.click('Grade history for CSCE 1030')
+  await expect
+    .poll(ui.status)
+    .toBe('2025 Fall · A grades 40.0% of 100 outcomes · 4 of 14 sections not shown · Synthetic release')
+  expect((await ui.read('.details li')).map((g) => g.text)).toEqual([
+    'A40.0%',
+    'B30.0%',
+    'W10.0%',
+    'Other20.0%',
+  ])
+  expect((await ui.read('.details p')).map((p) => p.text)).toEqual([
+    'Other codes: WA 15 (administrative withdrawal), WB 5 (not defined in the release).',
+    '100 outcomes in 2025 Fall from Synthetic release. Past grades do not predict a future section.',
+    '4 of 14 sections (1,088 students) not shown: grade totals that do not match enrollment. ' +
+      '2 more sections list no grades.',
+  ])
+  expect((await ui.read('.details p')).every((p) => p.visible)).toBe(true)
+  await expect(page.locator('a[id^=PTS_LIST_TITLE]')).toHaveText('CSCE 1030')
 })
 
 test('keeps the closed panel usable by keyboard and its text away from page scripts', async () => {

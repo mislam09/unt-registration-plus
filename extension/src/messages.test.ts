@@ -4,7 +4,7 @@ import { accepts, gradeDetails, gradeSummary, listingLimit, supported, validMess
 import { readCourse } from './parser'
 import grid from '../fixtures/class-options.html?raw'
 import { unverifiedCampus } from '../../shared/public'
-import type { History } from '../../shared/model'
+import type { Coverage, History } from '../../shared/model'
 
 it('limits adapters to known PeopleSoft search pages', () => {
   const url = 'https://my.unt.edu/psc/ps_4/EMPLOYEE/SA/c/SSR_STUDENT_FL.SSR_MD_SP_FL.GBL'
@@ -190,6 +190,7 @@ it('accepts commands only from the popup and top frames of supported pages', () 
   expect(accepts({ id }, id, popup)).toBe(false)
 })
 
+const history = (records: History[], coverage: Coverage[] = []) => ({ records, coverage })
 const row = (period: string, convention: string, counts: Record<string, number>): History => ({
   period,
   instructor: 'Sample',
@@ -201,15 +202,17 @@ const row = (period: string, convention: string, counts: Record<string, number>)
 })
 
 it('summarizes one source and grading convention in the newest period', () => {
-  const grades = gradeDetails([
-    row('2018 Fall', 'Letter grades', { A: 30, B: 10 }),
-    row('2018 Fall', 'Letter grades', { A: 10, F: 50 }),
-    row('2018 Fall', 'Pass/fail', { A: 100 }),
-    { ...row('2018 Fall', 'Letter grades', { B: 50 }), source: 'Another release' },
-    { ...row('2018 Fall', 'Letter grades', { C: 90 }), url: 'https://example.org/' },
-    { ...row('2016 Fall', 'Letter grades', { F: 5 }), source: 'Earlier release' },
-    row('2017 Fall', 'Letter grades', { A: 100 }),
-  ])
+  const grades = gradeDetails(
+    history([
+      row('2018 Fall', 'Letter grades', { A: 30, B: 10 }),
+      row('2018 Fall', 'Letter grades', { A: 10, F: 50 }),
+      row('2018 Fall', 'Pass/fail', { A: 100 }),
+      { ...row('2018 Fall', 'Letter grades', { B: 50 }), source: 'Another release' },
+      { ...row('2018 Fall', 'Letter grades', { C: 90 }), url: 'https://example.org/' },
+      { ...row('2016 Fall', 'Letter grades', { F: 5 }), source: 'Earlier release' },
+      row('2017 Fall', 'Letter grades', { A: 100 }),
+    ]),
+  )
   expect(grades).toEqual({
     period: '2018 Fall',
     first: '2017 Fall',
@@ -220,28 +223,142 @@ it('summarizes one source and grading convention in the newest period', () => {
       ['B', 10],
       ['F', 50],
     ],
+    others: '',
+    left: '',
+    coverage: 'No count of left-out sections was recorded for 2018 Fall.',
   })
   expect(gradeSummary(grades)).toBe('2018 Fall · A grades 40.0% of 100 outcomes · Public grade records')
-  expect(gradeDetails([])).toBeNull()
-  expect(gradeDetails([row('2018 Fall', 'Letter grades', {})])).toBeNull()
+  expect(gradeDetails(history([]))).toBeNull()
+  expect(gradeDetails(history([row('2018 Fall', 'Letter grades', {})]))).toBeNull()
   expect(gradeSummary(null)).toBe('No verified grade history.')
 })
 
 it('orders periods by season when the API lists one year by instructor', () => {
-  const grades = gradeDetails([
-    row('2019 Spring', 'Letter grades', { A: 10 }),
-    row('2019 Summer', 'Letter grades', { A: 3, B: 1 }),
-    row('2018 Fall', 'Letter grades', { A: 5 }),
-    row('2017 Spring', 'Letter grades', { B: 5 }),
-    row('2017 Summer', 'Letter grades', { A: 5 }),
-  ])
+  const grades = gradeDetails(
+    history([
+      row('2019 Spring', 'Letter grades', { A: 10 }),
+      row('2019 Summer', 'Letter grades', { A: 3, B: 1 }),
+      row('2018 Fall', 'Letter grades', { A: 5 }),
+      row('2017 Spring', 'Letter grades', { B: 5 }),
+      row('2017 Summer', 'Letter grades', { A: 5 }),
+    ]),
+  )
   expect(grades).toMatchObject({ period: '2019 Summer', first: '2017 Spring', sample: 4 })
 })
 
 it('only links to secure grade sources without embedded credentials', () => {
   const urlFor = (url: string) =>
-    gradeDetails([{ ...row('2025 Fall', 'Letter grades', { A: 12 }), url }])?.url
+    gradeDetails(history([{ ...row('2025 Fall', 'Letter grades', { A: 12 }), url }]))?.url
   expect(urlFor('https://example.org/grades')).toBe('https://example.org/grades')
   for (const url of ['https://test@example.org', 'http://example.org', 'javascript:void(0)', '/'])
     expect(urlFor(url)).toBeUndefined()
+})
+
+it('groups codes outside the grading list and says what UNT defines', () => {
+  const grades = gradeDetails(
+    history([row('2025 Fall', 'Letter grades', { A: 10, WB: 2, W: 4, WA: 3, AU: 1 })]),
+  )
+  expect(grades?.shares).toEqual([
+    ['A', 50],
+    ['W', 20],
+    ['Other', 30],
+  ])
+  expect(grades?.others).toBe(
+    'AU 1 (audit), WA 3 (administrative withdrawal), WB 2 (not defined in the release)',
+  )
+})
+
+it('says which sections of the newest period and series are not shown', () => {
+  const series = { source: 'Public grade records', url: '', convention: 'Letter grades' }
+  const coverage: Coverage[] = [
+    {
+      ...series,
+      period: '2025 Fall',
+      shown: 12,
+      excluded: [
+        { reason: 'no_grades', sections: 3, students: null },
+        { reason: 'small_group', sections: 1, students: null },
+        { reason: 'enrollment_mismatch', sections: 2, students: 310 },
+      ],
+    },
+    {
+      ...series,
+      period: '2025 Spring',
+      shown: 1,
+      excluded: [{ reason: 'blank_grade', sections: 4, students: 99 }],
+    },
+    {
+      ...series,
+      period: '2025 Fall',
+      convention: 'Pass/fail',
+      shown: 1,
+      excluded: [{ reason: 'zero_count', sections: 5, students: 60 }],
+    },
+  ]
+  const grades = gradeDetails(history([row('2025 Fall', 'Letter grades', { A: 30, B: 10 })], coverage))
+  expect(grades).toMatchObject({
+    left: '3 of 15 sections not shown',
+    coverage:
+      '3 of 15 sections not shown: 1 section: fewer than five students, hidden for privacy; ' +
+      '2 sections (310 students): grade totals that do not match enrollment. 3 more sections list no grades.',
+  })
+  expect(gradeSummary(grades)).toBe(
+    '2025 Fall · A grades 75.0% of 40 outcomes · 3 of 15 sections not shown · Public grade records',
+  )
+  const one = gradeDetails(
+    history(
+      [row('2025 Fall', 'Letter grades', { A: 30 })],
+      [
+        {
+          ...series,
+          period: '2025 Fall',
+          shown: 2,
+          excluded: [{ reason: 'missing_instructor', sections: 1, students: 22 }],
+        },
+      ],
+    ),
+  )
+  expect(one?.coverage).toBe('1 of 3 sections (22 students) not shown: no instructor named.')
+  const all = gradeDetails(
+    history(
+      [row('2025 Fall', 'Letter grades', { A: 30 })],
+      [{ ...series, period: '2025 Fall', shown: 2, excluded: [] }],
+    ),
+  )
+  expect(all).toMatchObject({ left: '', coverage: 'All 2 sections with grades are shown.' })
+  expect(gradeSummary(all)).toBe('2025 Fall · A grades 100.0% of 30 outcomes · Public grade records')
+})
+
+it('explains a course whose every section in the newest period was left out', () => {
+  const series = { source: 'Public grade records', url: '', convention: 'Letter grades' }
+  const grades = gradeDetails(
+    history(
+      [],
+      [
+        {
+          ...series,
+          period: '2024 Fall',
+          shown: 0,
+          excluded: [{ reason: 'small_group', sections: 2, students: null }],
+        },
+        {
+          ...series,
+          period: '2025 Fall',
+          shown: 0,
+          excluded: [{ reason: 'small_group', sections: 1, students: null }],
+        },
+      ],
+    ),
+  )
+  expect(grades).toMatchObject({
+    period: '2025 Fall',
+    first: '2024 Fall',
+    sample: 0,
+    shares: [],
+    left: '1 of 1 section not shown',
+    coverage: '1 of 1 section not shown: fewer than five students, hidden for privacy.',
+  })
+  expect(gradeSummary(grades)).toBe(
+    '2025 Fall · No outcomes shown · 1 of 1 section not shown · Public grade records',
+  )
 })

@@ -1,7 +1,14 @@
 import { coursePattern, termPattern, validCapture } from '../../shared/public'
 import type { Capture } from '../../shared/public'
-import { sameSeries, sourceLink } from '../../shared/grades'
-import type { History } from '../../shared/model'
+import {
+  codeMeaning,
+  coverageNote,
+  listedCodes,
+  newestFirst,
+  sameSeries,
+  sourceLink,
+} from '../../shared/grades'
+import type { Grades as GradeHistory } from '../../shared/model'
 
 export type Message =
   | { type: 'history'; code: string }
@@ -9,7 +16,11 @@ export type Message =
   | { type: 'save'; capture: Capture }
   | { type: 'open'; term?: string; code?: string }
 
-/** Grade shares in percent for one source and convention in the newest period, summed across instructors. */
+/**
+ * Grade shares in percent for one source and convention in the newest period, summed across
+ * instructors. Codes outside UNT's grading list share the Other entry, which `others` explains.
+ * `left` says how many sections with grades are not shown, and `coverage` says which and why.
+ */
 export type Grades = {
   period: string
   first: string
@@ -17,6 +28,9 @@ export type Grades = {
   source: string
   url?: string
   shares: [string, number][]
+  others: string
+  left: string
+  coverage: string
 }
 
 export type Reply =
@@ -72,34 +86,57 @@ export function accepts(sender: chrome.runtime.MessageSender, id: string, popup:
   )
 }
 
-const seasons = ['Winter', 'Spring', 'Summer', 'Fall']
-const ordinal = (period: string) => +period.slice(0, 4) * 4 + seasons.indexOf(period.slice(5))
+const byAge = <T extends { period: string }>(list: T[]) =>
+  [...list].sort((a, b) => newestFirst(a.period, b.period))
 
-export function gradeDetails(history: History[]): Grades | null {
-  const ordered = [...history].sort((a, b) => ordinal(b.period) - ordinal(a.period))
-  const [newest] = ordered
+/**
+ * The newest period with grades shown, or, when the import left out every section of the course,
+ * the newest period with coverage, which has no outcomes.
+ */
+export function gradeDetails({ records, coverage }: GradeHistory): Grades | null {
+  const slots = records.length ? byAge(records) : byAge(coverage)
+  const [newest] = slots
   if (!newest) return null
-  const series = ordered.filter((h) => sameSeries(h, newest))
-  const latest = series.filter((h) => h.period === newest.period)
+  const series = slots.filter((h) => sameSeries(h, newest))
+  const latest = records.filter((h) => sameSeries(h, newest) && h.period === newest.period)
   const sample = latest.reduce((total, r) => total + r.sample, 0)
-  if (!sample) return null
+  if (!sample && records.length) return null
   const counts = new Map<string, number>()
   for (const r of latest)
     for (const [grade, n] of Object.entries(r.counts)) counts.set(grade, (counts.get(grade) ?? 0) + n)
+  const others = [...counts.keys()].filter((g) => !listedCodes.has(g)).sort()
+  const shares: [string, number][] = [...counts]
+    .filter(([grade]) => listedCodes.has(grade))
+    .map(([grade, n]) => [grade, (100 * n) / sample])
+  if (others.length)
+    shares.push(['Other', (100 * others.reduce((total, g) => total + counts.get(g)!, 0)) / sample])
+  const note = coverageNote(coverage.filter((c) => c.period === newest.period && sameSeries(c, newest)))
+  const reasons = note?.items.length ? ' ' + note.items.join('; ') + '.' : ''
   return {
     period: newest.period,
     first: series[series.length - 1].period,
     sample,
     source: newest.source,
     url: sourceLink(newest.url),
-    shares: [...counts].map(([grade, n]) => [grade, (100 * n) / sample]),
+    shares,
+    others: others.map((g) => `${g} ${counts.get(g)} (${codeMeaning(g)})`).join(', '),
+    left: note?.left
+      ? `${note.left} of ${note.graded} section${note.graded === 1 ? '' : 's'} not shown`
+      : '',
+    coverage: note
+      ? [note.text + reasons, note.ungraded].filter(Boolean).join(' ')
+      : `No count of left-out sections was recorded for ${newest.period}.`,
   }
 }
 
 export function gradeSummary(grades?: Grades | null) {
   if (!grades) return 'No verified grade history.'
   const a = grades.shares.find(([grade]) => grade === 'A')?.[1] ?? 0
-  return `${grades.period} · A grades ${a.toFixed(1)}% of ${grades.sample} outcomes · ${grades.source}`
+  const left = grades.left ? ' · ' + grades.left : ''
+  const shown = grades.sample
+    ? `A grades ${a.toFixed(1)}% of ${grades.sample} outcomes`
+    : 'No outcomes shown'
+  return `${grades.period} · ${shown}${left} · ${grades.source}`
 }
 
 export async function send(message: Message): Promise<Reply> {

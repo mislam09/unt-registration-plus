@@ -29,6 +29,8 @@ it('states how many graded sections and students one reason leaves out', () => {
     text: '2 of 14 sections (1,310 students) not shown: grade totals that do not match enrollment.',
     items: [],
     ungraded: '',
+    left: 2,
+    graded: 14,
   })
 })
 
@@ -53,6 +55,8 @@ it('lists several reasons and never gives the size of a small group', () => {
       '3 sections (105 students): grade totals that do not match enrollment',
     ],
     ungraded: '3 more sections list no grades.',
+    left: 7,
+    graded: 25,
   })
 })
 
@@ -65,7 +69,7 @@ it('says when every section with grades is shown, or when none lists grades', ()
   ).toBe('1 more section lists no grades.')
   expect(
     coverageNote([entry('2025 Fall', 0, [{ reason: 'no_grades', sections: 4, students: null }])]),
-  ).toEqual({ text: '', items: [], ungraded: '4 sections list no grades.' })
+  ).toEqual({ text: '', items: [], ungraded: '4 sections list no grades.', left: 0, graded: 0 })
   expect(
     coverageNote([entry('2025 Fall', 0, [{ reason: 'small_group', sections: 1, students: null }])])
       ?.text,

@@ -160,14 +160,17 @@ function Enrichment({
         <div className="details" id="details" hidden={!expanded || !details}>
           {details?.grades ? (
             <>
-              <ul aria-label={'Recorded grades, ' + details.grades.period}>
-                {details.grades.shares.map(([grade, share]) => (
-                  <li key={grade}>
-                    <b>{grade}</b>
-                    {share.toFixed(1)}%
-                  </li>
-                ))}
-              </ul>
+              {details.grades.shares.length > 0 && (
+                <ul aria-label={'Recorded grades, ' + details.grades.period}>
+                  {details.grades.shares.map(([grade, share]) => (
+                    <li key={grade}>
+                      <b>{grade}</b>
+                      {share.toFixed(1)}%
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {details.grades.others && <p>Other codes: {details.grades.others}.</p>}
               <p>
                 {details.grades.sample} outcomes in {details.grades.period} from{' '}
                 {details.grades.url ? (
@@ -182,6 +185,7 @@ function Enrichment({
                   ` This series starts in ${details.grades.first}.`}{' '}
                 Past grades do not predict a future section.
               </p>
+              <p>{details.grades.coverage}</p>
             </>
           ) : (
             details && <p>No verified grade history for {code}.</p>
