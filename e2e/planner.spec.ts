@@ -1942,6 +1942,43 @@ test('keyboard focus in a week scrolled sideways keeps lanes clear of the time a
   expect(covered).toBe(true)
   await audit(page)
 })
+test('keyboard focus on a phone brings each lane with its day beside the time axis', async ({
+  page,
+}) => {
+  await lanes(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.reload()
+  await page.getByRole('button', { name: 'Week', exact: true }).click()
+  const area = page.getByRole('region', { name: 'Weekly schedule' })
+  const events = page.locator('button.event')
+  await expect(events).toHaveCount(11)
+  // Whether a focused event is drawn whole between the time axis and the area's right edge.
+  const shown = (event: Locator) =>
+    event.evaluate((e) => {
+      const view = e.closest('.calendar-scroll')!.getBoundingClientRect()
+      const axis = e.closest('.calendar-frame')!.querySelector('.axis')!.getBoundingClientRect()
+      const own = e.getBoundingClientRect()
+      return own.left >= axis.right - 1 && own.right <= view.right + 1
+    })
+  // Days snap into place on phones, so scrolling a few pixels to show a lane cut by either edge
+  // would snap back. Each focused lane comes into view with its day instead.
+  await events.first().focus()
+  for (let i = 1; i < 11; i++) {
+    await page.keyboard.press('Tab')
+    await expect(events.nth(i)).toBeFocused()
+    await expect
+      .poll(() => shown(events.nth(i)), (await events.nth(i).getAttribute('title'))!)
+      .toBe(true)
+  }
+  await area.evaluate((a) => a.scrollTo({ left: a.scrollWidth }))
+  for (let i = 9; i >= 0; i--) {
+    await page.keyboard.press('Shift+Tab')
+    await expect(events.nth(i)).toBeFocused()
+    await expect
+      .poll(() => shown(events.nth(i)), (await events.nth(i).getAttribute('title'))!)
+      .toBe(true)
+  }
+})
 test('only lanes too narrow for the full style use the compact one', async ({ page }) => {
   await partialTerm(page)
   const style = (code: string) =>

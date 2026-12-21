@@ -212,7 +212,8 @@ function edges(area: HTMLElement) {
 /**
  * Scrolls a focused event sideways as far as the scroll padding asks, clear of the sticky time
  * axis and the fades. Focus scrolls an event only into the area, which leaves one under the axis
- * where it is. Vertical scrolling is left to the browser.
+ * where it is. Where days snap into place, as on phones, a position between days would snap back,
+ * so the event's day is brought beside the axis instead. Vertical scrolling is left to the browser.
  */
 function reveal(area: HTMLElement, event: HTMLElement) {
   const style = getComputedStyle(area)
@@ -221,8 +222,11 @@ function reveal(area: HTMLElement, event: HTMLElement) {
   const start = view.left + area.clientLeft + (parseFloat(style.scrollPaddingLeft) || 0)
   const end =
     view.left + area.clientLeft + area.clientWidth - (parseFloat(style.scrollPaddingRight) || 0)
-  if (own.left < start) area.scrollLeft -= start - own.left
-  else if (own.right > end) area.scrollLeft += Math.min(own.right - end, own.left - start)
+  if (own.left >= start && own.right <= end) return
+  if (style.scrollSnapType !== 'none')
+    area.scrollLeft += event.closest('.day')!.getBoundingClientRect().left - start
+  else if (own.left < start) area.scrollLeft -= start - own.left
+  else area.scrollLeft += Math.min(own.right - end, own.left - start)
 }
 
 const total = (values: (string | number)[]) =>
