@@ -387,9 +387,20 @@ test('removing a saved course can be undone with its pins and exclusions', async
   await expect(
     page.getByRole('status').filter({ hasText: 'Removed ENGL 1310, clearing its pinned section.' }),
   ).toBeVisible()
+  // Saving another course keeps the offer, and the undo keeps that course too.
+  await page.getByRole('button', { name: 'Explore' }).click()
+  await page.getByRole('button', { name: 'Save BIOL 1710' }).click()
+  await page.getByRole('button', { name: 'Undo removing ENGL 1310' }).click()
+  await page.getByRole('button', { name: /^Saved/ }).click()
+  await expect(rows).toHaveText(['CSCE 1030', 'MATH 1710', 'ENGL 1310', 'HIST 2610', 'BIOL 1710'])
+  await expect
+    .poll(async () => (await stored())?.prefs.pinned.toSorted())
+    .toEqual(before.prefs.pinned.toSorted())
+
+  await page.getByRole('button', { name: 'Remove BIOL 1710' }).click()
   await page.getByRole('button', { name: 'Dismiss', exact: true }).click()
   await expect(page.getByRole('button', { name: /^Undo/ })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Saved 3' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Saved 4' })).toBeVisible()
 })
 test('a section with unconfirmed times says why it cannot be pinned', async ({ page }) => {
   await page.getByLabel('Find courses').fill('ART 1300')

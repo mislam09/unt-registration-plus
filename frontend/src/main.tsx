@@ -104,11 +104,12 @@ function Planner({
   function setIndex(option: number) {
     update({ ...ws, option })
   }
-  // Removing a course also clears its pins and exclusions, so the removal offers an undo.
+  // Removing a course also clears its pins and exclusions, so the removal offers an undo. Later
+  // changes, such as saving another course, keep the offer, since undoing merges with them.
   function toggleSaved(c: Course) {
     const next = toggleCourse(ws, c)
     update(next)
-    setRemoved(ws.codes.includes(c.code) ? { code: c.code, before: ws, after: next } : undefined)
+    if (ws.codes.includes(c.code)) setRemoved({ code: c.code, before: ws, after: next })
   }
   const undoable = removed && !codes.includes(removed.code) && codes.length < 10 ? removed : undefined
   function undo(removal: Removal) {
