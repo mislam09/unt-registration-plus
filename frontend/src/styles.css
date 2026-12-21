@@ -217,6 +217,7 @@ b {
   color: var(--green);
   padding: 0;
   gap: 10px;
+  text-align: left;
 }
 .brand b {
   color: #1c2926;

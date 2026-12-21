@@ -39,7 +39,7 @@ function Brand({ about }: { about?: () => void }) {
     <>
       <img src="./mark.svg" width="33" height="33" alt="" />{' '}
       <span>
-        UNT <b>Course Planner</b>
+        UNT <b>Registration Plus</b>
       </span>
     </>
   )
@@ -48,7 +48,7 @@ function Brand({ about }: { about?: () => void }) {
     <button
       className="brand"
       onClick={about}
-      aria-label="UNT Course Planner · About this independent student tool"
+      aria-label="UNT Registration Plus · About this independent student tool"
     >
       {name}
     </button>

@@ -504,9 +504,44 @@ test('the about dialog presents an independent tool', async ({ page }) => {
   await page.keyboard.press('Escape')
   // The app's name opens the same dialog and is named after it.
   await page
-    .getByRole('button', { name: 'UNT Course Planner · About this independent student tool' })
+    .getByRole('button', { name: 'UNT Registration Plus · About this independent student tool' })
     .click()
   await expect(dialog).toBeVisible()
+})
+test('the app name stays whole beside the header controls', async ({ page }) => {
+  await expect(page).toHaveTitle('UNT Registration Plus')
+  const name = page.locator('.app-header .brand span')
+  await expect(name).toHaveText('UNT Registration Plus')
+  const layout = () =>
+    name.evaluate((e) => {
+      const text = document.createRange()
+      text.selectNodeContents(e)
+      const box = text.getBoundingClientRect()
+      const header = e.closest('.app-header')!.getBoundingClientRect()
+      const controls = [...document.querySelectorAll('.term-select, .top-actions')]
+      return {
+        lines: new Set([...text.getClientRects()].map((r) => Math.round(r.bottom))).size,
+        inside: box.top >= header.top && box.bottom <= header.bottom && box.left >= header.left,
+        clear: controls.every((c) => {
+          const other = c.getBoundingClientRect()
+          return other.left >= box.right || other.top >= box.bottom
+        }),
+        overflow: document.documentElement.scrollWidth > window.innerWidth,
+      }
+    })
+  const whole = { inside: true, clear: true, overflow: false }
+  // The header changes its layout above 620 and 900 px, so these are its tightest widths.
+  const widths = [320, 621, 901]
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 800 })
+    await expect.poll(layout, String(width)).toEqual({ ...whole, lines: 1 })
+  }
+  // Wider text spacing may wrap the name but not cut it off.
+  await spaceText(page)
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 800 })
+    await expect.poll(layout, width + ' with wider text spacing').toMatchObject(whole)
+  }
 })
 test('text fields and selects have borders of at least 3:1 contrast', async ({ page }) => {
   await page.getByRole('button', { name: 'Filters' }).click()
@@ -931,8 +966,8 @@ test('a failed term list at startup can be retried', async ({ page }) => {
   await page.reload()
   await expect(page.getByRole('alert')).toContainText('The planner service is unavailable.')
   // Without a term there is no about dialog to open, so the app's name is plain text.
-  await expect(page.locator('.startup .brand')).toHaveText('UNT Course Planner')
-  await expect(page.getByRole('button', { name: /UNT Course Planner/ })).toHaveCount(0)
+  await expect(page.locator('.startup .brand')).toHaveText('UNT Registration Plus')
+  await expect(page.getByRole('button', { name: /UNT Registration Plus/ })).toHaveCount(0)
   await audit(page)
   await page.unroute('**/api/v1/terms')
   await page.getByRole('button', { name: 'Try again' }).click()
