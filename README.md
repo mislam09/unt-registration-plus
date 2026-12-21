@@ -326,10 +326,11 @@ catalog, historical grades and listings that students save from public myUNT pag
 ### Verified
 
 No continuous integration runs these checks. They rest on local runs of the commands and
-tests that each entry names. The last full local run, at `6978796` on 2026-12-21, passed
-`./mvnw verify` with 518 tests and 2 benchmark tests skipped, `python -m pytest` with 123
-tests, `npm test` with 179 tests, `npm run build`, and `npm run test:e2e` with 45 tests and
-the opt-in live myUNT test and the two screenshot captures skipped.
+tests that each entry names. The last full local run, at `a15b5de` on 2026-12-21, passed
+`./mvnw verify` with 521 tests, of which the 2 opt-in benchmark tests were skipped,
+`python -m pytest` with 123 tests, `npm test` with 179 tests, `npm run build`, and
+`npm run test:e2e` with 45 tests and the opt-in live myUNT test and the two screenshot
+captures skipped.
 
 - **Packaged demo.** The commands under [Run the demo](#run-the-demo) build and start the
   planner and import the demo term.
