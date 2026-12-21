@@ -392,6 +392,34 @@ test('says why there are no grades, asks once more by itself and then again on r
   await expect(page.getByText('2 Class Options Available')).toBeVisible()
 })
 
+test('says so when it can read none of the class options', async () => {
+  await fixture(detail, 'class-options', (body) => body.replaceAll('Section ', 'Class '))
+  const ui = injected(page)
+  await expect.poll(async () => (await hosts(page)).length).toBe(1)
+  expect(await ui.spoken()).toEqual([
+    'UNT Registration Plus',
+    'Grades',
+    'Open planner',
+    'The class options on this page could not be read.',
+    'Report this problem',
+  ])
+  expect(await ui.links()).toEqual([
+    {
+      text: 'Report this problem',
+      href: 'https://github.com/mislam09/unt-registration-plus/issues',
+      rel: 'noreferrer',
+      target: '_blank',
+    },
+  ])
+  // The panel recovers when myUNT shows options it can read.
+  await page.evaluate(() => {
+    for (const link of document.querySelectorAll('tr a'))
+      link.textContent = link.textContent!.replace(/^Class /, 'Section ')
+  })
+  await expect.poll(() => ui.count('Save 3 options')).toBe(1)
+  expect((await hosts(page)).length).toBe(1)
+})
+
 test('keeps the closed panel usable by keyboard and its text away from page scripts', async () => {
   await fixture(detail, 'class-options')
   const ui = injected(page)

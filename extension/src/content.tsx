@@ -9,7 +9,7 @@ import type { Capture } from '../../shared/public'
 import colors from '../../shared/colors.css?inline'
 import { creditText } from '../../shared/credits'
 import { periodLabel } from '../../shared/grades'
-import { gradeCredit, pages } from '../../shared/site'
+import { gradeCredit, issues, pages } from '../../shared/site'
 
 // Unselectable text keeps a page script from reading the panel through a text selection, which
 // window.find and Selection.modify can otherwise extend into a closed shadow root. window.find still
@@ -57,8 +57,8 @@ function Link({ href, children }: { href: string; children: string }) {
   )
 }
 
-/** The class options on the page. */
-type Options = { code: string; capture: Capture; unread: number }
+/** The class options on the page. Without a capture, none of them could be read. */
+type Options = { code: string; capture: Capture | null; unread: number }
 
 /** A Grades button for a search result, or the whole panel above the class options. */
 function Panel({ code, options }: { code: string; options?: Options }) {
@@ -95,7 +95,7 @@ function Panel({ code, options }: { code: string; options?: Options }) {
     if (!options || !capture || saving || saved || !nativeEvent.isTrusted) return
     // Changes in the grid can precede the debounced refresh. Save only the options shown.
     const current = supported(location.href) && listing()
-    if (!current || signature(current) !== signature(options)) {
+    if (!current || !current.capture || signature(current) !== signature(options)) {
       refresh()
       return
     }
@@ -160,9 +160,15 @@ function Panel({ code, options }: { code: string; options?: Options }) {
             </>
           )}
         </div>
-        {unread > 0 && (
-          <p className="warn" id="unread">
-            {unread === 1 ? '1 option' : unread + ' options'} could not be read and will not be saved.
+        {options && (!capture || unread > 0) && (
+          <p className="warn">
+            <span id="unread">
+              {!capture
+                ? 'The class options on this page could not be read.'
+                : (unread === 1 ? '1 option' : unread + ' options') +
+                  ' could not be read and will not be saved.'}
+            </span>{' '}
+            <Link href={issues}>Report this problem</Link>
           </p>
         )}
         {capture && (
@@ -237,13 +243,13 @@ const changes = {
 /** The class options on the page and their grid, or null when it shows none. */
 function listing(): (Options & { grid: HTMLElement }) | null {
   detailObserver.disconnect()
-  const { code, capture, unread } = readOptions(document)
+  const { code, capture, unread, rows } = readOptions(document)
   const grid =
     document.querySelector<HTMLElement>('[id$="divSSR_CLS_DTLS_VW$0"]') ??
     document.querySelector<HTMLElement>('tr[id^="SSR_CLS_DTLS_VW$"]')?.closest('table')
   if (!capture || !grid) {
     if (!document.getElementById('SSR_CRSE_INFO_V_SSS_SUBJ_CATLG')) viewed = undefined
-    return null
+    return rows && grid ? { grid, code, capture: null, unread } : null
   }
   // PeopleSoft can replace the grid when closing the class dialog.
   if (viewed?.term !== capture.term || viewed.code !== code)
@@ -255,7 +261,7 @@ function listing(): (Options & { grid: HTMLElement }) | null {
 }
 
 const signature = ({ code, capture, unread }: Options) =>
-  JSON.stringify([code, capture.term, capture.course, unread])
+  JSON.stringify([code, capture && [capture.term, capture.course], unread])
 
 function refresh() {
   const active = new Set<Anchor>()
