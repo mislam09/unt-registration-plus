@@ -1308,6 +1308,10 @@ dialog.drawer {
 .span {
   grid-column: 1/-1;
 }
+/* A message belongs to the field above it. */
+.form-grid .warning {
+  margin: -7px 0 0;
+}
 .preferences .muted {
   margin: 9px 0 16px;
 }

@@ -36,7 +36,9 @@ export function PreferencesDialog({
     }
   }
   const selected = draft.preferredInstructors.filter((id) => instructors.has(id))
-  const valid = draft.earliest < draft.latest && Number.isInteger(draft.travelMinutes)
+  const hours = draft.earliest < draft.latest
+  const { travelMinutes: travel } = draft
+  const reachable = Number.isInteger(travel) && travel >= 0 && travel <= 180
   return (
     <Modal title="Schedule preferences" close={close}>
       <form
@@ -66,6 +68,13 @@ export function PreferencesDialog({
                 onChange={(e) => set({ ...draft, latest: toMinutes(e.target.value) })}
               />
             </label>
+            {!hours && (
+              <p className="span warning" role="alert">
+                {Number.isNaN(draft.earliest + draft.latest)
+                  ? 'Choose a start and a finish time.'
+                  : 'Choose a finish time after your start time.'}
+              </p>
+            )}
             <label className="span">
               Minimum travel between campuses (minutes)
               <input
@@ -73,18 +82,19 @@ export function PreferencesDialog({
                 min={0}
                 max={180}
                 required
-                value={Number.isNaN(draft.travelMinutes) ? '' : draft.travelMinutes}
+                value={Number.isNaN(travel) ? '' : travel}
                 onChange={(e) => set({ ...draft, travelMinutes: e.target.valueAsNumber })}
               />
             </label>
+            {!reachable && (
+              <p className="span warning" role="alert">
+                Enter whole minutes from 0 to 180.
+              </p>
+            )}
           </div>
-          {!valid && (
-            <p className="warning" role="alert">
-              Use a valid travel time and finish after your start time.
-            </p>
-          )}
           <p className="muted">
-            Travel is enforced between known, different campuses. Preferred hours affect ranking.
+            Schedules leave this much time between classes on different campuses. Schedules with classes
+            outside your preferred hours rank lower.
           </p>
           {(Object.keys(checks) as (keyof typeof checks)[]).map((k) => (
             <label key={k} className="check">
@@ -173,7 +183,7 @@ export function PreferencesDialog({
           <button type="button" onClick={close}>
             Cancel
           </button>
-          <button className="primary" disabled={!valid}>
+          <button className="primary" disabled={!hours || !reachable}>
             Apply preferences
           </button>
         </div>

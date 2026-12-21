@@ -493,6 +493,39 @@ test('removing a course can be undone with its pins and exclusions', async ({ pa
   await page.getByRole('button', { name: 'Dismiss removal notice' }).press('Enter')
   await expect(page.getByRole('heading', { name: 'Weekly schedule' })).toBeFocused()
 })
+test('a message about the preferences stands under the field to correct', async ({ page }) => {
+  await page.getByRole('button', { name: 'Preferences' }).click()
+  const dialog = page.getByRole('dialog')
+  const alert = dialog.getByRole('alert')
+  const apply = dialog.getByRole('button', { name: 'Apply preferences' })
+  const finish = dialog.getByLabel('Prefer finishing by')
+  const travel = dialog.getByLabel('Minimum travel between campuses')
+  /** The space above the message and below it. */
+  const between = async (above: Locator, below: Locator) => {
+    const [a, m, b] = await Promise.all([above, alert, below].map((l) => l.boundingBox()))
+    return [m!.y - a!.y - a!.height, b!.y - m!.y - m!.height]
+  }
+  await dialog.getByLabel('Prefer starting after').fill('18:00')
+  await expect(alert).toHaveText('Choose a finish time after your start time.')
+  await expect(apply).toBeDisabled()
+  for (const gap of await between(finish, dialog.getByText('Minimum travel between campuses')))
+    expect(gap).toBeGreaterThanOrEqual(8)
+  await audit(page)
+  await finish.fill('19:00')
+  await expect(alert).toHaveCount(0)
+  await expect(apply).toBeEnabled()
+
+  for (const minutes of ['', '7.5', '181']) {
+    await travel.fill(minutes)
+    await expect(alert, minutes).toHaveText('Enter whole minutes from 0 to 180.')
+    await expect(apply).toBeDisabled()
+  }
+  for (const gap of await between(travel, dialog.getByText('Schedules leave this much time')))
+    expect(gap).toBeGreaterThanOrEqual(8)
+  await travel.fill('180')
+  await expect(alert).toHaveCount(0)
+  await expect(apply).toBeEnabled()
+})
 test('a request that fails while the browser is offline names the connection', async ({
   page,
   context,
