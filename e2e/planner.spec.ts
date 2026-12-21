@@ -570,6 +570,49 @@ test('grade history shows the distribution for the chosen instructor', async ({ 
     'https://example.org/',
   )
 })
+test('grade history groups codes outside the grading list and says what UNT defines', async ({
+  page,
+}) => {
+  // Synthetic counts that include codes UNT's grading list does not name.
+  const counts = { A: 50, B: 30, W: 10, WA: 6, WB: 3, AU: 1 }
+  await page.route('**/api/v1/grades?*', (route) =>
+    route.fulfill({
+      json: {
+        records: [
+          {
+            period: '2025 Fall',
+            instructor: 'Instructor A',
+            source: 'Test fixture grades',
+            url: 'https://example.com/grades',
+            convention: 'letter',
+            counts,
+            sample: 100,
+          },
+        ],
+        coverage: [],
+      },
+    }),
+  )
+  await courseRow(page, 'CSCE 1030', 'Computer Science I').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Grade history' }).click()
+  await expect(dialog.getByRole('heading', { name: '100 recorded outcomes' })).toBeVisible()
+  const labels = dialog.locator('.bar b')
+  await expect(labels).toHaveText(['A', 'B', 'C', 'D', 'F', 'W', 'Other'])
+  const other = dialog.getByRole('group', { name: 'Other codes' })
+  await expect(other).toContainText('10.0%')
+  const meanings =
+    'Other codes: AU 1 (audit), WA 6 (administrative withdrawal), WB 3 (not defined in the release).'
+  await expect(other).toHaveAccessibleDescription(meanings)
+  await expect(dialog.getByText(meanings)).toBeVisible()
+  await audit(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const box = (await other.boundingBox())!
+  expect(box.x + box.width).toBeLessThanOrEqual(390)
+  const label = (await other.locator('b').boundingBox())!
+  const track = (await other.locator(':scope > div').boundingBox())!
+  expect(label.x + label.width).toBeLessThanOrEqual(track.x)
+})
 test('closing the drawer after pinning from the calendar keeps keyboard focus', async ({ page }) => {
   const event = page.getByRole('button', { name: /^HIST 2610 · Lecture/ }).first()
   const before = await event.getAttribute('title')

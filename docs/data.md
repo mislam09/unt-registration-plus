@@ -63,6 +63,19 @@ The project [disclaims their accuracy](https://github.com/jeffw16/unt-grade-dist
 The 2017–18 CSV reports both a count ID and an actual count, which differ on all 34,967
 rows. The importer uses the latter. The Fall 2018 file uses Count. Both are decoded as Mac Roman.
 
+## Grade codes
+
+Codes are stored as released. [UNT's grading system](https://registrar.unt.edu/grades/understand-your-grade-report.html)
+lists A, B, C, D, F, P, NP, I, PR, NPR, W and Z and notes that WF was discontinued in Fall
+2018. The planner shows each of these codes with its own bar and groups every other code
+under Other, listing each with its count. The 2023–25 workbook also uses WA, WB and AU, and
+the 2017–18 CSV records one grade as `***`. UNT's 2026–27 catalog calls WA
+[an administrative withdrawal](https://catalog.unt.edu/content.php?catoid=40&navoid=4645),
+and its 2025–26 catalog says that [auditing a course](https://catalog.unt.edu/content.php?catoid=37&navoid=4280#auditing)
+earns an AU. The planner shows those meanings. The grading system page does not define WB
+or `***`, nor do those two catalog pages, so the planner shows them as not defined in the
+release.
+
 ## Validation and coverage
 
 Course, semester, session and section define a cohort within a source. Exclude a section

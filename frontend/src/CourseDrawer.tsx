@@ -1,14 +1,41 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Check, ExternalLink, MapPin, Pin, Plus, UsersRound, X } from 'lucide-react'
 import type { Course, Grades as GradeHistory, History, Plan, Term } from '../../shared/model'
 import { api } from '../../shared/api'
 import type { Workspace } from './state'
 import { changeSection, toggleCourse } from './state'
 import { creditText } from '../../shared/credits'
-import { sameSeries, sourceLink } from '../../shared/grades'
+import { codeMeaning, listedCodes, sameSeries, sourceLink } from '../../shared/grades'
 import { instructorLabel, labelsFor, listed, periodLabel } from './grades'
 import { Failure, Modal, useResource } from './ui'
 import { times, instructorNames, knownMode, locations, seatSummary } from './Week'
+
+/** One grade code's share of the outcomes. A group of codes is named for assistive technology. */
+function Bar({
+  label,
+  count,
+  sample,
+  group,
+  details,
+}: {
+  label: string
+  count: number
+  sample: number
+  group?: string
+  details?: string
+}) {
+  const percent = (100 * count) / sample
+  return (
+    <div className="bar" role={group && 'group'} aria-label={group} aria-describedby={details}>
+      <b>{label}</b>
+      <div>
+        <div style={{ width: percent + '%' }} />
+      </div>
+      <span>{percent.toFixed(1)}%</span>
+      <small>{count}</small>
+    </div>
+  )
+}
 
 /**
  * Grade outcomes by semester and recorded instructor. `focus` opens the records of one name,
@@ -43,14 +70,12 @@ function Distribution({ records, focus = [] }: { records: History[]; focus?: str
   for (const row of rows)
     for (const [key, n] of Object.entries(row.counts)) totals.set(key, (totals.get(key) || 0) + n)
   const sample = rows.reduce((sum, r) => sum + r.sample, 0)
-  const grades = [
-    'A',
-    'B',
-    'C',
-    'D',
-    'F',
-    ...[...totals.keys()].filter((g) => !['A', 'B', 'C', 'D', 'F'].includes(g)).sort(),
-  ]
+  const letters = ['A', 'B', 'C', 'D', 'F']
+  const codes = [...totals.keys()]
+  const grades = [...letters, ...codes.filter((g) => listedCodes.has(g) && !letters.includes(g)).sort()]
+  // Codes outside UNT's grading list share one bar, and the note below it names each.
+  const others = codes.filter((g) => !listedCodes.has(g)).sort()
+  const otherCodes = useId()
   return (
     <section className="history">
       {following && (
@@ -113,24 +138,27 @@ function Distribution({ records, focus = [] }: { records: History[]; focus?: str
       </div>
       <h3>{sample.toLocaleString()} recorded outcomes</h3>
       <div className="bars" aria-label="Distribution of recorded grades">
-        {grades.map((g) => {
-          const count = totals.get(g) || 0,
-            percent = (100 * count) / sample
-          return (
-            <div className="bar" key={g}>
-              <b>{g}</b>
-              <div>
-                <div style={{ width: percent + '%' }} />
-              </div>
-              <span>{percent.toFixed(1)}%</span>
-              <small>{count}</small>
-            </div>
-          )
-        })}
+        {grades.map((g) => (
+          <Bar key={g} label={g} count={totals.get(g) || 0} sample={sample} />
+        ))}
+        {others.length > 0 && (
+          <Bar
+            label="Other"
+            count={others.reduce((n, g) => n + totals.get(g)!, 0)}
+            sample={sample}
+            group="Other codes"
+            details={otherCodes}
+          />
+        )}
       </div>
+      {others.length > 0 && (
+        <p className="muted" id={otherCodes}>
+          Other codes: {others.map((g) => `${g} ${totals.get(g)} (${codeMeaning(g)})`).join(', ')}.
+        </p>
+      )}
       <p className="muted">
-        Includes withdrawals and incomplete grades. Coverage varies by semester. Names are shown as
-        recorded and may be shared by different instructors.
+        Includes withdrawals, incomplete grades and other codes as released. Coverage varies by semester.
+        Names are shown as recorded and may be shared by different instructors.
       </p>
       {link ? (
         <a href={link} target="_blank" rel="noreferrer">

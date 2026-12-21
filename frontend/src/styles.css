@@ -1173,7 +1173,7 @@ dialog.drawer {
 }
 .bar {
   display: grid;
-  grid-template-columns: 35px 1fr 54px 36px;
+  grid-template-columns: 42px 1fr 54px 36px;
   align-items: center;
   gap: 7px;
   font-variant-numeric: tabular-nums;
