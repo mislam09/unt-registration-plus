@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { acceptNotice, notice, readConsent, subscribeConsent } from '../../shared/consent'
-import { pages } from '../../shared/site'
+import { classSearch, pages } from '../../shared/site'
 
 /** Whether the student agreed to the data notice, on any page. Undefined until storage answers. */
 export function useConsent() {
@@ -68,12 +68,7 @@ export function Notice({ onDecline }: { onDecline: () => void }) {
 
 export function ClassSearch({ className }: { className?: string }) {
   return (
-    <a
-      className={className}
-      href="https://my.unt.edu/psc/ps/EMPLOYEE/SA/c/NUI_FRAMEWORK.PT_LANDINGPAGE.GBL"
-      target="_blank"
-      rel="noreferrer"
-    >
+    <a className={className} href={classSearch} target="_blank" rel="noreferrer">
       Public class search <span aria-hidden="true">↗</span>
     </a>
   )
