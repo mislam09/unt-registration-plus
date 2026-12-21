@@ -29,11 +29,14 @@ import tools.jackson.core.exc.StreamConstraintsException;
 import tools.jackson.core.exc.StreamReadException;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.ValueDeserializer;
+import tools.jackson.databind.cfg.CoercionAction;
+import tools.jackson.databind.cfg.CoercionInputShape;
 import tools.jackson.databind.deser.DeserializationProblemHandler;
 import tools.jackson.databind.exc.InvalidNullException;
 import tools.jackson.databind.exc.MismatchedInputException;
 import tools.jackson.databind.exc.UnrecognizedPropertyException;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.type.LogicalType;
 
 import java.lang.annotation.Annotation;
 import java.util.ArrayList;
@@ -62,7 +65,8 @@ class RequestBodyErrors extends ResponseEntityExceptionHandler implements JsonMa
 
     /**
      * A missing or null value for a primitive field otherwise fails with the same exception
-     * type as a value of the wrong type. This tells them apart.
+     * type as a value of the wrong type. This tells them apart. An empty or blank string for an
+     * integer or boolean would otherwise count as null, and a boolean for a text field as text.
      */
     @Override
     public void customize(JsonMapper.Builder builder) {
@@ -73,6 +77,12 @@ class RequestBodyErrors extends ResponseEntityExceptionHandler implements JsonMa
                 throw InvalidNullException.from(context, null, context.constructType(type));
             }
         });
+        for (var type : List.of(LogicalType.Integer, LogicalType.Boolean)) {
+            builder.withCoercionConfig(type, config -> config.setCoercion(CoercionInputShape.EmptyString,
+                    CoercionAction.Fail));
+        }
+        builder.withCoercionConfig(LogicalType.Textual, config -> config.setCoercion(CoercionInputShape.Boolean,
+                CoercionAction.Fail));
     }
 
     @Override

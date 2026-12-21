@@ -294,7 +294,7 @@ detail names one of them.
 | Beyond a limit of the JSON parser, such as a number of more than 1,000 digits, a field name of more than 50,000 bytes, or arrays and objects nested more than 500 deep | `The request body exceeds a JSON parser limit.` |
 | Required field missing or `null` | `preferences.openOnly is required` |
 | Array entry `null` | `preferences.blocked[0] must not be null` |
-| Value of another type, including a fractional number for an integer | `preferences.earliest must be an integer`, or `must be true or false`, `must be a string`, `must be an array` or `must be an object` |
+| Value of another type, including a fractional number for an integer and an empty or blank string for an integer or boolean | `preferences.earliest must be an integer`, or `must be true or false`, `must be a string`, `must be an array` or `must be an object` |
 | Unknown field | `preferences.blocked[0] has an unknown field. Known fields: day, start, end.` |
 | Field repeated in one object | `limit is repeated` |
 | Integer out of range | `limit must be between 1 and 20`, or `groups[0].options[0][0] is out of range` for a slot ID too large for an integer |
@@ -317,4 +317,6 @@ The remaining rules are checked after the body is read and return their own deta
 as `Duplicate courses`, `Optional courses must also be listed in courses`, `Invalid meeting
 dates` or `Too many options. Pin sections to narrow the search.` For compatibility, an
 integer or boolean may also be sent as a JSON string, such as `"5"` or `"true"`, a boolean as
-an integer, where 0 is `false` and any other integer `true`, and a text field as a number.
+an integer, where 0 is `false` and any other integer `true`, and a text field as a number but
+not as a boolean. The string `"null"` counts as `null` for `from`, `to`, a group's `optional`
+and the entries of `options`.

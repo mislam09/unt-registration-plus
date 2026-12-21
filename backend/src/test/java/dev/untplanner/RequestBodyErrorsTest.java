@@ -153,6 +153,17 @@ class RequestBodyErrorsTest {
                 new String[]{"instructor after repeats", "\"preferredInstructors\":[]",
                         "\"preferredInstructors\":[\"private\",\"private\",{}]",
                         "An entry in preferences.preferredInstructors must be a string"},
+                new String[]{"class number a boolean", "\"pinned\":[]", "\"pinned\":[true]",
+                        "An entry in preferences.pinned must be a string"},
+                new String[]{"limit empty text", "\"limit\":5", "\"limit\":\"\"", "limit must be an integer"},
+                new String[]{"limit blank text", "\"limit\":5", "\"limit\":\" \"", "limit must be an integer"},
+                new String[]{"limit null text", "\"limit\":5", "\"limit\":\"null\"", "limit must be an integer"},
+                new String[]{"boolean empty text", "\"openOnly\":true", "\"openOnly\":\"\"",
+                        "preferences.openOnly must be true or false"},
+                new String[]{"boolean blank text", "\"openOnly\":true", "\"openOnly\":\"  \"",
+                        "preferences.openOnly must be true or false"},
+                new String[]{"block day empty text", blocked, "\"blocked\":[{\"day\":\"\",\"start\":600,\"end\":700}]",
+                        "preferences.blocked[0].day must be an integer"},
                 new String[]{"limit of 1,000 digits", "\"limit\":5", "\"limit\":" + "9".repeat(1000),
                         "limit must be between 1 and 20"},
                 new String[]{"limit of 1,001 digits", "\"limit\":5", "\"limit\":" + "9".repeat(1001), PARSER_LIMIT},
@@ -215,6 +226,8 @@ class RequestBodyErrorsTest {
                         "courses[0] must be at most 32 characters"},
                 {"course an object", courses, "[{}]", "courses[0] must be a string"},
                 {"courses as text", courses, "\"private\"", "courses must be an array"},
+                {"term a boolean", "\"fixture\"", "true", "term must be a string"},
+                {"course a boolean", courses, "[true]", "courses[0] must be a string"},
                 {"course after repeats", courses, "[\"ZZ 1\",\"ZZ 1\",[]]", "courses[2] must be a string"},
                 {"optional as text", "\"limit\":5", "\"optional\":\"private\",\"limit\":5", "optional must be an array"},
                 {"optional null entry", "\"limit\":5", "\"optional\":[null],\"limit\":5", "optional[0] must not be null"},
@@ -236,6 +249,8 @@ class RequestBodyErrorsTest {
                 {"group null", "[" + group + "]", "[null]", "groups[0] must not be null"},
                 {"group optional text", "[[1]]", "[[1]],\"optional\":\"private\"",
                         "groups[0].optional must be true or false"},
+                {"group optional empty text", "[[1]]", "[[1]],\"optional\":\"\"",
+                        "groups[0].optional must be true or false"},
                 {"unknown group field", "[[1]]", "[[1]],\"privateName\":1",
                         "groups[0] has an unknown field. Known fields: slots, options, optional."},
                 {"slots missing", slots, "", "groups[0].slots is required"},
@@ -246,6 +261,8 @@ class RequestBodyErrorsTest {
                 {"option entry null", "[[1]]", "[[1,null]]", "groups[0].options[0][1] must not be null"},
                 {"option entry fractional", "[[1]]", "[[1.5]]", "groups[0].options[0][0] must be an integer"},
                 {"option entry beyond int", "[[1]]", "[[99999999999]]", "groups[0].options[0][0] is out of range"},
+                {"option entry empty text", "[[1]]", "[[\"\"]]", "groups[0].options[0][0] must be an integer"},
+                {"option entry null text", "[[1]]", "[[\"null\"]]", "groups[0].options[0][0] must not be null"},
                 {"option entry of 2,000 digits", "[[1]]", "[[" + "9".repeat(2000) + "]]", PARSER_LIMIT},
                 {"slot id missing", "\"id\":1,", "", "groups[0].slots[0].id is required"},
                 {"slot id out of range", "\"id\":1,", "\"id\":1501,", "groups[0].slots[0].id must be between 1 and 1500"},
@@ -254,6 +271,7 @@ class RequestBodyErrorsTest {
                 {"timing unknown value", "\"scheduled\"", "\"private\"",
                         "groups[0].slots[0].timing must be scheduled, unknown or async"},
                 {"timing missing", "\"timing\":\"scheduled\",", "", "groups[0].slots[0].timing is required"},
+                {"timing a boolean", "\"scheduled\"", "false", "groups[0].slots[0].timing must be a string"},
                 {"times missing", ",\"times\":[" + time + "]", "", "groups[0].slots[0].times is required"},
                 {"too many times", "[" + time + "]", list(13, "{\"day\":1,\"start\":%d,\"end\":700,\"zone\":1}"),
                         "groups[0].slots[0].times must have at most 12 entries"},
@@ -267,6 +285,10 @@ class RequestBodyErrorsTest {
                         "groups[0].slots[0].times[0].from must be an integer"},
                 {"offset out of range", "\"zone\":1", "\"zone\":1,\"from\":0,\"to\":401",
                         "groups[0].slots[0].times[0].to must be between 0 and 400"},
+                {"offset empty text", "\"zone\":1", "\"zone\":1,\"from\":\"\",\"to\":3",
+                        "groups[0].slots[0].times[0].from must be an integer"},
+                {"offset blank text", "\"zone\":1", "\"zone\":1,\"from\":0,\"to\":\" \"",
+                        "groups[0].slots[0].times[0].to must be an integer"},
                 {"repeated time field", "\"zone\":1", "\"zone\":1,\"zone\":2", "groups[0].slots[0].times[0].zone is repeated"},
                 {"unknown time field", "\"zone\":1", "\"zone\":1,\"privateName\":1",
                         "groups[0].slots[0].times[0] has an unknown field. Known fields: day, start, end, zone, from, to."}}) {
@@ -310,8 +332,9 @@ class RequestBodyErrorsTest {
 
     /**
      * Integers and booleans sent as JSON strings, integers sent as booleans and numbers sent as
-     * strings are converted, as the API reference states. The slot is closed, so whether open
-     * seats are required decides whether a plan exists.
+     * strings are converted, and the string "null" is null for the offsets and a group's
+     * optional, as the API reference states. The slot is closed, so whether open seats are
+     * required decides whether a plan exists.
      */
     @Test
     void convertsScalarsAsDocumented() throws Exception {
@@ -321,13 +344,16 @@ class RequestBodyErrorsTest {
         String lenient = closed;
         for (var edit : new String[][]{{"\"openOnly\":true", "\"openOnly\":0"}, {"\"limit\":5", "\"limit\":\"5\""},
                 {"[[1]]", "[[\"1\"]],\"optional\":\"false\""}, {"\"pinned\":[]", "\"pinned\":[1]"},
-                {"\"fewerDays\":false", "\"fewerDays\":2"}}) {
+                {"\"fewerDays\":false", "\"fewerDays\":2"},
+                {"\"zone\":1", "\"zone\":1,\"from\":\"null\",\"to\":\"null\""}}) {
             lenient = with(lenient, edit[0], edit[1]);
         }
         var expected = post("preview", strict);
         assertThat(expected.statusCode()).isEqualTo(200);
         assertThat(expected.body()).contains("\"classes\"", "\"days\":75").doesNotContain("omitted");
         assertThat(post("preview", lenient).body()).isEqualTo(expected.body());
+        assertThat(post("preview", with(strict, "[[1]]", "[[1]],\"optional\":\"null\"")).body())
+                .isEqualTo(expected.body());
         var openOnly = post("preview", closed);
         assertThat(openOnly.body()).contains("Check open seats");
         assertThat(post("preview", with(closed, "\"openOnly\":true", "\"openOnly\":\"true\"")).body())
