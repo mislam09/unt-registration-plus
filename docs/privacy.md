@@ -187,6 +187,15 @@ then infer that person's grade, as they could from UNT's own release.
 Instructor names are labels from the source. See [historical grade data](data.md) for the
 pinned files and import rules.
 
+Codes are shown as released, including codes outside UNT's grading list. One of them, WA,
+is the grade UNT's catalog gives when a non-academic administrative withdrawal, which a
+student may request after a serious medical or mental health condition or a similar
+circumstance, is approved after the census date. A WA count therefore tells a reader how
+many students in a course, semester and named instructor's section had such a withdrawal,
+as UNT's release does, though not which students. As with any grade, a section whose
+students all received WA would tell someone who knows that a person took it that the
+person did too.
+
 The planner and the grade API also say, for each course and semester, how many sections of
 five or more students were left out and why, with their total enrollment as released, so
 that a student knows what a distribution omits. Sections under five appear in none of these
