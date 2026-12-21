@@ -1,12 +1,12 @@
-// @vitest-environment jsdom
 import { expect, it } from 'vitest'
 import {
+  addCourses,
   changeSection,
   initial,
+  keepListed,
   parseWorkspace,
-  readWorkspace,
   reconcile,
-  saveWorkspace,
+  storageKey,
   toggleCourse,
   toggleOptional,
   undoRemoval,
@@ -31,15 +31,18 @@ it('keeps pins only for compatible sections of a saved course', () => {
   expect(changeSection(replaced, course, '3', 'excluded').prefs.pinned).toEqual(['1'])
   expect(toggleCourse(replaced, course).prefs.pinned).toEqual([])
 })
-it('persists only within a term', () => {
-  const ws = toggleCourse(initial(term), course)
-  expect(saveWorkspace(term, ws)).toBe(true)
-  expect(readWorkspace(term)).toEqual(ws)
-  expect(readWorkspace({ ...term, id: 'b' }).codes).toEqual([])
+it('starts the demo with a sample and every other term empty', () => {
+  const demo = { kind: 'synthetic', id: 'demo-2030' } as Term
+  expect(initial(demo)).toMatchObject({
+    sample: true,
+    codes: { length: 4 },
+    prefs: { pinned: { length: 2 } },
+  })
+  expect(initial(demo, false)).toEqual(initial(term))
+  expect(initial(term)).toMatchObject({ sample: false, codes: [], prefs: { pinned: [] } })
 })
-it('recovers from corrupted browser storage', () => {
-  localStorage.setItem('planner:v1:a', '{')
-  expect(readWorkspace(term)).toEqual(initial(term))
+it('keeps a plan for each term', () => {
+  expect(storageKey(term)).not.toBe(storageKey({ ...term, id: 'b' }))
 })
 it('saves a course when pinning but never when excluding an unsaved section', () => {
   const empty = initial(term)
@@ -64,14 +67,12 @@ it('drops courses and section constraints the catalog no longer lists', () => {
   expect(settled.ws).toBe(result.ws)
 })
 const other = { ...course, code: 'HIST 2', sections: [{ classNumber: '9' }], options: [['9']] } as Course
-it('marks saved courses optional and persists the marks with the term', () => {
+it('marks saved courses optional and reads the marks back', () => {
   const ws = toggleCourse(toggleCourse(initial(term), course), other)
   expect(toggleOptional(ws, 'ART 9')).toBe(ws)
   const marked = toggleOptional({ ...ws, option: 2, sample: true }, 'HIST 2')
   expect(marked).toMatchObject({ optional: ['HIST 2'], option: 0, sample: false })
-  expect(saveWorkspace(term, marked)).toBe(true)
-  expect(readWorkspace(term).optional).toEqual(['HIST 2'])
-  expect(readWorkspace({ ...term, id: 'b' }).optional).toEqual([])
+  expect(parseWorkspace(term, structuredClone(marked))).toEqual(marked)
   expect(toggleOptional(marked, 'HIST 2').optional).toEqual([])
   // Pins keep the mark, and removing or dropping the course clears it.
   expect(changeSection(marked, course, '1', 'pinned').optional).toEqual(['HIST 2'])
@@ -84,19 +85,103 @@ it('reads workspaces saved without optional courses and drops marks for unsaved 
   const ws = toggleCourse(initial(term), course)
   const { optional, ...older } = ws
   expect(optional).toEqual([])
-  expect(parseWorkspace(term, JSON.stringify(older))).toEqual(ws)
-  expect(
-    parseWorkspace(term, JSON.stringify({ ...ws, optional: ['GONE 9', 'MATH 1'] }))?.optional,
-  ).toEqual(['MATH 1'])
-  expect(parseWorkspace(term, JSON.stringify({ ...ws, optional: 'MATH 1' }))).toBeUndefined()
-  expect(parseWorkspace(term, JSON.stringify({ ...ws, optional: [1] }))).toBeUndefined()
+  expect(parseWorkspace(term, older)).toEqual(ws)
+  expect(parseWorkspace(term, { ...ws, optional: ['GONE 9', 'MATH 1'] })?.optional).toEqual(['MATH 1'])
 })
-it('accepts only well-formed workspaces from another tab', () => {
-  const ws = toggleCourse(initial(term), course)
-  expect(parseWorkspace(term, JSON.stringify(ws))).toEqual(ws)
-  expect(parseWorkspace(term, null)).toBeUndefined()
-  expect(parseWorkspace(term, JSON.stringify({ ...ws, codes: 'MATH 1' }))).toBeUndefined()
-  expect(parseWorkspace(term, '{"codes":[]')).toBeUndefined()
+it('refuses a damaged plan and fills in a preference that is missing or damaged', () => {
+  const ws = changeSection(initial(term), course, '1', 'pinned')
+  expect(parseWorkspace(term, structuredClone(ws))).toEqual(ws)
+  const { prefs } = ws
+  for (const damaged of [
+    undefined,
+    null,
+    'MATH 1',
+    [],
+    {},
+    { ...ws, codes: 'MATH 1' },
+    { ...ws, codes: [null] },
+    { ...ws, codes: Array(11).fill('MATH 1') },
+    { ...ws, optional: 'MATH 1' },
+    { ...ws, optional: [1] },
+    { ...ws, option: -1 },
+    { ...ws, option: '0' },
+    { ...ws, prefs: undefined },
+    { ...ws, prefs: { ...prefs, pinned: [1] } },
+    { ...ws, prefs: { ...prefs, excluded: undefined } },
+    { ...ws, prefs: { ...prefs, blocked: [null] } },
+    { ...ws, prefs: { ...prefs, blocked: [{ day: 1, start: '540', end: 600 }] } },
+  ])
+    expect(parseWorkspace(term, damaged), JSON.stringify(damaged)).toBeUndefined()
+  const { latest, ...missing } = prefs
+  expect(parseWorkspace(term, { ...ws, prefs: { ...missing, earliest: '9', theme: 'dark' } })).toEqual(
+    ws,
+  )
+  expect(latest).toBe(1020)
+  expect(parseWorkspace(term, { ...ws, prefs: { ...prefs, latest: 900 } })?.prefs.latest).toBe(900)
+})
+const listed = (code: string, number: string, instructor: string) =>
+  ({
+    code,
+    sections: [{ classNumber: number, instructors: [{ id: instructor, name: 'A' }] }],
+    options: [[number]],
+  }) as Course
+it('drops a course with its pins, marks and instructors once its listing is gone', () => {
+  const both = [listed('MATH 1', '1', 'x'), listed('HIST 2', '9', 'y')]
+  const ws = {
+    ...initial(term),
+    codes: ['MATH 1', 'HIST 2'],
+    optional: ['HIST 2'],
+    option: 3,
+    prefs: { ...initial(term).prefs, pinned: ['1'], excluded: ['9'], preferredInstructors: ['x', 'y'] },
+  }
+  expect(keepListed(ws, both)).toBe(ws)
+  expect(keepListed(ws, [both[0]])).toEqual({
+    ...ws,
+    codes: ['MATH 1'],
+    optional: [],
+    option: 0,
+    prefs: { ...ws.prefs, excluded: [], preferredInstructors: ['x'] },
+  })
+  // A listing saved again with other class numbers keeps the course and the chosen option.
+  expect(keepListed(ws, [listed('MATH 1', '5', 'x'), both[1]])).toMatchObject({
+    codes: ['MATH 1', 'HIST 2'],
+    option: 3,
+    prefs: { pinned: [], excluded: ['9'] },
+  })
+})
+it('keeps a course whose listing is saved but cannot be read, with its pins', () => {
+  const both = [listed('MATH 1', '1', 'x'), listed('HIST 2', '9', 'y')]
+  const ws = {
+    ...initial(term),
+    codes: ['MATH 1', 'HIST 2'],
+    optional: ['MATH 1'],
+    option: 3,
+    prefs: { ...initial(term).prefs, pinned: ['1'], excluded: ['9'], preferredInstructors: ['x', 'y'] },
+  }
+  expect(keepListed(ws, [both[1]], ['MATH 1'])).toBe(ws)
+  // Only what can be read is scheduled.
+  expect(keepListed(ws, [both[1]])).toMatchObject({
+    codes: ['HIST 2'],
+    optional: [],
+    prefs: { pinned: [], excluded: ['9'], preferredInstructors: ['y'] },
+  })
+  // Once it can be read again, sections that no listing has go as usual.
+  const stale = { ...ws, prefs: { ...ws.prefs, pinned: ['1', '77'] } }
+  expect(keepListed(stale, [both[1]], ['MATH 1'])).toBe(stale)
+  expect(keepListed(stale, both)).toEqual(ws)
+  // An unread listing outside the plan keeps nothing in it.
+  expect(keepListed(stale, both, ['ART 3'])).toEqual(ws)
+  expect(keepListed(ws, [both[1]], ['ART 3']).codes).toEqual(['HIST 2'])
+})
+it('adds courses in order without repeating one or passing ten', () => {
+  const ws = { ...initial(term), codes: ['MATH 1'], option: 4 }
+  expect(addCourses(ws, ['MATH 1'])).toBe(ws)
+  expect(addCourses(ws, ['HIST 2', 'MATH 1', 'ART 3'])).toMatchObject({
+    codes: ['MATH 1', 'HIST 2', 'ART 3'],
+    option: 0,
+  })
+  const many = Array.from({ length: 12 }, (_, i) => 'ART ' + i)
+  expect(addCourses(ws, many).codes).toEqual(['MATH 1', ...many.slice(0, 9)])
 })
 it('undoing a removal restores the course with its place, mark, pins and exclusions', () => {
   const third = { ...other, code: 'ART 3', sections: [{ classNumber: '7' }], options: [['7']] } as Course

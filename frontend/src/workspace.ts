@@ -1,56 +1,42 @@
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { api } from '../../shared/api'
 import { preview } from '../../shared/public'
 import type { Block, Course, Results, Term } from '../../shared/model'
-import { parseWorkspace, readWorkspace, reconcile, saveWorkspace, storageKey } from './state'
+import type { Listings } from './listings'
+import { addCourses, initial, keepListed, parseWorkspace, reconcile, storageKey } from './state'
 import type { Workspace } from './state'
+import type { Store } from './storage'
 import { useResource } from './ui'
 
 /**
- * The stored workspace for a term with saved listings, keeping only courses and sections still
- * captured. An `add` parameter in the address saves one more captured course.
+ * The stored workspace, or a new one. For a term with saved listings it keeps only courses and
+ * sections still listed, and an `add` parameter in the address adds one more listed course.
  */
-function startingWorkspace(term: Term, local?: Course[]): Workspace {
-  const prior = readWorkspace(term)
+function startingWorkspace(term: Term, store: Store, local?: Listings): Workspace {
+  const prior = parseWorkspace(term, store.read(storageKey(term))) ?? initial(term)
   if (!local) return prior
   const add = new URLSearchParams(location.search).get('add')
-  const codes = prior.codes.filter((code) => local.some((c) => c.code === code))
-  if (add && !codes.includes(add) && codes.length < 10 && local.some((c) => c.code === add))
-    codes.push(add)
-  const ids = new Set(
-    local.filter((c) => codes.includes(c.code)).flatMap((c) => c.sections.map((s) => s.classNumber)),
-  )
-  const instructorIds = new Set(
-    local.flatMap((course) => course.sections.flatMap((s) => s.instructors.map((i) => i.id))),
-  )
-  const prefs = {
-    ...prior.prefs,
-    preferredInstructors: prior.prefs.preferredInstructors.filter((id) => instructorIds.has(id)),
-    pinned: prior.prefs.pinned.filter((id) => ids.has(id)),
-    excluded: prior.prefs.excluded.filter((id) => ids.has(id)),
-  }
-  return {
-    ...prior,
-    codes,
-    optional: prior.optional.filter((code) => codes.includes(code)),
-    prefs,
-    option: codes.length === prior.codes.length ? prior.option : 0,
-  }
+  const listed = local.courses.some((c) => c.code === add)
+  return addCourses(keepListed(prior, local.courses, local.unread), listed ? [add!] : [])
 }
 
 /**
  * The planner's workspace for one term: read from and saved to this browser, kept in step with
  * other planner tabs, with the saved courses and the schedules generated for them. Saved courses
- * the term no longer lists are dropped with a notice.
+ * the term no longer lists are dropped with a notice. `codes` and `optional` leave out a course whose
+ * saved listing cannot be read, which stays in `ws` until it can be.
  */
-export function usePlannerWorkspace(term: Term, local?: Course[]) {
-  const [ws, update] = useState<Workspace>(() => startingWorkspace(term, local))
+export function usePlannerWorkspace(term: Term, store: Store, local?: Listings) {
+  const [ws, setWs] = useState<Workspace>(() => startingWorkspace(term, store, local))
   const [persisted, setPersisted] = useState(true)
   const [notice, setNotice] = useState('')
-  const { codes, prefs } = ws
+  // A change can start from a listing that was saved again or removed since, as an undo does.
+  const update = (next: Workspace) => setWs(local ? keepListed(next, local.courses, local.unread) : next)
+  const { codes, prefs } = local ? keepListed(ws, local.courses) : ws
   const optional = codes.filter((code) => ws.optional.includes(code))
-  const key = JSON.stringify([term.id, codes])
-  const selectedLocal = local ? codes.flatMap((code) => local.filter((c) => c.code === code)) : []
+  // A listing saved again keeps its code, so the time it was saved tells the versions apart.
+  const key = JSON.stringify([term.id, codes, codes.map((code) => local?.savedAt[code])])
+  const selectedLocal = codes.flatMap((code) => local?.courses.filter((c) => c.code === code) ?? [])
   const saved = useResource(key, (signal) =>
     local
       ? Promise.resolve(selectedLocal)
@@ -58,7 +44,7 @@ export function usePlannerWorkspace(term: Term, local?: Course[]) {
         ? api.batch(term.id, codes, signal)
         : Promise.resolve([]),
   )
-  const loaded = saved.data ?? saved.previous ?? []
+  const loaded = local ? selectedLocal : (saved.data ?? saved.previous ?? [])
   const courses = codes.flatMap((code) => loaded.filter((c) => c.code === code))
   // Solve only once the saved courses are known to exist with their pinned sections.
   const consistent = !!local || (!!saved.data && reconcile(ws, saved.data).ws === ws)
@@ -93,21 +79,28 @@ export function usePlannerWorkspace(term: Term, local?: Course[]) {
   useEffect(() => {
     if (!local && saved.data) reconcileSaved(saved.data)
   }, [local, saved.data])
-  // Keep planner tabs for the same term in step instead of letting the last write win.
-  const adopt = useEffectEvent((stored: string | null) => {
-    const next = parseWorkspace(term, stored)
-    if (next && JSON.stringify(next) !== JSON.stringify(ws)) update(next)
+  const dropUnlisted = useEffectEvent(() => update(ws))
+  useEffect(() => {
+    if (local) dropUnlisted()
+  }, [local])
+  // Keep planner tabs for the same term in step instead of letting the last write win. `stored` is
+  // the workspace last written here or in another tab, which is not written back over what that tab
+  // may do next. An undo can bring back an earlier one, which is written again.
+  const stored = useRef<Workspace>(undefined)
+  const adopt = useEffectEvent((key: string, value: unknown) => {
+    const next = key === storageKey(term) && parseWorkspace(term, value)
+    if (!next || JSON.stringify(next) === JSON.stringify(ws)) return
+    stored.current = next
+    setWs(next)
   })
+  useEffect(() => store.subscribe((key, value) => adopt(key, value)), [store])
   useEffect(() => {
-    const listener = (e: StorageEvent) => {
-      if (e.key === storageKey(term)) adopt(e.newValue)
-    }
-    window.addEventListener('storage', listener)
-    return () => window.removeEventListener('storage', listener)
-  }, [term])
+    if (ws === stored.current) return
+    stored.current = ws
+    void store.write(storageKey(term), ws).then(setPersisted)
+  }, [term, store, ws])
   useEffect(() => {
-    setPersisted(saveWorkspace(term, ws))
     if (local && location.search) history.replaceState(null, '', location.pathname)
-  }, [term, ws])
-  return { ws, update, persisted, notice, setNotice, optional, saved, courses, result }
+  }, [local])
+  return { ws, update, persisted, notice, setNotice, codes, optional, saved, courses, result }
 }

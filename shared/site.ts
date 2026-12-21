@@ -26,9 +26,8 @@ export const repository = 'https://github.com/mislam09/unt-registration-plus'
 export const issues = repository + '/issues'
 export const contact = 'mohammadislam5@my.unt.edu'
 
-/** Shown once on every surface. */
-export const affiliation =
-  'Independent student project. Not affiliated with the University of North Texas.'
+/** Where myUNT offers class search without signing in. */
+export const classSearch = 'https://my.unt.edu/psc/ps/EMPLOYEE/SA/c/NUI_FRAMEWORK.PT_LANDINGPAGE.GBL'
 
 /** The credit beside grades. It links to `pages.gradeData`, which names each release. */
 export const gradeCredit = 'Source: UNT public records'

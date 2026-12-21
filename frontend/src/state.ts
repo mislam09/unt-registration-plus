@@ -1,4 +1,7 @@
-import type { Course, Preferences, Term } from '../../shared/model'
+import type { Block, Course, Preferences, Term } from '../../shared/model'
+
+/** The most courses the scheduler takes in one request. */
+export const courseLimit = 10
 
 export type Workspace = {
   codes: string[]
@@ -10,7 +13,7 @@ export type Workspace = {
 }
 
 export function initial(term: Term, example = true): Workspace {
-  const sample = example && term.kind === 'synthetic' && term.id === 'demo-2027'
+  const sample = example && term.kind === 'synthetic'
   return {
     codes: sample ? ['CSCE 1030', 'MATH 1710', 'ENGL 1310', 'HIST 2610'] : [],
     optional: [],
@@ -35,57 +38,41 @@ export function initial(term: Term, example = true): Workspace {
 
 export const storageKey = (term: Term) => 'planner:v1:' + term.id
 
-export function readWorkspace(term: Term): Workspace {
-  try {
-    return parseWorkspace(term, localStorage.getItem(storageKey(term))) ?? initial(term)
-  } catch {
-    /* Storage may be disabled in a private session. */
-    return initial(term)
-  }
-}
+const texts = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string')
+const blocks = (value: unknown): value is Block[] =>
+  Array.isArray(value) &&
+  value.every((b) => b && [b.day, b.start, b.end].every((n) => typeof n === 'number'))
 
 /**
- * Validates a stored workspace. Returns undefined for missing or malformed data. Workspaces saved
- * before courses could be optional have no `optional` list.
+ * Validates a stored workspace, so that a damaged one cannot stop the planner each time it opens.
+ * Returns undefined for a missing or malformed one. Workspaces saved before courses could be optional
+ * have no `optional` list, and a preference added since then takes its default.
  */
-export function parseWorkspace(term: Term, stored: string | null): Workspace | undefined {
-  try {
-    const value = JSON.parse(stored || 'null')
-    const optional: unknown = value?.optional ?? []
-    if (
-      value &&
-      Array.isArray(value.codes) &&
-      value.codes.length <= 10 &&
-      value.codes.every((c: unknown) => typeof c === 'string') &&
-      Array.isArray(optional) &&
-      optional.every((c: unknown) => typeof c === 'string') &&
-      Number.isInteger(value.option) &&
-      value.option >= 0 &&
-      value.prefs &&
-      ['pinned', 'excluded', 'blocked', 'preferredInstructors'].every((k) =>
-        Array.isArray(value.prefs[k]),
-      )
-    ) {
-      return {
-        ...initial(term, false),
-        ...value,
-        optional: value.codes.filter((code: string) => optional.includes(code)),
-        prefs: { ...initial(term, false).prefs, ...value.prefs },
-      }
-    }
-  } catch {
-    /* Malformed JSON */
-  }
-  return undefined
-}
-
-export function saveWorkspace(term: Term, ws: Workspace) {
-  try {
-    localStorage.setItem(storageKey(term), JSON.stringify(ws))
-    localStorage.setItem('planner:term', term.id)
-    return true
-  } catch {
-    return false
+export function parseWorkspace(term: Term, stored: unknown): Workspace | undefined {
+  const value = stored as Partial<Workspace> | null | undefined
+  const { codes, optional = [], option, prefs, sample } = value ?? {}
+  if (
+    !texts(codes) ||
+    codes.length > courseLimit ||
+    !texts(optional) ||
+    !Number.isInteger(option) ||
+    option! < 0 ||
+    !prefs ||
+    ![prefs.pinned, prefs.excluded, prefs.preferredInstructors].every(texts) ||
+    !blocks(prefs.blocked)
+  )
+    return undefined
+  const defaults = initial(term, false).prefs
+  const known = Object.entries(prefs).filter(
+    ([key, v]) => typeof v === typeof defaults[key as keyof Preferences],
+  )
+  return {
+    codes,
+    optional: codes.filter((code) => optional.includes(code)),
+    option: option!,
+    sample: sample === true,
+    prefs: { ...defaults, ...Object.fromEntries(known) },
   }
 }
 
@@ -123,7 +110,7 @@ export type Removal = { code: string; before: Workspace; after: Workspace }
  */
 export function undoRemoval(ws: Workspace, { code, before, after }: Removal): Workspace {
   if (ws === after) return before
-  if (ws.codes.includes(code) || ws.codes.length >= 10) return ws
+  if (ws.codes.includes(code) || ws.codes.length >= courseLimit) return ws
   const codes = [...ws.codes]
   codes.splice(before.codes.indexOf(code), 0, code)
   const restored = (key: 'pinned' | 'excluded') => [
@@ -175,6 +162,36 @@ export function changeSection(
     option: 0,
     sample: false,
   }
+}
+
+/**
+ * Drops courses whose saved listings are gone, with their pins and exclusions, and instructors that
+ * no listing names. Returns the same workspace when nothing was dropped. The listings of the courses
+ * in `unread` are saved but cannot be read, so a plan with one of these courses also keeps the
+ * sections and instructors that no other listing has, as they may be in that one.
+ */
+export function keepListed(ws: Workspace, listed: Course[], unread: string[] = []): Workspace {
+  const codes = ws.codes.filter((code) => unread.includes(code) || listed.some((c) => c.code === code))
+  const held = codes.some((code) => unread.includes(code))
+  const sections = listed.flatMap((c) => c.sections.map((section) => ({ code: c.code, ...section })))
+  const numbers = new Set(sections.filter((s) => codes.includes(s.code)).map((s) => s.classNumber))
+  const instructors = new Set(sections.flatMap((s) => s.instructors.map((i) => i.id)))
+  const prefs = {
+    ...ws.prefs,
+    preferredInstructors: ws.prefs.preferredInstructors.filter((id) => held || instructors.has(id)),
+    pinned: ws.prefs.pinned.filter((id) => held || numbers.has(id)),
+    excluded: ws.prefs.excluded.filter((id) => held || numbers.has(id)),
+  }
+  const next = { ...ws, codes, optional: ws.optional.filter((code) => codes.includes(code)), prefs }
+  if (JSON.stringify(next) === JSON.stringify(ws)) return ws
+  return { ...next, option: codes.length === ws.codes.length ? ws.option : 0 }
+}
+
+/** Adds courses to the plan in the given order, up to the ten a schedule may hold. */
+export function addCourses(ws: Workspace, added: string[]): Workspace {
+  const codes = [...new Set([...ws.codes, ...added])].slice(0, courseLimit)
+  if (codes.length === ws.codes.length) return ws
+  return { ...ws, codes, option: 0, sample: false }
 }
 
 export type Reconciled = { ws: Workspace; missing: string[]; stale: number }

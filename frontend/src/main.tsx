@@ -11,11 +11,16 @@ import {
   X,
 } from 'lucide-react'
 import { api } from '../../shared/api'
-import { captures, collections } from '../../shared/public'
+import { unreadableMessage } from '../../shared/public'
+import { inExtension, pages } from '../../shared/site'
 import type { Course, Term } from '../../shared/model'
 import { choices, classDays } from './calendar'
 import { creditTotal } from '../../shared/credits'
-import { initial, toggleCourse, toggleOptional, undoRemoval } from './state'
+import { choice, choiceKey, newest, openingTerm, readListings, savedTerm } from './listings'
+import type { Listings } from './listings'
+import { openExtensionStore, webStore } from './storage'
+import type { Store } from './storage'
+import { addCourses, courseLimit, initial, toggleCourse, toggleOptional, undoRemoval } from './state'
 import type { Removal } from './state'
 import { usePlannerWorkspace } from './workspace'
 import { Discovery } from './Discovery'
@@ -26,31 +31,21 @@ import { Compare, Registration } from './PlanDialogs'
 import { OptionBar } from './OptionBar'
 import { AboutDialog } from './AboutDialog'
 import { CourseDrawer } from './CourseDrawer'
+import { ErrorBoundary } from './ErrorBoundary'
+import {
+  Brand,
+  DemoBanner,
+  FirstRun,
+  Message,
+  NoticeGate,
+  ServiceMessages,
+  focusNext,
+  useNextFocus,
+} from './Opening'
 import './styles.css'
+import './opening.css'
 
 type Dialog = 'settings' | 'compare' | 'registration' | 'reset' | 'about' | null
-
-/**
- * The app's name, which opens the about dialog under its title once the planner is open. Before
- * then, as while terms load or fail to, it is plain text.
- */
-function Brand({ about }: { about?: () => void }) {
-  const name = (
-    <>
-      <img src="./mark.svg" width="33" height="33" alt="" /> <span>UNT Registration Plus</span>
-    </>
-  )
-  if (!about) return <div className="brand">{name}</div>
-  return (
-    <button
-      className="brand"
-      onClick={about}
-      aria-label="UNT Registration Plus · About this independent student tool"
-    >
-      {name}
-    </button>
-  )
-}
 
 const savedTab = '.discovery .tabs button:last-child'
 
@@ -81,17 +76,22 @@ function Planner({
   term,
   terms,
   selectTerm,
+  store,
   local,
 }: {
   term: Term
   terms: Term[]
-  local?: Course[]
+  store: Store
+  /** The term's courses saved from myUNT. Any other term comes from the service's catalog. */
+  local?: Listings
   selectTerm: (id: string) => void
 }) {
-  const { ws, update, persisted, notice, setNotice, optional, saved, courses, result } =
-    usePlannerWorkspace(term, local)
+  const { ws, update, persisted, notice, setNotice, codes, optional, saved, courses, result } =
+    usePlannerWorkspace(term, store, local)
   const [dialog, setDialog] = useState<Dialog>(null)
-  const [detail, setDetail] = useState<Course>()
+  const [opened, setOpened] = useState<Course>()
+  // Details of a saved course follow its listing, which can be saved again or removed meanwhile.
+  const detail = local ? local.courses.find((c) => c.code === opened?.code) : opened
   const [view, setView] = useState<'week' | 'list'>(() => (window.innerWidth < 680 ? 'list' : 'week'))
   const [selected, setSelected] = useState(false)
   const [mobileBrowse, browse] = useState(false)
@@ -99,7 +99,7 @@ function Planner({
   const undoButton = useRef<HTMLButtonElement>(null)
   const restoredRow = useRef<string>(undefined)
   const undoAfterDetails = useRef(false)
-  const { codes, prefs } = ws
+  const { prefs } = ws
   const failed = saved.error ? saved : result.error ? result : undefined
   // 400 and 422 mean the service refused the saved courses or sections themselves. Any other
   // failure, such as a busy or unreachable service, leaves the last schedules on screen.
@@ -127,6 +127,14 @@ function Planner({
   const canRegister = !!items.length && !updating && !failed
   const canCompare = !!plan && !updating
   const close = () => setDialog(null)
+  useNextFocus()
+  // Details whose listing is gone stay closed when the course is saved again. The row that opened
+  // them goes with the listing.
+  useEffect(() => {
+    if (!opened || detail) return
+    setOpened(undefined)
+    if (document.activeElement === document.body) focusFirstShown('#schedule-title', savedTab)
+  }, [opened, detail])
   // Another tab can change the workspace while a dialog is open.
   useEffect(() => {
     if ((dialog === 'registration' && !canRegister) || (dialog === 'compare' && !canCompare)) {
@@ -144,7 +152,14 @@ function Planner({
     update(next)
     if (ws.codes.includes(c.code)) setRemoved({ code: c.code, before: ws, after: next })
   }
-  const undoable = removed && !codes.includes(removed.code) && codes.length < 10 ? removed : undefined
+  // A removed course can come back while its listing is still saved and the schedule has room.
+  const undoable =
+    removed &&
+    !codes.includes(removed.code) &&
+    ws.codes.length < courseLimit &&
+    (!local || local.courses.some((c) => c.code === removed.code))
+      ? removed
+      : undefined
   function undo(removal: Removal) {
     update(undoRemoval(ws, removal))
     setRemoved(undefined)
@@ -179,6 +194,17 @@ function Planner({
     // The notice takes its buttons away, so the focus moves to the saved courses or the schedule.
     focusFirstShown(savedTab, '#schedule-title')
   }
+  const unplanned = local?.courses.filter((c) => !codes.includes(c.code)).map((c) => c.code) ?? []
+  // The offer to add these courses goes once they are added, so the focus moves to what they changed.
+  function addUnplanned() {
+    update(addCourses(ws, unplanned))
+    focusFirstShown('#schedule-title', savedTab)
+  }
+  function explore() {
+    setSelected(false)
+    browse(true)
+    document.querySelector<HTMLInputElement>('.search input')?.focus()
+  }
   // A retry takes away the notice or result that offered it, so the focus moves to the heading.
   function retry(resource: { retry: () => void }) {
     retrying(() => {
@@ -202,12 +228,14 @@ function Planner({
           <select
             aria-label="Academic term"
             value={term.id}
-            onChange={(e) => selectTerm(e.target.value)}
+            onChange={(e) => {
+              focusNext('.term-select select')
+              selectTerm(e.target.value)
+            }}
           >
             {terms.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.label}
-                {t.kind === 'synthetic' ? ' · Demo' : ''}
               </option>
             ))}
           </select>
@@ -231,7 +259,7 @@ function Planner({
       </header>
       {!persisted && (
         <div role="alert" className="warning">
-          Local storage is unavailable. Your changes will last only in this tab.
+          This browser is not saving changes. They last until this tab closes.
         </div>
       )}
       {notice && (
@@ -271,19 +299,22 @@ function Planner({
           local={local}
           term={term}
           codes={codes}
+          room={courseLimit - ws.codes.length}
           saved={courses}
           savedState={{
             loading: saved.loading && !saved.previous,
             error: saved.error,
             retry: saved.retry,
           }}
-          open={setDetail}
+          open={setOpened}
           optional={optional}
           toggleOptional={(code) => update(toggleOptional(ws, code))}
           sample={ws.sample}
           selected={selected}
           setSelected={setSelected}
           toggle={toggleSaved}
+          unplanned={unplanned}
+          addUnplanned={addUnplanned}
           reset={() => (ws.sample ? reset() : setDialog('reset'))}
         />
         <section className="schedule" aria-label="Schedule planner">
@@ -364,21 +395,37 @@ function Planner({
               <div className="empty">
                 <CalendarDays />
                 <h2>Build your week</h2>
-                <p>
-                  Save a course to generate schedules. You can pin a section or leave the choice open.
-                </p>
-                <button
-                  className="primary"
-                  onClick={() => {
-                    setSelected(false)
-                    browse(true)
-                    document.querySelector<HTMLInputElement>('.search input')?.focus()
-                  }}
-                >
-                  Explore courses
-                  <ArrowRight />
-                </button>
-                {term.id === 'demo-2027' && (
+                {unplanned.length > 0 ? (
+                  <>
+                    <p>
+                      Start with the {unplanned.length === 1 ? 'course' : 'courses'} you saved from
+                      myUNT, then pin a section or leave the choice open.
+                    </p>
+                    <button className="primary" onClick={addUnplanned}>
+                      {unplanned.length === 1
+                        ? 'Add ' + unplanned[0]
+                        : 'Add ' + Math.min(unplanned.length, courseLimit) + ' saved courses'}
+                      <ArrowRight />
+                    </button>
+                    {unplanned.length > 1 && (
+                      <button className="secondary" onClick={explore}>
+                        Choose courses
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <p>
+                      Save a course to generate schedules. You can pin a section or leave the choice
+                      open.
+                    </p>
+                    <button className="primary" onClick={explore}>
+                      Explore courses
+                      <ArrowRight />
+                    </button>
+                  </>
+                )}
+                {term.kind === 'synthetic' && (
                   <button className="text" onClick={() => update(initial(term))}>
                     Load sample schedule
                   </button>
@@ -441,17 +488,22 @@ function Planner({
                     items={items}
                     term={term}
                     blocked={shown?.blocked ?? prefs.blocked}
-                    open={setDetail}
+                    open={setOpened}
                   />
                 ) : (
-                  <Agenda items={items} term={term} open={setDetail} />
+                  <Agenda items={items} term={term} open={setOpened} />
                 )}
               </div>
             )}
           </div>
           <footer>
             <span>Times shown in Central Time</span>
-            <button onClick={() => setDialog('about')}>Independent student tool · About</button>
+            <span className="footer-links">
+              <button onClick={() => setDialog('about')}>About</button>
+              <a href={pages.privacy} target="_blank" rel="noreferrer">
+                Privacy
+              </a>
+            </span>
           </footer>
         </section>
       </main>
@@ -461,7 +513,7 @@ function Planner({
           course={detail}
           close={() => {
             undoAfterDetails.current = undoable?.code === detail.code
-            setDetail(undefined)
+            setOpened(undefined)
           }}
           workspace={ws}
           update={update}
@@ -502,7 +554,11 @@ function Planner({
       {dialog === 'reset' && (
         <Modal title="Clear this term?" close={close}>
           <div className="dialog-body">
-            Remove saved courses, pinned sections and preferences for {term.label} on this device.
+            {local
+              ? 'Remove every course, pinned section and preference from this schedule. The courses you saved from myUNT stay saved.'
+              : 'Remove saved courses, pinned sections and preferences for ' +
+                term.label +
+                ' on this device.'}
           </div>
           <div className="dialog-actions">
             <button onClick={close}>Cancel</button>
@@ -517,53 +573,150 @@ function Planner({
   )
 }
 
-function App() {
-  const source = useResource('terms', async (signal) => {
-    const local = collections(await captures())
-    let remote: Term[] = []
-    try {
-      remote = await api.terms(signal)
-    } catch (error) {
-      if (!local.size) throw error
+/** The website's planner. It opens the demo as soon as the service names its term. */
+function Website() {
+  const source = useResource('terms', (signal) => api.terms(signal))
+  const demo = source.data?.filter((t) => t.kind === 'synthetic')
+  // A service without a demo, as when developing against an imported catalog, offers what it has.
+  const terms = demo?.length ? demo : (source.data ?? [])
+  const [chosen, choose] = useState<string>()
+  const term = terms.find((t) => t.id === chosen) ?? terms[0]
+  return (
+    <div className="page">
+      {(!term || term.kind === 'synthetic') && <DemoBanner />}
+      <ServiceMessages />
+      {term ? (
+        <Planner key={term.id} term={term} terms={terms} store={webStore} selectTerm={choose} />
+      ) : (
+        <main className="startup">
+          <Brand />
+          {source.loading ? (
+            <p role="status">Loading the demo…</p>
+          ) : (
+            <Failure
+              message={source.error || 'The demo has no classes at the moment.'}
+              retry={source.retry}
+            />
+          )}
+        </main>
+      )}
+    </div>
+  )
+}
+
+const listingPrefix = 'listing:'
+
+/**
+ * The extension's planner. What the student saved opens at once, and the service's own terms join the
+ * menu when they arrive. Its demo is left to the website.
+ */
+function Extension() {
+  const opened = useResource('opened', async () => ({
+    store: await openExtensionStore(),
+    listings: await readListings(),
+  }))
+  const [refreshed, setRefreshed] = useState<Awaited<ReturnType<typeof readListings>>>()
+  const listings = refreshed ?? opened.data?.listings
+  const unread = unreadableMessage(listings?.unread ?? [])
+  const [dismissed, dismiss] = useState('')
+  useEffect(() => {
+    // A course saved or removed on another page appears here without a reload.
+    const changed = (changes: object) => {
+      if (Object.keys(changes).some((key) => key.startsWith(listingPrefix)))
+        void readListings().then(setRefreshed)
     }
-    return { local, terms: [...[...local.values()].map((v) => v.term), ...remote] }
-  })
-  const [active, selectTerm] = useState(() => {
-    try {
-      return new URLSearchParams(location.search).get('term') || localStorage.getItem('planner:term')
-    } catch {
-      return null
-    }
-  })
-  const terms = source.data?.terms ?? []
-  const term = terms.find((t) => t.id === active) ?? terms[0]
-  if (!term)
+    chrome.storage.local.onChanged.addListener(changed)
+    return () => chrome.storage.local.onChanged.removeListener(changed)
+  }, [])
+  return (
+    <div className="page">
+      <ServiceMessages />
+      <Message text={unread !== dismissed && unread} dismiss={() => dismiss(unread)} />
+      {opened.data && listings ? (
+        <SavedTerms store={opened.data.store} saved={listings.saved} />
+      ) : (
+        opened.error && (
+          <main className="startup">
+            <Brand />
+            <Failure message="Chrome did not open your saved courses." retry={opened.retry} />
+          </main>
+        )
+      )}
+    </div>
+  )
+}
+
+function SavedTerms({ store, saved }: { store: Store; saved: Listings[] }) {
+  const service = useResource('terms', (signal) => api.terms(signal))
+  const catalogs = service.data?.filter((t) => t.kind !== 'synthetic') ?? []
+  const terms = [...saved.map((s) => s.term), ...catalogs]
+  const [asked] = useState(() => new URLSearchParams(location.search).get('term'))
+  const [chosen, setChosen] = useState(() => openingTerm(saved, asked, store.read(choiceKey)))
+  const [seen, setSeen] = useState(() => (saved[0] ? newest(saved[0]).at : ''))
+  const found = terms.find((t) => t.id === chosen)
+  // A term of the service can open only once the service has named it.
+  const awaited = !found && service.loading && !!chosen && !savedTerm(chosen)
+  const term = found ?? (awaited ? undefined : saved[0]?.term)
+  const opened = term?.id
+  const elsewhere = saved.find((s) => s.term.id !== opened)
+  const arrived = opened && elsewhere && newest(elsewhere).at > seen ? elsewhere : undefined
+  useEffect(() => {
+    // The planner stays in its term when a course of another one is saved.
+    if (opened) setChosen(opened)
+    if (opened && opened === asked) void store.write(choiceKey, choice(opened))
+  }, [opened, asked, store])
+  const markSeen = () => saved[0] && setSeen(newest(saved[0]).at)
+  function choose(id: string) {
+    setChosen(id)
+    markSeen()
+    void store.write(choiceKey, choice(id))
+  }
+  if (awaited)
     return (
       <main className="startup">
         <Brand />
-        {source.loading ? (
-          <p role="status">Loading terms…</p>
-        ) : (
-          <Failure
-            message={source.error || 'No terms are available. Import a catalog to begin.'}
-            retry={source.retry}
-          />
-        )}
+        <p role="status">Loading your term…</p>
       </main>
     )
+  if (!term) return <FirstRun catalogs={catalogs} open={choose} />
   return (
-    <Planner
-      key={term.id}
-      term={term}
-      terms={terms}
-      local={source.data?.local.get(term.id)?.courses}
-      selectTerm={selectTerm}
-    />
+    <>
+      <Message
+        text={arrived && newest(arrived).code + ' saved for ' + arrived.name + '.'}
+        dismiss={markSeen}
+      >
+        <button
+          className="text"
+          onClick={() => {
+            focusNext('#schedule-title')
+            choose(arrived!.term.id)
+          }}
+        >
+          Open {arrived?.name}
+        </button>
+      </Message>
+      <Planner
+        key={term.id}
+        term={term}
+        terms={terms}
+        store={store}
+        local={saved.find((s) => s.term.id === term.id)}
+        selectTerm={choose}
+      />
+    </>
   )
 }
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary>
+      {inExtension ? (
+        <NoticeGate>
+          <Extension />
+        </NoticeGate>
+      ) : (
+        <Website />
+      )}
+    </ErrorBoundary>
   </StrictMode>,
 )
