@@ -4,9 +4,10 @@ A Chrome extension for planning a semester at the University of North Texas. It 
 beside courses in myUNT class search, saves the class options you choose and builds weekly
 schedules that fit together. You then register in myUNT with the class numbers it lists.
 
-![A myUNT class page with the extension's panel above the class options. The panel has buttons for Save options, Grades and Open planner.](docs/images/extension-panel.png)
+![A sample class page with the extension's panel above the class options. The panel has buttons to save three options, show grades and open the planner, and lists the share of each grade in Fall 2025.](docs/images/extension-panel.png)
 
-_The extension's panel on a class page, with sample classes and grades._
+_The extension's panel on a sample class page. The classes are fictional. The grades are UNT's for
+CSCE 1030 in Fall 2025._
 
 ## Install
 
@@ -57,8 +58,9 @@ The [user guide](docs/user-guide.md) covers each step.
 
 There is no account, and the extension never asks for your myUNT password. It first shows what it
 reads, keeps and sends, and stays off until you agree. Saved classes and plans stay in your
-browser. The planner's server receives course codes to look up grades, and meeting times without
-course names to build schedules. [More about privacy](docs/privacy.md).
+browser. The planner's server receives course codes to look up grades, and meeting times and your
+schedule preferences, without course names, to build schedules.
+[More about privacy](docs/privacy.md).
 
 ## Help
 

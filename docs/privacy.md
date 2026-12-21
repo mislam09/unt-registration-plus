@@ -54,9 +54,15 @@ A preview request replaces each course with an unnamed group and each section wi
 exists only in that request. A section carries its meeting days and times, whether it is open,
 whether it has a preferred instructor, and a number in place of each campus. Dates become day
 counts from the Monday on or before the earliest meeting; if a count would pass 400, no counts are
-sent and every meeting counts as meeting all term. The request holds no course codes, titles,
-class or section numbers, instructor names, rooms, campus names, calendar dates or terms. The
-browser maps the answer back to its own records. Two tests in
+sent and every meeting counts as meeting all term.
+
+The request also says which sections go together and which groups are optional. It carries the
+schedule preferences: the preferred hours, blocked times, travel time between campuses, whether
+closed sections may be used and the ranking choices. Pinned and excluded sections are listed by
+their numbers in the request.
+
+The request holds no course codes, titles, class or section numbers, instructor names, rooms, campus
+names, calendar dates or terms. The browser maps the answer back to its own records. Two tests in
 [shared/public.test.ts](../shared/public.test.ts) check this:
 `sends only ordinal references, meeting constraints and preferences` and
 `sends meeting dates only as day offsets from the Monday on or before the earliest one`.
