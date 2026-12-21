@@ -247,17 +247,18 @@ export function Week({
                     left: (100 * e.lane) / e.columns + '%',
                     width: 100 / e.columns + '%',
                   }
-                  if (!e.choice)
+                  if (!e.choice) {
+                    // Screen readers hear when the block is, not just that it is busy.
+                    const unavailable = 'Unavailable · ' + label + ' · ' + range(e)
                     return (
-                      <div
-                        key={'busy-' + i}
-                        className="event busy"
-                        style={position}
-                        title={'Unavailable ' + range(e)}
-                      >
-                        <span>Busy</span>
+                      <div key={'busy-' + i} className="event busy" style={position} title={unavailable}>
+                        <span className="busy-label" aria-hidden="true">
+                          Busy
+                        </span>
+                        {hidden(unavailable)}
                       </div>
                     )
+                  }
                   return (
                     <Event
                       // Keyed by meeting, not position, so a dialog opened from this event

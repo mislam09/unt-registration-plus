@@ -81,6 +81,20 @@ test('blocked time disqualifies the pinned sample lecture', async ({ page }) => 
   await expect(page.getByText('No compatible schedule')).toBeVisible()
   await expect(page.getByText(/CSCE 1030 has no eligible option/)).toBeVisible()
 })
+test('unavailable times name their day and time to screen readers', async ({ page }) => {
+  await page.getByRole('button', { name: 'Preferences' }).click()
+  // The new block defaults to Monday 12:00–1:00 PM, when the sample schedule has no class.
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await page.getByRole('button', { name: 'Apply preferences' }).click()
+  await expect(page.locator('.plan-view')).not.toHaveClass(/updating/)
+  const busy = page.locator('.busy')
+  await expect(busy).toHaveAttribute('title', 'Unavailable · Monday · 12:00–1:00 PM')
+  await expect(busy).toContainText('Busy')
+  const spoken = await page.getByRole('region', { name: 'Weekly schedule' }).ariaSnapshot()
+  expect(spoken).toContain('Unavailable · Monday · 12:00–1:00 PM')
+  expect(spoken).not.toContain('Busy')
+  await audit(page)
+})
 test('optional courses without an eligible section say why they are left out', async ({ page }) => {
   // Blocking Monday 9:00 AM to 1:00 PM rules out the pinned CSCE 1030 lecture and ART 1300's only
   // section with confirmed times.
