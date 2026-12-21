@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, test } from 'vitest'
+import { ServiceError } from '../../shared/api'
 import { useResource } from './ui'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -72,4 +73,23 @@ test('a disabled resource sends no request', async () => {
   await act(() => root.render(<Probe enabled />))
   await settle()
   expect([calls, host.textContent]).toEqual([1, 'X ready'])
+})
+test('a failure keeps the previous value and reports a refused status', async () => {
+  const outcomes: Record<string, () => Promise<string>> = {
+    a: async () => 'A',
+    b: () => Promise.reject(new ServiceError('Scheduling is busy. Try again shortly.', 429)),
+    c: () => Promise.reject(new TypeError('Failed to fetch')),
+  }
+  function Probe({ id }: { id: string }) {
+    const r = useResource(id, outcomes[id])
+    return <p>{[r.previous ?? '-', r.error ?? '-', r.status ?? '-'].join(' | ')}</p>
+  }
+  await act(() => root.render(<Probe id="a" />))
+  await settle()
+  await act(() => root.render(<Probe id="b" />))
+  await settle()
+  expect(host.textContent).toBe('A | Scheduling is busy. Try again shortly. | 429')
+  await act(() => root.render(<Probe id="c" />))
+  await settle()
+  expect(host.textContent).toBe('A | Cannot reach the planner service. Check your connection. | -')
 })

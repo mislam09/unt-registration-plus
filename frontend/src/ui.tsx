@@ -1,11 +1,12 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { X, RotateCcw } from 'lucide-react'
+import { ServiceError } from '../../shared/api'
 
 /**
  * Loads `key` and aborts superseded requests. `previous` keeps the last successful value
  * so callers can show it, marked as updating, while a new key loads. A disabled resource
- * stays loading without sending a request.
+ * stays loading without sending a request. `status` is the HTTP status of a refused request.
  */
 export function useResource<T>(
   key: string,
@@ -13,7 +14,9 @@ export function useResource<T>(
   delay = 0,
   enabled = true,
 ) {
-  const [state, setState] = useState<{ key: string; data?: T; error?: string }>({ key: '' })
+  const [state, setState] = useState<{ key: string; data?: T; error?: string; status?: number }>({
+    key: '',
+  })
   const [previous, setPrevious] = useState<T>()
   const [version, setVersion] = useState(0)
   const current = JSON.stringify([key, version])
@@ -34,7 +37,8 @@ export function useResource<T>(
             error instanceof TypeError || error?.name === 'TimeoutError'
               ? 'Cannot reach the planner service. Check your connection.'
               : error.message || 'Please try again.'
-          setState({ key: current, error: message })
+          const status = error instanceof ServiceError ? error.status : undefined
+          setState({ key: current, error: message, status })
         })
     }, delay)
     return () => {
@@ -46,6 +50,7 @@ export function useResource<T>(
     data: state.key === current ? state.data : undefined,
     previous,
     error: state.key === current ? state.error : undefined,
+    status: state.key === current ? state.status : undefined,
     loading: state.key !== current,
     retry: () => setVersion((v) => v + 1),
   }

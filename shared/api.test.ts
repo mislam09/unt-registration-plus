@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { api, request } from './api'
+import { api, request, ServiceError } from './api'
 
 afterEach(() => vi.unstubAllGlobals())
 it('escapes inputs and omits credentials', async () => {
@@ -28,33 +28,33 @@ describe('error responses', () => {
 
   it('explains each client error family when the service gives no detail', async () => {
     await fails(new Response('', { status: 400 })).toThrow(
-      new Error('Check your filters, times and saved sections.'),
+      new ServiceError('Check your filters, times and saved sections.', 400),
     )
     await fails(new Response('not json', { status: 422 })).toThrow(
-      new Error('A course is unavailable this term. Review your saved courses.'),
+      new ServiceError('A course is unavailable this term. Review your saved courses.', 422),
     )
     await fails(new Response('', { status: 429 })).toThrow(
-      new Error('Scheduling is busy. Try again shortly.'),
+      new ServiceError('Scheduling is busy. Try again shortly.', 429),
     )
     await fails(new Response('', { status: 404 })).toThrow(
-      new Error('The planner service is unavailable.'),
+      new ServiceError('The planner service is unavailable.', 404),
     )
   })
   it('prefers the problem detail of a client error', async () => {
     for (const status of [400, 404, 422, 429])
       await fails(problem(status, 'HIST 2610 is not offered.')).toThrow(
-        new Error('HIST 2610 is not offered.'),
+        new ServiceError('HIST 2610 is not offered.', status),
       )
   })
   it('ignores details that are not text', async () => {
     await fails(problem(400, { field: 'term' })).toThrow(
-      new Error('Check your filters, times and saved sections.'),
+      new ServiceError('Check your filters, times and saved sections.', 400),
     )
   })
   it('never shows server error details', async () => {
     for (const status of [500, 502, 503, 504])
       await fails(problem(status, 'java.lang.IllegalStateException at db')).toThrow(
-        new Error('The planner service is unavailable.'),
+        new ServiceError('The planner service is unavailable.', status),
       )
   })
   it('lets network failures and timeouts reach the caller unchanged', async () => {

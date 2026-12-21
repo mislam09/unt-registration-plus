@@ -5,6 +5,15 @@ const base =
     ? import.meta.env.VITE_API_BASE || 'http://127.0.0.1:8080/api/v1'
     : '/api/v1'
 
+/** A response the service refused. Its HTTP status tells a bad request from a passing failure. */
+export class ServiceError extends Error {
+  readonly status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.status = status
+  }
+}
+
 export async function request<T>(route: string, signal?: AbortSignal, body?: unknown): Promise<T> {
   const timeout = AbortSignal.timeout(9000)
   const response = await fetch(base + route, {
@@ -24,7 +33,10 @@ export async function request<T>(route: string, signal?: AbortSignal, body?: unk
           : response.status === 400
             ? 'Check your filters, times and saved sections.'
             : 'The planner service is unavailable.'
-    throw new Error(typeof problem?.detail === 'string' && response.status < 500 ? problem.detail : hint)
+    throw new ServiceError(
+      typeof problem?.detail === 'string' && response.status < 500 ? problem.detail : hint,
+      response.status,
+    )
   }
   return response.json()
 }
