@@ -188,13 +188,12 @@ Instructor names are labels from the source. See [historical grade data](data.md
 pinned files and import rules.
 
 Codes are shown as released, including codes outside UNT's grading list. One of them, WA,
-is the grade UNT's catalog gives when a non-academic administrative withdrawal, which a
-student may request after a serious medical or mental health condition or a similar
-circumstance, is approved after the census date. A WA count therefore tells a reader how
-many students in a course, semester and named instructor's section had such a withdrawal,
-as UNT's release does, though not which students. As with any grade, a section whose
-students all received WA would tell someone who knows that a person took it that the
-person did too.
+marks a non-academic administrative withdrawal approved after the census date, which UNT's
+catalog says a student may request for a serious, unexpected medical or mental health
+condition or a similar personal circumstance. A WA count therefore tells a reader how many
+of a named instructor's students in a course and semester had such a withdrawal, as UNT's
+release does, though not which students. As with any grade, a section whose students all
+received WA would tell someone who knows that a person took it that the person did too.
 
 The planner and the grade API also say, for each course and semester, how many sections of
 five or more students were left out and why, with their total enrollment as released, so
@@ -210,10 +209,11 @@ size, and for 2017–18, whose file lists no section under four, the count alone
 that each of them held exactly four students. Every grade view says instead that sections
 under five are not shown or counted and that UNT's releases omit them.
 
-An outside total still has a limit. Subtracting the shown outcomes and the stated
-enrollment from it leaves the students of every section the planner neither shows nor
-counts: sections under five, sections that list no grades and sections that UNT's release
-leaves out. When that remainder is a single section under five, it is that section's size.
+That guarantee covers the planner's own figures, not an outside total. Subtracting the
+shown outcomes and the stated enrollment from such a total leaves the students of every
+section whose enrollment the planner does not state: sections under five, sections that
+list no grades and sections that UNT's release leaves out. When that remainder is a single
+section under five, it is that section's size.
 The planner's figures all come from UNT's releases, so the files give the same remainder,
 and the 2017–18 file lists its sections of four outright, with their grades. Sections that
 list no grades are counted without their enrollment, because their students are mostly
