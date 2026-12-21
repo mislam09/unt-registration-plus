@@ -331,11 +331,11 @@ catalog, historical grades and listings that students save from public myUNT pag
 ### Verified
 
 No continuous integration runs these checks. They rest on local runs of the commands and
-tests that each entry names. The last full local run, at `a15b5de` on 2026-12-21, passed
-`./mvnw verify` with 521 tests, of which the 2 opt-in benchmark tests were skipped,
-`python -m pytest` with 123 tests, `npm test` with 179 tests, `npm run build`, and
-`npm run test:e2e` with 45 tests and the opt-in live myUNT test and the two screenshot
-captures skipped.
+tests that each entry names. The last full local run, at `f84344c` on 2026-12-21, passed
+`./mvnw verify` with 543 tests, of which the 2 opt-in benchmark tests were skipped,
+`python -m pytest` with 150 tests, `npm test` with 195 tests, `npm run build`,
+`npm run test:e2e` with 84 tests and the opt-in live myUNT test and the two screenshot
+captures skipped, and the deployment rehearsal `infrastructure/aws/verify-local.sh`.
 
 - **Packaged demo.** The commands under [Run the demo](#run-the-demo) build and start the
   planner and import the demo term.
@@ -473,7 +473,7 @@ captures skipped.
   `LIVE_MYUNT=1 npm run test:e2e -- e2e/extension.spec.ts -g signed-out` checks one course
   on the live site. It is opt-in and depends on the active term. It last passed on
   2026-12-21 against signed-out public class search, with the extension built from
-  `a15b5de`.
+  `f84344c`.
 
 ### Planned
 
