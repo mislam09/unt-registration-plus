@@ -112,6 +112,7 @@ function panel(page: Page) {
   }
   const buttons = async (name: RegExp) => (await nodes('button')).filter((b) => name.test(b.name))
   return {
+    buttons,
     text: async () => (await nodes('StaticText')).map((t) => t.name).join(' '),
     /** Where each link with this name leads. */
     links: async (name: string) =>
@@ -558,9 +559,9 @@ test.describe('extension', () => {
 
       await page.goto(detail)
       await ui.click(/^Save 3 options$/)
-      await expect
-        .poll(async () => Object.keys(await stored()))
-        .toContain('listing:public-2027-Spring:CSCE 1030')
+      // Only once the panel says so does it name the course to the planner it opens.
+      await expect.poll(async () => (await ui.buttons(/^Saved\b/)).length).toBe(1)
+      expect(Object.keys(await stored())).toContain('listing:public-2027-Spring:CSCE 1030')
       const opened = context.waitForEvent('page')
       await ui.click(/^Open planner\b/)
       const planner = await opened
