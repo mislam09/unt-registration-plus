@@ -190,7 +190,7 @@ test('the worker reaches the service through its CORS answer alone', async () =>
   await popup.goto(new URL('popup.html', worker.url()).href)
   const history = () =>
     popup.evaluate(() => chrome.runtime.sendMessage({ type: 'history', code: 'CSCE 1030' }))
-  expect(await history()).toMatchObject({ ok: true, grades: { sample: 30 } })
+  expect(await history()).toMatchObject({ ok: true, grades: { period: '2025 Fall' } })
   const origin = await worker.evaluate(() => location.origin)
   expect(requests.filter((r) => r.url.startsWith('/api/v1/grades'))).toEqual([
     { method: 'GET', url: '/api/v1/grades?code=CSCE+1030', origin, cookie: undefined },

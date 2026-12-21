@@ -1,5 +1,5 @@
 import { build } from 'esbuild'
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import packageJson from '../package.json' with { type: 'json' }
 
 /**
@@ -14,15 +14,20 @@ export async function bundle(url, web, out) {
   delete manifest.host_permissions
   await rm(out, { recursive: true, force: true })
   await mkdir(out, { recursive: true })
-  // The website is built from the same folder, so the extension takes only what its pages use.
+  // These are the files the extension's pages use. Anything added for the website alone stays out.
   for (const name of ['index.html', 'assets', 'mark.svg', 'THIRD-PARTY-NOTICES.txt'])
     await cp(web + '/' + name, out + '/' + name, { recursive: true })
-  await cp('extension/icons', out + '/icons', { recursive: true })
-  await cp('extension/popup.html', out + '/popup.html')
+  // Each page beside the manifest has a script of its name in src.
+  const pages = (await readdir('extension')).filter((name) => /\.(html|css)$/.test(name))
+  const scripts = pages
+    .filter((name) => name.endsWith('.html'))
+    .map((name) => name.slice(0, -5) + '.tsx')
+  for (const name of ['icons', ...pages])
+    await cp('extension/' + name, out + '/' + name, { recursive: true })
   await cp('shared/colors.css', out + '/colors.css')
   await writeFile(out + '/manifest.json', JSON.stringify(manifest, null, 2))
   await build({
-    entryPoints: ['extension/src/background.ts', 'extension/src/content.tsx', 'extension/src/popup.tsx'],
+    entryPoints: ['background.ts', 'content.tsx', ...scripts].map((name) => 'extension/src/' + name),
     outdir: out,
     bundle: true,
     minify: true,
