@@ -85,5 +85,5 @@ elif [ "$(stack_value edge Parameters Enabled)" = false ]; then
 else
   curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "$url/api/v1/health" >/dev/null ||
     fail "the instance is healthy, but $url/api/v1/health does not answer"
-  echo "release: revision $revision answers at $url"
+  echo "release: revision $revision answers at $url; check it with scripts/check-production.sh $url"
 fi

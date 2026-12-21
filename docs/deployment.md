@@ -99,11 +99,20 @@ cd unt-course-planner/infrastructure/aws
    ./remote.sh ./deploy.sh import catalog term.json     # only with a catalog file
    ```
 
-6. **Extension.** Build it for that address and load `dist/extension`.
+6. **Extension.** Build the store package for that address. It is written to `dist` as a zip, with
+   the folder that it was made from beside it.
 
    ```sh
    cd ../.. && npm ci
-   VITE_API_BASE="$(infrastructure/aws/provision.sh show url)/api/v1" npm run build
+   VITE_API_BASE="$(infrastructure/aws/provision.sh show url)/api/v1" npm run release
+   ```
+
+7. **Check.** Test HTTPS, the website, the API, the demo and the package from outside, as a
+   student's browser reaches them. A run takes less than a minute and changes nothing on the server.
+
+   ```sh
+   npx playwright install chromium
+   scripts/check-production.sh "$(infrastructure/aws/provision.sh show url)"
    ```
 
 An installed extension keeps calling this address, and AWS does not give a deleted name out
@@ -116,7 +125,15 @@ delete the failed stack and repeat the step.
 ## Updates and rollback
 
 `./release.sh` deploys the checked-out commit. It can be repeated: an uploaded commit is not
-built again. On the instance, `deploy.sh`
+built again. The last step of every update is the check from outside, run from the root of the
+repository. Give it the zip of the published extension, so that it shows whether the new version
+still works for students who have that one installed.
+
+```sh
+scripts/check-production.sh https://NAME.cloudfront.net PUBLISHED.zip
+```
+
+On the instance, `deploy.sh`
 
 1. checks that containers cannot reach the instance metadata service, whose credentials could
    read every secret,
@@ -153,11 +170,12 @@ aws s3 ls "s3://$(./provision.sh show bucket)/backups/" --region us-east-2 | gre
 ./remote.sh ./restore.sh 20261221T083000Z-schema-5-before-migration.tar     # the name it prints
 ```
 
-### Updating Caddy
+### Updating Caddy and PostgreSQL
 
-`compose.yaml` pins Caddy and PostgreSQL by digest, so they receive fixes only when the digests
-change. At least monthly, along with the [base images](development.md#update-a-pin), look the
-current ones up, replace them, run the rehearsal and release.
+`compose.yaml` pins both by digest, so they receive fixes only when the digests change. Dependabot
+proposes new ones every month, as it does for the [other pins](development.md#dependencies). Run the
+[rehearsal](#local-rehearsal) before you merge them, then release. To look the current ones up
+yourself:
 
 ```sh
 docker buildx imagetools inspect caddy:2.11-alpine
@@ -260,7 +278,7 @@ address stays the same. Service stops from the second command to the last, about
 ```
 
 `release.sh` ends by saying that the address still leads to the old instance. The last command
-moves it. Changes that were made only on the
+moves it. Then run the check of [step 7](#first-deployment). Changes that were made only on the
 instance, such as edits to `.env`, are gone.
 
 If the stacks or the account are gone too, all you need is this repository and a downloaded
@@ -277,6 +295,7 @@ backup:
 
 3. If the edge stack still exists, run `./provision.sh edge`, which moves its address to the new
    instance. Otherwise the address is new, so do step 6 and publish an update of the extension.
+4. Do step 7.
 
 A backup is a tar archive of `manifest` and `planner.dump`, which `pg_restore` reads without
 these scripts.
