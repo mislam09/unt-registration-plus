@@ -406,6 +406,10 @@ refused without being sent. What remains:
   group and any process on the host can use its credentials. With the
   [instance metadata](#instance-metadata) settings above, processes in containers cannot.
 - Passwords set literally in `.env` stay on disk there; leaving them blank keeps them in SSM.
+- A deploy key from step 2 of the [first deployment](#first-deployment) stays in `~/.ssh`
+  without a passphrase. Its user, root and members of the `docker` group can read the
+  repository with it until the key is deleted on GitHub. The token and `--pull` routes
+  leave no repository credential on the host.
 - Readers of the server logs or `pg_stat_statements` see the verifiers. A verifier lets them
   test password guesses offline, which the 192-bit random passwords above resist.
 
