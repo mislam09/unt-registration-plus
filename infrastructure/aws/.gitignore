@@ -1,0 +1,2 @@
+# Left behind when a rehearsal is killed or kept with VERIFY_KEEP=1.
+.verify.*/

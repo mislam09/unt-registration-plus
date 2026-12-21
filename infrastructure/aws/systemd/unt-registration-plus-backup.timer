@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly planner database backup
+
+[Timer]
+# 2:30 or 3:30 in the morning in Texas. Runs at the next start if the instance was off.
+OnCalendar=*-*-* 08:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,19 +1,29 @@
-# TLS termination and compression in front of the planner. Caddy obtains and renews
-# certificates for PLANNER_DOMAIN automatically. Access logging stays off by default.
-# No trusted_proxies: Caddy replaces any X-Forwarded-For from clients with the peer address.
-
-# A request, body included, must arrive within 30 s, so a client that stops sending a body
-# holds its buffer below for no longer than that.
+# The planner's proxy on the instance. CloudFront terminates HTTPS and reaches port 80 through
+# a VPC origin, so Caddy speaks plain HTTP and holds no certificate. Access logging stays off.
 {
+	admin off
+	auto_https off
+	persist_config off
+	# What Caddy logs about a request, such as a response cut off when the planner stops, would
+	# otherwise carry its headers with the viewer's address and the origin secret. Errors on
+	# port 80 that Caddy answers itself, such as a 502, are not logged at all.
+	log {
+		format filter {
+			request delete
+		}
+	}
+	# A request, body included, must arrive within 10 s, so a client that stops sending a body
+	# holds its buffer below for no longer than that. The planner's pages give up after 9 s.
 	servers {
 		timeouts {
-			read_body 30s
+			read_body 10s
 		}
 	}
 }
 
 # The planner sends its own browser headers. The ? defaults cover responses Caddy writes
-# itself, such as 413 for an oversized body or 502 while the app restarts.
+# itself, such as 413 for an oversized body or 502 while the app restarts. CloudFront passes
+# Strict-Transport-Security on to viewers.
 (browser_headers) {
 	header {
 		Strict-Transport-Security "max-age=31536000"
@@ -27,18 +37,50 @@
 	}
 }
 
-{$PLANNER_DOMAIN} {
+:80 {
 	import browser_headers
-	encode zstd gzip
-	request_body {
-		max_size 512KB
+	# Only the distribution knows the secret, which it adds to every request. It also appends
+	# the viewer's address to X-Forwarded-For, so the last entry is the viewer, whatever the
+	# viewer sent before it. The placeholder joins repeated headers in order.
+	@distribution {
+		header X-Origin-Secret {$ORIGIN_SECRET}
+		vars_regexp viewer {http.request.header.X-Forwarded-For} "(?:^|,)\s*([0-9A-Fa-f:.]+)\s*$"
 	}
-	# Reads the whole body before passing a request on, so a client that sends it slowly
-	# holds no request thread of the planner.
-	reverse_proxy app:8080 {
-		request_buffers 512KB
+	handle @distribution {
+		encode zstd gzip
+		# The buffers grow in powers of two and keep some space free, so the planner's own limit
+		# of 256 KiB would take 512 KiB of memory for each request.
+		request_body {
+			max_size 255KiB
+		}
+		# Reads the whole body before passing a request on, so a client that sends it slowly
+		# holds no request thread of the planner.
+		reverse_proxy app:8080 {
+			request_buffers 255KiB
+			header_up X-Forwarded-For {re.viewer.1}
+			# Viewers always use HTTPS, which the planner needs to know its own origin.
+			header_up X-Forwarded-Proto https
+			header_up -X-Origin-Secret
+		}
+	}
+	handle {
+		respond 403
 	}
 	handle_errors {
 		import browser_headers
+		# In the planner's words, because it never sees all of a body that is too large.
+		@large expression {err.status_code} == 413
+		header @large Content-Type application/problem+json
+		respond @large `{"title":"Content Too Large","status":413,"detail":"Request exceeds 255 KiB. Reduce the number of sections."}` 413
+	}
+}
+
+# Published on the instance's loopback address only, for checks that come without CloudFront.
+:8081 {
+	handle /api/v1/health {
+		reverse_proxy app:8080
+	}
+	handle {
+		respond 404
 	}
 }
