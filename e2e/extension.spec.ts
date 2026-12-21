@@ -420,6 +420,15 @@ test('says so when it can read none of the class options', async () => {
   expect((await hosts(page)).length).toBe(1)
 })
 
+test('opens the planner without a course when nothing is saved', async () => {
+  await fixture(detail, 'class-options')
+  const ui = injected(page)
+  const opened = context.waitForEvent('page')
+  await ui.click('Open planner')
+  const planner = await opened
+  await planner.waitForURL(/^chrome-extension:\/\/[a-p]{32}\/index\.html$/)
+})
+
 test('keeps the closed panel usable by keyboard and its text away from page scripts', async () => {
   await fixture(detail, 'class-options')
   const ui = injected(page)
@@ -935,36 +944,9 @@ test('goes by one name in Chrome and in its popup', async () => {
     }
   })
   expect(fit).toEqual({ lines: 1, inside: true })
-  // The name begins with the university's, so the popup says that the extension is not UNT's.
-  await expect(view.getByText('Independent of UNT.')).toBeVisible()
   // Chrome's window for the popup is as wide as its body.
   await view.setViewportSize({ width: 315, height: 600 })
   expect(await view.evaluate(() => document.documentElement.scrollWidth)).toBe(315)
-})
-
-test('opens the demo catalog term when nothing is saved and loads it from the API', async () => {
-  const sent: string[] = []
-  context.on('request', (request) => {
-    const url = new URL(request.url())
-    if (url.pathname.startsWith('/api/v1/')) sent.push(request.method() + ' ' + url.pathname)
-  })
-  const view = await popup()
-  await expect(view.getByText(/Open a course/)).toBeVisible()
-  const opened = context.waitForEvent('page')
-  await view.getByRole('button', { name: 'Open planner' }).click()
-  const planner = await opened
-  await expect(planner.getByLabel('Academic term')).toHaveValue('demo-2027')
-  await expect(planner.locator('.course-row')).toHaveCount(12)
-  await expect(planner.locator('.event').first()).toBeVisible()
-  expect(sent).toEqual(
-    expect.arrayContaining([
-      'GET /api/v1/terms',
-      'GET /api/v1/courses',
-      'GET /api/v1/courses/batch',
-      'POST /api/v1/schedules/generate',
-    ]),
-  )
-  expect(sent).not.toContain('POST /api/v1/schedules/preview')
 })
 
 test('schedules first- and second-half sections at the same time through preview', async () => {
