@@ -1,0 +1,7 @@
+# Lint and format settings for the Python scripts in benchmarks and infrastructure/aws. The
+# ingestion package keeps its own in ingestion/pyproject.toml, with the same values. Run
+# `ruff check .` and `ruff format --check .` from the repository root to cover all of them.
+line-length = 100
+target-version = "py313"
+# The benchmark imports the ingestion package, which sorts as first-party.
+src = ["ingestion"]

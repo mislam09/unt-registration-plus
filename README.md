@@ -115,6 +115,14 @@ Compose exposes PostgreSQL on loopback port `DB_PORT`, 5437 by default. Flyway m
 `docker compose stop` from the repository root to stop PostgreSQL without removing your
 data.
 
+### Formatting and lint
+
+Ruff, installed in the ingestion environment described under [Course data](#course-data),
+lints and formats the Python code. Run `ruff check .` and `ruff format --check .` from the
+repository root in the activated environment. They cover the ingestion package with the
+settings in `ingestion/pyproject.toml`, and `benchmarks/catalog.py` and
+`infrastructure/aws/scram-verifier.py` with the same settings in `ruff.toml`.
+
 ## Course data
 
 The ingestion database tests use the `planner_test` database that `./scripts/test-db.sh`
