@@ -113,6 +113,44 @@ describe('public PeopleSoft pages', () => {
     document.getElementById('TERM_VAL_TBL_DESCR')!.remove()
     expect(readCourse(document)).toBeNull()
   })
+  it('counts a visible option without a readable class link beside readable ones', () => {
+    const read = (edit: (row: Element) => void) => {
+      document.body.innerHTML = grid
+      edit(document.getElementById('SSR_CLS_DTLS_VW$0_row_1')!)
+      const { capture, unread, rows } = readOptions(document)
+      return [capture?.course.options, unread, rows]
+    }
+    const others = [
+      ['90001', '90002'],
+      ['90004', '90005'],
+    ]
+    const links = (row: Element) => [...row.querySelectorAll('a[id*="CMPNT_DESCR"]')]
+    // Links with other IDs, plain text in their place, and links myUNT shows nobody.
+    const unknown = (row: Element) =>
+      links(row).forEach((a) => (a.id = a.id.replace('CMPNT_DESCR', 'COMPONENT')))
+    const plain = (row: Element) => links(row).forEach((a) => a.replaceWith(a.textContent!))
+    const hidden = (row: Element) => links(row).forEach((a) => ((a as HTMLElement).hidden = true))
+    for (const edit of [unknown, plain, hidden]) expect(read(edit)).toEqual([others, 1, 3])
+    // A hidden row is no option the student could miss.
+    expect(read((row) => ((row as HTMLElement).hidden = true))).toEqual([others, 0, 2])
+  })
+  it('counts the option rows on the page when it can read none of them', () => {
+    const read = (html: string) => {
+      document.body.innerHTML = html
+      const { code, capture, rows } = readOptions(document)
+      expect(capture).toBeNull()
+      return [code, rows]
+    }
+    expect(read(grid.replaceAll('Section ', 'Class '))).toEqual(['CSCE 1030', 3])
+    // Rows whose links have other IDs, or whose components disagree, hold no readable option either.
+    expect(read(grid.replaceAll('CMPNT_DESCR', 'COMPONENT'))).toEqual(['CSCE 1030', 3])
+    expect(read(grid.replace('>UNT Internet Course<', '>NTDP F218<'))).toEqual(['CSCE 1030', 3])
+    expect(read(grid.replace('2027 Spring', 'Spring'))).toEqual(['CSCE 1030', 3])
+    expect(read(grid.replace('>CSCE 1030<', '>Course<'))).toEqual(['', 3])
+    // Hidden rows, and pages without the grid, show the student no options.
+    expect(read(grid.replaceAll('<tr ', '<tr hidden '))).toEqual(['CSCE 1030', 0])
+    expect(read(results)).toEqual(['', 0])
+  })
   it('reads seat states, unconfirmed times and multi-line fields', () => {
     document.body.innerHTML = states
     const { capture, unread } = readOptions(document)

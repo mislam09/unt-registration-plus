@@ -1,7 +1,8 @@
-import { api } from '../../shared/api'
+import { readConsent } from '../../shared/consent'
 import { listingKey, storageKey, termId, validCapture } from '../../shared/public'
-import { accepts, gradeDetails, listingLimit, savedListing, validMessage } from './messages'
-import type { Message, Reply } from './messages'
+import { lookUp } from './lookup'
+import { accepts, listingLimit, savedListing, validMessage } from './messages'
+import type { Command, Consent, Message, Reply } from './messages'
 import { welcomeOnInstall } from './setup'
 
 void chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
@@ -22,13 +23,15 @@ async function openPlanner(term?: string, code?: string) {
   await chrome.windows.update(tab.windowId, { focused: true })
 }
 
-async function handle(message: Message): Promise<Reply> {
+const failed = (error: string): Reply => ({ ok: false, error })
+const unsaved = 'This listing is incomplete or too large to save.'
+
+async function handle(message: Command): Promise<Reply> {
   switch (message.type) {
     case 'save': {
       const key = storageKey(message.capture)
       const listing = savedListing(message.capture, (await chrome.storage.local.get(key))[key])
-      if (JSON.stringify(listing).length > listingLimit)
-        return { ok: false, error: 'This listing is too large to save.' }
+      if (JSON.stringify(listing).length > listingLimit) return failed(unsaved)
       await chrome.storage.local.set({ [key]: listing })
       return { ok: true }
     }
@@ -36,7 +39,7 @@ async function handle(message: Message): Promise<Reply> {
       await openPlanner(message.term, message.code)
       return { ok: true }
     case 'history':
-      return { ok: true, grades: gradeDetails(await api.grades(message.code)) }
+      return lookUp(message.code)
     case 'saved': {
       const key = listingKey(message.term, message.code)
       const entry: unknown = (await chrome.storage.local.get(key))[key]
@@ -45,22 +48,30 @@ async function handle(message: Message): Promise<Reply> {
   }
 }
 
+/** Nothing but the question itself is answered before the student agrees to the data notice. */
+async function answer(message: Message): Promise<Reply | Consent> {
+  const agreed = await readConsent()
+  if (message.type === 'consent') return { agreed }
+  if (!agreed) return failed('To turn on UNT Registration Plus, select its icon in the Chrome toolbar.')
+  try {
+    return await handle(message)
+  } catch {
+    return failed(
+      message.type === 'save'
+        ? 'Chrome could not save this course. Try again.'
+        : message.type === 'open'
+          ? 'Chrome could not open the planner. Try again.'
+          : 'This did not work. Try again.',
+    )
+  }
+}
+
 chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
   if (!accepts(sender, chrome.runtime.id, chrome.runtime.getURL('popup.html'))) return false
   if (!validMessage(message)) {
-    reply({ ok: false, error: 'This listing is incomplete or too large.' })
+    reply(failed(unsaved))
     return false
   }
-  handle(message)
-    .then(reply)
-    .catch(() =>
-      reply({
-        ok: false,
-        error:
-          message.type === 'history'
-            ? 'Grade history unavailable. You can still use myUNT.'
-            : 'Could not complete this action. Check extension storage.',
-      }),
-    )
+  void answer(message).then(reply)
   return true
 })

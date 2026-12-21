@@ -1,41 +1,28 @@
 import { coursePattern, termPattern, validCapture } from '../../shared/public'
 import type { Capture } from '../../shared/public'
-import {
-  codeMeaning,
-  coverageNote,
-  listedCodes,
-  newestFirst,
-  periodLabel,
-  sameSeries,
-  sourceLink,
-  underFive,
-} from '../../shared/grades'
-import type { Coverage, Grades as GradeHistory } from '../../shared/model'
+import { coverageNote, listedCodes, newestFirst, periodLabel, sameSeries } from '../../shared/grades'
+import type { Grades as GradeHistory } from '../../shared/model'
 
-export type Message =
+export type Command =
   | { type: 'history'; code: string }
   | { type: 'saved'; term: string; code: string }
   | { type: 'save'; capture: Capture }
   | { type: 'open'; term?: string; code?: string }
 
-/**
- * Grade shares in percent for one source and convention in the newest period, summed across
- * instructors. Codes outside UNT's grading list share the Other entry, which `others` explains.
- * `left` says how many sections with grades are not shown, `newer` names any newer semesters
- * that show no grades, and the `coverage` paragraphs say which sections are not shown and why,
- * and that sections under five are not counted.
- */
+/** `consent` asks whether the student agreed to the data notice. The answer is a `Consent`. */
+export type Message = { type: 'consent' } | Command
+
+export type Consent = { agreed: boolean }
+
+/** One source and grading convention in the newest semester with grades, summed across instructors. */
 export type Grades = {
   period: string
-  first: string
-  sample: number
-  source: string
-  url?: string
+  /** Students graded in the sections shown. */
+  students: number
+  /** Sections shown, and all that list grades, when the import counted them. */
+  sections?: { shown: number; graded: number }
+  /** Percent of those students. Codes outside UNT's grading list share the Other entry. */
   shares: [string, number][]
-  others: string
-  left: string
-  newer: string
-  coverage: string[]
 }
 
 export type Reply =
@@ -63,6 +50,8 @@ export function validMessage(value: unknown): value is Message {
   if (!value || typeof value !== 'object' || !('type' in value)) return false
   const m = value as Message
   switch (m.type) {
+    case 'consent':
+      return true
     case 'history':
       return typeof m.code === 'string' && coursePattern.test(m.code)
     case 'saved':
@@ -111,97 +100,70 @@ export function accepts(sender: chrome.runtime.MessageSender, id: string, popup:
   )
 }
 
-const byAge = <T extends { period: string }>(list: T[]) =>
-  [...list].sort((a, b) => newestFirst(a.period, b.period))
-
-/** A coverage note in sentences, with its reasons listed inline. */
-const sentences = ({ text, items, ungraded }: NonNullable<ReturnType<typeof coverageNote>>) =>
-  [text + (items.length ? ' ' + items.join('; ') + '.' : ''), ungraded].filter(Boolean).join(' ')
-
-const bySeries = (a: Coverage, b: Coverage) =>
-  a.source.localeCompare(b.source) ||
-  a.url.localeCompare(b.url) ||
-  a.convention.localeCompare(b.convention)
-
-/**
- * The newest period with grades shown, or, when the import left out every section of the course,
- * the newest period with coverage, which has no outcomes. Newer periods, in which every section
- * was left out, are summed into one note. Releases of one semester count the same sections, so
- * the note counts one series for each period: the newest record's when it covers that period,
- * otherwise the one whose source, link and convention sort first.
- */
+/** What the panel shows of a course's grade history, or null without any grades. */
 export function gradeDetails({ records, coverage }: GradeHistory): Grades | null {
-  const slots = records.length ? byAge(records) : byAge(coverage)
-  const [newest] = slots
+  const [newest] = [...records].sort((a, b) => newestFirst(a.period, b.period))
   if (!newest) return null
-  const series = slots.filter((h) => sameSeries(h, newest))
-  const latest = records.filter((h) => sameSeries(h, newest) && h.period === newest.period)
-  const sample = latest.reduce((total, r) => total + r.sample, 0)
-  if (!sample && records.length) return null
+  const same = (h: (typeof records | typeof coverage)[number]) =>
+    h.period === newest.period && sameSeries(h, newest)
   const counts = new Map<string, number>()
-  for (const r of latest)
-    for (const [grade, n] of Object.entries(r.counts)) counts.set(grade, (counts.get(grade) ?? 0) + n)
-  const others = [...counts.keys()].filter((g) => !listedCodes.has(g)).sort()
-  const shares: [string, number][] = [...counts]
-    .filter(([grade]) => listedCodes.has(grade))
-    .map(([grade, n]) => [grade, (100 * n) / sample])
-  if (others.length)
-    shares.push(['Other', (100 * others.reduce((total, g) => total + counts.get(g)!, 0)) / sample])
-  const note = coverageNote(coverage.filter((c) => c.period === newest.period && sameSeries(c, newest)))
-  const periods = [...new Set(coverage.map((c) => c.period))]
-    .filter((p) => newestFirst(p, newest.period) < 0)
-    .sort(newestFirst)
-  const later = periods.map((p) => {
-    const releases = coverage.filter((c) => c.period === p)
-    return releases.find((c) => sameSeries(c, newest)) ?? releases.sort(bySeries)[0]
-  })
-  const laterNote = coverageNote(later)
+  for (const record of records.filter(same))
+    for (const [code, n] of Object.entries(record.counts)) {
+      const grade = listedCodes.has(code) ? code : 'Other'
+      counts.set(grade, (counts.get(grade) ?? 0) + n)
+    }
+  const students = [...counts.values()].reduce((total, n) => total + n, 0)
+  if (!students) return null
+  const note = coverageNote(coverage.filter(same))
+  const other = counts.get('Other')
+  counts.delete('Other')
   return {
     period: newest.period,
-    first: series[series.length - 1].period,
-    sample,
-    source: newest.source,
-    url: sourceLink(newest.url),
-    shares,
-    others: others.map((g) => `${g} ${counts.get(g)} (${codeMeaning(g)})`).join(', '),
-    left: note?.left
-      ? `${note.left} of ${note.graded} section${note.graded === 1 ? '' : 's'} not shown`
-      : '',
-    newer:
-      periods.length > 1
-        ? `no grades shown for ${periods.length} newer semesters`
-        : periods.length
-          ? `no grades shown for ${periodLabel(periods[0])}`
-          : '',
-    coverage: [
-      note
-        ? sentences(note)
-        : `No count of left-out sections was recorded for ${periodLabel(newest.period)}.`,
-      laterNote
-        ? (periods.length > 1
-            ? `From ${periodLabel(periods.at(-1)!)} to ${periodLabel(periods[0])}, `
-            : `For ${periodLabel(periods[0])}, `) + sentences(laterNote)
-        : '',
-      underFive,
-    ].filter(Boolean),
+    students,
+    ...(note?.graded && { sections: { shown: note.graded - note.left, graded: note.graded } }),
+    shares: [...counts, ...(other ? [['Other', other] as const] : [])].map(([grade, n]) => [
+      grade,
+      (100 * n) / students,
+    ]),
   }
 }
 
-export function gradeSummary(grades?: Grades | null) {
-  if (!grades) return 'No verified grade history.'
-  const a = grades.shares.find(([grade]) => grade === 'A')?.[1] ?? 0
-  const left = grades.left ? ' · ' + grades.left : ''
-  const newer = grades.newer ? ' · ' + grades.newer : ''
-  const shown = grades.sample
-    ? `A grades ${a.toFixed(1)}% of ${grades.sample} outcomes`
-    : 'No outcomes shown'
-  return `${periodLabel(grades.period)} · ${shown}${left}${newer} · ${grades.source}`
+/** The semester and number of students behind the shares, such as "Fall 2025 · 40 students". */
+export function gradeSummary(code: string, grades?: Grades | null) {
+  if (!grades) return `No grades to show for ${code}.`
+  const { students, sections } = grades
+  const counted = (n: number, noun: string) =>
+    n.toLocaleString('en-US') + ' ' + noun + (n === 1 ? '' : 's')
+  const part = sections && sections.shown < sections.graded ? sections.shown + ' of ' : ''
+  return (
+    periodLabel(grades.period) +
+    ' · ' +
+    counted(students, 'student') +
+    (sections ? ' in ' + part + counted(sections.graded, 'section') : '')
+  )
 }
 
-export async function send(message: Message): Promise<Reply> {
+/** Whether the student agreed to the data notice, or undefined when the worker cannot be reached. */
+export async function consented(): Promise<boolean | undefined> {
+  try {
+    const reply: Consent = await chrome.runtime.sendMessage({ type: 'consent' } satisfies Message)
+    return reply.agreed
+  } catch {
+    return undefined
+  }
+}
+
+export async function send(message: Command): Promise<Reply> {
   try {
     return await chrome.runtime.sendMessage(message)
   } catch {
-    return { ok: false, error: 'Planner unavailable. Refresh this page to reconnect.' }
+    // An update leaves the script on an open page without a worker to ask, and without this ID.
+    const connected = !!chrome.runtime?.id
+    return {
+      ok: false,
+      error: connected
+        ? 'This did not work. Try again.'
+        : 'UNT Registration Plus was updated. Reload this page to keep using it.',
+    }
   }
 }

@@ -1,10 +1,15 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, request, ServiceError } from './api'
 import type { Preferences } from './model'
 import { list, term } from './shapes'
 
 afterEach(() => vi.unstubAllGlobals())
+
+/** An answer without a body, with the Retry-After header when a value is given. */
+const busy = (status: number, after?: string) =>
+  new Response('', { status, headers: after === undefined ? {} : { 'Retry-After': after } })
+
 it('escapes inputs and omits credentials', async () => {
   const fetch = vi.fn().mockResolvedValue(Response.json({ items: [], hasMore: false }))
   vi.stubGlobal('fetch', fetch)
@@ -13,15 +18,76 @@ it('escapes inputs and omits credentials', async () => {
   expect(fetch.mock.calls[0][1].credentials).toBe('omit')
 })
 it('distinguishes rate limits from empty results', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 429 })))
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(busy(429, '0')))
   await expect(api.grades('CSCE 1030')).rejects.toThrow('busy')
 })
 
+describe('a busy service', () => {
+  const terms = () => request('/terms', list(term), new AbortController().signal)
+  const answers = (...responses: Response[]) => {
+    const fetch = vi.fn()
+    for (const response of responses) fetch.mockResolvedValueOnce(response)
+    vi.stubGlobal('fetch', fetch)
+    return fetch
+  }
+  beforeEach(() => void vi.useFakeTimers())
+  afterEach(() => void vi.useRealTimers())
+
+  it('is asked once more after the time it names', async () => {
+    const fetch = answers(busy(429, '3'), Response.json([]))
+    const answer = terms()
+    await vi.advanceTimersByTimeAsync(2999)
+    expect(fetch).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await answer).toEqual([])
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+  it('is asked again after a second when it names no time', async () => {
+    for (const first of [busy(429), busy(502), busy(503), busy(503, 'Mon, 21 Dec 2026 18:00:00 GMT')]) {
+      const fetch = answers(first, Response.json([]))
+      const answer = terms()
+      await vi.advanceTimersByTimeAsync(999)
+      expect(fetch).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(await answer).toEqual([])
+    }
+  })
+  it('is not asked a third time', async () => {
+    const fetch = answers(busy(503), busy(429))
+    const answer = expect(terms()).rejects.toThrow(
+      new ServiceError('Scheduling is busy. Try again shortly.', 429),
+    )
+    await vi.runAllTimersAsync()
+    await answer
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+  it('is reported at once when the wait is long or the failure is another one', async () => {
+    for (const first of [busy(429, '6'), busy(400), busy(422), busy(404), busy(500), busy(504)]) {
+      const fetch = answers(first)
+      await expect(terms()).rejects.toThrow(ServiceError)
+      expect(fetch).toHaveBeenCalledTimes(1)
+    }
+  })
+  it('is left alone once the student has moved on', async () => {
+    const fetch = answers(busy(429, '2'), Response.json([]))
+    const controller = new AbortController()
+    const answer = expect(request('/terms', list(term), controller.signal)).rejects.toMatchObject({
+      name: 'AbortError',
+    })
+    await vi.advanceTimersByTimeAsync(500)
+    controller.abort()
+    await answer
+    await vi.runAllTimersAsync()
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('error responses', () => {
+  // These answers ask for no pause before the second attempt.
   const problem = (status: number, detail: unknown) =>
     new Response(JSON.stringify({ status, detail }), {
       status,
-      headers: { 'Content-Type': 'application/problem+json' },
+      headers: { 'Content-Type': 'application/problem+json', 'Retry-After': '0' },
     })
   const fails = (response: Response) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
@@ -35,9 +101,7 @@ describe('error responses', () => {
     await fails(new Response('not json', { status: 422 })).toThrow(
       new ServiceError('A course is unavailable this term. Review your saved courses.', 422),
     )
-    await fails(new Response('', { status: 429 })).toThrow(
-      new ServiceError('Scheduling is busy. Try again shortly.', 429),
-    )
+    await fails(busy(429, '0')).toThrow(new ServiceError('Scheduling is busy. Try again shortly.', 429))
     await fails(new Response('', { status: 404 })).toThrow(
       new ServiceError('The planner service is unavailable.', 404),
     )

@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   accepts,
   gradeDetails,
   gradeSummary,
   listingLimit,
   savedListing,
+  send,
   supported,
   validMessage,
 } from './messages'
@@ -13,7 +14,6 @@ import { readCourse } from './parser'
 import grid from '../fixtures/class-options.html?raw'
 import { unverifiedCampus } from '../../shared/public'
 import type { Coverage, History } from '../../shared/model'
-import { underFive } from '../../shared/grades'
 
 it('limits adapters to known PeopleSoft search pages', () => {
   const url = 'https://my.unt.edu/psc/ps_4/EMPLOYEE/SA/c/SSR_STUDENT_FL.SSR_MD_SP_FL.GBL'
@@ -34,6 +34,32 @@ it('rejects unexpected commands and invalid identifiers', () => {
   expect(validMessage({ type: 'saved', term: '2027 Spring', code: 'CSCE 1030' })).toBe(true)
   expect(validMessage({ type: 'saved', code: 'CSCE 1030' })).toBe(false)
   expect(validMessage({ type: 'saved', term: '2027 Spring', code: 'listing:x' })).toBe(false)
+  expect(validMessage({ type: 'consent' })).toBe(true)
+})
+
+describe('a message the worker does not answer', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const ask = (runtime: object) => {
+    vi.stubGlobal('chrome', { runtime })
+    return send({ type: 'history', code: 'CSCE 1030' })
+  }
+  const sendMessage = async () => {
+    throw new Error('Synthetic failure')
+  }
+  it('asks for a reload once the extension was updated under the page', async () => {
+    const updated = {
+      ok: false,
+      error: 'UNT Registration Plus was updated. Reload this page to keep using it.',
+    }
+    expect(await ask({ id: undefined, sendMessage })).toEqual(updated)
+    expect(await ask({ id: undefined })).toEqual(updated)
+  })
+  it('asks for another attempt while the extension is still there', async () => {
+    expect(await ask({ id: 'extension-id', sendMessage })).toEqual({
+      ok: false,
+      error: 'This did not work. Try again.',
+    })
+  })
 })
 
 describe('saved listings', () => {
@@ -235,7 +261,7 @@ const row = (period: string, convention: string, counts: Record<string, number>)
   sample: Object.values(counts).reduce((a, b) => a + b, 0),
 })
 
-it('summarizes one source and grading convention in the newest period', () => {
+it('sums one source and grading convention in the newest semester', () => {
   const grades = gradeDetails(
     history([
       row('2018 Fall', 'Letter grades', { A: 30, B: 10 }),
@@ -249,23 +275,14 @@ it('summarizes one source and grading convention in the newest period', () => {
   )
   expect(grades).toEqual({
     period: '2018 Fall',
-    first: '2017 Fall',
-    sample: 100,
-    source: 'Public grade records',
+    students: 100,
     shares: [
       ['A', 40],
       ['B', 10],
       ['F', 50],
     ],
-    others: '',
-    left: '',
-    newer: '',
-    coverage: ['No count of left-out sections was recorded for Fall 2018.', underFive],
   })
-  expect(gradeSummary(grades)).toBe('Fall 2018 · A grades 40.0% of 100 outcomes · Public grade records')
-  expect(gradeDetails(history([]))).toBeNull()
-  expect(gradeDetails(history([row('2018 Fall', 'Letter grades', {})]))).toBeNull()
-  expect(gradeSummary(null)).toBe('No verified grade history.')
+  expect(gradeSummary('CSCE 1030', grades)).toBe('Fall 2018 · 100 students')
 })
 
 it('orders periods by season when the API lists one year by instructor', () => {
@@ -274,22 +291,12 @@ it('orders periods by season when the API lists one year by instructor', () => {
       row('2019 Spring', 'Letter grades', { A: 10 }),
       row('2019 Summer', 'Letter grades', { A: 3, B: 1 }),
       row('2018 Fall', 'Letter grades', { A: 5 }),
-      row('2017 Spring', 'Letter grades', { B: 5 }),
-      row('2017 Summer', 'Letter grades', { A: 5 }),
     ]),
   )
-  expect(grades).toMatchObject({ period: '2019 Summer', first: '2017 Spring', sample: 4 })
+  expect(grades).toMatchObject({ period: '2019 Summer', students: 4 })
 })
 
-it('only links to secure grade sources without embedded credentials', () => {
-  const urlFor = (url: string) =>
-    gradeDetails(history([{ ...row('2025 Fall', 'Letter grades', { A: 12 }), url }]))?.url
-  expect(urlFor('https://example.org/grades')).toBe('https://example.org/grades')
-  for (const url of ['https://test@example.org', 'http://example.org', 'javascript:void(0)', '/'])
-    expect(urlFor(url)).toBeUndefined()
-})
-
-it('groups codes outside the grading list and says what UNT defines', () => {
+it('groups codes outside the grading list', () => {
   const grades = gradeDetails(
     history([row('2025 Fall', 'Letter grades', { A: 10, WB: 2, W: 4, WA: 3, AU: 1 })]),
   )
@@ -298,222 +305,52 @@ it('groups codes outside the grading list and says what UNT defines', () => {
     ['W', 20],
     ['Other', 30],
   ])
-  expect(grades?.others).toBe(
-    "AU 1 (audit), WA 3 (administrative withdrawal), WB 2 (not defined in UNT's catalog)",
-  )
 })
 
-it('says which sections of the newest period and series are not shown', () => {
+describe('sections behind the grades', () => {
   const series = { source: 'Public grade records', url: '', convention: 'Letter grades' }
-  const coverage: Coverage[] = [
-    {
-      ...series,
-      period: '2025 Fall',
-      shown: 12,
-      excluded: [
+  const release = (period: string, shown: number, excluded: Coverage['excluded']): Coverage => ({
+    ...series,
+    period,
+    shown,
+    excluded,
+  })
+  const summary = (coverage: Coverage[], students = 40) =>
+    gradeSummary(
+      'CSCE 1030',
+      gradeDetails(history([row('2025 Fall', 'Letter grades', { A: students })], coverage)),
+    )
+
+  it('counts those of the same semester and series that list grades', () => {
+    const coverage = [
+      release('2025 Fall', 12, [
         { reason: 'no_grades', sections: 3, students: null },
         { reason: 'missing_instructor', sections: 1, students: 7 },
         { reason: 'enrollment_mismatch', sections: 2, students: 310 },
-      ],
-    },
-    {
-      ...series,
-      period: '2025 Spring',
-      shown: 1,
-      excluded: [{ reason: 'blank_grade', sections: 4, students: 99 }],
-    },
-    {
-      ...series,
-      period: '2025 Fall',
-      convention: 'Pass/fail',
-      shown: 1,
-      excluded: [{ reason: 'zero_count', sections: 5, students: 60 }],
-    },
-  ]
-  const grades = gradeDetails(history([row('2025 Fall', 'Letter grades', { A: 30, B: 10 })], coverage))
-  expect(grades).toMatchObject({
-    left: '3 of 15 sections not shown',
-    coverage: [
-      '3 of 15 sections not shown: 1 section (7 students): no instructor named; ' +
-        '2 sections (310 students): grade totals that do not match enrollment. ' +
-        '3 more sections list no grades.',
-      underFive,
-    ],
+      ]),
+      release('2025 Spring', 1, [{ reason: 'blank_grade', sections: 4, students: 99 }]),
+      { ...release('2025 Fall', 1, []), convention: 'Pass/fail' },
+    ]
+    expect(summary(coverage)).toBe('Fall 2025 · 40 students in 12 of 15 sections')
   })
-  expect(gradeSummary(grades)).toBe(
-    'Fall 2025 · A grades 75.0% of 40 outcomes · 3 of 15 sections not shown · Public grade records',
-  )
-  const one = gradeDetails(
-    history(
-      [row('2025 Fall', 'Letter grades', { A: 30 })],
-      [
-        {
-          ...series,
-          period: '2025 Fall',
-          shown: 2,
-          excluded: [{ reason: 'missing_instructor', sections: 1, students: 22 }],
-        },
-      ],
-    ),
-  )
-  expect(one?.coverage).toEqual([
-    '1 of 3 sections (22 students) not shown: no instructor named.',
-    underFive,
-  ])
-  const all = gradeDetails(
-    history(
-      [row('2025 Fall', 'Letter grades', { A: 30 })],
-      [{ ...series, period: '2025 Fall', shown: 2, excluded: [] }],
-    ),
-  )
-  expect(all).toMatchObject({ left: '', coverage: ['All 2 sections with grades are shown.', underFive] })
-  expect(gradeSummary(all)).toBe('Fall 2025 · A grades 100.0% of 30 outcomes · Public grade records')
+
+  it('gives one number when all of them are included', () => {
+    expect(summary([release('2025 Fall', 2, [])], 1234)).toBe('Fall 2025 · 1,234 students in 2 sections')
+    expect(summary([release('2025 Fall', 1, [])], 1)).toBe('Fall 2025 · 1 student in 1 section')
+  })
+
+  it('names the newest semester with grades when a newer one has none', () => {
+    const newer = release('2025 Fall', 0, [{ reason: 'missing_instructor', sections: 1, students: 11 }])
+    const older = row('2018 Fall', 'Letter grades', { A: 7, B: 3 })
+    const grades = gradeDetails(history([older], [newer, release('2018 Fall', 1, [])]))
+    expect(gradeSummary('CSCE 1030', grades)).toBe('Fall 2018 · 10 students in 1 section')
+    // Coverage alone holds no grades.
+    expect(gradeDetails(history([], [newer]))).toBeNull()
+  })
 })
 
-it('explains a course whose every section in the newest period was left out', () => {
-  const series = { source: 'Public grade records', url: '', convention: 'Letter grades' }
-  const grades = gradeDetails(
-    history(
-      [],
-      [
-        {
-          ...series,
-          period: '2024 Fall',
-          shown: 0,
-          excluded: [{ reason: 'duplicate_grade', sections: 2, students: 41 }],
-        },
-        {
-          ...series,
-          period: '2025 Fall',
-          shown: 0,
-          excluded: [{ reason: 'ambiguous_instructor', sections: 1, students: 18 }],
-        },
-      ],
-    ),
-  )
-  expect(grades).toMatchObject({
-    period: '2025 Fall',
-    first: '2024 Fall',
-    sample: 0,
-    shares: [],
-    left: '1 of 1 section not shown',
-    coverage: [
-      '1 of 1 section (18 students) not shown: different grades listed under each instructor.',
-      underFive,
-    ],
-  })
-  expect(gradeSummary(grades)).toBe(
-    'Fall 2025 · No outcomes shown · 1 of 1 section not shown · Public grade records',
-  )
-})
-
-it('notes newer semesters in which every section with grades was left out', () => {
-  const recent = { source: 'Recent release', url: '', convention: 'Recent codes' }
-  const older = { ...row('2018 Fall', 'Letter grades', { A: 7, B: 3 }) }
-  const left = (period: string, excluded: Coverage['excluded']): Coverage => ({
-    ...recent,
-    period,
-    shown: 0,
-    excluded,
-  })
-  const one = gradeDetails(
-    history(
-      [older],
-      [
-        { ...older, shown: 1, excluded: [] },
-        left('2025 Fall', [{ reason: 'missing_instructor', sections: 1, students: 11 }]),
-      ],
-    ),
-  )
-  expect(one).toMatchObject({
-    period: '2018 Fall',
-    sample: 10,
-    newer: 'no grades shown for Fall 2025',
-    coverage: [
-      'The one section with grades is shown.',
-      'For Fall 2025, 1 of 1 section (11 students) not shown: no instructor named.',
-      underFive,
-    ],
-  })
-  expect(gradeSummary(one)).toBe(
-    'Fall 2018 · A grades 70.0% of 10 outcomes · no grades shown for Fall 2025 · Public grade records',
-  )
-  const several = gradeDetails(
-    history(
-      [older],
-      [
-        left('2025 Fall', [{ reason: 'enrollment_mismatch', sections: 3, students: 191 }]),
-        left('2023 Spring', [
-          { reason: 'no_grades', sections: 1, students: null },
-          { reason: 'enrollment_mismatch', sections: 3, students: 178 },
-        ]),
-        left('2024 Fall', [{ reason: 'enrollment_mismatch', sections: 2, students: 120 }]),
-      ],
-    ),
-  )
-  expect(several).toMatchObject({
-    period: '2018 Fall',
-    newer: 'no grades shown for 3 newer semesters',
-    coverage: [
-      'No count of left-out sections was recorded for Fall 2018.',
-      'From Spring 2023 to Fall 2025, 8 of 8 sections (489 students) not shown: grade totals ' +
-        'that do not match enrollment. 1 more section lists no grades.',
-      underFive,
-    ],
-  })
-  expect(gradeSummary(several)).toBe(
-    'Fall 2018 · A grades 70.0% of 10 outcomes · no grades shown for 3 newer semesters · ' +
-      'Public grade records',
-  )
-})
-
-it('counts one series for each newer semester that more than one release covers', () => {
-  const older = row('2018 Fall', 'Letter grades', { A: 7, B: 3 })
-  const release = (source: string, convention: string, excluded: Coverage['excluded']): Coverage => ({
-    source,
-    url: '',
-    convention,
-    period: '2025 Fall',
-    shown: 0,
-    excluded,
-  })
-  const another = release('Another copy', 'Recent codes', [
-    { reason: 'enrollment_mismatch', sections: 2, students: 120 },
-  ])
-  // The newest record's series counts when it covers the semester, though another sorts first.
-  const own = gradeDetails(
-    history(
-      [older],
-      [
-        another,
-        release('Public grade records', 'Letter grades', [
-          { reason: 'missing_instructor', sections: 1, students: 11 },
-        ]),
-      ],
-    ),
-  )
-  expect(own?.coverage[1]).toBe(
-    'For Fall 2025, 1 of 1 section (11 students) not shown: no instructor named.',
-  )
-  // Otherwise the series whose source sorts first counts.
-  const first = gradeDetails(
-    history(
-      [older],
-      [
-        release('Recent release', 'Recent codes', [
-          { reason: 'enrollment_mismatch', sections: 3, students: 191 },
-        ]),
-        another,
-      ],
-    ),
-  )
-  expect(first).toMatchObject({
-    newer: 'no grades shown for Fall 2025',
-    coverage: [
-      'No count of left-out sections was recorded for Fall 2018.',
-      'For Fall 2025, 2 of 2 sections (120 students) not shown: grade totals that do not match ' +
-        'enrollment.',
-      underFive,
-    ],
-  })
+it('says when a course has no grades to show', () => {
+  expect(gradeDetails(history([]))).toBeNull()
+  expect(gradeDetails(history([row('2018 Fall', 'Letter grades', {})]))).toBeNull()
+  expect(gradeSummary('CSCE 1030', null)).toBe('No grades to show for CSCE 1030.')
 })
