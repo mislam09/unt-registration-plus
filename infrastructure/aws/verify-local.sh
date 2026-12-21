@@ -575,6 +575,18 @@ python3 - "$https_port" "$cacert" "$work/slow" <<'SLOW' &
 import select, socket, ssl, sys, time
 port, cafile, prefix = int(sys.argv[1]), sys.argv[2], sys.argv[3]
 context = ssl.create_default_context(cafile=cafile)
+def ended(connection):
+    # TLS 1.3 session tickets also make a connection readable, without a response or an end.
+    connection.setblocking(False)
+    try:
+        connection.recv(1024)
+        return True
+    except ssl.SSLWantReadError:
+        return False
+    except OSError:
+        return True
+    finally:
+        connection.setblocking(True)
 connections = []
 for _ in range(100):
     connection = context.wrap_socket(socket.create_connection(("127.0.0.1", port)), server_hostname="localhost")
@@ -586,7 +598,8 @@ open(prefix + ".ready", "w").close()
 while connections and time.monotonic() - started < 60:
     time.sleep(2)
     for connection in select.select(connections, [], [], 0)[0]:
-        connections.remove(connection)
+        if ended(connection):
+            connections.remove(connection)
     for connection in list(connections):
         try:
             connection.sendall(b" ")
