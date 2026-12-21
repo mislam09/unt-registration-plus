@@ -50,7 +50,8 @@ inputs rotate through all penalties with preferred instructors, the planner prof
 changes and long days in an open window, and random preferences, with limits of 1, 5
 and 20. The test requires that some plans hold meetings whose times overlap on the same
 weekday but never on the same date, and that dates change some rankings. These inputs add no
-CSV rows, so the tables below cover whole-term meetings only.
+CSV rows, so the first two tables below, from scheduler.csv and scheduler-scaling.csv, cover
+whole-term meetings only.
 
 The optimized solver merges sections with identical meeting times, dates and instructor
 match into one branch, indexes conflicts and checks that every later course keeps a
@@ -154,8 +155,8 @@ Two meetings of each option start on one of 32 Mondays and the rest on offset 0,
 to offset 400, which again gives 32 periods. Placing one of its options shifts every meeting
 already on the day, and scoring a plan visits each of its 720 meetings in every period, so
 its nodes cost the most. Rows without a time limit are single runs. The others are medians
-of three after two warmups, with the one-second default limit. The run had a load average
-between 1.3 and 3.0.
+of three after two warmups, with the one-second default limit. These searches ran with a
+load average between 1.3 and 3.0.
 
 | Options × meetings | Periods | Limits                |     Nodes | Completed plans | Median ms |
 | ------------------ | ------: | --------------------- | --------: | --------------: | --------: |
@@ -181,11 +182,11 @@ nodes, so every timed median that the time limit stopped was within 2.1 ms of it
 included. Both 480 × 5 searches reached the plan cap first, the weekly one after 390.0 ms
 and the dated one after 998.1 ms. The dated search is so close to the limit that in the
 first run the time limit stopped it first, after 192,862 completed plans. The default limit
-assumes a production core about half as fast as this one. There the slowest searches in the
-scaling table would take at most about 0.3 s, well inside the limit, while the bundled
-search, which would run for about three and a half minutes within both budgets, stops after
-about one second. The plan cap would still end the weekly crafted search first, after about
-0.78 s.
+assumes a production core about half as fast as this one. There the slowest searches in
+scheduler-scaling.csv, the gaps-only inputs, would take at most about 0.3 s, well inside the
+limit, while the bundled search, which would run for about three and a half minutes within
+both budgets, stops after about one second. The plan cap would still end the weekly crafted
+search first, after about 0.78 s.
 
 This measures in-process search including setup and ranking. It excludes SQL, HTTP and
 rendering. Results are sensitive to JIT warmup, hardware and conflict density. Separate unit
@@ -228,9 +229,10 @@ latency and represents a single run, with no claim about production capacity.
 
 An older run of the same workload at `bb64e5e`, before `47b85d6` revised the search query,
 measured a 61.935 ms median and 111.293 ms p95. To inspect it, run
-`git show bb64e5e:benchmarks/catalog-results.json`. The revised query matches titles once per offering and builds the set of matching class
-numbers for the instructor filter. Keeping the term constraint inside each subquery
-prevents matches from another semester. No extra index was added for these filters.
+`git show bb64e5e:benchmarks/catalog-results.json`. The revised query matches titles once
+per offering and builds the set of matching class numbers for the instructor filter. Keeping
+the term constraint inside each subquery prevents matches from another semester. No extra
+index was added for these filters.
 
 For a single course's eight sections, PostgreSQL's chosen index scan took 0.014 ms
 median versus 0.255 ms with index, index-only and bitmap scans disabled in a transaction.
