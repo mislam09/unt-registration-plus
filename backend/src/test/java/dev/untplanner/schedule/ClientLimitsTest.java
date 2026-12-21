@@ -188,6 +188,16 @@ class ClientLimitsTest {
     }
 
     @Test
+    void roundsTheLongestWaitUpWithoutOverflowing() {
+        // The clock is arbitrary, so the bucket's due time wraps past the largest long.
+        var limits = new ClientLimits(1, Long.MAX_VALUE, 10, () -> 123);
+        assertThat(limits.take("a")).isZero();
+        assertThat(limits.take("a")).isEqualTo(9_223_372_037L);
+        assertThat(limits.take("a")).isEqualTo(9_223_372_037L);
+        assertThat(limits.take("b")).isZero();
+    }
+
+    @Test
     void takingForgetsAllButTheMostRecentClients() {
         var limits = new ClientLimits(1, 60 * SECOND, 2, () -> 0);
         assertThat(limits.take("a")).isZero();

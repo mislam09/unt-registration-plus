@@ -114,7 +114,7 @@ public final class ClientLimits {
         Long last = due.get(client);
         long next = last != null && last - now > 0 ? last : now;
         long wait = next - now - (burst - 1) * interval;
-        if (wait > 0) return (wait + 999_999_999) / 1_000_000_000;
+        if (wait > 0) return Math.ceilDiv(wait, 1_000_000_000L);
         due.put(client, next + interval);
         return 0;
     }
