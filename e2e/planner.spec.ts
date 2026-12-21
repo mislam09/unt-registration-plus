@@ -13,6 +13,9 @@ async function audit(page: Page) {
     .analyze()
   expect(results.violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([])
 }
+// Every grade view ends its section counts with this note.
+const underFive =
+  "Sections under five students are not shown or counted. UNT's releases omit them (in 2017–18, those under four)."
 // A course row is named by its visible text: code, title, then credits and open sections.
 const courseRow = (page: Page, code: string, title: string) =>
   page.getByRole('button', { name: new RegExp('^' + code + ' ' + title + ' ') })
@@ -705,8 +708,8 @@ test('grade history says which sections each view leaves out and why', async ({ 
             shown: 12,
             excluded: [
               { reason: 'no_grades', sections: 3, students: null },
-              { reason: 'small_group', sections: 1, students: null },
-              { reason: 'enrollment_mismatch', sections: 2, students: null },
+              { reason: 'duplicate_grade', sections: 1, students: 6 },
+              { reason: 'enrollment_mismatch', sections: 2, students: 1088 },
             ],
           },
           {
@@ -736,9 +739,10 @@ test('grade history says which sections each view leaves out and why', async ({ 
   const fall = sections('in Fall 2025')
   await expect(fall.locator('p, li')).toHaveText([
     '3 of 15 sections not shown:',
-    '1 section: fewer than five students, hidden for privacy',
-    '2 sections: grade totals that do not match enrollment',
+    '1 section (6 students): a grade listed twice',
+    '2 sections (1,088 students): grade totals that do not match enrollment',
     '3 more sections list no grades.',
+    underFive,
   ])
   await audit(page)
   // The counts describe the course's sections, whichever instructor is chosen.
@@ -750,21 +754,25 @@ test('grade history says which sections each view leaves out and why', async ({ 
   await semester.selectOption('2025 Spring')
   await expect(sections('in Spring 2025').locator('p')).toHaveText([
     'All 4 sections with grades are shown.',
+    underFive,
   ])
   await semester.selectOption('2025 Summer')
   await expect(dialog.getByRole('heading', { name: 'No recorded outcomes shown' })).toBeVisible()
   await expect(dialog.locator('.bar')).toHaveCount(0)
   await expect(sections('in Summer 2025').locator('p')).toHaveText([
     '1 of 1 section (25 students) not shown: no instructor named.',
+    underFive,
   ])
   await semester.selectOption('2024 Fall')
   await expect(sections('in Fall 2024').locator('p')).toHaveText([
     'No count of left-out sections was recorded for Fall 2024.',
+    underFive,
   ])
   await semester.selectOption('2023 Fall')
   await expect(dialog.getByRole('heading', { name: 'No recorded outcomes shown' })).toBeVisible()
   await expect(sections('in Fall 2023').locator('p')).toHaveText([
     '1 of 4 sections (310 students) not shown: grade totals that do not match enrollment.',
+    underFive,
   ])
 
   await semester.selectOption('All semesters')
@@ -781,11 +789,12 @@ test('grade history says which sections each view leaves out and why', async ({ 
   const all = sections('from Fall 2023 to Fall 2025')
   await expect(all.locator('p, li')).toHaveText([
     '5 of 24 sections not shown:',
-    '1 section: fewer than five students, hidden for privacy',
     '1 section (25 students): no instructor named',
-    '3 sections: grade totals that do not match enrollment',
+    '1 section (6 students): a grade listed twice',
+    '3 sections (1,398 students): grade totals that do not match enrollment',
     '3 more sections list no grades.',
     'No count of left-out sections was recorded for Fall 2024.',
+    underFive,
   ])
   await dialog.getByLabel('Historical instructor').selectOption('Avery Reed')
   await expect(dialog.getByRole('heading', { name: '300 recorded outcomes' })).toBeVisible()
@@ -810,7 +819,7 @@ test('grade history explains a course whose every section was left out', async (
             shown: 0,
             excluded: [
               { reason: 'no_grades', sections: 2, students: null },
-              { reason: 'small_group', sections: 1, students: null },
+              { reason: 'enrollment_mismatch', sections: 1, students: 30 },
             ],
           },
         ],
@@ -824,8 +833,9 @@ test('grade history explains a course whose every section was left out', async (
   await expect(
     dialog.getByRole('region', { name: 'Course sections in Fall 2018' }).locator('p'),
   ).toHaveText([
-    '1 of 1 section not shown: fewer than five students, hidden for privacy.',
+    '1 of 1 section (30 students) not shown: grade totals that do not match enrollment.',
     '2 more sections list no grades.',
+    underFive,
   ])
   await expect(dialog.getByRole('link', { name: 'Test fixture grades' })).toBeVisible()
   await audit(page)

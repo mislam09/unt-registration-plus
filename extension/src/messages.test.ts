@@ -5,6 +5,7 @@ import { readCourse } from './parser'
 import grid from '../fixtures/class-options.html?raw'
 import { unverifiedCampus } from '../../shared/public'
 import type { Coverage, History } from '../../shared/model'
+import { underFive } from '../../shared/grades'
 
 it('limits adapters to known PeopleSoft search pages', () => {
   const url = 'https://my.unt.edu/psc/ps_4/EMPLOYEE/SA/c/SSR_STUDENT_FL.SSR_MD_SP_FL.GBL'
@@ -225,7 +226,7 @@ it('summarizes one source and grading convention in the newest period', () => {
     ],
     others: '',
     left: '',
-    coverage: 'No count of left-out sections was recorded for 2018 Fall.',
+    coverage: ['No count of left-out sections was recorded for 2018 Fall.', underFive],
   })
   expect(gradeSummary(grades)).toBe('2018 Fall · A grades 40.0% of 100 outcomes · Public grade records')
   expect(gradeDetails(history([]))).toBeNull()
@@ -277,8 +278,8 @@ it('says which sections of the newest period and series are not shown', () => {
       shown: 12,
       excluded: [
         { reason: 'no_grades', sections: 3, students: null },
-        { reason: 'small_group', sections: 1, students: null },
-        { reason: 'enrollment_mismatch', sections: 2, students: null },
+        { reason: 'missing_instructor', sections: 1, students: 7 },
+        { reason: 'enrollment_mismatch', sections: 2, students: 310 },
       ],
     },
     {
@@ -298,9 +299,12 @@ it('says which sections of the newest period and series are not shown', () => {
   const grades = gradeDetails(history([row('2025 Fall', 'Letter grades', { A: 30, B: 10 })], coverage))
   expect(grades).toMatchObject({
     left: '3 of 15 sections not shown',
-    coverage:
-      '3 of 15 sections not shown: 1 section: fewer than five students, hidden for privacy; ' +
-      '2 sections: grade totals that do not match enrollment. 3 more sections list no grades.',
+    coverage: [
+      '3 of 15 sections not shown: 1 section (7 students): no instructor named; ' +
+        '2 sections (310 students): grade totals that do not match enrollment. ' +
+        '3 more sections list no grades.',
+      underFive,
+    ],
   })
   expect(gradeSummary(grades)).toBe(
     '2025 Fall · A grades 75.0% of 40 outcomes · 3 of 15 sections not shown · Public grade records',
@@ -318,14 +322,17 @@ it('says which sections of the newest period and series are not shown', () => {
       ],
     ),
   )
-  expect(one?.coverage).toBe('1 of 3 sections (22 students) not shown: no instructor named.')
+  expect(one?.coverage).toEqual([
+    '1 of 3 sections (22 students) not shown: no instructor named.',
+    underFive,
+  ])
   const all = gradeDetails(
     history(
       [row('2025 Fall', 'Letter grades', { A: 30 })],
       [{ ...series, period: '2025 Fall', shown: 2, excluded: [] }],
     ),
   )
-  expect(all).toMatchObject({ left: '', coverage: 'All 2 sections with grades are shown.' })
+  expect(all).toMatchObject({ left: '', coverage: ['All 2 sections with grades are shown.', underFive] })
   expect(gradeSummary(all)).toBe('2025 Fall · A grades 100.0% of 30 outcomes · Public grade records')
 })
 
@@ -339,13 +346,13 @@ it('explains a course whose every section in the newest period was left out', ()
           ...series,
           period: '2024 Fall',
           shown: 0,
-          excluded: [{ reason: 'small_group', sections: 2, students: null }],
+          excluded: [{ reason: 'duplicate_grade', sections: 2, students: 41 }],
         },
         {
           ...series,
           period: '2025 Fall',
           shown: 0,
-          excluded: [{ reason: 'small_group', sections: 1, students: null }],
+          excluded: [{ reason: 'ambiguous_instructor', sections: 1, students: 18 }],
         },
       ],
     ),
@@ -356,7 +363,10 @@ it('explains a course whose every section in the newest period was left out', ()
     sample: 0,
     shares: [],
     left: '1 of 1 section not shown',
-    coverage: '1 of 1 section not shown: fewer than five students, hidden for privacy.',
+    coverage: [
+      '1 of 1 section (18 students) not shown: different grades listed under each instructor.',
+      underFive,
+    ],
   })
   expect(gradeSummary(grades)).toBe(
     '2025 Fall · No outcomes shown · 1 of 1 section not shown · Public grade records',

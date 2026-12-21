@@ -12,6 +12,7 @@ import {
   newestFirst,
   sameSeries,
   sourceLink,
+  underFive,
 } from '../../shared/grades'
 import { instructorLabel, labelsFor, listed, periodLabel } from './grades'
 import { Failure, Modal, useResource } from './ui'
@@ -226,6 +227,7 @@ function Distribution({
           {unrecorded.length > 0 && (
             <p>No count of left-out sections was recorded for {listed(unrecorded.map(periodLabel))}.</p>
           )}
+          <p>{underFive}</p>
         </section>
       )}
       <p className="muted">

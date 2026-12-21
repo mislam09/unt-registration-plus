@@ -8,6 +8,9 @@ const extension = resolve('dist/extension')
 const directory = 'https://my.unt.edu/psc/ps_4/EMPLOYEE/SA/c/'
 const detail = directory + 'SSR_STUDENT_FL.SSR_MD_SP_FL.GBL'
 const search = directory + 'SSR_STUDENT_FL.SSR_CLSRCH_ES_FL.GBL'
+// The grade details end with this note.
+const underFive =
+  "Sections under five students are not shown or counted. UNT's releases omit them (in 2017–18, those under four)."
 let context: BrowserContext
 let page: Page
 
@@ -285,6 +288,7 @@ test('summarizes the newest grade series and links its source only at a safe add
       '15 outcomes in 2025 Fall from Synthetic release A. This series starts in 2024 Spring. ' +
         'Past grades do not predict a future section.',
       'No count of left-out sections was recorded for 2025 Fall.',
+      underFive,
     ])
     expect(await ui.links()).toEqual(
       safe ? [{ text: 'Synthetic release A', href: link, rel: 'noreferrer', target: '_blank' }] : [],
@@ -338,6 +342,7 @@ test('notes other codes and the sections the grade summary leaves out', async ()
     '100 outcomes in 2025 Fall from Synthetic release. Past grades do not predict a future section.',
     '4 of 14 sections (1,088 students) not shown: grade totals that do not match enrollment. ' +
       '2 more sections list no grades.',
+    underFive,
   ])
   expect((await ui.read('.details p')).every((p) => p.visible)).toBe(true)
   await expect(page.locator('a[id^=PTS_LIST_TITLE]')).toHaveText('CSCE 1030')

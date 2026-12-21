@@ -185,7 +185,9 @@ function Enrichment({
                   ` This series starts in ${details.grades.first}.`}{' '}
                 Past grades do not predict a future section.
               </p>
-              <p>{details.grades.coverage}</p>
+              {details.grades.coverage.map((text) => (
+                <p key={text}>{text}</p>
+              ))}
             </>
           ) : (
             details && <p>No verified grade history for {code}.</p>

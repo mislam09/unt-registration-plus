@@ -178,8 +178,10 @@ project obtained through a public information request to the UNT Registrar. Spri
 through Fall 2025 come from UNT's response to
 [a request by Grades LLC](https://foia.grades.llc/schools/unt/requests/2e79c251), which
 hosts the published copy. The files hold grade counts per course section, not records of
-individual students, and the importer excludes sections that enroll fewer than five
-students. Sections of five or more are shown as released, even when every student in a
+individual students. UNT's releases leave out small sections: the Fall 2018 file and the
+2023–25 workbook list no section under five students, and the 2017–18 file none under four.
+The importer excludes that file's sections of four as well, so the planner shows no section
+under five. Sections of five or more are shown as released, even when every student in a
 section received the same grade. Someone who knows that a person took such a section can
 then infer that person's grade, as they could from UNT's own release.
 Instructor names are labels from the source. See [historical grade data](data.md) for the
@@ -196,7 +198,8 @@ grades of such sections. A count of them per semester would not be safe. Where s
 section was the only one left out, someone who knew the course's total enrollment for that
 semester from elsewhere could subtract the shown outcomes and learn that one section's
 size, and for 2017–18, whose file lists no section under four, the count alone would say
-that each of them held exactly four students.
+that each of them held exactly four students. Every grade view says instead that sections
+under five are not shown or counted and that UNT's releases omit them.
 
 An outside total still has a limit. Subtracting the shown outcomes and the stated
 enrollment from it leaves the students of every section the planner neither shows nor

@@ -101,8 +101,13 @@ out for the first of these reasons that applies.
 | `enrollment_mismatch` | has counts that do not sum to its total enrollment |
 
 Sections under five are checked first, so no other reason counts them. Left-out sections
-are missing from course totals.
-Withdrawals, incomplete grades and codes outside the grading list stay in the denominator.
+are missing from course totals. Withdrawals, incomplete grades and codes outside the grading
+list stay in the denominator.
+
+UNT's releases already omit small sections. Counting distinct sections by `Tot Enrl`, the
+Fall 2018 file and the 2023–25 workbook have none under five, and the 2017–18 file has none
+under four and 427 of exactly four, which the importer leaves out. Coverage counts therefore
+describe sections of five or more, and the planner and the extension say so beside them.
 
 Sections that list no grades are mostly components whose students are graded in another
 section of the same course. Of the 1,481 course-semesters that have such sections, 1,439

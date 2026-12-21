@@ -70,7 +70,7 @@ repository and a 2023–25 workbook from the copy that Grades LLC hosts for
 All three are University of North Texas records released under the Texas Public
 Information Act. A course's grade history then shows each semester or all semesters
 combined, with codes outside UNT's grading list such as WA grouped under Other, and says how
-many sections it leaves out and why.
+many sections of five or more it leaves out and why.
 The [extension guide](docs/extension.md) covers saving real course options from myUNT.
 
 The application and PostgreSQL bind to loopback, by default on ports 8080 and 5437. To
@@ -458,9 +458,10 @@ captures skipped.
   A broad myUNT search can stop at 50 results.
 - **Grade history.** Coverage varies across twelve terms in 2017–18 and 2023–25, and
   [data.md](docs/data.md#validation-and-coverage) counts the sections left out of each.
-  Sections under five students are neither shown nor counted, and sections that list no
-  grades are counted without their enrollment.
-  A renumbered course shows no history from its earlier code.
+  Sections under five students are neither shown nor counted, and UNT's releases omit
+  them (in 2017–18, those under four), so every count describes sections of five or more.
+  Sections that list no grades are counted without their enrollment. A renumbered course
+  shows no history from its earlier code.
 - **Live myUNT pages.** The default tests use sanitized copies of public pages.
   `LIVE_MYUNT=1 npm run test:e2e -- e2e/extension.spec.ts -g signed-out` checks one course
   on the live site. It is opt-in and depends on the active term. It last passed on

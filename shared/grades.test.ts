@@ -34,13 +34,11 @@ it('states how many graded sections and students one reason leaves out', () => {
   })
 })
 
-it('lists several reasons and gives enrollment only where every entry reports it', () => {
-  // The API withholds enrollment for every reason in a semester with a section under five.
+it('lists several reasons and sums their enrollment across semesters', () => {
   const note = coverageNote([
     entry('2018 Fall', 10, [
       { reason: 'no_grades', sections: 3, students: null },
-      { reason: 'small_group', sections: 1, students: null },
-      { reason: 'enrollment_mismatch', sections: 1, students: null },
+      { reason: 'enrollment_mismatch', sections: 1, students: 40 },
     ]),
     entry('2018 Spring', 8, [
       { reason: 'enrollment_mismatch', sections: 2, students: 65 },
@@ -49,15 +47,14 @@ it('lists several reasons and gives enrollment only where every entry reports it
     entry('2017 Fall', 4, [{ reason: 'missing_instructor', sections: 2, students: 30 }]),
   ])
   expect(note).toEqual({
-    text: '7 of 29 sections not shown:',
+    text: '6 of 28 sections not shown:',
     items: [
-      '1 section: fewer than five students, hidden for privacy',
       '3 sections (52 students): no instructor named',
-      '3 sections: grade totals that do not match enrollment',
+      '3 sections (105 students): grade totals that do not match enrollment',
     ],
     ungraded: '3 more sections list no grades.',
-    left: 7,
-    graded: 29,
+    left: 6,
+    graded: 28,
   })
 })
 
@@ -72,9 +69,8 @@ it('says when every section with grades is shown, or when none lists grades', ()
     coverageNote([entry('2025 Fall', 0, [{ reason: 'no_grades', sections: 4, students: null }])]),
   ).toEqual({ text: '', items: [], ungraded: '4 sections list no grades.', left: 0, graded: 0 })
   expect(
-    coverageNote([entry('2025 Fall', 0, [{ reason: 'small_group', sections: 1, students: null }])])
-      ?.text,
-  ).toBe('1 of 1 section not shown: fewer than five students, hidden for privacy.')
+    coverageNote([entry('2025 Fall', 0, [{ reason: 'blank_grade', sections: 1, students: 9 }])])?.text,
+  ).toBe('1 of 1 section (9 students) not shown: some grades left blank.')
   expect(coverageNote([])).toBeNull()
 })
 

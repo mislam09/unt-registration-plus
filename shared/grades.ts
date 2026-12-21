@@ -47,9 +47,15 @@ const meanings: Record<string, string> = { WA: 'administrative withdrawal', AU: 
 /** What UNT says a code outside its grading list means, without guessing for the others. */
 export const codeMeaning = (code: string) => meanings[code] ?? 'not defined in the release'
 
+/**
+ * Coverage counts leave out sections under five, and UNT's files hold none under five, apart from
+ * the 2017–18 file's sections of four (docs/data.md).
+ */
+export const underFive =
+  "Sections under five students are not shown or counted. UNT's releases omit them (in 2017–18, those under four)."
+
 const phrases: Record<ExclusionReason, string> = {
   no_grades: 'no grades listed',
-  small_group: 'fewer than five students, hidden for privacy',
   missing_instructor: 'no instructor named',
   ambiguous_instructor: 'different grades listed under each instructor',
   blank_grade: 'some grades left blank',
@@ -67,7 +73,7 @@ const counted = (n: number, noun: string) =>
  * with grades are not shown, `items` lists each reason when there is more than one, and
  * `ungraded` counts sections that list no grades, whose students are mostly graded in another
  * section. `left` of `graded` sections with grades are not shown. Enrollment is given only where
- * the API reports it, never for groups under five.
+ * every entry reports it.
  */
 export function coverageNote(entries: Coverage[]) {
   if (!entries.length) return null

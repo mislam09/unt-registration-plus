@@ -7,6 +7,7 @@ import {
   newestFirst,
   sameSeries,
   sourceLink,
+  underFive,
 } from '../../shared/grades'
 import type { Grades as GradeHistory } from '../../shared/model'
 
@@ -19,7 +20,8 @@ export type Message =
 /**
  * Grade shares in percent for one source and convention in the newest period, summed across
  * instructors. Codes outside UNT's grading list share the Other entry, which `others` explains.
- * `left` says how many sections with grades are not shown, and `coverage` says which and why.
+ * `left` says how many sections with grades are not shown, and the `coverage` paragraphs say
+ * which and why, and that sections under five are not counted.
  */
 export type Grades = {
   period: string
@@ -30,7 +32,7 @@ export type Grades = {
   shares: [string, number][]
   others: string
   left: string
-  coverage: string
+  coverage: string[]
 }
 
 export type Reply =
@@ -123,9 +125,12 @@ export function gradeDetails({ records, coverage }: GradeHistory): Grades | null
     left: note?.left
       ? `${note.left} of ${note.graded} section${note.graded === 1 ? '' : 's'} not shown`
       : '',
-    coverage: note
-      ? [note.text + reasons, note.ungraded].filter(Boolean).join(' ')
-      : `No count of left-out sections was recorded for ${newest.period}.`,
+    coverage: [
+      note
+        ? [note.text + reasons, note.ungraded].filter(Boolean).join(' ')
+        : `No count of left-out sections was recorded for ${newest.period}.`,
+      underFive,
+    ],
   }
 }
 

@@ -52,10 +52,12 @@ export type History = {
   counts: Record<string, number>
   sample: number
 }
-/** Why the grade import left a section out, in the order it checks. */
+/**
+ * Why the grade import left a section of five or more students out, in the order it checks.
+ * Sections under five are in no count.
+ */
 export type ExclusionReason =
   | 'no_grades'
-  | 'small_group'
   | 'missing_instructor'
   | 'ambiguous_instructor'
   | 'blank_grade'
@@ -65,7 +67,7 @@ export type ExclusionReason =
 export type Exclusion = {
   reason: ExclusionReason
   sections: number
-  /** Enrollment of those sections, or null where withheld: groups under five and sections without grades. */
+  /** Enrollment of those sections as released, or null for sections without grades. */
   students: number | null
 }
 /** For one course, semester and grade source, the sections shown and the sections left out. */
