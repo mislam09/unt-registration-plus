@@ -118,7 +118,8 @@ function Planner({
   const count = stale ? scheduled.length : codes.length
   const omitted = (plan?.omitted ?? []).filter((code) => stale || optional.includes(code))
   const unavailable = omitted.flatMap((code) => shown?.unavailable?.[code] ?? [])
-  const items = choices(scheduled, plan)
+  // The last schedules can still have a course that was removed since, which keeps its color there.
+  const items = choices(scheduled, plan, { ...shown?.colors, ...ws.colors })
   const days = classDays(items)
   const credits = creditTotal(summary.filter((c) => !omitted.includes(c.code)))
   const pending = (saved.loading || result.loading) && !shown
@@ -299,6 +300,7 @@ function Planner({
           local={local}
           term={term}
           codes={codes}
+          colors={ws.colors}
           room={courseLimit - ws.codes.length}
           saved={courses}
           savedState={{

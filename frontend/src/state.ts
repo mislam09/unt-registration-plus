@@ -7,16 +7,35 @@ export type Workspace = {
   codes: string[]
   /** Courses that schedules may leave out. */
   optional: string[]
+  /** The number of each course's color, from 0 to 9, which it keeps while others come and go. */
+  colors: Record<string, number>
   prefs: Preferences
   option: number
   sample: boolean
 }
 
+/** Keeps the colors that these courses have, and gives each other course the first free one. */
+function colored(codes: string[], kept: Record<string, number>) {
+  const colors: Record<string, number> = {}
+  const free = new Set(Array.from({ length: courseLimit }, (_, i) => i))
+  for (const [code, color] of Object.entries(kept))
+    if (codes.includes(code) && free.delete(color)) colors[code] = color
+  for (const code of codes) {
+    if (code in colors) continue
+    const [next] = free
+    free.delete(next)
+    colors[code] = next
+  }
+  return colors
+}
+
 export function initial(term: Term, example = true): Workspace {
   const sample = example && term.kind === 'synthetic'
+  const codes = sample ? ['CSCE 1030', 'MATH 1710', 'ENGL 1310', 'HIST 2610'] : []
   return {
-    codes: sample ? ['CSCE 1030', 'MATH 1710', 'ENGL 1310', 'HIST 2610'] : [],
+    codes,
     optional: [],
+    colors: colored(codes, {}),
     sample,
     option: 0,
     prefs: {
@@ -47,11 +66,12 @@ const blocks = (value: unknown): value is Block[] =>
 /**
  * Validates a stored workspace, so that a damaged one cannot stop the planner each time it opens.
  * Returns undefined for a missing or malformed one. Workspaces saved before courses could be optional
- * have no `optional` list, and a preference added since then takes its default.
+ * have no `optional` list, older ones have no `colors`, which then follow the order of the courses, and
+ * a preference added since then takes its default.
  */
 export function parseWorkspace(term: Term, stored: unknown): Workspace | undefined {
   const value = stored as Partial<Workspace> | null | undefined
-  const { codes, optional = [], option, prefs, sample } = value ?? {}
+  const { codes, optional = [], colors, option, prefs, sample } = value ?? {}
   if (
     !texts(codes) ||
     codes.length > courseLimit ||
@@ -70,6 +90,7 @@ export function parseWorkspace(term: Term, stored: unknown): Workspace | undefin
   return {
     codes,
     optional: codes.filter((code) => optional.includes(code)),
+    colors: colored(codes, colors ?? {}),
     option: option!,
     sample: sample === true,
     prefs: { ...defaults, ...Object.fromEntries(known) },
@@ -90,10 +111,12 @@ export function toggleCourse(ws: Workspace, c: Course): Workspace {
         excluded: ws.prefs.excluded.filter((x) => !ids.has(x)),
       }
     : ws.prefs
+  const codes = toggle(ws.codes, c.code)
   return {
     ...ws,
-    codes: toggle(ws.codes, c.code),
+    codes,
     optional: ws.optional.filter((code) => code !== c.code),
+    colors: colored(codes, ws.colors),
     option: 0,
     prefs,
     sample: false,
@@ -104,9 +127,10 @@ export function toggleCourse(ws: Workspace, c: Course): Workspace {
 export type Removal = { code: string; before: Workspace; after: Workspace }
 
 /**
- * Saves a removed course again with its place in the list, its optional mark and the pins and
- * exclusions the removal cleared. Nothing else changed since the removal restores the earlier
- * workspace whole. A course saved again since, or a full list, leaves the workspace as it is.
+ * Adds a removed course again with its place in the list, its optional mark, the pins and exclusions
+ * the removal cleared, and its color unless another course has that now. Nothing else changed since the
+ * removal restores the earlier workspace whole. A course added again since, or a full list, leaves the
+ * workspace as it is.
  */
 export function undoRemoval(ws: Workspace, { code, before, after }: Removal): Workspace {
   if (ws === after) return before
@@ -123,6 +147,7 @@ export function undoRemoval(ws: Workspace, { code, before, after }: Removal): Wo
     optional: codes.filter(
       (c) => ws.optional.includes(c) || (c === code && before.optional.includes(code)),
     ),
+    colors: colored(codes, { ...ws.colors, [code]: before.colors[code] }),
     prefs: { ...ws.prefs, pinned: restored('pinned'), excluded: restored('excluded') },
     option: 0,
     sample: false,
@@ -151,13 +176,15 @@ export function changeSection(
     )
   }
   prefs[action] = toggle(prefs[action], id)
-  const saved = ws.codes.includes(course.code)
-  // Pinning a section saves its course. Exclusions only apply to saved courses, because the
+  const added = ws.codes.includes(course.code)
+  // Pinning a section adds its course. Exclusions only apply to added courses, because the
   // scheduler rejects constraints on sections outside the request.
-  if (!saved && action === 'excluded') return ws
+  if (!added && action === 'excluded') return ws
+  const codes = added ? ws.codes : [...ws.codes, course.code]
   return {
     ...ws,
-    codes: saved ? ws.codes : [...ws.codes, course.code],
+    codes,
+    colors: colored(codes, ws.colors),
     prefs,
     option: 0,
     sample: false,
@@ -182,7 +209,8 @@ export function keepListed(ws: Workspace, listed: Course[], unread: string[] = [
     pinned: ws.prefs.pinned.filter((id) => held || numbers.has(id)),
     excluded: ws.prefs.excluded.filter((id) => held || numbers.has(id)),
   }
-  const next = { ...ws, codes, optional: ws.optional.filter((code) => codes.includes(code)), prefs }
+  const optional = ws.optional.filter((code) => codes.includes(code))
+  const next = { ...ws, codes, optional, colors: colored(codes, ws.colors), prefs }
   if (JSON.stringify(next) === JSON.stringify(ws)) return ws
   return { ...next, option: codes.length === ws.codes.length ? ws.option : 0 }
 }
@@ -191,7 +219,7 @@ export function keepListed(ws: Workspace, listed: Course[], unread: string[] = [
 export function addCourses(ws: Workspace, added: string[]): Workspace {
   const codes = [...new Set([...ws.codes, ...added])].slice(0, courseLimit)
   if (codes.length === ws.codes.length) return ws
-  return { ...ws, codes, option: 0, sample: false }
+  return { ...ws, codes, colors: colored(codes, ws.colors), option: 0, sample: false }
 }
 
 export type Reconciled = { ws: Workspace; missing: string[]; stale: number }
@@ -212,10 +240,12 @@ export function reconcile(ws: Workspace, offered: Course[]): Reconciled {
   const excluded = ws.prefs.excluded.filter((id) => ids.has(id))
   const stale = ws.prefs.pinned.length - pinned.length + ws.prefs.excluded.length - excluded.length
   if (!missing.length && !stale) return { ws, missing, stale }
+  const codes = ws.codes.filter((code) => present.has(code))
   return {
     ws: {
       ...ws,
-      codes: ws.codes.filter((code) => present.has(code)),
+      codes,
+      colors: colored(codes, ws.colors),
       optional: ws.optional.filter((code) => present.has(code)),
       prefs: { ...ws.prefs, pinned, excluded },
       option: 0,

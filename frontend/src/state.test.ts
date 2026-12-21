@@ -88,6 +88,39 @@ it('reads workspaces saved without optional courses and drops marks for other co
   expect(parseWorkspace(term, older)).toEqual(ws)
   expect(parseWorkspace(term, { ...ws, optional: ['GONE 9', 'MATH 1'] })?.optional).toEqual(['MATH 1'])
 })
+it('keeps the color of each course while others come and go', () => {
+  const named = (code: string) =>
+    ({
+      code,
+      sections: [{ classNumber: code, instructors: [] }],
+      options: [[code]],
+    }) as unknown as Course
+  const [a, b, c, d] = ['ART 1', 'BIOL 2', 'CSCE 3', 'DANC 4'].map(named)
+  const all = [a, b, c].reduce(toggleCourse, initial(term))
+  expect(all.colors).toEqual({ 'ART 1': 0, 'BIOL 2': 1, 'CSCE 3': 2 })
+  expect(parseWorkspace(term, structuredClone(all))).toEqual(all)
+  const fewer = toggleCourse(all, a)
+  expect(fewer.colors).toEqual({ 'BIOL 2': 1, 'CSCE 3': 2 })
+  expect(keepListed(all, [b, c]).colors).toEqual(fewer.colors)
+  expect(reconcile(all, [b, c]).ws.colors).toEqual(fewer.colors)
+  // The next course takes the free color, however it is added.
+  const next = { 'BIOL 2': 1, 'CSCE 3': 2, 'DANC 4': 0 }
+  expect(toggleCourse(fewer, d).colors).toEqual(next)
+  expect(addCourses(fewer, ['DANC 4']).colors).toEqual(next)
+  expect(changeSection(fewer, d, 'DANC 4', 'pinned').colors).toEqual(next)
+  // An undo brings the color back, unless another course has it by then.
+  const removal = { code: 'ART 1', before: all, after: fewer }
+  expect(undoRemoval(toggleOptional(fewer, 'BIOL 2'), removal).colors).toEqual(all.colors)
+  expect(undoRemoval(toggleCourse(fewer, d), removal).colors).toEqual({ ...next, 'ART 1': 3 })
+})
+it('gives plans stored without colors, or with damaged ones, the colors by position', () => {
+  const ws = toggleCourse(toggleCourse(initial(term), course), other)
+  const { colors, ...older } = ws
+  expect(colors).toEqual({ 'MATH 1': 0, 'HIST 2': 1 })
+  expect(parseWorkspace(term, older)).toEqual(ws)
+  for (const damaged of [null, 'red', { 'MATH 1': 12, 'GONE 9': 0 }, { 'MATH 1': 0, 'HIST 2': 0 }])
+    expect(parseWorkspace(term, { ...ws, colors: damaged })?.colors).toEqual(colors)
+})
 it('refuses a damaged plan and fills in a preference that is missing or damaged', () => {
   const ws = changeSection(initial(term), course, '1', 'pinned')
   expect(parseWorkspace(term, structuredClone(ws))).toEqual(ws)
@@ -128,8 +161,7 @@ const listed = (code: string, number: string, instructor: string) =>
 it('drops a course with its pins, marks and instructors once its listing is gone', () => {
   const both = [listed('MATH 1', '1', 'x'), listed('HIST 2', '9', 'y')]
   const ws = {
-    ...initial(term),
-    codes: ['MATH 1', 'HIST 2'],
+    ...addCourses(initial(term), ['MATH 1', 'HIST 2']),
     optional: ['HIST 2'],
     option: 3,
     prefs: { ...initial(term).prefs, pinned: ['1'], excluded: ['9'], preferredInstructors: ['x', 'y'] },
@@ -139,6 +171,7 @@ it('drops a course with its pins, marks and instructors once its listing is gone
     ...ws,
     codes: ['MATH 1'],
     optional: [],
+    colors: { 'MATH 1': 0 },
     option: 0,
     prefs: { ...ws.prefs, excluded: [], preferredInstructors: ['x'] },
   })
@@ -152,8 +185,7 @@ it('drops a course with its pins, marks and instructors once its listing is gone
 it('keeps a course whose listing is saved but cannot be read, with its pins', () => {
   const both = [listed('MATH 1', '1', 'x'), listed('HIST 2', '9', 'y')]
   const ws = {
-    ...initial(term),
-    codes: ['MATH 1', 'HIST 2'],
+    ...addCourses(initial(term), ['MATH 1', 'HIST 2']),
     optional: ['MATH 1'],
     option: 3,
     prefs: { ...initial(term).prefs, pinned: ['1'], excluded: ['9'], preferredInstructors: ['x', 'y'] },

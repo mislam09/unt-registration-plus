@@ -23,6 +23,7 @@ type PanelProps = {
   local?: Listings
   term: Term
   codes: string[]
+  colors: Record<string, number>
   /** How many more courses the schedule takes. */
   room: number
   saved: Course[]
@@ -157,6 +158,7 @@ export function Discovery({
   local,
   term,
   codes,
+  colors,
   room,
   saved,
   savedState,
@@ -297,7 +299,7 @@ export function Discovery({
           </div>
         )}
         {courses.map((c) => {
-          const index = codes.indexOf(c.code)
+          const added = codes.includes(c.code)
           const matching = c.matches.length
             ? c.sections.filter((s) => c.matches.includes(s.classNumber))
             : c.sections
@@ -305,13 +307,13 @@ export function Discovery({
           const age = local && savedDate(local.savedAt[c.code])
           return (
             <div
-              className={'course-row ' + (index >= 0 ? 'c' + index : '')}
+              className={'course-row' + (added ? ' c' + colors[c.code] : '')}
               data-course={c.code}
               key={c.code}
             >
               <button className="course-link" onClick={() => open(c)}>
                 <strong>
-                  {index >= 0 && <i />}
+                  {added && <i />}
                   {c.code}
                 </strong>
                 <span>{c.title}</span>
@@ -323,7 +325,7 @@ export function Discovery({
                 </small>
                 {age && <small className={age.old ? 'saved-date old' : 'saved-date'}>{age.text}</small>}
               </button>
-              {selected && index >= 0 && codes.length > 1 && (
+              {selected && added && codes.length > 1 && (
                 <label className="check optional">
                   <input
                     type="checkbox"
@@ -334,12 +336,12 @@ export function Discovery({
                 </label>
               )}
               <button
-                className={'add icon' + (index >= 0 ? ' included' : '')}
-                aria-label={(index >= 0 ? 'Remove ' : 'Add ') + c.code}
-                disabled={index < 0 && room <= 0}
+                className={'add icon' + (added ? ' included' : '')}
+                aria-label={(added ? 'Remove ' : 'Add ') + c.code}
+                disabled={!added && room <= 0}
                 onClick={() => toggle(c)}
               >
-                {index >= 0 ? <Check /> : <Plus />}
+                {added ? <Check /> : <Plus />}
               </button>
             </div>
           )

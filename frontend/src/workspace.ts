@@ -48,8 +48,10 @@ export function usePlannerWorkspace(term: Term, store: Store, local?: Listings) 
   const courses = codes.flatMap((code) => loaded.filter((c) => c.code === code))
   // Solve only once the saved courses are known to exist with their pinned sections.
   const consistent = !!local || (!!saved.data && reconcile(ws, saved.data).ws === ws)
-  // A previous schedule must use the same course sections and blocked times it was solved with.
-  const result = useResource<Results & { courses: Course[]; blocked: Block[] }>(
+  // A previous schedule must use the same course sections, blocked times and colors it was solved with.
+  const result = useResource<
+    Results & { courses: Course[]; blocked: Block[]; colors: Workspace['colors'] }
+  >(
     JSON.stringify([key, optional, prefs]),
     async (signal) => {
       const schedules = !codes.length
@@ -57,7 +59,12 @@ export function usePlannerWorkspace(term: Term, store: Store, local?: Listings) 
         : local
           ? await preview(selectedLocal, prefs, signal, optional)
           : await api.solve(term.id, codes, optional, prefs, signal)
-      return { ...schedules, courses: local ? selectedLocal : courses, blocked: prefs.blocked }
+      return {
+        ...schedules,
+        courses: local ? selectedLocal : courses,
+        blocked: prefs.blocked,
+        colors: ws.colors,
+      }
     },
     80,
     consistent || !codes.length,
