@@ -7,7 +7,7 @@ import { detailFrames, noFacts, readFacts, readOptions, searchRows, withFacts } 
 import type { Facts } from './parser'
 import type { Capture } from '../../shared/public'
 import { creditText } from '../../shared/credits'
-import { periodLabel } from '../../shared/grades'
+import { periodLabel, underFive } from '../../shared/grades'
 
 // Unselectable text keeps a page script from reading the panel through a text selection, which
 // window.find and Selection.modify can otherwise extend into a closed shadow root. window.find still
@@ -191,7 +191,12 @@ function Enrichment({
               ))}
             </>
           ) : (
-            details && <p>No verified grade history for {code}.</p>
+            details && (
+              <>
+                <p>No verified grade history for {code}.</p>
+                <p>{underFive}</p>
+              </>
+            )
           )}
           {details?.saved !== undefined && (
             <p

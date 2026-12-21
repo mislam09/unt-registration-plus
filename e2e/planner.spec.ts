@@ -1166,6 +1166,21 @@ test('grade history explains a course whose every section was left out', async (
   await audit(page)
 })
 
+test('grade history with nothing recorded still says sections under five are not counted', async ({
+  page,
+}) => {
+  await page.route('**/api/v1/grades?*', (route) =>
+    route.fulfill({ json: { records: [], coverage: [] } }),
+  )
+  await courseRow(page, 'CSCE 1030', 'Computer Science I').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Grade history' }).click()
+  await expect(dialog.locator('.dialog-body > p')).toHaveText([
+    'No verified historical grades are available for CSCE 1030.',
+    underFive,
+  ])
+})
+
 test('closing the drawer after pinning from the calendar keeps keyboard focus', async ({ page }) => {
   const event = page.getByRole('button', { name: /^HIST 2610 · Lecture/ }).first()
   const before = await event.getAttribute('title')

@@ -256,7 +256,12 @@ function Grades({ code, history, focus }: { code: string; history: Records; focu
   if (!history.data) return <p role="status">Loading grade history…</p>
   const { records, coverage } = history.data
   if (!records.length && !coverage.length)
-    return <p>No verified historical grades are available for {code}.</p>
+    return (
+      <>
+        <p>No verified historical grades are available for {code}.</p>
+        <p>{underFive}</p>
+      </>
+    )
   return <Distribution key={focus?.join('\n')} records={records} coverage={coverage} focus={focus} />
 }
 

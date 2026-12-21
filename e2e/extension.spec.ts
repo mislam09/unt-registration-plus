@@ -349,6 +349,20 @@ test('notes other codes and the sections the grade summary leaves out', async ()
   await expect(page.locator('a[id^=PTS_LIST_TITLE]')).toHaveText('CSCE 1030')
 })
 
+test('says that sections under five are not counted when no grade history is verified', async () => {
+  await context.route('**/api/v1/grades*', (route) =>
+    route.fulfill({ json: { records: [], coverage: [] } }),
+  )
+  await fixture(search, 'search')
+  const ui = injected(page)
+  await ui.click('Grade history for CSCE 1030')
+  await expect.poll(ui.status).toBe('No verified grade history.')
+  expect((await ui.read('.details p')).map((p) => [p.text, p.visible])).toEqual([
+    ['No verified grade history for CSCE 1030.', true],
+    [underFive, true],
+  ])
+})
+
 test('notes a newer semester that shows no grades beside an older distribution', async () => {
   // Synthetic grades for Fall 2024, and coverage for a Fall 2025 whose only section was left out.
   const series = { source: 'Synthetic release', url: '', convention: 'Synthetic codes' }
