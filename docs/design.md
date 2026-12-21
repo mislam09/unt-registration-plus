@@ -48,8 +48,8 @@ semester, and say what each view leaves out. [data.md](data.md) describes the ex
 and instructor labels.
 
 **API.** The service only reads the database. Course searches, offering loads and grade
-history run in read-only transactions, so a grade response never pairs the records of one
-import with the coverage of another. Invalid parameters return
+history run in read-only repeatable-read transactions, so a grade response never pairs the
+records of one import with the coverage of another. Invalid parameters return
 `application/problem+json`, and an unreachable database returns 503. The two schedule
 endpoints share one solver.
 `/schedules/generate` loads the requested offerings from the database.
