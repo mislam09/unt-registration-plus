@@ -255,22 +255,27 @@ it('names every saved listing it cannot read and ignores other stored values', (
   expect(unreadable(all)).toEqual([
     { key, label: 'MATH 1710 (Spring 2027)' },
     { key: 'listing:public-2026-Fall:CSCE 1040', label: 'CSCE 1040 (Fall 2026)' },
-    { key: 'listing:damaged', label: 'a course' },
+    { key: 'listing:damaged', label: null },
   ])
 })
 it('says in one message which saved options to save again', () => {
-  const items = ['MATH 1710 (Spring 2027)', 'CSCE 1040 (Fall 2026)', 'a course'].map((label) => ({
-    key: label,
-    label,
-  }))
-  expect(unreadableMessage([])).toBe('')
-  expect(unreadableMessage(items.slice(0, 1))).toBe(
-    'This version cannot read the saved options for MATH 1710 (Spring 2027). Save them again from myUNT.',
-  )
-  expect(unreadableMessage(items)).toBe(
-    'This version cannot read the saved options for MATH 1710 (Spring 2027), CSCE 1040 (Fall 2026) ' +
-      'and a course. Save them again from myUNT.',
-  )
+  const message = (...labels: (string | null)[]) =>
+    unreadableMessage(labels.map((label, i) => ({ key: 'listing:' + i, label })))
+  const math = 'MATH 1710 (Spring 2027)'
+  const csce = 'CSCE 1040 (Fall 2026)'
+  expect(message()).toBe('')
+  for (const [labels, named] of [
+    [[math], math],
+    [[math, csce], math + ' and ' + csce],
+    // Keys of another form name no course, so those are counted once, after the names.
+    [[null, math], math + ' and 1 other course'],
+    [[null, math, null, csce, null], math + ', ' + csce + ' and 3 other courses'],
+    [[null], '1 course'],
+    [[null, null, null], '3 courses'],
+  ] as const)
+    expect(message(...labels)).toBe(
+      `This version cannot read the saved options for ${named}. Save them again from myUNT.`,
+    )
 })
 it('reads saved listings only in the extension', async () => {
   document.body.innerHTML = grid
@@ -282,7 +287,7 @@ it('reads saved listings only in the extension', async () => {
   expect(get).not.toHaveBeenCalled()
   vi.stubGlobal('location', { protocol: 'chrome-extension:' })
   expect(await captures()).toEqual([capture])
-  expect(await unreadableCaptures()).toEqual([{ key: 'listing:damaged', label: 'a course' }])
+  expect(await unreadableCaptures()).toEqual([{ key: 'listing:damaged', label: null }])
 })
 it('accepts meeting dates only as an ordered pair of real dates that include the weekday', () => {
   document.body.innerHTML = grid
