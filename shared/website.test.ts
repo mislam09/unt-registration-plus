@@ -1,0 +1,101 @@
+// @vitest-environment jsdom
+import { readdirSync, readFileSync } from 'node:fs'
+import { expect, it } from 'vitest'
+import { notice } from './consent'
+import { contact, issues, pages, repository } from './site'
+
+const read = (path: string) => readFileSync(path, 'utf8')
+const files = readdirSync('site/pages')
+const html = (name: string) => read('site/pages/' + name + '.html')
+const parse = (name: string) => new DOMParser().parseFromString(html(name), 'text/html')
+const plain = (element: Element | null) => element!.textContent!.replace(/\s+/g, ' ').trim()
+
+it('says everything in the privacy policy that the data notice says', () => {
+  const policy = plain(parse('privacy').querySelector('main'))
+  for (const point of notice.points)
+    for (const sentence of point.text.split(/(?<=\.) /))
+      // Deleting has its own section, which names the same two ways.
+      if (!sentence.startsWith('Remove a saved course')) expect(policy).toContain(sentence)
+  expect(policy).toContain('select Remove beside it in the extension’s popup')
+  expect(policy).toContain('remove the extension from Chrome')
+})
+
+it('dates the privacy policy', () => {
+  const time = parse('privacy').querySelector('.lead time')
+  const date = new Date(time?.getAttribute('datetime') + 'T12:00:00Z')
+  expect(
+    date.getTime(),
+    'set the day the policy takes effect in site/pages/privacy.html',
+  ).toBeGreaterThan(0)
+  const shown = date.toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' })
+  expect(plain(time)).toBe(shown)
+})
+
+it('names the operator, the host and the store rules in the privacy policy', () => {
+  const page = parse('privacy')
+  const policy = plain(page.querySelector('main'))
+  expect(policy).toContain('Mohammad Islam makes and operates them')
+  expect(policy).toContain(contact)
+  expect(policy).toContain('Amazon Web Services hosts the server')
+  expect(policy).toContain('until newer ones replace them or the server restarts')
+  expect(policy).toContain('Chrome Web Store User Data Policy, including the Limited Use requirements')
+  expect(policy).toContain('never sold')
+  expect(policy).toContain('not directed to children')
+})
+
+it('credits the grade records and the building data where the grade credit links', () => {
+  const page = parse('legal')
+  const [path, id] = pages.gradeData.split('#')
+  expect(path).toBe('/legal')
+  const credits = page.getElementById(id)!.nextElementSibling!.nextElementSibling!
+  expect(plain(credits).match(/University of North Texas/g)).toHaveLength(2)
+  expect([...credits.querySelectorAll('a')].map((a) => a.href)).toEqual([
+    'https://foia.grades.llc/schools/unt/requests/2e79c251',
+    'https://github.com/jeffw16/unt-grade-distributions',
+  ])
+  expect(plain(credits)).toContain('Grades LLC')
+  expect(plain(page.querySelector('main'))).toContain(
+    'Data from the University of North Texas was used in the preparation of this product.',
+  )
+  const [copyright] = /(?<=Copyright \(c\) ).*/.exec(read('LICENSE'))!
+  expect(plain(page.querySelector('main'))).toContain('copyright © ' + copyright)
+})
+
+it.each(files)('%s has the shared frame and loads nothing but this website’s files', (file) => {
+  const name = file.replace('.html', '')
+  const page = parse(name)
+  expect(page.querySelectorAll('h1')).toHaveLength(1)
+  expect(page.documentElement.lang).toBe('en')
+  // The policy sent with every page blocks scripts and styles written into it.
+  expect(page.querySelectorAll('script, style, [style], iframe, form')).toHaveLength(0)
+  const loaded = [...page.querySelectorAll('[src], link:not([rel=canonical])')]
+  for (const element of loaded)
+    expect(element.getAttribute('src') ?? element.getAttribute('href')).toMatch(/^\/[^/]/)
+  const home = parse('index')
+  for (const selector of ['body > header', 'body > footer']) {
+    page.querySelector(selector)!.querySelector('[aria-current]')?.removeAttribute('aria-current')
+    expect(plain(page.querySelector(selector))).toBe(plain(home.querySelector(selector)))
+    expect(page.querySelector(selector)!.isEqualNode(home.querySelector(selector))).toBe(true)
+  }
+  const [, brand] = /--brand: (#[0-9a-f]{6});/.exec(read('shared/colors.css'))!
+  expect(page.querySelector('meta[name=theme-color]')!.getAttribute('content')).toBe(brand)
+  // Error pages have no address of their own to name.
+  const address = page.querySelector('link[rel=canonical]')?.getAttribute('href')
+  if (/^\d/.test(name)) expect(address).toBeUndefined()
+  else expect(address).toBe('{{site}}/' + (name === 'index' ? '' : name))
+  for (const { href } of page.querySelectorAll<HTMLAnchorElement>(
+    'a[href*="mislam09"], a[href^="mailto:"]',
+  ))
+    expect([repository, issues, repository + '/blob/main/LICENSE', 'mailto:' + contact]).toContain(href)
+})
+
+it('gives each image its real size, so the page does not move while it loads', () => {
+  const images = [...parse('index').querySelectorAll('figure img')]
+  expect(images).toHaveLength(2)
+  for (const image of images) {
+    const png = readFileSync('docs' + image.getAttribute('src'))
+    expect(image.getAttribute('width')).toBe(String(png.readUInt32BE(16)))
+    expect(image.getAttribute('height')).toBe(String(png.readUInt32BE(20)))
+    expect(image.getAttribute('alt')).not.toBe('')
+  }
+})
