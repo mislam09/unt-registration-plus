@@ -204,10 +204,15 @@ export function Registration({
         )}
       </div>
       <div className="dialog-actions">
-        <button onClick={close}>Done</button>
-        <a className="primary" href="https://my.unt.edu/" target="_blank" rel="noreferrer">
-          Open myUNT <ExternalLink />
-        </a>
+        {/* Demo class numbers have nothing to register in myUNT, so it is not offered. */}
+        <button className={synthetic ? 'primary' : undefined} onClick={close}>
+          Done
+        </button>
+        {!synthetic && (
+          <a className="primary" href="https://my.unt.edu/" target="_blank" rel="noreferrer">
+            Open myUNT <ExternalLink />
+          </a>
+        )}
       </div>
     </Modal>
   )

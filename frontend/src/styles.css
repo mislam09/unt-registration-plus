@@ -1010,6 +1010,10 @@ dialog form {
   border-bottom: none;
   padding: 14px 22px;
 }
+/* A lone action closes the dialog from where the primary action usually sits. */
+.dialog-actions > :only-child {
+  margin-left: auto;
+}
 .dialog-body {
   padding: 22px 24px;
   overflow: auto;

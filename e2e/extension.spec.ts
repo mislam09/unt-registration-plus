@@ -834,6 +834,10 @@ test('offers a calendar export for each schedule whose meetings all have dates',
   await expect(dialog.getByRole('button', { name: 'Calendar' })).toBeVisible()
   await expect(dialog.getByText(/^Calendar exports repeat timed meetings weekly/)).toBeVisible()
   await expect(undated).toHaveCount(0)
+  await expect(dialog.getByRole('link', { name: 'Open myUNT' })).toHaveAttribute(
+    'href',
+    'https://my.unt.edu/',
+  )
   await dialog.getByRole('button', { name: 'Done' }).click()
 
   await planner.getByRole('button', { name: /^CSCE 1040 COMPUTER SCIENCE I / }).click()

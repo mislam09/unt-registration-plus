@@ -47,6 +47,8 @@ test('search, inspect, pin, save, compare and persist a new plan', async ({ page
   await page.getByRole('button', { name: 'Registration list' }).click()
   await expect(dialog.getByText('#11001')).toBeVisible()
   await expect(dialog.getByText(/fictional/)).toBeVisible()
+  // Demo class numbers cannot be used in myUNT, so the dialog does not send students there.
+  await expect(dialog.getByRole('link', { name: 'Open myUNT' })).toHaveCount(0)
   const download = page.waitForEvent('download')
   await dialog.getByRole('button', { name: 'Calendar' }).click()
   expect((await download).suggestedFilename()).toBe('schedule.ics')
