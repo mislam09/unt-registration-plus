@@ -1,7 +1,7 @@
 {
   "name": "unt-course-planner",
   "version": "1.0.0",
-  "description": "UNT Registration Plus, an independent course planner and Chrome extension for University of North Texas students",
+  "description": "UNT Registration Plus, a course planner and Chrome extension for University of North Texas students",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -11,6 +11,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node extension/build.mjs",
+    "release": "tsc --noEmit && node extension/release.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "icons": "node extension/icons.mjs",

@@ -193,23 +193,27 @@ export function listings(all: Stored): Capture[] {
 /** A saved listing that cannot be read. Removing `key` from storage removes it. */
 export type Unreadable = { key: string; label: string }
 
+const unnamed = 'Unnamed course'
+
 /**
  * Saved listings that this release cannot read, such as those of a later release after a rollback.
- * Their contents are unknown, so each is named by its key.
+ * Their contents are unknown, so each is labeled from its key. A key of another form names no course.
  */
 export function unreadable(all: Stored): Unreadable[] {
   return Object.entries(all).flatMap(([key, entry]) => {
     if (!key.startsWith('listing:') || readable(key, entry)) return []
     const [, year, season, code] = /^listing:public-(\d{4})-([A-Za-z]+):(.+)$/.exec(key) ?? []
     const known = coursePattern.test(code) && termPattern.test(year + ' ' + season)
-    return [{ key, label: known ? `${code} (${season} ${year})` : 'a course' }]
+    return [{ key, label: known ? `${code} (${season} ${year})` : unnamed }]
   })
 }
 
 /** What to tell the student about listings that cannot be read, or '' when there are none. */
 export function unreadableMessage(items: Unreadable[]) {
   if (!items.length) return ''
-  const labels = items.map((item) => item.label)
+  const labels = items.map((item) => item.label).filter((label) => label !== unnamed)
+  const rest = items.length - labels.length
+  if (rest) labels.push(rest + (labels.length ? ' other' : '') + (rest === 1 ? ' course' : ' courses'))
   const last = labels.pop()
   const named = labels.length ? labels.join(', ') + ' and ' + last : last
   return `This version cannot read the saved options for ${named}. Save them again from myUNT.`
