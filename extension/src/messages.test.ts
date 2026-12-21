@@ -34,6 +34,7 @@ it('rejects unexpected commands and invalid identifiers', () => {
   expect(validMessage({ type: 'saved', term: '2027 Spring', code: 'CSCE 1030' })).toBe(true)
   expect(validMessage({ type: 'saved', code: 'CSCE 1030' })).toBe(false)
   expect(validMessage({ type: 'saved', term: '2027 Spring', code: 'listing:x' })).toBe(false)
+  expect(validMessage({ type: 'consent' })).toBe(true)
 })
 
 describe('saved listings', () => {

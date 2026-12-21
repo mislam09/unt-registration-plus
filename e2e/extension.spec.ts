@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import type { BrowserContext, CDPSession, Page } from '@playwright/test'
 import packageJson from '../package.json' with { type: 'json' }
 import type { Capture } from '../shared/public'
+import { noticeKey, noticeVersion } from '../shared/consent'
 
 const extension = resolve('dist/extension')
 const directory = 'https://my.unt.edu/psc/ps_4/EMPLOYEE/SA/c/'
@@ -15,13 +16,23 @@ const underFive =
 let context: BrowserContext
 let page: Page
 
-async function launch(options: { locale?: string; timezoneId?: string } = {}) {
+/** Records the agreement to the data notice as the extension's own pages do. */
+async function agree() {
+  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))
+  await worker.evaluate((entry) => chrome.storage.local.set(entry), {
+    [noticeKey]: { version: noticeVersion },
+  })
+}
+
+/** Starts a fresh profile with the extension, by default after the student agreed to its notice. */
+async function launch(options: { locale?: string; timezoneId?: string } = {}, agreed = true) {
   context = await chromium.launchPersistentContext('', {
     channel: 'chromium',
     headless: true,
     ...options,
     args: ['--disable-extensions-except=' + extension, '--load-extension=' + extension],
   })
+  if (agreed) await agree()
   page = await context.newPage()
   page.setDefaultTimeout(8000)
 }
@@ -49,8 +60,12 @@ async function popup() {
   return view
 }
 
+/** The saved listings, without the student's answer to the data notice. */
 const stored = (view: Page) =>
-  view.evaluate(() => chrome.storage.local.get(null)) as Promise<Record<string, Capture>>
+  view.evaluate(async (key) => {
+    const { [key]: _, ...listings } = await chrome.storage.local.get(null)
+    return listings
+  }, noticeKey) as Promise<Record<string, Capture>>
 
 /** Today's date as the panel writes a snapshot date. */
 const today = (target: Page) =>
@@ -193,6 +208,35 @@ function injected(target: Page) {
       each('function () { for (const b of this.querySelectorAll("button")) b.click(); return [] }'),
   }
 }
+
+const hosts = (target: Page) =>
+  target.evaluate(() =>
+    [...document.querySelectorAll('*')]
+      .map((e) => e.localName)
+      .filter((name) => name.startsWith('unt-planner')),
+  )
+
+test('stays off until the student agrees to the data notice', async () => {
+  await context.close()
+  await launch({}, false)
+  const sent: string[] = []
+  context.on('request', (request) => {
+    if (request.url().includes('/api/v1/')) sent.push(request.url())
+  })
+  await fixture(search, 'search')
+  const other = await context.newPage()
+  await fixture(detail, 'class-options', undefined, other)
+  // Long enough for a panel to appear, as the same page shows below.
+  await page.waitForTimeout(1000)
+  expect([await hosts(page), await hosts(other)]).toEqual([[], []])
+  expect(sent).toEqual([])
+
+  await agree()
+  for (const target of [page, other])
+    await target.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect.poll(() => injected(page).count('Grade history for CSCE 1030')).toBe(1)
+  await expect.poll(() => injected(other).count('Save 3 options')).toBe(1)
+})
 
 test('injects once through PeopleSoft re-renders without changing the native listing', async () => {
   await fixture(search, 'search')
@@ -1046,12 +1090,6 @@ test('schedules first- and second-half sections at the same time through preview
 })
 
 test('never injects outside the supported page paths', async () => {
-  const hosts = (target: Page) =>
-    target.evaluate(() =>
-      [...document.querySelectorAll('*')]
-        .map((e) => e.localName)
-        .filter((n) => n.startsWith('unt-planner')),
-    )
   await fixture(directory + 'UNSUPPORTED.GBL', 'class-options')
   await expect(page.locator('tr')).toHaveCount(3)
   // The same page at a supported path, loaded afterwards in another tab, gets its panel. The

@@ -12,11 +12,16 @@ import {
 } from '../../shared/grades'
 import type { Coverage, Grades as GradeHistory } from '../../shared/model'
 
-export type Message =
+export type Command =
   | { type: 'history'; code: string }
   | { type: 'saved'; term: string; code: string }
   | { type: 'save'; capture: Capture }
   | { type: 'open'; term?: string; code?: string }
+
+/** `consent` asks whether the student agreed to the data notice. The answer is a `Consent`. */
+export type Message = { type: 'consent' } | Command
+
+export type Consent = { agreed: boolean }
 
 /**
  * Grade shares in percent for one source and convention in the newest period, summed across
@@ -63,6 +68,8 @@ export function validMessage(value: unknown): value is Message {
   if (!value || typeof value !== 'object' || !('type' in value)) return false
   const m = value as Message
   switch (m.type) {
+    case 'consent':
+      return true
     case 'history':
       return typeof m.code === 'string' && coursePattern.test(m.code)
     case 'saved':
@@ -198,7 +205,17 @@ export function gradeSummary(grades?: Grades | null) {
   return `${periodLabel(grades.period)} · ${shown}${left}${newer} · ${grades.source}`
 }
 
-export async function send(message: Message): Promise<Reply> {
+/** Whether the student agreed to the data notice, or undefined when the worker cannot be reached. */
+export async function consented(): Promise<boolean | undefined> {
+  try {
+    const reply: Consent = await chrome.runtime.sendMessage({ type: 'consent' } satisfies Message)
+    return reply.agreed
+  } catch {
+    return undefined
+  }
+}
+
+export async function send(message: Command): Promise<Reply> {
   try {
     return await chrome.runtime.sendMessage(message)
   } catch {

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
-import { gradeSummary, send, supported } from './messages'
+import { consented, gradeSummary, send, supported } from './messages'
 import type { Grades } from './messages'
 import { detailFrames, noFacts, readFacts, readOptions, searchRows, withFacts } from './parser'
 import type { Facts } from './parser'
@@ -301,20 +301,55 @@ function refresh() {
   }
 }
 
+// Until the student agrees to the data notice, nothing here observes, reads or changes the page.
+let on = false
 let timer = 0
 function schedule() {
-  if (timer) return
+  if (!on || timer) return
   timer = window.setTimeout(() => {
     timer = 0
     refresh()
   }, 100)
 }
 const observer = new MutationObserver(schedule)
+
 function start() {
+  on = true
   observer.observe(document.body, changes)
   schedule()
 }
-window.addEventListener('pageshow', start)
+
+function pause() {
+  on = false
+  observer.disconnect()
+  detailObserver.disconnect()
+  viewed = undefined
+  clearTimeout(timer)
+  timer = 0
+}
+
+/** Asks the worker, because this script cannot read the student's answer from storage itself. */
+async function check() {
+  const agreed = await consented()
+  if (agreed && !on) start()
+  if (agreed !== false) return
+  pause()
+  for (const { host, root } of mounts.values()) {
+    root.unmount()
+    host.remove()
+  }
+  mounts.clear()
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') void check()
+})
+// The page stays visible under the extension's popup, where the student can agree, and gets the
+// focus back when it closes.
+window.addEventListener('focus', () => {
+  if (!on) void check()
+})
+window.addEventListener('pageshow', check)
 document.addEventListener(
   'load',
   (event) => {
@@ -324,11 +359,5 @@ document.addEventListener(
   true,
 )
 window.addEventListener('popstate', schedule)
-window.addEventListener('pagehide', () => {
-  observer.disconnect()
-  detailObserver.disconnect()
-  viewed = undefined
-  clearTimeout(timer)
-  timer = 0
-})
-start()
+window.addEventListener('pagehide', pause)
+void check()
