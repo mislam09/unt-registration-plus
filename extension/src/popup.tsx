@@ -6,14 +6,14 @@ import type { Capture, Unreadable } from '../../shared/public'
 import { ClassSearch, Heading, Notice, Steps, Title, useConsent, useFocusNext } from './first-use'
 import { send } from './messages'
 
-/** A saved course. One that cannot be read has no `onOpen`. */
-function Course(props: { name: string; onOpen?: () => void; onRemove: () => void }) {
-  const { name, onOpen, onRemove } = props
+/** A saved course, in full and by its code. One that cannot be read has no `onOpen`. */
+function Course(props: { name: string; code: string; onOpen?: () => void; onRemove: () => void }) {
+  const { name, code, onOpen, onRemove } = props
   useFocusNext()
   return (
     <div className="course">
       {onOpen ? <button onClick={onOpen}>{name}</button> : <span>{name}</span>}
-      <button aria-label={'Remove ' + name} onClick={onRemove}>
+      <button aria-label={'Remove ' + code} onClick={onRemove}>
         Remove
       </button>
     </div>
@@ -57,7 +57,7 @@ function Popup() {
         <>
           <p>{unreadableMessage(saved.unread)}</p>
           {saved.unread.map(({ key, label }) => (
-            <Course key={key} name={label} onRemove={() => remove(key)} />
+            <Course key={key} name={label} code={label} onRemove={() => remove(key)} />
           ))}
         </>
       )}
@@ -76,6 +76,7 @@ function Popup() {
             <Course
               key={storageKey(item)}
               name={item.course.code + ' · ' + periodLabel(item.term)}
+              code={item.course.code}
               onOpen={() => open(item)}
               onRemove={() => remove(storageKey(item))}
             />

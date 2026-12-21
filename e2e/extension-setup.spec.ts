@@ -205,8 +205,7 @@ test('the popup goes from the notice to the steps to saved courses', async () =>
   await seed(view)
   await seed(view, 'SAMP 2000')
   await view.reload()
-  const course = (code: string) =>
-    view.getByRole('button', { name: code + ' · Spring 2027', exact: true })
+  const course = (code: string) => view.getByRole('button', { name: code + ' · Spring 2027' })
   await expect(course('SAMP 1000')).toBeVisible()
   await expect(course('SAMP 2000')).toBeVisible()
   await expect(view.getByRole('button', { name: 'Open planner', exact: true })).toBeVisible()
@@ -243,7 +242,7 @@ test('the popup names saved options that it cannot read and can remove them', as
   await seed(view)
   await view.reload()
   await expect(message).toBeVisible()
-  await expect(view.getByRole('button', { name: 'SAMP 1000 · Spring 2027', exact: true })).toBeVisible()
+  await expect(view.getByRole('button', { name: 'SAMP 1000 · Spring 2027' })).toBeVisible()
   await view.getByRole('button', { name: 'Remove SAMP 3000 (Spring 2027)' }).click()
   await expect(message).toHaveCount(0)
   await expect(view.getByRole('heading', { name: 'Saved from myUNT' })).toBeFocused()
