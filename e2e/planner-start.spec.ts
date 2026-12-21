@@ -547,6 +547,15 @@ test.describe('in the extension', () => {
 
 test.describe('on the website', () => {
   const banner = (page: Page) => page.getByRole('complementary', { name: 'Demo' })
+  /** The banner's words at the top of the open dialog, and whether they are on screen above its title. */
+  const demoLine = (page: Page) =>
+    page.locator('dialog[open]').evaluate((dialog) => {
+      const line = getComputedStyle(dialog.querySelector('.dialog-shell')!, '::before')
+      const top = dialog.getBoundingClientRect().top
+      const title = dialog.querySelector('.dialog-head')!.getBoundingClientRect().top
+      return { words: line.content, shown: top >= 0 && title - top >= 20 && line.display === 'block' }
+    })
+  const repeated = { words: '"Demo with fictional classes"', shown: true }
 
   test('opens the demo alone, with a banner in every view and width', async ({ page }) => {
     // The service may hold a real catalog as well, which the demo page leaves out.
@@ -573,6 +582,31 @@ test.describe('on the website', () => {
       expect(height, String(width)).toBeLessThanOrEqual(36)
       expect(await fits(page), String(width)).toBe(true)
       await audit(page)
+    }
+    // Course details cover the banner, as other dialogs can on a small screen, so they repeat it.
+    for (const [width, height] of [
+      [320, 568],
+      [360, 740],
+      [700, 800],
+      [900, 600],
+      [1024, 800],
+    ]) {
+      const size = width + '×' + height
+      await page.setViewportSize({ width, height })
+      if (width <= 900) await page.getByRole('button', { name: /^Courses/ }).click()
+      await page.locator('.course-link').first().click()
+      expect(await demoLine(page), size).toEqual(repeated)
+      expect(await fits(page), size).toBe(true)
+      await audit(page)
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'Registration list' }).click()
+      if (width <= 620 || height <= 620) expect(await demoLine(page), size).toEqual(repeated)
+      else {
+        const [above, below] = [banner(page), page.getByRole('dialog')].map((e) => e.boundingBox())
+        const { y, height } = (await above)!
+        expect((await below)!.y, size).toBeGreaterThanOrEqual(y + height)
+      }
+      await page.keyboard.press('Escape')
     }
   })
 
