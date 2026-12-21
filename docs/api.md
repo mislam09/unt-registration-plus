@@ -224,8 +224,8 @@ prove infeasibility. If the limit passes while an empty result is being explaine
 result is truncated and has no reasons. When the shorter limit of a busy server, described
 below, stopped the search, the response also has `"busy": true`, and trying again shortly
 may give the full ranking. Otherwise it has no `busy` field. At most 480 eligible options
-are accepted. Leaving out an optional course does not count as one. Missing offerings return
-422.
+are accepted. Leaving out an optional course does not count as one. Missing offerings
+return 422.
 
 Each client address may send a burst of 60 scheduling requests, then one per 250 ms. The
 time its searches run is added up, and a request uses one of these, plus one more each time
@@ -313,10 +313,10 @@ must include a day that falls on the entry's `day`. Ranking periods then span fr
 smallest `from` to the largest `to` in the request, or seven days from the smallest `from`
 if that is shorter, entries without offsets run through that whole span, and a request
 without offsets is scored by week. Counting a slot's times once for each option that lists
-it, a request may hold at most 2,400 meeting blocks. Requests outside these limits return
-400. Use the reserved preference label `preferred` to score matching slots. Responses label
-the groups C0, C1 and so on in request order, and the browser maps these labels and the
-numeric slot IDs back to the local course records. A group with `optional` set to `true`
+it, a request may hold at most 2,400 meeting blocks. Requests outside these limits
+return 400. Use the reserved preference label `preferred` to score matching slots. Responses
+label the groups C0, C1 and so on in request order, and the browser maps these labels and
+the numeric slot IDs back to the local course records. A group with `optional` set to `true`
 works like an optional course: plans may leave it out and then list its label in `omitted`,
 and `unavailable` uses its label as the key and in the reason. The service does not
 persist previews. Conflicts, ranking periods, reasons, truncation and request limits work

@@ -47,10 +47,10 @@ whose overlap can miss a meeting's weekday. Some sections change pattern at mid-
 repeat another section's times with other dates. Terms of 105–118 days start on any
 weekday, and every third input takes its span from the dated meetings, as previews do. The
 inputs rotate through all penalties with preferred instructors, the planner profile, campus
-changes and long days in an open window, and random preferences, with limits of 1, 5 and
-20. The test requires that some plans hold meetings whose times overlap on the same weekday
-but never on the same date, and that dates change some rankings. These inputs add no CSV
-rows, so the tables below cover whole-term meetings only.
+changes and long days in an open window, and random preferences, with limits of 1, 5
+and 20. The test requires that some plans hold meetings whose times overlap on the same
+weekday but never on the same date, and that dates change some rankings. These inputs add no
+CSV rows, so the tables below cover whole-term meetings only.
 
 The optimized solver merges sections with identical meeting times, dates and instructor
 match into one branch, indexes conflicts and checks that every later course keeps a
