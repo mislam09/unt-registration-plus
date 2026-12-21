@@ -109,6 +109,17 @@ test('blocked time disqualifies the pinned sample lecture', async ({ page }) => 
   await expect(page.getByText('No compatible schedule')).toBeVisible()
   await expect(page.getByText(/CSCE 1030 has no eligible option/)).toBeVisible()
 })
+test('a failed preference update keeps the blocks from the last schedule', async ({ page }) => {
+  await expect(page.locator('.event')).toHaveCount(11)
+  await page.route('**/api/v1/schedules/generate', (route) => route.abort(), { times: 1 })
+  await page.getByRole('button', { name: 'Preferences' }).click()
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await page.getByRole('button', { name: 'Apply preferences' }).click()
+  await expect(page.locator('.plan-view')).toHaveClass(/stale/)
+  await expect(page.locator('.busy')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.locator('.busy')).toHaveAttribute('title', 'Unavailable · Monday · 12:00–1:00 PM')
+})
 test('unavailable times name their day and time to screen readers', async ({ page }) => {
   await page.getByRole('button', { name: 'Preferences' }).click()
   // The new block defaults to Monday 12:00–1:00 PM, when the sample schedule has no class.
@@ -700,6 +711,9 @@ test('a failed schedule update keeps the last schedules on screen', async ({ pag
     // focus mark stays clear of the line below it.
     await notice.getByRole('button', { name: 'Try again' }).press('Enter')
     await expect(heading).toBeFocused()
+    await expect(view).toHaveAttribute('aria-busy', 'true')
+    await expect(registration).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Compare schedules' })).toBeDisabled()
     expect(
       await heading.evaluate((h) => {
         const style = getComputedStyle(h)
@@ -759,25 +773,119 @@ test('a failed saved-course request keeps the last schedules and is retried', as
   await board.getByRole('button', { name: 'Try again' }).click()
   await expect(page.locator('.event', { hasText: 'BIOL 1710' }).first()).toBeVisible()
 })
-test('a refused update hides the last schedules and offers clearing', async ({ page }) => {
+test('an update in another tab invalidates open registration and comparison dialogs', async ({
+  page,
+  context,
+}) => {
   await expect(page.locator('.event')).toHaveCount(11)
-  const detail = 'Section 14001 is not offered in Spring 2027 (demo).'
-  await page.route('**/api/v1/schedules/generate', (route) =>
-    route.fulfill({
-      status: 422,
-      contentType: 'application/problem+json',
-      body: JSON.stringify({ status: 422, detail }),
-    }),
-  )
-  await page.getByRole('button', { name: /^HIST 2610 United States History/ }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Pin section 001' }).click()
-  await page.keyboard.press('Escape')
-  // The saved selections themselves are the problem, so no earlier schedule stands in for them.
-  await expect(page.locator('.schedule-board').getByRole('alert')).toHaveText(detail + ' Try again')
-  await expect(page.locator('.event')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Clear saved selections' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Registration list' })).toBeDisabled()
+  const other = await context.newPage()
+  await other.goto('/')
+  await expect(other.locator('.event')).toHaveCount(11)
+  const dialog = page.getByRole('dialog')
+  const register = page.getByRole('button', { name: 'Registration list' })
+  const board = page.locator('.schedule-board')
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+
+  await register.click()
+  await expect(dialog.getByRole('button', { name: 'Copy numbers' })).toBeEnabled()
+  await page.route('**/api/v1/schedules/generate', (route) => route.fulfill({ status: 503, body: '' }), {
+    times: 1,
+  })
+  await other.getByRole('button', { name: /^HIST 2610 United States History/ }).click()
+  const pin = other.getByRole('dialog').getByRole('button', { name: 'Pin section 001' })
+  await pin.click()
+  await expect(board.locator('.plan-view')).toHaveClass(/stale/)
+  await expect(dialog).toHaveCount(0)
+  await expect(register).toBeDisabled()
+  await expect(page.locator('#schedule-title')).toBeFocused()
+
+  await page.getByRole('button', { name: 'Compare schedules' }).click()
+  await dialog.getByRole('button', { name: 'Option 5', exact: true }).click()
+  await expect(dialog.getByRole('button', { name: 'Use option 5' })).toBeEnabled()
+  // A new pin leaves fewer options than the selected row in the open comparison.
+  await other.getByRole('dialog').getByRole('button', { name: 'Pin section 002' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(register).toBeEnabled()
+  await expect(board.locator('.arrows')).toContainText('Option 1 of 2')
+  await register.click()
+  await expect(dialog).toContainText('#14002')
+  expect(errors).toEqual([])
 })
+
+for (const action of ['add', 'remove']) {
+  test(`a failed ${action} keeps the last schedule's courses and credit total together`, async ({
+    page,
+  }) => {
+    const events = page.locator('.event')
+    await expect(events).toHaveCount(11)
+    const summary = page.locator('.schedule-head p')
+    const original = await summary.innerText()
+    const prior = await events.allTextContents()
+    await page.route(
+      '**/api/v1/schedules/generate',
+      (route) => route.fulfill({ status: 503, body: '' }),
+      { times: 1 },
+    )
+    const adding = action === 'add'
+    await page.getByRole('button', { name: adding ? 'Save BIOL 1710' : 'Remove HIST 2610' }).click()
+    await expect(page.locator('.plan-view')).toHaveClass(/stale/)
+    await expect(page.getByRole('button', { name: adding ? 'Saved 5' : 'Saved 3' })).toBeVisible()
+    await expect(summary).toHaveText(original)
+    await expect(events).toHaveText(prior)
+    await page.getByRole('button', { name: 'Compare schedules' }).click()
+    await expect(page.locator('.compare-line')).toHaveCount(4)
+    await expect(page.getByRole('dialog')).toContainText('HIST 2610')
+    await expect(page.getByRole('dialog')).not.toContainText('BIOL 1710')
+    await page.keyboard.press('Escape')
+    await page.locator('.schedule-board').getByRole('button', { name: 'Try again' }).click()
+    await expect(page.getByRole('button', { name: 'Registration list' })).toBeEnabled()
+    await expect(summary).toContainText(adding ? '5 courses' : '3 courses')
+  })
+}
+
+for (const status of [400, 422]) {
+  test(`a refused update hides old schedules through retry (${status})`, async ({ page }) => {
+    const events = page.locator('.event')
+    const board = page.locator('.schedule-board')
+    const register = page.getByRole('button', { name: 'Registration list' })
+    await expect(events).toHaveCount(11)
+    const detail = 'Section 14001 is not offered in Spring 2027 (demo).'
+    const generate = '**/api/v1/schedules/generate'
+    await page.route(
+      generate,
+      (route) =>
+        route.fulfill({
+          status,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({ status, detail }),
+        }),
+      { times: 1 },
+    )
+    await page.getByRole('button', { name: /^HIST 2610 United States History/ }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Pin section 001' }).click()
+    await page.keyboard.press('Escape')
+    await expect(board.getByRole('alert')).toHaveText(detail + ' Try again')
+    await expect(events).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Clear saved selections' })).toBeVisible()
+    await expect(register).toBeDisabled()
+
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route(generate, async (route) => {
+      await held
+      await route.continue()
+    })
+    await board.getByRole('button', { name: 'Try again' }).click()
+    await expect(board.getByText('Generating schedules…')).toBeVisible()
+    await expect(events).toHaveCount(0)
+    await expect(register).toBeDisabled()
+    release()
+    await expect(register).toBeEnabled()
+    await register.click()
+    await expect(page.getByRole('dialog')).toContainText('#14001')
+  })
+}
 test('a failed update hides the busy notice of the schedules it keeps', async ({ page }) => {
   let busy = true
   await page.route('**/api/v1/schedules/generate', async (route) => {

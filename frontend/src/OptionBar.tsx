@@ -29,7 +29,7 @@ export function OptionBar({
         <button
           className="icon"
           aria-label="Previous schedule"
-          disabled={index === 0}
+          disabled={updating || index === 0}
           onClick={() => select(index - 1)}
         >
           <ChevronLeft />
@@ -40,7 +40,7 @@ export function OptionBar({
         <button
           className="icon"
           aria-label="Next schedule"
-          disabled={index === count - 1}
+          disabled={updating || index === count - 1}
           onClick={() => select(index + 1)}
         >
           <ChevronRight />
@@ -59,7 +59,7 @@ export function OptionBar({
           </>
         )}
       </div>
-      <button className="text compare" onClick={compare}>
+      <button className="text compare" disabled={updating} onClick={compare}>
         <ArrowLeftRight />
         Compare<span> schedules</span>
       </button>

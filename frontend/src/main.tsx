@@ -107,25 +107,36 @@ function Planner({
   // 400 and 422 mean the service refused the saved courses or sections themselves. Any other
   // failure, such as a busy or unreachable service, leaves the last schedules on screen.
   const rejected = failed?.status === 400 || failed?.status === 422
-  const kept = result.data ?? (result.loading || failed ? result.previous : undefined)
-  // Without schedules to keep, a failure shows on its own rather than beside an earlier empty
-  // result whose reasons and advice may no longer apply.
-  const shown = rejected || (failed && !kept?.plans.length) ? undefined : kept
+  if (rejected && result.previous) result.discardPrevious()
+  const previous = result.previous?.plans.length ? result.previous : undefined
+  const shown = codes.length && !rejected ? (result.data ?? previous) : undefined
   const stale = !!failed && !!shown
-  const updating = result.loading && !!shown && !failed
+  const updating = (saved.loading || result.loading) && !!shown && !failed
   const plans = shown?.plans || []
   const index = Math.min(ws.option, Math.max(0, plans.length - 1))
   const plan = plans[index]
-  // A previous plan stays on screen while the next loads, so it may leave out courses no longer optional.
-  const omitted = (plan?.omitted ?? []).filter((code) => optional.includes(code))
+  const scheduled = shown?.courses ?? courses
+  // Pending edits update the requested credit total. A failed update describes the last result.
+  const summary = stale ? scheduled : courses
+  const count = stale ? scheduled.length : codes.length
+  const omitted = (plan?.omitted ?? []).filter((code) => stale || optional.includes(code))
   const unavailable = omitted.flatMap((code) => shown?.unavailable?.[code] ?? [])
-  const items = choices(courses, plan)
+  const items = choices(scheduled, plan)
   const days = classDays(items)
-  const credits = creditTotal(courses.filter((c) => !omitted.includes(c.code)))
+  const credits = creditTotal(summary.filter((c) => !omitted.includes(c.code)))
   const pending = (saved.loading || result.loading) && !shown
   const problem = failed?.error
   const current = !problem || stale
+  const canRegister = !!items.length && !updating && !failed
+  const canCompare = !!plan && !updating
   const close = () => setDialog(null)
+  // Another tab can change the workspace while a dialog is open.
+  useEffect(() => {
+    if ((dialog === 'registration' && !canRegister) || (dialog === 'compare' && !canCompare)) {
+      setDialog(null)
+      focusFirstShown('#schedule-title', savedTab)
+    }
+  }, [dialog, canRegister, canCompare])
   function setIndex(option: number) {
     update({ ...ws, option })
   }
@@ -210,12 +221,10 @@ function Planner({
             <Settings2 />
             <span>Preferences</span>
           </button>
-          {/* Schedules kept after a failed update may miss the latest changes, so they are not
-              offered for registration. */}
           <button
             className="primary"
             aria-label="Registration list"
-            disabled={!items.length || stale}
+            disabled={!canRegister}
             onClick={() => setDialog('registration')}
           >
             <ClipboardList />
@@ -287,9 +296,9 @@ function Planner({
                 Weekly schedule
               </h1>
               <p>
-                {omitted.length > 0 && codes.length - omitted.length + ' of '}
-                {codes.length} {codes.length === 1 ? 'course' : 'courses'}
-                {codes.length > 0 && courses.length === codes.length && credits && ' · ' + credits}
+                {omitted.length > 0 && count - omitted.length + ' of '}
+                {count} {count === 1 ? 'course' : 'courses'}
+                {count > 0 && summary.length === count && credits && ' · ' + credits}
                 {plan && ' · ' + days + ' class ' + (days === 1 ? 'day' : 'days')}
               </p>
             </div>
@@ -342,7 +351,7 @@ function Planner({
                 </TryAgain>
               </p>
             )}
-            {shown?.truncated && !stale && (
+            {shown?.truncated && !stale && !updating && (
               <p role="status" className="warning">
                 {shown.busy
                   ? 'The planner was busy, so the search stopped early. Results may be incomplete. Trying again in a minute may find more. '
@@ -431,7 +440,12 @@ function Planner({
                 aria-busy={updating}
               >
                 {view === 'week' ? (
-                  <Week items={items} term={term} blocked={prefs.blocked} open={setDetail} />
+                  <Week
+                    items={items}
+                    term={term}
+                    blocked={shown?.blocked ?? prefs.blocked}
+                    open={setDetail}
+                  />
                 ) : (
                   <Agenda items={items} term={term} open={setDetail} />
                 )}
@@ -473,10 +487,10 @@ function Planner({
           apply={(prefs) => update({ ...ws, prefs, option: 0, sample: false })}
         />
       )}
-      {dialog === 'compare' && plan && (
+      {dialog === 'compare' && canCompare && (
         <Compare
           plans={plans}
-          courses={courses}
+          courses={scheduled}
           term={term}
           index={index}
           stale={stale}
@@ -484,7 +498,9 @@ function Planner({
           close={close}
         />
       )}
-      {dialog === 'registration' && <Registration items={items} term={term} close={close} />}
+      {dialog === 'registration' && canRegister && (
+        <Registration items={items} term={term} close={close} />
+      )}
       {dialog === 'reset' && (
         <Modal title="Clear this term?" close={close}>
           <div className="dialog-body">

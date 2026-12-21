@@ -72,6 +72,12 @@ has no eligible section. In development Vite serves it and forwards `/api` to th
 on the port in `API_PORT`, 8080 by default. The Docker image builds it into the Spring Boot
 jar, so one process serves both.
 
+A schedule stays paired with the course details and blocked times used to generate it.
+During an update, the planner disables the registration list and closes any open
+registration or comparison dialog, including when a change comes from another tab.
+A temporary failure leaves the last schedules available for comparison with a warning.
+A 400 or 422 response clears them until a new search succeeds.
+
 **Extension capture and preview.** The content script reads the visible class options on
 the public class search page and stores them only when the student selects
 **Save options**. The background worker checks each listing's shape and limits before it

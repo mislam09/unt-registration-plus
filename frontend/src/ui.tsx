@@ -21,15 +21,15 @@ export function useResource<T>(
   const [version, setVersion] = useState(0)
   const current = JSON.stringify([key, version])
   const fetchValue = useEffectEvent(load)
-  if (state.key === current && state.data !== undefined && previous !== state.data)
-    setPrevious(state.data)
   useEffect(() => {
     if (!enabled) return
     const controller = new AbortController()
     const timer = window.setTimeout(() => {
       fetchValue(controller.signal)
         .then((data) => {
-          if (!controller.signal.aborted) setState({ key: current, data })
+          if (controller.signal.aborted) return
+          setPrevious(data)
+          setState({ key: current, data })
         })
         .catch((error) => {
           if (controller.signal.aborted) return
@@ -49,6 +49,7 @@ export function useResource<T>(
   return {
     data: state.key === current ? state.data : undefined,
     previous,
+    discardPrevious: () => setPrevious(undefined),
     error: state.key === current ? state.error : undefined,
     status: state.key === current ? state.status : undefined,
     loading: state.key !== current,

@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { api } from '../../shared/api'
 import { preview } from '../../shared/public'
-import type { Course, Results, Term } from '../../shared/model'
+import type { Block, Course, Results, Term } from '../../shared/model'
 import { parseWorkspace, readWorkspace, reconcile, saveWorkspace, storageKey } from './state'
 import type { Workspace } from './state'
 import { useResource } from './ui'
@@ -58,14 +58,17 @@ export function usePlannerWorkspace(term: Term, local?: Course[]) {
   const courses = codes.flatMap((code) => loaded.filter((c) => c.code === code))
   // Solve only once the saved courses are known to exist with their pinned sections.
   const consistent = !!local || (!!saved.data && reconcile(ws, saved.data).ws === ws)
-  const result = useResource<Results>(
+  // A previous schedule must use the same course sections and blocked times it was solved with.
+  const result = useResource<Results & { courses: Course[]; blocked: Block[] }>(
     JSON.stringify([key, optional, prefs]),
-    (signal) =>
-      codes.length
-        ? local
-          ? preview(selectedLocal, prefs, signal, optional)
-          : api.solve(term.id, codes, optional, prefs, signal)
-        : Promise.resolve({ plans: [], reasons: [], truncated: false }),
+    async (signal) => {
+      const schedules = !codes.length
+        ? { plans: [], reasons: [], truncated: false }
+        : local
+          ? await preview(selectedLocal, prefs, signal, optional)
+          : await api.solve(term.id, codes, optional, prefs, signal)
+      return { ...schedules, courses: local ? selectedLocal : courses, blocked: prefs.blocked }
+    },
     80,
     consistent || !codes.length,
   )

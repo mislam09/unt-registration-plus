@@ -26,7 +26,8 @@ export function Compare({
   courses: Course[]
   term: Term
 }) {
-  const [option, setOption] = useState(index)
+  const [selected, setOption] = useState(index)
+  const option = Math.min(selected, plans.length - 1)
   const plan = plans[option]
   const omitting = plans.some((p) => p.omitted?.length)
   const costs = plan.breakdown
