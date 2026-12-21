@@ -5,6 +5,8 @@ const baseURL = 'http://127.0.0.1:' + (port || '5173')
 
 export default defineConfig({
   testDir: './e2e',
+  // It checks a deployed server and runs only with playwright.production.config.ts.
+  testIgnore: 'production.spec.ts',
   timeout: 25000,
   workers: 2,
   use: {
