@@ -27,6 +27,8 @@ const settings = {
 const readme = { ...settings, viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 }
 // The store shows its images at half size, so theirs draw a smaller window with larger text.
 const store = { ...settings, viewport: { width: 1152, height: 720 }, deviceScaleFactor: 10 / 9 }
+// The demo's label, the grade chart and its credit fit one above the other only in a taller window.
+const tall = { ...settings, viewport: { width: 1344, height: 840 }, deviceScaleFactor: 20 / 21 }
 
 /**
  * The grades of CSCE 1030 in Fall 2025 as UNT released them, summed over its six sections with
@@ -116,8 +118,7 @@ test('planner dialogs with the sample schedule', async ({ browser }) => {
 })
 
 test('past grades with their label and credit', async ({ browser }) => {
-  // The smaller window of the other store images cuts the credit off below the chart.
-  const page = await demo(browser, readme)
+  const page = await demo(browser, tall)
   await page.locator('.course-list [data-course="CSCE 1030"] .course-link').click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Grade history', exact: true }).click()
