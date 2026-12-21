@@ -583,10 +583,17 @@ container exits at startup. It creates a disposable Compose project with a uniqu
 PostgreSQL 17 container that rejects connections without TLS, presents a certificate from a
 throwaway CA, logs every statement and loads `pg_stat_statements`. The settings file leaves
 every password blank and quotes some values, and a stub `aws` command answers the SSM reads.
-The script checks that `deploy.sh` refuses the settings file while it is group-readable and
-that `roles.sql` refuses a blank verifier or a password in place of one, applies `roles.sql`
-as a non-superuser administrator with verifiers from `scram-verifier.py`, and checks that a
-second run is refused and keeps the passwords. It runs `deploy.sh` with
+The script clears every setting that file names, and the other variables that `deploy.sh`
+reads or that change which files Compose reads, from its own environment, so it tests its
+own settings even from a shell that exported the repository root's `.env`. It checks that
+`deploy.sh` refuses the settings file while it is group-readable and while the environment
+gives `DB_PORT` another value, and that the configuration Compose renders through
+`deploy.sh compose` connects the `migrate` and `app` services with `sslmode=verify-full` and
+the `ingest` service with `PGSSLMODE=verify-full`, each to the settings file's host, port,
+database and CA bundle. It checks that `roles.sql` refuses a blank verifier or a password in
+place of one, applies `roles.sql` as a non-superuser administrator with verifiers from
+`scram-verifier.py`, and checks that a second run is refused and keeps the passwords. It
+runs `deploy.sh` with
 `PLANNER_DOMAIN=localhost` (Caddy’s local CA) on loopback ports 18443 and 18480
 (`VERIFY_HTTPS_PORT` and `VERIFY_HTTP_PORT`) and imports the demo as `planner_ingest` through
 `deploy.sh compose`. With `PLANNER_METADATA_URL` pointing at a stand-in metadata service on

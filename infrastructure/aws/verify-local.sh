@@ -1,17 +1,18 @@
 #!/bin/sh
 # Rehearse a deployment on one machine. A PostgreSQL container that rejects non-TLS
 # connections stands in for RDS, and a stub aws command stands in for SSM Parameter Store.
-# The script checks that deploy.sh refuses a group-readable settings file, applies roles.sql
-# as a non-superuser administrator, runs deploy.sh behind Caddy's local CA and imports the
-# demo as the ingest role through deploy.sh compose. It checks that deploy.sh refuses to
-# deploy while a stand-in instance metadata service is reachable or the check cannot run,
-# redeploys an image without the migrate command, checks that deploy.sh compose refuses to
-# run that image as the migrate service but runs other commands, and that it refuses an image
-# missing from the host, redeploys the revision it built, rotates the app role's password and
-# redeploys again. It then checks HTTPS reads, schedule generation, credentials, database
-# privileges, that no password reaches the database server, rate limiting through the proxy,
-# that slowly sent request bodies leave the planner answering and are dropped after 30 s, and
-# browser headers on error responses.
+# The script checks that deploy.sh refuses a group-readable settings file or one whose setting
+# the environment overrides, and that Compose gives every service a verify-full connection. It
+# applies roles.sql as a non-superuser administrator, runs deploy.sh behind Caddy's local CA
+# and imports the demo as the ingest role through deploy.sh compose. It checks that deploy.sh
+# refuses to deploy while a stand-in instance metadata service is reachable or the check
+# cannot run, redeploys an image without the migrate command, checks that deploy.sh compose
+# refuses to run that image as the migrate service but runs other commands, and that it
+# refuses an image missing from the host, redeploys the revision it built, rotates the app
+# role's password and redeploys again. It then checks HTTPS reads, schedule generation,
+# credentials, database privileges, that no password reaches the database server, rate
+# limiting through the proxy, that slowly sent request bodies leave the planner answering and
+# are dropped after 30 s, and browser headers on error responses.
 # Needs Docker Engine 27 or later and python3.
 # The disposable Compose project and its volumes are removed on exit. VERIFY_PROJECT,
 # VERIFY_HTTP_PORT and VERIFY_HTTPS_PORT choose the project prefix and host ports.
@@ -24,7 +25,15 @@ suffix=$(printf '%s' "${work##*.}" | tr '[:upper:]' '[:lower:]')
 export COMPOSE_PROJECT_NAME="${VERIFY_PROJECT:-planner-deploy-verify}-$suffix"
 revision=verify-$suffix
 export PLANNER_BUILD_REVISION=$revision PROXY_BIND=127.0.0.1
-unset PLANNER_IMAGE INGEST_IMAGE MIGRATION_DB_PASSWORD APP_DB_PASSWORD INGEST_DB_PASSWORD COMPOSE_PROFILES
+# Compose prefers exported variables to the settings file, so a shell that exported the root
+# .env for local development would replace its DB_PORT. Clear every setting the file below
+# defines, the others that deploy.sh or Compose read, and those that change which files
+# Compose reads, so the rehearsal always tests its own settings.
+unset PLANNER_DOMAIN HTTP_PORT HTTPS_PORT DB_HOST DB_PORT DB_NAME PGSSLMODE DB_CA_FILE \
+  MIGRATION_DB_USER APP_DB_USER INGEST_DB_USER MIGRATION_DB_PASSWORD APP_DB_PASSWORD \
+  INGEST_DB_PASSWORD MIGRATION_DB_PASSWORD_PARAMETER APP_DB_PASSWORD_PARAMETER \
+  INGEST_DB_PASSWORD_PARAMETER PLANNER_IMAGE INGEST_IMAGE PLANNER_METADATA_URL COMPOSE_PROFILES \
+  COMPOSE_ENV_FILES COMPOSE_DISABLE_ENV_FILE COMPOSE_PATH_SEPARATOR
 export COMPOSE_FILE="$here/compose.yaml:$work/db.yaml"
 export PLANNER_ENV_FILE="$work/verify.env" PLANNER_STATE_FILE="$work/deployed"
 https_port=${VERIFY_HTTPS_PORT:-18443}
@@ -117,6 +126,11 @@ check "deploy.sh refuses a group-readable settings file"
   failed "accepted mode 640"
 echo ok
 chmod 600 "$work/verify.env"
+check "deploy.sh refuses a setting the environment overrides"
+DB_PORT=5437 "$here/deploy.sh" compose config --quiet 2>&1 |
+  grep -q 'the environment sets DB_PORT, but .* gives it another value' ||
+  failed "accepted an exported DB_PORT"
+echo ok
 
 echo "Creating a private CA and a server certificate for host db"
 mkdir -p "$work/tls" certs
@@ -201,6 +215,22 @@ services:
     volumes:
       - $work/metadata.caddy:/etc/caddy/Caddyfile:ro
 EOF
+
+check "Compose gives every service a verify-full connection"
+# Rendered through deploy.sh, as every Compose call is, so the values are the ones it passes on.
+"$here/deploy.sh" compose --profile tools config --format json | python3 -c '
+import json, sys
+services, ca = json.load(sys.stdin)["services"], "/certs/" + sys.argv[1]
+url = "jdbc:postgresql://db:5432/planner?sslmode=verify-full&sslrootcert=" + ca
+expected = {"DB_HOST": "db", "DB_PORT": "5432", "DB_NAME": "planner", "PGSSLMODE": "verify-full",
+            "PGSSLROOTCERT": ca}
+wrong = [name for name in ("migrate", "app") if services[name]["environment"]["JDBC_URL"] != url]
+wrong += ["ingest " + key for key, value in expected.items()
+          if services["ingest"]["environment"][key] != value]
+if wrong:
+    sys.exit("unexpected " + ", ".join(wrong))
+' "$ca_name" || failed "the rendered connections differ from the settings file"
+echo ok
 
 echo "Starting PostgreSQL with TLS required"
 compose up -d --wait db >/dev/null
