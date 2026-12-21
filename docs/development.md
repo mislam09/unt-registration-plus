@@ -191,12 +191,12 @@ myUNT pages from `extension/fixtures`. Unless `LIVE_MYUNT=1` is set, that browse
 `my.unt.edu`, so a run sends the university nothing. The tests call the API address built into the
 extension, so if yours is on another port, set `VITE_API_BASE` for the build.
 
-| To                                                           | Run                                                                    |
-| ------------------------------------------------------------ | ---------------------------------------------------------------------- |
-| Test the packaged app                                        | `PLANNER_TEST_PORT=8080 npm run test:e2e -- e2e/planner.spec.ts`       |
-| Check the extension against myUNT's public pages, signed out | `LIVE_MYUNT=1 npm run test:e2e -- e2e/extension.spec.ts -g signed-out` |
-| Redraw the images in `docs/images`                           | `npm run screenshots`                                                  |
-| Check a deployed planner from outside                        | `scripts/check-production.sh https://HOST`                             |
+| To                                                    | Run                                                                    |
+| ----------------------------------------------------- | ---------------------------------------------------------------------- |
+| Test the packaged app                                 | `PLANNER_TEST_PORT=8080 npm run test:e2e -- e2e/planner.spec.ts`       |
+| Run the extension on myUNT's public pages, signed out | `LIVE_MYUNT=1 npm run test:e2e -- e2e/extension.spec.ts -g signed-out` |
+| Redraw the images in `docs/images`                    | `npm run screenshots`                                                  |
+| Check a deployed planner from outside                 | `scripts/check-production.sh https://HOST`                             |
 
 The myUNT check saves CSCE 1030 from the first listed term and compares it with the page. It
 depends on that course being offered.
