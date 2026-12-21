@@ -1,0 +1,13 @@
+options,meetings_per_option,periods,limits,nodes,completed,truncated,runs,median_ms
+480,5,1,nodes,1000000,979160,true,1,1995.2
+480,5,1,nodes and plans,204263,200000,true,1,408.9
+480,5,1,1 s,204263,200000,true,3,408.1
+480,5,32,nodes,1000000,979160,true,1,5020.4
+480,5,32,nodes and plans,204263,200000,true,1,1037.8
+480,5,32,1 s,196973,192862,true,3,1000.1
+200,12,32,nodes,1000000,949995,true,1,14233.5
+200,12,32,nodes and plans,210536,200000,true,1,3016.5
+200,12,32,1 s,69907,66403,true,3,1000.1
+30,72,32,nodes,88572,59049,false,1,102561.7
+30,72,32,nodes and plans,88572,59049,false,1,102937.9
+30,72,32,1 s,863,570,true,3,1002.1

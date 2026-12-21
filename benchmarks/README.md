@@ -66,7 +66,9 @@ check the running day, campus-change and long-day totals against the final scori
 random placements and removals, with weekly and part-term meetings.
 
 The three tables in this section come from the CSVs measured at `245ef6f` on 2026-12-21, in
-the second of two consecutive runs of the command above.
+the second of two consecutive runs of the command above. The comparisons with the first run
+come from its CSVs in [first-run](first-run). Load averages are one-minute averages sampled
+during each run, which the CSVs do not record.
 
 On an Apple M6 with 12 cores and 32 GiB, macOS 27.2.1 arm64 and OpenJDK 21.0.13.1, all 464
 ordered results and reasons matched and neither solver truncated. 38 inputs have no
@@ -202,8 +204,9 @@ migrations and cleans up on exit. Override ports with `BENCH_DB_PORT` and
 [compose.yaml](compose.yaml) raises the planner's per-client catalog limit for the run.
 The run replaces [catalog-results.json](catalog-results.json).
 
-The import, HTTP and SQL figures below were measured at `245ef6f` on 2026-12-21, with a load
-average between 2.0 and 2.4 on the Mac.
+The import, HTTP and SQL figures below were measured at `245ef6f` on 2026-12-21. One-minute
+load averages sampled on the Mac during the run, which the results do not record, were
+between 2.0 and 2.4.
 
 The synthetic snapshot has 40 subjects, 1,000 courses, 8,000 sections, 16,000 meetings
 and 200 instructor IDs. On the same Mac, with Colima configured for four CPUs and 5 GiB,
