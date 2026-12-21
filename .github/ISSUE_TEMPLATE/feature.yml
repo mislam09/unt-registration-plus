@@ -1,0 +1,24 @@
+name: Feature request
+description: Suggest something that would make planning a semester easier.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Leave out your EUID, student ID, schedule and screenshots of signed-in myUNT pages.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the registration or planning problem first.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you do it today?

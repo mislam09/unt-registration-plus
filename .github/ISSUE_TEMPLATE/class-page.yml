@@ -1,0 +1,52 @@
+name: Class page problem
+description: The extension misses or misreads something on a myUNT class page.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Leave out your EUID, student ID, schedule and screenshots of signed-in myUNT pages.
+  - type: input
+    id: term
+    attributes:
+      label: Term
+      placeholder: Spring 2027
+    validations:
+      required: true
+  - type: input
+    id: course
+    attributes:
+      label: Course
+      placeholder: CSCE 1030
+    validations:
+      required: true
+  - type: dropdown
+    id: session
+    attributes:
+      label: Were you signed in to myUNT?
+      options:
+        - No, I used public class search
+        - Yes, I was signed in
+    validations:
+      required: true
+  - type: textarea
+    id: shown
+    attributes:
+      label: What did the extension show?
+      description: For example, "Save 2 of 3 options", or no panel at all.
+    validations:
+      required: true
+  - type: textarea
+    id: page
+    attributes:
+      label: What does the myUNT page show?
+      description: Copy the section, times, room and dates the extension got wrong.
+    validations:
+      required: true
+  - type: input
+    id: extension
+    attributes:
+      label: Extension version
+      description: Shown on the extension's card in chrome://extensions.
+      placeholder: 1.0.0
+    validations:
+      required: true
