@@ -127,4 +127,30 @@ describe('answers', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
     await expect(api.terms(signal)).rejects.toBe(interrupted)
   })
+
+  it('reads what the service says to every release', async () => {
+    const fetch = answer('{"apiVersion":1,"minExtensionVersion":"1.0.0","notice":null}')
+    expect(await api.meta()).toEqual({ apiVersion: 1, minExtensionVersion: '1.0.0', notice: null })
+    expect(fetch.mock.calls[0][0]).toBe('/api/v1/meta')
+    answer('{"apiVersion":1,"minExtensionVersion":"1.2.0","notice":" Back at 5 pm. ","later":[1]}')
+    expect(await api.meta()).toMatchObject({ minExtensionVersion: '1.2.0', notice: 'Back at 5 pm.' })
+    answer('{"apiVersion":1,"minExtensionVersion":"1.0.0","notice":"  "}')
+    expect((await api.meta())?.notice).toBeNull()
+  })
+  it('ignores a service that says nothing or something unknown', async () => {
+    for (const body of [
+      '<!doctype html>',
+      '[]',
+      '{"apiVersion":2,"minExtensionVersion":"1.0.0","notice":null}',
+      '{"apiVersion":1,"minExtensionVersion":"next","notice":null}',
+      '{"apiVersion":1,"minExtensionVersion":"1.0.0","notice":{"text":"Hello"}}',
+    ]) {
+      answer(body)
+      expect(await api.meta(), body).toBeNull()
+    }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 404 })))
+    expect(await api.meta()).toBeNull()
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    expect(await api.meta()).toBeNull()
+  })
 })

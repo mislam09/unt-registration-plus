@@ -126,3 +126,8 @@ export type Filters = Partial<
     string
   >
 >
+/**
+ * What the service says to every release. An extension older than `minExtensionVersion` has to be
+ * updated, and `notice` is a plain sentence for students, such as a planned outage.
+ */
+export type Meta = { apiVersion: number; minExtensionVersion: string; notice: string | null }

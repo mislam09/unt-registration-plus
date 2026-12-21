@@ -6,12 +6,14 @@ import type {
   History,
   Instructor,
   Meeting,
+  Meta,
   Page,
   Plan,
   Results,
   Section,
   Term,
 } from './model'
+import { versionPattern } from './version'
 
 type Check = (value: unknown) => boolean
 
@@ -147,4 +149,11 @@ export const results = fields<Results>({
   unavailable: maybe(map(text)),
   truncated: flag,
   busy: maybe(flag),
+})
+
+/** Only what version 1 of the API says about itself. Any other answer counts as none. */
+export const meta = fields<Meta>({
+  apiVersion: (value) => value === 1,
+  minExtensionVersion: (value) => typeof value === 'string' && versionPattern.test(value),
+  notice: maybe(text),
 })

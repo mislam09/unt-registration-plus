@@ -1,4 +1,4 @@
-import type { Filters, Preferences } from './model'
+import type { Filters, Meta, Preferences } from './model'
 import * as shapes from './shapes'
 import type { Shape } from './shapes'
 import { apiRoot, inExtension } from './site'
@@ -91,4 +91,13 @@ export const api = {
       preferences,
       limit: 5,
     }),
+  /** What the service says to this release. Null when it says nothing or cannot be understood. */
+  async meta(signal?: AbortSignal): Promise<Meta | null> {
+    try {
+      const meta = await request('/meta', shapes.meta, signal)
+      return { ...meta, notice: meta.notice?.trim() || null }
+    } catch {
+      return null
+    }
+  },
 }
