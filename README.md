@@ -284,7 +284,8 @@ tests that each entry names.
   against that production bundle.
 - **Catalog API.** Search filters, course details and batches, grade history, health
   checks and problem details for invalid input and database outages: `CatalogTest` and
-  `DatabaseTest` in `./mvnw verify`. `HttpContractTest` covers request size limits,
+  `DatabaseTest` in `./mvnw verify`. `HealthControllerTest` checks that health checks ask
+  the database at most once a second. `HttpContractTest` covers request size limits,
   malformed and excess query parameters, response headers and the absence of client
   addresses, query strings and bodies from the log for rejected requests.
   `CatalogLimitsTest`, `DefaultCatalogLimitsTest` and `ForwardedCatalogClientTest` cover

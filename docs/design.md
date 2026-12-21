@@ -54,7 +54,8 @@ Request bodies are capped at 256 KiB. Per-client rate limits that charge for sea
 solver slots sized to the processors, one of which clients recently charged for search time
 cannot take, and a time limit on each search bound the solver's work. Catalog and grade
 reads draw on a separate per-client budget, so one address cannot read without bound and
-browsing never uses up its scheduling budget. Health checks are never limited.
+browsing never uses up its scheduling budget. Health checks are never limited and ask the
+database at most once a second.
 
 **Planner.** The planner keeps each term's plan in `localStorage` and asks for new
 schedules as the plan changes. For a catalog term it calls the search, batch and generate

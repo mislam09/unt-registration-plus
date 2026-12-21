@@ -14,7 +14,7 @@ with `application/problem+json`. Problem responses carry `title`, `status` and `
 
 | Method and path | Parameters and response |
 | --- | --- |
-| GET /health | Database readiness: `{"status":"up"}`, or 503 with `{"status":"unavailable"}`. |
+| GET /health | Database readiness: `{"status":"up"}`, or 503 with `{"status":"unavailable"}`. The database is asked at most once a second, and checks in between repeat its last answer. |
 | GET /terms | Term dates, source, data kind and collection date. |
 | GET /courses | Required `term`. Returns `items` and `hasMore`. |
 | GET /courses/{code} | Full offering for `term`, or 404. |
