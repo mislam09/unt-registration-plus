@@ -7,11 +7,11 @@ import packageJson from '../package.json' with { type: 'json' }
  * `web` for the same API address.
  */
 export async function bundle(url, web, out) {
+  // The manifest asks for no host, because the API admits extension origins through CORS. The install
+  // prompt then names only myUNT, and a new API address does not disable installed copies until each
+  // student accepts it.
   const manifest = JSON.parse(await readFile('extension/manifest.json', 'utf8'))
   manifest.version = packageJson.version
-  // The API admits extension origins through CORS. Without a host permission the install prompt names
-  // only myUNT, and a new API address does not disable installed copies until each student accepts it.
-  delete manifest.host_permissions
   await rm(out, { recursive: true, force: true })
   await mkdir(out, { recursive: true })
   // These are the files the extension's pages use. Anything added for the website alone stays out.
