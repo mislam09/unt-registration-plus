@@ -19,6 +19,11 @@ export function partialDates(m: Pick<Meeting, 'starts' | 'ends'>, term: Pick<Ter
   if (!m.starts || !m.ends || (m.starts === term.starts && m.ends === term.ends)) return ''
   return shortDate(m.starts) + ' – ' + shortDate(m.ends)
 }
+const numericDate = (iso: string) => +iso.slice(5, 7) + '/' + +iso.slice(8, 10)
+/** The same dates in numbers, such as "1/11–3/5", for where those in words do not fit. */
+export function numericDates(m: Pick<Meeting, 'starts' | 'ends'>, term: Pick<Term, 'starts' | 'ends'>) {
+  return partialDates(m, term) ? numericDate(m.starts!) + '–' + numericDate(m.ends!) : ''
+}
 /** The distinct partial-term ranges of a section's meetings. */
 export function sectionDates(s: Section, term: Pick<Term, 'starts' | 'ends'>) {
   return [...new Set(s.meetings.map((m) => partialDates(m, term)).filter(Boolean))].join(', ')

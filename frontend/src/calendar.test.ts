@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { classDays, clock, layout, partialDates, partTerm, place, range, sectionDates } from './calendar'
+import {
+  classDays,
+  clock,
+  layout,
+  numericDates,
+  partialDates,
+  partTerm,
+  place,
+  range,
+  sectionDates,
+} from './calendar'
 import { calendarFile, calendarReady, classList } from './export'
 import { times } from './Week'
 import type { Choice } from './calendar'
@@ -83,6 +93,10 @@ describe('part-of-term meetings', () => {
     expect(partialDates({} as Meeting, term)).toBe('')
     expect(partialDates({ starts: term.starts, ends: term.ends }, term)).toBe('')
     expect(partialDates(first, term)).toBe('Jan 11 – Mar 5')
+    expect(numericDates(first, term)).toBe('1/11–3/5')
+    expect(numericDates({ starts: '2027-10-05', ends: '2027-12-17' }, term)).toBe('10/5–12/17')
+    expect(numericDates(whole, term)).toBe('')
+    expect(numericDates({ starts: term.starts, ends: term.ends }, term)).toBe('')
     expect(partialDates({ starts: '2027-01-11', ends: '2027-05-07' }, { starts: '', ends: '' })).toBe(
       'Jan 11 – May 7',
     )
