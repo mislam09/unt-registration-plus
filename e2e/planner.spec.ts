@@ -362,9 +362,8 @@ test('removing a saved course can be undone with its pins and exclusions', async
   // The keyboard removes the row, so the focus moves to Undo.
   await page.getByRole('button', { name: 'Remove CSCE 1030' }).press('Enter')
   const status = page.getByRole('status').filter({ hasText: 'Removed CSCE 1030' })
-  await expect(status).toHaveText(
-    'Removed CSCE 1030, clearing its pinned and excluded sections.Undo removing CSCE 1030',
-  )
+  // The announcement leaves out the names of the buttons beside it.
+  await expect(status).toHaveText('Removed CSCE 1030, clearing its pinned and excluded sections.')
   await expect(page.getByRole('button', { name: 'Saved 3' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Undo removing CSCE 1030' })).toBeFocused()
   await expect.poll(async () => (await stored())?.prefs.pinned).toEqual(['13002'])
@@ -398,7 +397,7 @@ test('removing a saved course can be undone with its pins and exclusions', async
     .toEqual(before.prefs.pinned.toSorted())
 
   await page.getByRole('button', { name: 'Remove BIOL 1710' }).click()
-  await page.getByRole('button', { name: 'Dismiss', exact: true }).click()
+  await page.getByRole('button', { name: 'Dismiss removal notice' }).click()
   await expect(page.getByRole('button', { name: /^Undo/ })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Saved 4' })).toBeVisible()
 })

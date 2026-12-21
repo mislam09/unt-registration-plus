@@ -194,19 +194,22 @@ function Planner({
           </button>
         </div>
       )}
-      <div role="status">
+      {/* The status stays in place so that removals are announced, without the buttons' names. */}
+      <div className={undoable ? 'notice' : undefined}>
+        <span role="status">{undoable && removalText(undoable)}</span>
         {undoable && (
-          <div className="notice">
-            <span>{removalText(undoable)}</span>
-            <span className="notice-actions">
-              <button ref={undoButton} className="text" onClick={() => undo(undoable)}>
-                Undo<span className="visually-hidden"> removing {undoable.code}</span>
-              </button>
-              <button className="icon" aria-label="Dismiss" onClick={() => setRemoved(undefined)}>
-                <X />
-              </button>
-            </span>
-          </div>
+          <span className="notice-actions">
+            <button ref={undoButton} className="text" onClick={() => undo(undoable)}>
+              Undo<span className="visually-hidden"> removing {undoable.code}</span>
+            </button>
+            <button
+              className="icon"
+              aria-label="Dismiss removal notice"
+              onClick={() => setRemoved(undefined)}
+            >
+              <X />
+            </button>
+          </span>
         )}
       </div>
       <nav aria-label="Mobile navigation" className="mobile-nav">
