@@ -5,7 +5,7 @@
 #   ./release.sh              release the commit that is checked out
 #   ./release.sh --rollback   deploy the revision that ran before
 # Needs Docker with Buildx, the AWS CLI v2 signed in to the account, git and python3, and the
-# host stack that provision.sh creates.
+# host and edge stacks that provision.sh creates.
 set -eu
 cd "$(dirname "$0")"
 . ./stacks.sh
@@ -27,6 +27,8 @@ if [ -z "$revision" ]; then
 fi
 bucket=$(stack_value host Outputs BucketName)
 [ -n "$bucket" ] || fail "the host stack names no bucket; run ./provision.sh host first"
+url=$(stack_value edge Outputs Url)
+[ -n "$url" ] || fail "the edge stack has no public address; run ./provision.sh edge first"
 release=s3://$bucket/releases/$revision
 
 if aws s3 ls "$release/images.tar.gz" >/dev/null 2>&1; then
@@ -68,16 +70,14 @@ aws s3 cp --only-show-errors $release/host.tar.gz /tmp/unt-registration-plus-hos
 tar -xzf /tmp/unt-registration-plus-host.tar.gz --no-same-owner
 rm /tmp/unt-registration-plus-host.tar.gz
 if [ ! -e .env ]; then
-  (umask 077 && sed -e 's/^AWS_REGION=.*/AWS_REGION=$AWS_REGION/' -e 's/^BUCKET=.*/BUCKET=$bucket/' .env.example >.env)
+  (umask 077 && sed -e 's/^AWS_REGION=.*/AWS_REGION=$AWS_REGION/' -e 's/^BUCKET=.*/BUCKET=$bucket/' \
+    -e 's|^PLANNER_SITE_URL=.*|PLANNER_SITE_URL=$url|' .env.example >.env)
 fi
 ./bootstrap-ubuntu.sh
 ./deploy.sh --revision $revision
 SCRIPT
 
-url=$(stack_value edge Outputs Url)
-if [ -z "$url" ]; then
-  echo "release: revision $revision is healthy on the instance; create the public address with ./provision.sh edge"
-elif [ "$(stack_value edge Parameters InstanceId)" != "$(stack_value host Outputs InstanceId)" ]; then
+if [ "$(stack_value edge Parameters InstanceId)" != "$(stack_value host Outputs InstanceId)" ]; then
   echo "release: revision $revision is healthy on the new instance, but $url still leads to the old one"
   echo "release: restore a backup with ./remote.sh ./restore.sh latest, then run ./provision.sh edge"
 elif [ "$(stack_value edge Parameters Enabled)" = false ]; then
@@ -85,5 +85,5 @@ elif [ "$(stack_value edge Parameters Enabled)" = false ]; then
 else
   curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "$url/api/v1/health" >/dev/null ||
     fail "the instance is healthy, but $url/api/v1/health does not answer"
-  echo "release: revision $revision answers at $url"
+  echo "release: revision $revision answers at $url; check it with scripts/check-production.sh $url"
 fi

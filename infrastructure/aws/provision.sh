@@ -2,8 +2,8 @@
 # Create or update the AWS resources from a workstation, in this order:
 #   ./provision.sh guardrails EMAIL         the monthly budget and the topic for alarms
 #   ./provision.sh host                     the generated secrets, bucket, instance and alarms
-#   ./release.sh                            (the first release, before anything is public)
 #   ./provision.sh edge                     the CloudFront distribution, which prints the address
+#   ./release.sh                            (the first release, which needs to know the address)
 # Each step can be repeated and changes only what differs. The others are for later:
 #   ./provision.sh host --replace-instance  a new instance from the newest Ubuntu image, even
 #                                           if the old one has the same. This deletes the old
@@ -120,7 +120,11 @@ host)
     [ "$tries" -lt 60 ] || fail "the instance did not appear in Systems Manager within 10 minutes"
     sleep "${PLANNER_POLL_SECONDS:-10}"
   done
-  echo "provision: the instance is ready; deploy with ./release.sh"
+  if [ -n "$(stack_value edge Outputs Url)" ]; then
+    echo "provision: the instance is ready; deploy with ./release.sh"
+  else
+    echo "provision: the instance is ready; create the public address with ./provision.sh edge"
+  fi
   ;;
 edge)
   enabled=true
@@ -139,6 +143,7 @@ edge)
   slot=$(stack_value edge Parameters OriginSlot)
   known=$(stack_value edge Parameters InstanceId)
   retired=
+  existing=$(stack_value edge Outputs Url)
   if [ -n "$known" ] && [ "$known" != "$instance" ]; then
     retired=$(output edge OriginId)
     if [ "$slot" = A ]; then slot=B; else slot=A; fi
@@ -164,6 +169,10 @@ edge)
   url=$(output edge Url)
   if [ "$enabled" = false ]; then
     echo "provision: $url is switched off; ./provision.sh edge switches it on again"
+    exit
+  fi
+  if [ -z "$existing" ]; then
+    echo "provision: the public address is $url; deploy with ./release.sh"
     exit
   fi
   curl -fsS --retry 10 --retry-delay 6 --retry-all-errors "$url/api/v1/health" >/dev/null ||

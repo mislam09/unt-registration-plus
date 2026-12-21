@@ -100,6 +100,9 @@ case $REVISION in
 '' | *[!A-Za-z0-9._-]*) fail "--revision needs the short commit of a release" ;;
 esac
 export REVISION
+# The planner starts with nothing else, so this stops before the running one is replaced.
+setting PLANNER_SITE_URL | grep -Eqx 'https://[A-Za-z0-9.-]+(:[0-9]+)?' ||
+  fail "set PLANNER_SITE_URL in $env_file to the public HTTPS origin, such as https://NAME.cloudfront.net"
 lock
 # Left behind by a deployment that fails from here on, for --rollback.
 printf '%s\n' "$REVISION" >"$state/deploying"

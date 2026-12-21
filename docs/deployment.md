@@ -49,8 +49,8 @@ us-east-2 whatever the CLI's default is. Another region needs `PLANNER_REGION` s
 command.
 
 ```sh
-git clone https://github.com/mislam09/unt-course-planner.git
-cd unt-course-planner/infrastructure/aws
+git clone https://github.com/mislam09/unt-registration-plus.git
+cd unt-registration-plus/infrastructure/aws
 ```
 
 1. **Guardrails** (free). A budget of $20 a month, counted before credits, that sends email at
@@ -70,36 +70,49 @@ cd unt-course-planner/infrastructure/aws
    ./provision.sh host
    ```
 
-3. **Release** (storage only). Builds the images of the checked-out commit, uploads them,
-   prepares the instance and starts the planner. Nothing is public yet.
-
-   ```sh
-   ./release.sh
-   ```
-
-4. **Data.** Import the grade releases that the project uses, then a term's catalog from a file
-   in the [import format](../README.md), or the synthetic demo term. Every import ends with a
-   backup.
-
-   ```sh
-   ./remote.sh ./deploy.sh import grades --release all
-   aws s3 cp term.json "s3://$(./provision.sh show bucket)/imports/term.json" --region us-east-2
-   ./remote.sh ./deploy.sh import catalog term.json
-   ./remote.sh ./deploy.sh import demo     # instead of a catalog file
-   ```
-
-5. **Public address** (free within the allowance). The CloudFront distribution, in about 15
-   minutes. The script prints the address after the planner has answered there.
+3. **Public address** (free within the allowance). The CloudFront distribution, in about 15
+   minutes. The script prints the address, which answers with an error until the next step.
 
    ```sh
    ./provision.sh edge
    ```
 
-6. **Extension.** Build it for that address and load `dist/extension`.
+4. **Release** (storage only). Builds the images of the checked-out commit, uploads them,
+   prepares the instance and starts the planner. The first release writes the instance's settings
+   to `/opt/unt-registration-plus/.env`. One of them, `PLANNER_SITE_URL`, is the public address,
+   which the website's canonical links and share previews contain. It must be an HTTPS origin
+   without a path or a slash at the end, such as `https://NAME.cloudfront.net`. `deploy.sh`
+   refuses anything else, because the planner would not start with it.
+
+   ```sh
+   ./release.sh
+   ```
+
+5. **Data.** Import the grade releases that the project uses and the demo term with its fictional
+   classes, which the website's demo shows. A term's catalog comes from a file in the
+   [snapshot format](data.md#catalog-snapshots). Every import ends with a backup.
+
+   ```sh
+   ./remote.sh ./deploy.sh import grades --release all
+   ./remote.sh ./deploy.sh import demo
+   aws s3 cp term.json "s3://$(./provision.sh show bucket)/imports/term.json" --region us-east-2
+   ./remote.sh ./deploy.sh import catalog term.json     # only with a catalog file
+   ```
+
+6. **Extension.** Build the store package for that address. It is written to `dist` as a zip, with
+   the folder that it was made from beside it.
 
    ```sh
    cd ../.. && npm ci
-   VITE_API_BASE="$(infrastructure/aws/provision.sh show url)/api/v1" npm run build
+   VITE_API_BASE="$(infrastructure/aws/provision.sh show url)/api/v1" npm run release
+   ```
+
+7. **Check.** Test HTTPS, the website, the API, the demo and the package from outside, as a
+   student's browser reaches them. A run takes less than a minute and changes nothing on the server.
+
+   ```sh
+   npx playwright install chromium
+   scripts/check-production.sh "$(infrastructure/aws/provision.sh show url)"
    ```
 
 An installed extension keeps calling this address, and AWS does not give a deleted name out
@@ -112,7 +125,15 @@ delete the failed stack and repeat the step.
 ## Updates and rollback
 
 `./release.sh` deploys the checked-out commit. It can be repeated: an uploaded commit is not
-built again. On the instance, `deploy.sh`
+built again. The last step of every update is the check from outside, run from the root of the
+repository. Give it the zip of the published extension, so that it shows whether the new version
+still works for students who have that one installed.
+
+```sh
+scripts/check-production.sh https://NAME.cloudfront.net PUBLISHED.zip
+```
+
+On the instance, `deploy.sh`
 
 1. checks that containers cannot reach the instance metadata service, whose credentials could
    read every secret,
@@ -149,11 +170,12 @@ aws s3 ls "s3://$(./provision.sh show bucket)/backups/" --region us-east-2 | gre
 ./remote.sh ./restore.sh 20261221T083000Z-schema-5-before-migration.tar     # the name it prints
 ```
 
-### Updating Caddy
+### Updating Caddy and PostgreSQL
 
-`compose.yaml` pins Caddy and PostgreSQL by digest, so they receive fixes only when the digests
-change. At least monthly, along with the [base images](maintenance.md#updating-pins), look the
-current ones up, replace them, run the rehearsal and release.
+`compose.yaml` pins both by digest, so they receive fixes only when the digests change. Dependabot
+proposes new ones every month, as it does for the [other pins](development.md#dependencies). Run the
+[rehearsal](#local-rehearsal) before you merge them, then release. To look the current ones up
+yourself:
 
 ```sh
 docker buildx imagetools inspect caddy:2.11-alpine
@@ -208,7 +230,7 @@ trouble at CloudFront. As an optional step, let any outside uptime service reque
 
 Security updates install daily and restart the instance at 10:00 UTC when they need to. The
 service returns by itself in a minute or two. Container logs are limited to 50 MB each and the
-journal to 200 MB or 14 days. No access log is kept, and errors are logged without addresses.
+journal to 200 MB or 14 days. No access log is kept, and errors are logged without the request or its address.
 
 ### Backups
 
@@ -256,12 +278,14 @@ address stays the same. Service stops from the second command to the last, about
 ```
 
 `release.sh` ends by saying that the address still leads to the old instance. The last command
-moves it. Changes that were made only on the instance, such as edits to `.env`, are gone.
+moves it. Then run the check of [step 7](#first-deployment). Changes that were made only on the
+instance, such as edits to `.env`, are gone.
 
 If the stacks or the account are gone too, all you need is this repository and a downloaded
 backup:
 
-1. Do steps 1 to 3 of the [first deployment](#first-deployment).
+1. Do steps 1 to 4 of the [first deployment](#first-deployment), without step 3 if the edge
+   stack still exists.
 2. Upload and restore the backup.
 
    ```sh
@@ -269,8 +293,9 @@ backup:
    ./remote.sh ./restore.sh BACKUP.tar
    ```
 
-3. Do step 5. The address stays the same if the edge stack still exists. Otherwise it is new, so
-   do step 6 and publish an update of the extension.
+3. If the edge stack still exists, run `./provision.sh edge`, which moves its address to the new
+   instance. Otherwise the address is new, so do step 6 and publish an update of the extension.
+4. Do step 7.
 
 A backup is a tar archive of `manifest` and `planner.dump`, which `pg_restore` reads without
 these scripts.
@@ -324,9 +349,10 @@ A backup that was overwritten by mistake comes back in the same way, with steps 
 ## When the free plan ends
 
 An AWS Free plan account closes six months after it was opened, or when its credits run out:
-$100 lasts less than six months at $17.56. The Billing console shows the date and the balance. AWS keeps the content for 90 days, but the
-planner and its address stop, and with them every installed extension. So upgrade before you
-publish the extension, and at the latest before that date:
+$100 lasts less than six months at $17.56. The Billing console shows the date and the balance.
+AWS keeps the content for 90 days, but the planner and its address stop, and with them every
+installed extension. So upgrade before you publish the extension, and at the latest before that
+date:
 
 1. Download a backup.
 2. Upgrade to the Paid plan in Billing. This cannot be undone. Remaining credits still apply
@@ -385,7 +411,9 @@ memory, and a checkout inside a directory that Docker can share. A container wit
 of memory and 1 GB of swap plays the instance. The real scripts install Docker in it, release,
 back up, restore, roll back, also across an incompatible migration, rotate secrets, restart and
 rebuild. A small program answers the AWS CLI's calls, a second proxy plays CloudFront, and three
-containers with public addresses play viewers who try to spoof theirs.
+containers with public addresses play viewers who try to spoof theirs. With the planner stopped, it
+checks that the extension can read the proxy's own errors and that the logs hold nothing of a
+request.
 
 It does not cover the templates' effect, the role's permissions, the alarms, email, swap and the
 AWS CLI's installation on the instance, the real metadata service, or how fast a `t4g.small` is.

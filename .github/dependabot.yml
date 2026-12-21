@@ -1,6 +1,6 @@
 # One pull request a month for each group. A major release of an npm or Python package gets its own,
 # so that a failure there holds back nothing else. The ignore rules hold the Java, Spring Boot,
-# Node.js, Python and PostgreSQL lines that the project is built and tested with.
+# Node.js, Python, PostgreSQL and Ubuntu lines that the project is built and tested with.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -42,7 +42,7 @@ updates:
         update-types: ['minor', 'patch']
 
   - package-ecosystem: docker
-    directories: [/, /ingestion]
+    directories: [/, /ingestion, /infrastructure/aws/rehearsal]
     schedule:
       interval: monthly
     groups:
@@ -54,6 +54,9 @@ updates:
       - dependency-name: eclipse-temurin
         update-types: ['version-update:semver-major']
       - dependency-name: python
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      # The release of the instance's image in infrastructure/aws/provision.sh.
+      - dependency-name: ubuntu
         update-types: ['version-update:semver-major', 'version-update:semver-minor']
 
   - package-ecosystem: docker-compose

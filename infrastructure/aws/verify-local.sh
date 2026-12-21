@@ -159,6 +159,16 @@ done
 edge4=$(docker inspect --format "{{(index .NetworkSettings.Networks \"$name-internet\").IPAddress}}" "$name-edge")
 edge6=$(docker inspect --format "{{(index .NetworkSettings.Networks \"$name-internet\").GlobalIPv6Address}}" "$name-edge")
 
+check "release.sh asks for the public address first, which the website needs"
+refuses 'the edge stack has no public address; run ./provision.sh edge first' env PLANNER_REVISION="$first" ./release.sh
+ok
+check "provision.sh edge creates it before a release and admits CloudFront's group"
+succeeds ./provision.sh edge
+grep -q "the public address is https://localhost:$port; deploy with ./release.sh" "$work/last.log" || failed "$(tail -n 1 "$work/last.log")"
+grep -q '"CloudFrontSecurityGroupId": "sg-cloudfront"' "$work/aws/stacks/unt-registration-plus-edge.json" ||
+  failed "no inbound rule"
+ok
+
 echo "Releasing revision $first to the empty instance"
 # Prints which of the given ports of the instance answer from outside.
 open_ports() {
@@ -198,21 +208,24 @@ echo "Host"
 check "the first release waits while Ubuntu's daily update holds the package lists"
 grep -q 'Could not get lock /var/lib/apt/lists/lock' "$work/last.log" || failed "it did not have to wait"
 ok
-# As a creation that failed leaves it.
-echo '{"Parameters": {}}' >"$work/aws/stacks/unt-registration-plus-edge.json"
 check "a second release of the same revision reuses the upload"
 restarts=$(on_host systemctl show docker --property ExecMainStartTimestamp)
 succeeds env PLANNER_REVISION="$first" ./release.sh
 grep -q "images of revision $first are already uploaded" "$work/last.log" || failed "built again"
 ok
+# Expects a command to fail while a stack looks as a creation that failed leaves it.
+without_outputs() {
+  stack=$work/aws/stacks/unt-registration-plus-$1.json
+  shift
+  mv "$stack" "$work/stack.json"
+  echo '{"Parameters": {}}' >"$stack"
+  refuses "$@"
+  mv "$work/stack.json" "$stack"
+}
 check "a stack without outputs counts as missing"
-grep -q 'create the public address with ./provision.sh edge' "$work/last.log" || failed "$(tail -n 1 "$work/last.log")"
-rm "$work/aws/stacks/unt-registration-plus-edge.json"
-mv "$work/aws/stacks/unt-registration-plus-host.json" "$work/host.json"
-echo '{"Parameters": {}}' >"$work/aws/stacks/unt-registration-plus-host.json"
-refuses 'the host stack names no bucket' env PLANNER_REVISION="$first" ./release.sh
-refuses 'the host stack names no instance' ./remote.sh true
-mv "$work/host.json" "$work/aws/stacks/unt-registration-plus-host.json"
+without_outputs edge 'the edge stack has no public address' env PLANNER_REVISION="$first" ./release.sh
+without_outputs host 'the host stack names no bucket' env PLANNER_REVISION="$first" ./release.sh
+without_outputs host 'the host stack names no instance' ./remote.sh true
 ok
 check "bootstrap-ubuntu.sh changes nothing the second time"
 [ "$(on_host systemctl show docker --property ExecMainStartTimestamp)" = "$restarts" ] || failed "restarted Docker"
@@ -263,10 +276,9 @@ aws s3 cp "$work/term.json" s3://rehearsal-bucket/imports/term.json
 succeeds ./remote.sh ./deploy.sh import catalog term.json
 refuses 'needs the name of a file' ./remote.sh ./deploy.sh import catalog ../releases/term.json
 ok
-check "provision.sh edge admits CloudFront's security group and gets an answer"
+check "provision.sh edge again gets an answer from the planner"
 succeeds ./provision.sh edge
-grep -q '"CloudFrontSecurityGroupId": "sg-cloudfront"' "$work/aws/stacks/unt-registration-plus-edge.json" ||
-  failed "no inbound rule"
+grep -q "the planner answers at https://localhost:$port" "$work/last.log" || failed "$(tail -n 1 "$work/last.log")"
 ok
 
 # From here the limits are deterministic: after a burst of 30, every further scheduling
@@ -340,7 +352,7 @@ check "requests that bypass the distribution are refused"
 ok
 check "a health check on the instance needs neither header"
 on_host curl -fsS http://127.0.0.1:8081/api/v1/health | grep -q '"up"' || failed "no answer"
-[ "$(on_host curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:8081/api/v1/courses?term=demo-2027&q=CSCE')" = 404 ] ||
+[ "$(on_host curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:8081/api/v1/courses?term=demo&q=CSCE')" = 404 ] ||
   failed "more than the health check answers"
 ok
 
@@ -375,7 +387,7 @@ requests() {
         (shift 5 && curl "$@" -H "Content-Type: application/json" --data-binary @/preview.json \
           https://localhost/api/v1/schedules/preview)
       else
-        (shift 5 && curl "$@" "https://localhost/api/v1/courses?term=demo-2027&q=CSCE")
+        (shift 5 && curl "$@" "https://localhost/api/v1/courses?term=demo&q=CSCE")
       fi
     done' sh "$target" "$3" "$4" "${5:-}" "${6:-}"
 }
@@ -386,10 +398,10 @@ exhausts() {
     failed "$(printf '%s\n' "$answers" | sort | uniq -c | tr '\n' ' ')"
 }
 check "HTTPS course search returns demo sections"
-https "$base/courses?term=demo-2027&q=CSCE%201030" | grep -q '"classNumber":"11001"' || failed "no demo section"
+https "$base/courses?term=demo&q=CSCE%201030" | grep -q '"classNumber":"11001"' || failed "no demo section"
 ok
 check "HTTPS schedule generation returns plans"
-https -H 'Content-Type: application/json' "$base/schedules/generate" -d '{"term":"demo-2027",
+https -H 'Content-Type: application/json' "$base/schedules/generate" -d '{"term":"demo",
   "courses":["CSCE 1030","MATH 1710"],"limit":3,"preferences":{"travelMinutes":20,"earliest":480,
   "latest":1200,"openOnly":false,"minimizeGaps":true,"fewerDays":false,"fewerTransfers":true,
   "shorterDays":true,"preferredInstructors":[],"pinned":[],"excluded":[],"blocked":[]}}' |
@@ -440,12 +452,22 @@ headers() {
     [ "$(printf '%s\n' "$response" | grep -ci "^$header:")" = 1 ] || failed "$expected response lacks one $header"
   done
 }
+extension=chrome-extension://abcdefghijklmnopabcdefghijklmnop
+# Fails unless the last response admits the extension that asked, once, as Chrome demands.
+readable() {
+  [ "$(printf '%s\n' "$response" | grep -i '^access-control-allow-origin:' | cut -d ' ' -f 2-)" = "$extension" ] ||
+    failed "$expected response does not admit the extension: $response"
+  for line in 'access-control-expose-headers: retry-after' 'cache-control: no-store'; do
+    [ "$(printf '%s\n' "$response" | grep -cix "$line")" = 1 ] || failed "$expected response lacks one $line"
+  done
+  printf '%s\n' "$response" | grep -qix 'vary: origin' || failed "$expected response does not vary by origin"
+}
 check "browser headers on success and error responses"
 headers 200 "$base/health"
 headers 404 "$base/missing"
-# Tomcat rejects an encoded slash before any servlet runs.
+# Tomcat rejects an encoded slash before any servlet runs, and the planner words the answer.
 headers 400 "$base/courses%2Fx"
-printf '%s\n' "$response" | grep -qi '^content-type: text/html' || failed "400 did not come from Tomcat"
+printf '%s\n' "$response" | grep -qi '^content-type: application/problem+json' || failed "$(cat "$work/body")"
 ok
 check "the proxy refuses a body over 255 KiB in the planner's words"
 head -c 261120 /dev/zero | tr '\0' ' ' >"$work/large.json"
@@ -455,10 +477,21 @@ printf ' ' >>"$work/large.json"
 headers 413 -H 'Content-Type: application/json' --data-binary "@$work/large.json" "$base/schedules/preview"
 printf '%s\n' "$response" | grep -qi "^content-security-policy: default-src 'none'" || failed "413 did not come from Caddy"
 grep -q '"detail":"Request exceeds 255 KiB' "$work/body" || failed "$(cat "$work/body")"
+if printf '%s\n' "$response" | grep -qi '^access-control-'; then failed "grants access without an origin"; fi
 ok
-check "the planner page keeps the application's policy"
-https -o /dev/null -D - "https://localhost:$port/" |
-  grep -qi "^content-security-policy: default-src 'self'; object-src 'none'" || failed "policy replaced"
+check "the extension can read the planner's answers and the proxy's 413"
+headers 400 -H "Origin: $extension" -H 'Content-Type: application/json' -d '{' "$base/schedules/preview"
+readable
+headers 413 -H "Origin: $extension" -H 'Content-Type: application/json' --data-binary "@$work/large.json" \
+  "$base/schedules/preview"
+readable
+grep -q '"detail":"Request exceeds 255 KiB' "$work/body" || failed "$(cat "$work/body")"
+ok
+check "the website keeps the application's policy and links to the public address"
+headers 200 "https://localhost:$port/"
+printf '%s\n' "$response" | grep -qi "^content-security-policy: default-src 'self'; object-src 'none'" ||
+  failed "policy replaced"
+grep -qF "<link rel=\"canonical\" href=\"https://localhost:$port/\" />" "$work/body" || failed "$(grep canonical "$work/body")"
 ok
 check "slowly sent request bodies leave the planner answering"
 # Six hundred connections, more than the planner's 64 request threads, each send most of the
@@ -607,6 +640,16 @@ on_host chmod 640 /opt/unt-registration-plus/.env
 refuses 'must not be accessible to group or others' ./remote.sh ./deploy.sh compose config --quiet
 on_host chmod 600 /opt/unt-registration-plus/.env
 ok
+check "deploy.sh refuses an address that the planner would not start with"
+settings=/opt/unt-registration-plus/.env
+on_host cp -p "$settings" "$settings.right"
+for value in '' "http://localhost:$port" "https://localhost:$port/"; do
+  on_host sed -i "s|^PLANNER_SITE_URL=.*|PLANNER_SITE_URL=$value|" "$settings"
+  refuses 'set PLANNER_SITE_URL in .env to the public HTTPS origin' ./remote.sh ./deploy.sh --revision "$second"
+done
+on_host mv "$settings.right" "$settings"
+https "$base/health" >/dev/null || failed "the planner stopped answering"
+ok
 check "deploy.sh refuses a setting the environment overrides"
 refuses 'the environment sets HTTP_PORT, but .* gives it another value or none' \
   ./remote.sh env HTTP_PORT=8080 ./deploy.sh compose config --quiet
@@ -704,7 +747,7 @@ ok
 check "after a healthy deployment it returns to the one before"
 succeeds ./release.sh --rollback
 [ "$(running)" = "unt-planner-app:$first" ] || failed "$(running) is running"
-https "$base/courses?term=demo-2027&q=MATH" | grep -q '"classNumber"' || failed "no courses"
+https "$base/courses?term=demo&q=MATH" | grep -q '"classNumber"' || failed "no courses"
 succeeds ./remote.sh ./deploy.sh --revision "$second"
 ok
 bucket=$work/aws/s3/rehearsal-bucket/backups
@@ -722,9 +765,9 @@ succeeds ./release.sh --rollback
 grep -q "has a version (9999) that is newer than the latest available migration ($schema)" "$work/last.log" ||
   failed "the rollback does not mention the newer schema"
 grep -q 'stored backups/.*-schema-9999-before-rollback.tar' "$work/last.log" || failed "no backup"
-if https "$base/courses?term=demo-2027&q=MATH" >/dev/null 2>&1; then failed "the migration was not incompatible"; fi
+if https "$base/courses?term=demo&q=MATH" >/dev/null 2>&1; then failed "the migration was not incompatible"; fi
 succeeds ./remote.sh ./restore.sh "$(basename "$(find "$bucket" -name "*-schema-$schema-*" | sort | tail -n 1)")"
-https "$base/courses?term=demo-2027&q=MATH" | grep -q '"classNumber"' || failed "no courses"
+https "$base/courses?term=demo&q=MATH" | grep -q '"classNumber"' || failed "no courses"
 ok
 check "the instance keeps the images of two revisions"
 [ "$(on_host docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -c '^unt-planner-')" = 4 ] ||
@@ -783,7 +826,7 @@ succeeds ./remote.sh ./restore.sh "$(basename "$newest")"
 [ "$(superuser -c 'select count(*) from section')" = "$sections" ] || failed "rows are missing"
 [ "$(psql_as planner_app "$app_password" -At -c "$privileges")" = 0 ] || failed "unexpected table privileges"
 app_cannot_write
-https "$base/courses?term=demo-2027&q=CSCE%201030" | grep -q '"classNumber":"11001"' || failed "no demo section"
+https "$base/courses?term=demo&q=CSCE%201030" | grep -q '"classNumber":"11001"' || failed "no demo section"
 ok
 
 echo "Rotation"
@@ -840,9 +883,31 @@ done
 on_host grep -q '^passed ' /var/lib/unt-registration-plus/restore-check || failed "the restore check failed"
 ok
 
+echo "Without the planner"
+app=$(container app) proxy=$(container proxy)
+on_host docker stop -t 30 "$app" >/dev/null
+check "the extension can read the proxy's 502, and other sites cannot"
+headers 502 -H "Origin: $extension" "$base/courses?term=demo&q=CSCE"
+readable
+headers 502 -H 'Origin: https://example.com' "$base/courses?term=demo&q=CSCE"
+if printf '%s\n' "$response" | grep -qi '^access-control-'; then failed "admits another site"; fi
+ok
+check "the proxy answers the extension's preflight, so Chrome sends the request"
+preflight() {
+  headers "$1" -X OPTIONS -H "Origin: $2" -H 'Access-Control-Request-Method: POST' \
+    -H 'Access-Control-Request-Headers: content-type' "$base/schedules/preview"
+}
+preflight 204 "$extension"
+readable
+for line in 'access-control-allow-methods: GET, POST' 'access-control-allow-headers: Content-Type'; do
+  printf '%s\n' "$response" | grep -qix "$line" || failed "lacks $line: $response"
+done
+preflight 502 https://example.com
+if printf '%s\n' "$response" | grep -qi '^access-control-'; then failed "admits another site"; fi
+ok
+
 echo "Privacy and secrets"
 check "a failing request leaves no viewer address in any log"
-on_host docker stop -t 30 "$(container app)" >/dev/null
 [ "$(requests 2 4 search 1)" = 502 ] || failed "expected 502"
 # Cuts every response off, which Caddy logs with the request unless its filter works.
 on_host docker run -d --name cut-off --network unt-registration-plus_edge --network-alias app \
@@ -863,6 +928,14 @@ on_host docker rm -f cut-off >/dev/null
 } >"$work/host.log"
 grep -q 'aborting with incomplete response' "$work/host.log" || failed "Caddy did not log the error"
 if grep -qF -e "$internet." -e "$internet6:" "$work/host.log"; then failed "$(grep -F "$internet." "$work/host.log" | head -n 1)"; fi
+ok
+check "answers that break off leave nothing of the request in the logs either"
+# PostgreSQL's log is left out, because this rehearsal makes it record every statement.
+on_host sh -c 'docker logs "$1" && docker logs "$2" && journalctl --no-pager' sh "$proxy" "$app" >"$work/request.log" 2>&1
+grep -q 'aborting with incomplete response' "$work/request.log" || failed "searched the wrong logs"
+for part in CSCE term=demo api/v1/courses api/v1/schedules "$extension" curl/ X-Forwarded-For; do
+  if grep -qiF "$part" "$work/request.log"; then failed "$part: $(grep -iF "$part" "$work/request.log" | head -n 1)"; fi
+done
 ok
 check "no password reaches PostgreSQL's log"
 grep -q 'statement: ALTER ROLE planner_app PASSWORD' "$work/host.log" || failed "roles.sql was not logged"
@@ -900,7 +973,7 @@ ok
 check "provision.sh edge moves the same address to the new instance"
 succeeds ./provision.sh edge
 grep -q '"OriginSlot": "B"' "$work/aws/stacks/unt-registration-plus-edge.json" || failed "kept the VPC origin"
-https "$base/courses?term=demo-2027&q=CSCE%201030" | grep -q '"classNumber":"11001"' || failed "no demo section"
+https "$base/courses?term=demo&q=CSCE%201030" | grep -q '"classNumber":"11001"' || failed "no demo section"
 ok
 echo "  took $(($(date +%s) - started)) s"
 echo "Deployment rehearsal passed: $passed checks"

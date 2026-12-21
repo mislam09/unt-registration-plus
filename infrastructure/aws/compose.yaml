@@ -74,6 +74,7 @@ services:
       DB_USER: planner_app
       POSTGRES_PASSWORD: ${APP_DB_PASSWORD:?run this through deploy.sh}
       PLANNER_FLYWAY_MODE: validate
+      PLANNER_SITE_URL: ${PLANNER_SITE_URL:?set PLANNER_SITE_URL in .env}
       # An explicit heap overrides the image's share of memory. With these bounds, thread
       # stacks and buffers have about 120 MB of the container's limit left.
       JAVA_TOOL_OPTIONS: >-

@@ -227,18 +227,18 @@ of a deployed planner run only through `scripts/check-production.sh`.
 
 Versions are pinned, most with a checksum.
 
-| Dependency       | Where                                                                                                              |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Java libraries   | The Spring Boot parent in `backend/pom.xml`, with a version property for any override                              |
-| Maven            | `backend/.mvn/wrapper/maven-wrapper.properties`                                                                    |
-| npm packages     | `package.json` and `package-lock.json`                                                                             |
-| Python packages  | `ingestion/requirements-runtime.txt` and `requirements.txt`, with hashes                                           |
-| Container images | `Dockerfile`, `ingestion/Dockerfile`, the Compose files and, for the tests' PostgreSQL, `.github/workflows/ci.yml` |
-| GitHub Actions   | `.github/workflows/ci.yml`, by commit                                                                              |
+| Dependency       | Where                                                                                                            |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Java libraries   | The Spring Boot parent in `backend/pom.xml`, with a version property for any override                            |
+| Maven            | `backend/.mvn/wrapper/maven-wrapper.properties`                                                                  |
+| npm packages     | `package.json` and `package-lock.json`                                                                           |
+| Python packages  | `ingestion/requirements-runtime.txt` and `requirements.txt`, with hashes                                         |
+| Container images | The three files named `Dockerfile`, the Compose files and, for the tests' PostgreSQL, `.github/workflows/ci.yml` |
+| GitHub Actions   | `.github/workflows/ci.yml`, by commit                                                                            |
 
 Once a month Dependabot proposes new versions, in one pull request for each kind of dependency and
 a separate one for each major release of an npm or Python package. `.github/dependabot.yml` keeps
-Java, Spring Boot, Node.js, Python and PostgreSQL on the version lines in use. Move to a new line by
+Java, Spring Boot, Node.js, Python, PostgreSQL and Ubuntu on the version lines in use. Move to a new line by
 hand, with the [steps below](#update-a-pin).
 
 Take security fixes as patch releases of the version line in use. For Java, move the Spring Boot

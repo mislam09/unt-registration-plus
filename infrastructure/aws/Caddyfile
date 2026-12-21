@@ -68,6 +68,30 @@
 	}
 	handle_errors {
 		import browser_headers
+		# The planner admits the extension through CORS. Without this, Chrome hides the errors
+		# that Caddy writes for it, and students are told to check their connection.
+		@extension {
+			path /api/*
+			header Origin chrome-extension://*
+		}
+		header @extension {
+			Access-Control-Allow-Origin {http.request.header.Origin}
+			Access-Control-Expose-Headers Retry-After
+			Cache-Control no-store
+			+Vary Origin
+		}
+		# Chrome sends a schedule request, and shows its error, only after this succeeds.
+		@preflight {
+			method OPTIONS
+			path /api/*
+			header Origin chrome-extension://*
+			header Access-Control-Request-Method *
+		}
+		handle @preflight {
+			header Access-Control-Allow-Methods "GET, POST"
+			header Access-Control-Allow-Headers Content-Type
+			respond 204
+		}
 		# In the planner's words, because it never sees all of a body that is too large.
 		@large expression {err.status_code} == 413
 		header @large Content-Type application/problem+json
