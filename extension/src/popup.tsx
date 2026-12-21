@@ -3,10 +3,12 @@ import { createRoot } from 'react-dom/client'
 import { periodLabel } from '../../shared/grades'
 import { captures, storageKey } from '../../shared/public'
 import type { Capture } from '../../shared/public'
+import { ClassSearch, Heading, Notice, Steps, Title, useConsent } from './first-use'
 import { send } from './messages'
 
 function Popup() {
-  const [list, setList] = useState<Capture[]>([])
+  const agreed = useConsent()
+  const [list, setList] = useState<Capture[]>()
   const [error, setError] = useState('')
   useEffect(() => {
     captures()
@@ -26,38 +28,40 @@ function Popup() {
     if (result.ok) window.close()
     else setError(result.error)
   }
+  const planner = (className?: string) => (
+    <button className={className} onClick={() => open()}>
+      Open planner <span aria-hidden="true">↗</span>
+    </button>
+  )
+  const ready = agreed !== undefined && (list || error)
   return (
     <>
-      <h1>
-        <img src="mark.svg" alt="" width="28" />
-        UNT Registration Plus
-      </h1>
-      <button className="primary" onClick={() => open()}>
-        Open planner <span aria-hidden="true">↗</span>
-      </button>
-      <h2>Saved from myUNT</h2>
-      {!list.length && <p>Open a course in public class search, then save its visible options here.</p>}
-      {list.map((item) => (
-        <div key={storageKey(item)}>
-          <button onClick={() => open(item)}>
-            {item.course.code} · {periodLabel(item.term)}
-          </button>
-          <button aria-label={'Remove ' + item.course.code} onClick={() => remove(item)}>
-            Remove
-          </button>
-        </div>
-      ))}
-      {error && <p role="alert">{error}</p>}
-      <a
-        href="https://my.unt.edu/psc/ps/EMPLOYEE/SA/c/NUI_FRAMEWORK.PT_LANDINGPAGE.GBL"
-        target="_blank"
-        rel="noreferrer"
-      >
-        Public class search <span aria-hidden="true">↗</span>
-      </a>
-      <small>
-        Independent of UNT. Saved options stay in this browser. Verify seats before registering.
-      </small>
+      <Title />
+      {!ready ? null : !agreed ? (
+        <Notice onDecline={() => window.close()} />
+      ) : list?.length === 0 ? (
+        <>
+          <Steps />
+          {planner()}
+        </>
+      ) : (
+        <>
+          {planner('primary')}
+          <Heading>Saved from myUNT</Heading>
+          {list?.map((item) => (
+            <div className="course" key={storageKey(item)}>
+              <button onClick={() => open(item)}>
+                {item.course.code} · {periodLabel(item.term)}
+              </button>
+              <button aria-label={'Remove ' + item.course.code} onClick={() => remove(item)}>
+                Remove
+              </button>
+            </div>
+          ))}
+          <ClassSearch />
+        </>
+      )}
+      {agreed && error && <p role="alert">{error}</p>}
     </>
   )
 }
