@@ -340,7 +340,7 @@ check "requests that bypass the distribution are refused"
 ok
 check "a health check on the instance needs neither header"
 on_host curl -fsS http://127.0.0.1:8081/api/v1/health | grep -q '"up"' || failed "no answer"
-[ "$(on_host curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:8081/api/v1/courses?term=demo-2027&q=CSCE')" = 404 ] ||
+[ "$(on_host curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:8081/api/v1/courses?term=demo&q=CSCE')" = 404 ] ||
   failed "more than the health check answers"
 ok
 
@@ -375,7 +375,7 @@ requests() {
         (shift 5 && curl "$@" -H "Content-Type: application/json" --data-binary @/preview.json \
           https://localhost/api/v1/schedules/preview)
       else
-        (shift 5 && curl "$@" "https://localhost/api/v1/courses?term=demo-2027&q=CSCE")
+        (shift 5 && curl "$@" "https://localhost/api/v1/courses?term=demo&q=CSCE")
       fi
     done' sh "$target" "$3" "$4" "${5:-}" "${6:-}"
 }
@@ -386,10 +386,10 @@ exhausts() {
     failed "$(printf '%s\n' "$answers" | sort | uniq -c | tr '\n' ' ')"
 }
 check "HTTPS course search returns demo sections"
-https "$base/courses?term=demo-2027&q=CSCE%201030" | grep -q '"classNumber":"11001"' || failed "no demo section"
+https "$base/courses?term=demo&q=CSCE%201030" | grep -q '"classNumber":"11001"' || failed "no demo section"
 ok
 check "HTTPS schedule generation returns plans"
-https -H 'Content-Type: application/json' "$base/schedules/generate" -d '{"term":"demo-2027",
+https -H 'Content-Type: application/json' "$base/schedules/generate" -d '{"term":"demo",
   "courses":["CSCE 1030","MATH 1710"],"limit":3,"preferences":{"travelMinutes":20,"earliest":480,
   "latest":1200,"openOnly":false,"minimizeGaps":true,"fewerDays":false,"fewerTransfers":true,
   "shorterDays":true,"preferredInstructors":[],"pinned":[],"excluded":[],"blocked":[]}}' |
@@ -443,9 +443,9 @@ headers() {
 check "browser headers on success and error responses"
 headers 200 "$base/health"
 headers 404 "$base/missing"
-# Tomcat rejects an encoded slash before any servlet runs.
+# Tomcat rejects an encoded slash before any servlet runs, and the planner words the answer.
 headers 400 "$base/courses%2Fx"
-printf '%s\n' "$response" | grep -qi '^content-type: text/html' || failed "400 did not come from Tomcat"
+printf '%s\n' "$response" | grep -qi '^content-type: application/problem+json' || failed "$(cat "$work/body")"
 ok
 check "the proxy refuses a body over 255 KiB in the planner's words"
 head -c 261120 /dev/zero | tr '\0' ' ' >"$work/large.json"
@@ -704,7 +704,7 @@ ok
 check "after a healthy deployment it returns to the one before"
 succeeds ./release.sh --rollback
 [ "$(running)" = "unt-planner-app:$first" ] || failed "$(running) is running"
-https "$base/courses?term=demo-2027&q=MATH" | grep -q '"classNumber"' || failed "no courses"
+https "$base/courses?term=demo&q=MATH" | grep -q '"classNumber"' || failed "no courses"
 succeeds ./remote.sh ./deploy.sh --revision "$second"
 ok
 bucket=$work/aws/s3/rehearsal-bucket/backups
@@ -722,9 +722,9 @@ succeeds ./release.sh --rollback
 grep -q "has a version (9999) that is newer than the latest available migration ($schema)" "$work/last.log" ||
   failed "the rollback does not mention the newer schema"
 grep -q 'stored backups/.*-schema-9999-before-rollback.tar' "$work/last.log" || failed "no backup"
-if https "$base/courses?term=demo-2027&q=MATH" >/dev/null 2>&1; then failed "the migration was not incompatible"; fi
+if https "$base/courses?term=demo&q=MATH" >/dev/null 2>&1; then failed "the migration was not incompatible"; fi
 succeeds ./remote.sh ./restore.sh "$(basename "$(find "$bucket" -name "*-schema-$schema-*" | sort | tail -n 1)")"
-https "$base/courses?term=demo-2027&q=MATH" | grep -q '"classNumber"' || failed "no courses"
+https "$base/courses?term=demo&q=MATH" | grep -q '"classNumber"' || failed "no courses"
 ok
 check "the instance keeps the images of two revisions"
 [ "$(on_host docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -c '^unt-planner-')" = 4 ] ||
@@ -783,7 +783,7 @@ succeeds ./remote.sh ./restore.sh "$(basename "$newest")"
 [ "$(superuser -c 'select count(*) from section')" = "$sections" ] || failed "rows are missing"
 [ "$(psql_as planner_app "$app_password" -At -c "$privileges")" = 0 ] || failed "unexpected table privileges"
 app_cannot_write
-https "$base/courses?term=demo-2027&q=CSCE%201030" | grep -q '"classNumber":"11001"' || failed "no demo section"
+https "$base/courses?term=demo&q=CSCE%201030" | grep -q '"classNumber":"11001"' || failed "no demo section"
 ok
 
 echo "Rotation"
@@ -900,7 +900,7 @@ ok
 check "provision.sh edge moves the same address to the new instance"
 succeeds ./provision.sh edge
 grep -q '"OriginSlot": "B"' "$work/aws/stacks/unt-registration-plus-edge.json" || failed "kept the VPC origin"
-https "$base/courses?term=demo-2027&q=CSCE%201030" | grep -q '"classNumber":"11001"' || failed "no demo section"
+https "$base/courses?term=demo&q=CSCE%201030" | grep -q '"classNumber":"11001"' || failed "no demo section"
 ok
 echo "  took $(($(date +%s) - started)) s"
 echo "Deployment rehearsal passed: $passed checks"
