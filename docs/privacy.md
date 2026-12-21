@@ -136,13 +136,14 @@ The API receives:
 - the anonymous preview requests described above;
 - the connecting address and HTTP headers, like any web server.
 
-It only reads the catalog database and stores nothing from requests. In the AWS layout its
-database role can only read (see [deployment](deployment.md)). For schedule requests, rate
-limiting keeps the next allowed request time for the 4,096 most recently seen client
-addresses by default, with IPv6 addresses grouped by /64 network and 6to4 addresses kept as
-the IPv4 address they are derived from. It keeps search time not yet charged, a recent
-search-time load with the time it was last updated, and when search time was last charged,
-for as many recently seen addresses, and for as many IPv6 /48 networks which sixteen of
+Apart from applying schema migrations at startup, it only reads the catalog database, and it
+stores nothing from requests. In the AWS layout a separate step migrates, and its database
+role can only read (see [deployment](deployment.md)). For schedule requests, rate limiting
+keeps the next allowed request time for the 4,096 most recently seen client addresses by
+default, with IPv6 addresses grouped by /64 network and 6to4 addresses kept as the IPv4
+address they are derived from. It keeps search time not yet charged, a recent search-time
+load with the time it was last updated, and when search time was last charged, for as many
+recently seen addresses, and for as many IPv6 /48 networks which sixteen of
 their /64 networks were charged most recently, and when. It counts requests in flight or
 waiting for an earlier request from the same address, and requests waiting for a solver
 slot, by IPv4 /24 or IPv6 /48 network for addresses not charged. A separate limit on catalog

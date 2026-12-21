@@ -47,10 +47,12 @@ reason. The API and both interfaces group results by source, grading convention 
 semester, and say what each view leaves out. [data.md](data.md) describes the exclusions
 and instructor labels.
 
-**API.** The service only reads the database. Course searches, offering loads and grade
-history run in read-only repeatable-read transactions, so a grade response never pairs the
-records of one import with the coverage of another. Invalid parameters return
-`application/problem+json`, and an unreachable database returns 503. The two schedule
+**API.** Apart from schema migrations, which it applies at startup in its default `migrate`
+mode, the service only reads the database. In the AWS layout a one-shot step migrates, and
+the service runs in `validate` mode as a role that can only read. Course searches, offering
+loads and grade history run in read-only repeatable-read transactions, so a grade response
+never pairs the records of one import with the coverage of another. Invalid parameters
+return `application/problem+json`, and an unreachable database returns 503. The two schedule
 endpoints share one solver.
 `/schedules/generate` loads the requested offerings from the database.
 `/schedules/preview` builds anonymous courses from the request itself and reads no table.
