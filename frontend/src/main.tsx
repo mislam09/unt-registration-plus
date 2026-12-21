@@ -166,10 +166,12 @@ function Planner({
             <Settings2 />
             <span>Preferences</span>
           </button>
+          {/* Schedules kept after a failed update may miss the latest changes, so they are not
+              offered for registration. */}
           <button
             className="primary"
             aria-label="Registration list"
-            disabled={!items.length}
+            disabled={!items.length || stale}
             onClick={() => setDialog('registration')}
           >
             <ClipboardList />
@@ -430,6 +432,7 @@ function Planner({
           courses={courses}
           term={term}
           index={index}
+          stale={stale}
           select={setIndex}
           close={close}
         />

@@ -11,6 +11,7 @@ import { SessionDates, StatusFlag } from './Week'
 export function Compare({
   plans,
   index,
+  stale = false,
   close,
   select,
   courses,
@@ -18,6 +19,8 @@ export function Compare({
 }: {
   plans: Plan[]
   index: number
+  /** The schedules are the last that loaded before an update failed. */
+  stale?: boolean
   close: () => void
   select: (n: number) => void
   courses: Course[]
@@ -38,6 +41,11 @@ export function Compare({
   return (
     <Modal title="Compare schedules" close={close} wide>
       <div className="dialog-body">
+        {stale && (
+          <p className="warning">
+            These are the last schedules that loaded. They do not include your latest changes.
+          </p>
+        )}
         <p className="muted">
           Select an option to inspect its sections. Lower penalties fit your preferences better.
           {omitting &&

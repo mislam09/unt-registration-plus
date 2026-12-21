@@ -584,6 +584,16 @@ test('a failed schedule update keeps the last schedules on screen', async ({ pag
   await expect(page.getByText('Option 1 of 5')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Clear saved selections' })).toHaveCount(0)
   await audit(page)
+  // The kept schedules leave out the pin that failed, so they are compared with a warning and
+  // not offered for registration.
+  const registration = page.getByRole('button', { name: 'Registration list' })
+  await expect(registration).toBeDisabled()
+  await page.getByRole('button', { name: 'Compare schedules' }).click()
+  await expect(page.getByRole('dialog').locator('.warning')).toHaveText(
+    'These are the last schedules that loaded. They do not include your latest changes.',
+  )
+  await audit(page)
+  await page.keyboard.press('Escape')
 
   for (const [failure, message] of [
     [
@@ -605,6 +615,11 @@ test('a failed schedule update keeps the last schedules on screen', async ({ pag
   await expect(notice).toHaveCount(0)
   await expect(view).not.toHaveClass(/stale/)
   await expect(page.locator('.event', { hasText: 'HIST 2610' }).first()).toContainText('Lecture 001')
+  await registration.click()
+  await expect(page.getByRole('dialog')).toContainText('#14001')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Compare schedules' }).click()
+  await expect(page.getByRole('dialog').locator('.warning')).toHaveCount(0)
 })
 test('a failed term list at startup can be retried', async ({ page }) => {
   await page.route('**/api/v1/terms', (route) => route.fulfill({ status: 503, body: '' }))
