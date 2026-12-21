@@ -1,5 +1,6 @@
-# One pull request a month for each group. The ignore rules hold the Java, Node.js, Python and
-# PostgreSQL lines that the project is built and tested with.
+# One pull request a month for each group. A major release of an npm or Python package gets its own,
+# so that a failure there holds back nothing else. The ignore rules hold the Java, Spring Boot,
+# Node.js, Python and PostgreSQL lines that the project is built and tested with.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -16,7 +17,7 @@ updates:
       interval: monthly
     groups:
       npm:
-        patterns: ['*']
+        update-types: ['minor', 'patch']
     ignore:
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
@@ -28,6 +29,9 @@ updates:
     groups:
       maven:
         patterns: ['*']
+    ignore:
+      - dependency-name: 'org.springframework.boot:*'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
 
   - package-ecosystem: pip
     directory: /ingestion
@@ -35,7 +39,7 @@ updates:
       interval: monthly
     groups:
       python:
-        patterns: ['*']
+        update-types: ['minor', 'patch']
 
   - package-ecosystem: docker
     directories: [/, /ingestion]
