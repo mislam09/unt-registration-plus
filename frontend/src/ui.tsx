@@ -56,10 +56,16 @@ export function useResource<T>(
   }
 }
 
+/**
+ * A failure message for display beside a Try again button, without closing advice to try again
+ * that would repeat it, as in "Scheduling is busy. Try again shortly."
+ */
+export const beside = (message: string) => message.replace(/ ?Try again[^.]*\.$/, '') || message
+
 export function Failure({ message, retry }: { message: string; retry: () => void }) {
   return (
     <div className="failure" role="alert">
-      <p>{message}</p>
+      <p>{beside(message)}</p>
       <button className="secondary" onClick={retry}>
         <RotateCcw /> Try again
       </button>

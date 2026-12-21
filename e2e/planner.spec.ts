@@ -549,6 +549,12 @@ test('planner tabs for the same term stay in step', async ({ page, context }) =>
   await expect(other.getByRole('button', { name: 'Remove BIOL 1710' })).toBeVisible()
 })
 test('the saved panel reports loading and failures instead of an empty list', async ({ page }) => {
+  await page.route('**/api/v1/courses/batch?*', (route) => route.fulfill({ status: 429, body: '' }))
+  await page.reload()
+  await page.getByRole('button', { name: /^Saved/ }).click()
+  // Like every failure, it leaves the advice to try again to its button.
+  await expect(page.locator('.discovery').getByRole('alert')).toHaveText('Scheduling is busy. Try again')
+  await page.unroute('**/api/v1/courses/batch?*')
   await page.route('**/api/v1/courses/batch?*', (route) => route.fulfill({ status: 503, body: '' }))
   await page.reload()
   await page.getByRole('button', { name: /^Saved/ }).click()

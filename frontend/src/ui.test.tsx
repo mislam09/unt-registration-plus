@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, test } from 'vitest'
 import { ServiceError } from '../../shared/api'
-import { useResource } from './ui'
+import { Failure, useResource } from './ui'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -92,4 +92,12 @@ test('a failure keeps the previous value and reports a refused status', async ()
   await act(() => root.render(<Probe id="c" />))
   await settle()
   expect(host.textContent).toBe('A | Cannot reach the planner service. Check your connection. | -')
+})
+test('a failure leaves its advice to try again to its Try again button', async () => {
+  await act(() =>
+    root.render(<Failure message="Scheduling is busy. Try again shortly." retry={() => {}} />),
+  )
+  expect(host.textContent).toBe('Scheduling is busy. Try again')
+  await act(() => root.render(<Failure message="Try again later." retry={() => {}} />))
+  expect(host.textContent).toBe('Try again later. Try again')
 })
