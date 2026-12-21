@@ -729,6 +729,10 @@ test('a failed term list at startup can be retried', async ({ page }) => {
   await page.route('**/api/v1/terms', (route) => route.fulfill({ status: 503, body: '' }))
   await page.reload()
   await expect(page.getByRole('alert')).toContainText('The planner service is unavailable.')
+  // Without a term there is no about dialog to open, so the app's name is plain text.
+  await expect(page.locator('.startup .brand')).toHaveText('UNT Course Planner')
+  await expect(page.getByRole('button', { name: /UNT Course Planner/ })).toHaveCount(0)
+  await audit(page)
   await page.unroute('**/api/v1/terms')
   await page.getByRole('button', { name: 'Try again' }).click()
   await expect(page.getByRole('heading', { name: 'Weekly schedule' })).toBeVisible()

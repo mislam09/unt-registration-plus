@@ -30,18 +30,27 @@ import './styles.css'
 
 type Dialog = 'settings' | 'compare' | 'registration' | 'reset' | 'about' | null
 
-/** The app's name, which opens the about dialog under its title once the planner is open. */
+/**
+ * The app's name, which opens the about dialog under its title once the planner is open. Before
+ * then, as while terms load or fail to, it is plain text.
+ */
 function Brand({ about }: { about?: () => void }) {
-  return (
-    <button
-      className="brand"
-      onClick={about}
-      aria-label={about && 'UNT Course Planner · About this independent student tool'}
-    >
+  const name = (
+    <>
       <img src="./mark.svg" width="33" height="33" alt="" />{' '}
       <span>
         UNT <b>Course Planner</b>
       </span>
+    </>
+  )
+  if (!about) return <div className="brand">{name}</div>
+  return (
+    <button
+      className="brand"
+      onClick={about}
+      aria-label="UNT Course Planner · About this independent student tool"
+    >
+      {name}
     </button>
   )
 }
