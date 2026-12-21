@@ -72,6 +72,13 @@ it('credits the grade records and the building data where the grade credit links
   expect(plain(page.querySelector('main'))).toContain('copyright © ' + copyright)
 })
 
+it('has the steps for an update where the extension links to them', () => {
+  const [path, id] = pages.update.split('#')
+  expect(path).toBe('/support')
+  const heading = parse('support').getElementById(id)!
+  expect(plain(heading.nextElementSibling)).toContain('turn on Developer mode and select Update')
+})
+
 it('gives the same semesters on the support page as in the credits', () => {
   const answer = plain(
     [...parse('support').querySelectorAll('h2')].find(

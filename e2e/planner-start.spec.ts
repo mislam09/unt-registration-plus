@@ -558,6 +558,10 @@ test.describe('in the extension', () => {
     await expect(heading(planner, 'Save your first course')).toBeVisible()
     const update = planner.getByRole('status').filter({ hasText: 'Update the extension.' })
     await expect(update).toContainText('needs version 99.0 or later')
+    await expect(update.getByRole('link', { name: 'How to update' })).toHaveAttribute(
+      'href',
+      /\/support#update$/,
+    )
     await audit(planner)
     const opened = context.waitForEvent('page')
     await planner.getByRole('button', { name: 'Open extensions page' }).click()

@@ -55,6 +55,9 @@
 .notice.update p {
   flex: 1 1 260px;
 }
+.notice.update a {
+  color: inherit;
+}
 .notice.update button {
   flex: none;
   font-size: 13px;
