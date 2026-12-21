@@ -271,29 +271,33 @@ most search time an address's tokens allow over time for searches shorter than 5
 such searches charge it only when many come at once, as five of 49 ms one after another do.
 An address sending a 12 ms search four times a second, or a 19 ms search three times a
 second, is never charged, although its tokens run out after about one and seven minutes.
-Every address in an IPv6 /56 network counts as charged while two of its /64 networks have
-been charged within the last minute, and every address in a /48 while four have, so a
-subscriber cannot avoid the charge by moving to another /64. One /64 that is charged, or any
-number that are not, charges no other, but searches of 50 ms or more from four /64 networks
-of a campus /48 within a minute charge every address in it. Searches from charged addresses
-share all but one slot with each other, and only as many of their requests may wait for a
-slot as there are such slots. The last slot is for the rest, and goes to the first of their
-waiting requests. A search that runs there because the other slots are busy stops after
-50 ms, so the slot soon frees again whoever holds it. Uncharged addresses in one IPv4 /24 or
-IPv6 /48 network may together have at most an eighth of the server's request threads waiting
-for a slot, 8 by default, so one address pool cannot hold them all. Requests that would have
-to wait beyond these limits are refused at once. A request keeps its place, and counts
-against the limit it began to wait under, even if its address is charged, or its charge
-ends, while it waits. Requests from eight or more pools can still hold every request thread,
-each for up to 200 ms, and health checks and catalog reads then wait for a thread as well.
-There is no limit on all waiting requests, because requests from enough address pools would
-fill it and have ordinary scheduling requests refused at once.
+Every address in an IPv6 /48 network counts as charged while sixteen of its /64 networks
+have been charged within the last minute, so a subscriber that moves to another /64 network
+whenever one is charged has only about sixteen searches a minute treated as uncharged in
+each /48 it holds. Fewer charged /64 networks, or any number that are not charged, charge no
+other. Students on many /64 networks of a campus /48, or subscribers of a provider that
+gives each of them a /64 or a /60 from one /48, are charged together only when sixteen of
+their /64 networks are charged within a minute, such as by searches of 50 ms or more. A /56
+is not counted apart, because it is one subscriber's network at some providers and is shared
+by many at others. Searches from charged addresses share all but one slot with each other,
+and only as many of their requests may wait for a slot as there are such slots. The last
+slot is for the rest, and goes to the first of their waiting requests. A search that runs
+there because the other slots are busy stops after 50 ms, so the slot soon frees again
+whoever holds it. Uncharged addresses in one IPv4 /24 or IPv6 /48 network may together have
+at most an eighth of the server's request threads waiting for a slot, 8 by default, so one
+address pool cannot hold them all. Requests that would have to wait beyond these limits are
+refused at once. A request keeps its place, and counts against the limit it began to wait
+under, even if its address is charged, or its charge ends, while it waits. Requests from
+eight or more pools can still hold every request thread, each for up to 200 ms, and health
+checks and catalog reads then wait for a thread as well. There is no limit on all waiting
+requests, because requests from enough address pools would fill it and have ordinary
+scheduling requests refused at once.
 
 A request over its address's rate, refused, or still waiting after 200 ms returns 429 with a
 `Retry-After` header in seconds. A request that would be refused at once gets the same
 response before its body is read. The API keeps request rates for the 4,096 most recently
 seen clients, search time, loads and charges for the 4,096 most recently seen addresses,
-and, for up to 4,096 recently used IPv6 /56 and /48 networks, the /64 networks in them
+and, for up to 4,096 recently used IPv6 /48 networks, the sixteen /64 networks in them
 charged most recently. A load or charge pushed out by newer ones is forgotten. The API
 counts every request in flight or waiting, in memory only, and does not log addresses.
 Behind a proxy on a loopback or private address, the client address comes from

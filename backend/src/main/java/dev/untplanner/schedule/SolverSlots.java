@@ -25,11 +25,11 @@ import java.util.regex.Pattern;
  * {@link #ALLOWANCE} units every {@link #DRAIN_NANOS} and charges the client whenever it
  * reaches that many units. With the default limits, that drain is about as much search time
  * as a client's tokens allow for searches below a unit, so such searches charge it only in a
- * burst. An IPv6 /56 or /48 counts as charged while {@link #NEIGHBOURS} of its /64 clients
- * have been charged within that time, so a subscriber cannot escape a charge by moving to
- * another /64, while one /64, or any number of /64s that are not charged, cannot charge the
- * others. Only the most recently used sums, loads and charges are remembered. Waits run on the
- * system clock; the supplied clock times charges.
+ * burst. An IPv6 /48 counts as charged while {@link #NEIGHBOURS} of its /64 clients have been
+ * charged within that time, so a subscriber that moves between /64s gains only that many
+ * uncharged searches a minute, while fewer /64s, or any number that are not charged, cannot
+ * charge the others. Only the most recently used sums, loads and charges are remembered. Waits
+ * run on the system clock; the supplied clock times charges.
  */
 final class SolverSlots {
     enum Slot { SHARED, RESERVED }
@@ -37,8 +37,11 @@ final class SolverSlots {
     static final long CHARGED_NANOS = 60_000_000_000L, DRAIN_NANOS = 2_000_000_000L;
     /** Units of load a client may carry, and drains every {@link #DRAIN_NANOS}. */
     static final int ALLOWANCE = 4;
-    /** How many charged /64 clients charge their /56 and their /48. */
-    static final List<Integer> NEIGHBOURS = List.of(2, 4);
+    /**
+     * How many charged /64 clients charge their /48. A /56 is not counted apart, because some
+     * providers give one subscriber a /56 and others give a /60 or a /64 to each of many.
+     */
+    static final int NEIGHBOURS = 16;
     private static final Pattern IPV4 = Pattern.compile("\\d{1,3}(\\.\\d{1,3}){3}");
     private final int shared, pooled;
     private final long unit;
@@ -47,7 +50,7 @@ final class SolverSlots {
     private final Map<String,Long> unspent, charged;
     /** Per client, its load and when that was last updated. */
     private final Map<String,long[]> load;
-    /** Per IPv6 /56 or /48, its most recently charged /64 clients and when, oldest first. */
+    /** Per IPv6 /48, its most recently charged /64 clients and when, oldest first. */
     private final Map<String,LinkedHashMap<String,Long>> neighbours;
     /** Requests waiting for a slot, in the order they arrived. */
     private final List<Waiter> queue = new ArrayList<>();
@@ -89,10 +92,9 @@ final class SolverSlots {
         };
     }
 
-    /** The client and, for an IPv6 /64 as {@link ClientLimits#key} names it, its /56 and /48. */
-    static List<String> networks(String client) {
-        if (client.length() != 19 || !client.endsWith("/64")) return List.of(client);
-        return List.of(client, client.substring(0, 14) + "/56", client.substring(0, 12) + "/48");
+    /** The /48 of an IPv6 /64 client as {@link ClientLimits#key} names it, or null. */
+    static String network(String client) {
+        return client.length() == 19 && client.endsWith("/64") ? client.substring(0, 12) + "/48" : null;
     }
 
     /**
@@ -101,7 +103,8 @@ final class SolverSlots {
      */
     static String pool(String client) {
         if (IPV4.matcher(client).matches()) return client.substring(0, client.lastIndexOf('.')) + "/24";
-        return networks(client).getLast();
+        String network = network(client);
+        return network != null ? network : client;
     }
 
     /**
@@ -221,32 +224,27 @@ final class SolverSlots {
         return sum / unit;
     }
 
-    /** Charges the client, and counts it among the recently charged /64s of its networks. */
+    /** Charges the client, and counts it among the recently charged /64s of its /48. */
     private void mark(String client, long now) {
         charged.put(client, now);
-        var networks = networks(client);
-        for (int i = 1; i < networks.size(); i++) {
-            var recent = neighbours.computeIfAbsent(networks.get(i), network -> new LinkedHashMap<>());
-            recent.remove(client);
-            recent.put(client, now);
-            if (recent.size() > NEIGHBOURS.get(i - 1)) recent.pollFirstEntry();
-        }
+        String network = network(client);
+        if (network == null) return;
+        var recent = neighbours.computeIfAbsent(network, key -> new LinkedHashMap<>());
+        recent.remove(client);
+        recent.put(client, now);
+        if (recent.size() > NEIGHBOURS) recent.pollFirstEntry();
     }
 
     /**
      * Whether the client was charged within the last {@link #CHARGED_NANOS}, or enough /64s of
-     * one of its networks were.
+     * its /48 were.
      */
     synchronized boolean charged(String client) {
         long now = clock.getAsLong();
         Long last = charged.get(client);
         if (last != null && now - last < CHARGED_NANOS) return true;
-        var networks = networks(client);
-        for (int i = 1; i < networks.size(); i++) {
-            var recent = neighbours.get(networks.get(i));
-            if (recent != null && recent.size() >= NEIGHBOURS.get(i - 1)
-                    && now - recent.firstEntry().getValue() < CHARGED_NANOS) return true;
-        }
-        return false;
+        String network = network(client);
+        var recent = network == null ? null : neighbours.get(network);
+        return recent != null && recent.size() >= NEIGHBOURS && now - recent.firstEntry().getValue() < CHARGED_NANOS;
     }
 }

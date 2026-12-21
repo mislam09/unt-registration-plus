@@ -35,20 +35,21 @@ Each address pays rate-limit tokens for its search time, which holds it to about
 one slot over time, so about ten addresses sending costly searches could keep both slots
 busy. A search of 50 ms or more also charges its address for a minute, as do shorter
 searches sent faster than the address's tokens allow over time, once their time, less 100 ms
-a second, adds up to 200 ms. Two charged /64 networks in an IPv6 /56, or four in a /48,
-charge the whole network, so moving to another /64 does not escape the charge (see
-[API](api.md#generate-schedules)). Searches from charged addresses share one slot, which
-keeps the other for addresses that were not charged. A campus address sending ordinary
-searches shorter than 50 ms, such as a 12 ms search four times a second or a 19 ms one three
-times a second, is not charged, nor are IPv6 students in a /48 whose own /64 networks are
-not, however many there are. Its tokens still limit such an address over time, after its
-burst of 60, to about 3.2 of those 12 ms searches a second or 2.9 of the 19 ms ones. A
-search of 50 ms or more, which ordinary searches of many courses can take, still charges its
-address. One /64 network that sends such searches, such as a hostile neighbour's, charges
-only itself, but four that do so within a minute charge their whole /48, a campus network
-included, and its students then share the charged slot until a minute has passed. A search
-that only finds the free slot stops after 50 ms, so the slot soon frees again whoever holds
-it, and requests waiting for a slot take one in the order they arrived.
+a second, adds up to 200 ms. Sixteen charged /64 networks in an IPv6 /48 charge the whole
+/48, so moving to other /64 networks escapes the charge only for about sixteen searches a
+minute (see [API](api.md#generate-schedules)). Searches from charged addresses share one
+slot, which keeps the other for addresses that were not charged. A campus address sending
+ordinary searches shorter than 50 ms, such as a 12 ms search four times a second or a 19 ms
+one three times a second, is not charged, nor are IPv6 students in a /48 whose own /64
+networks are not, however many there are. Its tokens still limit such an address over time,
+after its burst of 60, to about 3.2 of those 12 ms searches a second or 2.9 of the 19 ms
+ones. A search of 50 ms or more, which ordinary searches of many courses can take, still
+charges its address. One /64 network that sends such searches, such as a hostile
+neighbour's, charges only itself, and so do up to fifteen, but sixteen that do so within a
+minute charge their whole /48, a campus network included, and its students then share the
+charged slot until fewer than sixteen were charged within the last minute. A search that
+only finds the free slot stops after 50 ms, so the slot soon frees again whoever holds it,
+and requests waiting for a slot take one in the order they arrived.
 
 In one-minute tests of a two-slot planner, attackers sent requests whenever allowed, most of
 them searches crafted to run until the one-second time limit. Meanwhile ordinary clients
@@ -101,7 +102,7 @@ its search time: ten /48s sending 15 costly searches a second between them, each
 ordinary request was refused in either run. Before the change, 122 ran in each, and 521 and
 555 ordinary requests were refused. The planner keeps search time, loads and charges for the
 4,096 most recently seen addresses, and the charged /64 networks of up to 4,096 recently
-used /56 and /48 networks, so an attacker that rotates through more comes round again after
+used /48 networks, so an attacker that rotates through more comes round again after
 its charges are forgotten. Rotating through 4,096 /48s had about as many ordinary requests
 refused as rotating through 1,024.
 

@@ -183,44 +183,43 @@ class SolverSlotsTest {
     }
 
     @Test
-    void ipv6NetworksAreChargedOnceSeveralOfTheirSlash64sAre() {
-        assertThat(SolverSlots.networks(ClientLimits.key("2001:db8:a:b::1")))
-                .containsExactly("20010db8000a000b/64", "20010db8000a00/56", "20010db8000a/48");
-        assertThat(SolverSlots.networks("198.51.100.7")).containsExactly("198.51.100.7");
+    void anIpv6Slash48IsChargedOnceSixteenOfItsSlash64sAre() {
+        assertThat(SolverSlots.network(ClientLimits.key("2001:db8:a:b::1"))).isEqualTo("20010db8000a/48");
+        assertThat(SolverSlots.network("198.51.100.7")).isNull();
         assertThat(SolverSlots.pool(ClientLimits.key("2001:db8:a:b::1"))).isEqualTo("20010db8000a/48");
         assertThat(SolverSlots.pool("198.51.100.7")).isEqualTo("198.51.100/24");
         assertThat(SolverSlots.pool("a")).isEqualTo("a");
         long[] now = {0};
         var slots = new SolverSlots(2, 2, 50 * MS, 100, () -> now[0]);
         // Searches below a unit from any number of /64 networks charge none of them, nor their
-        // networks.
+        // /48.
         for (int i = 0; i < 100; i++) slots.charge(ClientLimits.key("2001:db8:0:1" + i + "::1"), 40 * MS);
         assertThat(slots.charged(ClientLimits.key("2001:db8:0:100::1"))).isFalse();
         // One /64, however often it is charged, does not charge its neighbours.
         for (int i = 0; i < 10; i++) slots.charge(ClientLimits.key("2001:db8:0:100::1"), SECOND);
         assertThat(slots.charged(ClientLimits.key("2001:db8:0:100::1"))).isTrue();
         assertThat(slots.charged(ClientLimits.key("2001:db8:0:1aa::1"))).isFalse();
-        // A second charged /64 charges their /56.
+        // Nor do fifteen, eight of them in one /56 and the rest in another.
         now[0] += 30 * SECOND;
-        slots.charge(ClientLimits.key("2001:db8:0:1aa::1"), 50 * MS);
-        assertThat(slots.charged(ClientLimits.key("2001:db8:0:1bb::1"))).isTrue();
-        assertThat(slots.charged(ClientLimits.key("2001:db8:0:200::1"))).isFalse();
-        // Their /48 is charged once four /64s are, from any of its /56 networks.
-        slots.charge(ClientLimits.key("2001:db8:0:200::1"), 50 * MS);
-        assertThat(slots.charged(ClientLimits.key("2001:db8:0:300::1"))).isFalse();
+        for (int i = 1; i < 15; i++) {
+            slots.charge(ClientLimits.key("2001:db8:0:" + (i < 8 ? "10" : "20") + Integer.toHexString(i) + "::1"),
+                    50 * MS);
+        }
+        for (var other : List.of("2001:db8:0:1bb::1", "2001:db8:0:2bb::1", "2001:db8:0:300::1")) {
+            assertThat(slots.charged(ClientLimits.key(other))).as(other).isFalse();
+        }
+        // The sixteenth, in any /56 of it, charges their /48.
         slots.charge(ClientLimits.key("2001:db8:0:300::1"), 50 * MS);
-        assertThat(slots.charged(ClientLimits.key("2001:db8:0:400::1"))).isTrue();
+        assertThat(slots.charged(ClientLimits.key("2001:db8:0:1bb::1"))).isTrue();
+        assertThat(slots.charged(ClientLimits.key("2001:db8:0:ff00::1"))).isTrue();
         assertThat(slots.charged(ClientLimits.key("2001:db8:1:100::1"))).isFalse();
         assertThat(slots.charged("198.51.100.7")).isFalse();
-        // A minute after the first of them was charged, only three /64s of the /48 and one of
-        // the first /56 count, so neither network is charged.
+        // A minute after the first of them was charged, only fifteen count.
         now[0] += 30 * SECOND;
-        assertThat(slots.charged(ClientLimits.key("2001:db8:0:400::1"))).isFalse();
         assertThat(slots.charged(ClientLimits.key("2001:db8:0:1bb::1"))).isFalse();
         // Charging the first /64 again counts it once more.
         slots.charge(ClientLimits.key("2001:db8:0:100::1"), 50 * MS);
         assertThat(slots.charged(ClientLimits.key("2001:db8:0:1bb::1"))).isTrue();
-        assertThat(slots.charged(ClientLimits.key("2001:db8:0:400::1"))).isTrue();
     }
 
     @Test
@@ -256,8 +255,9 @@ class SolverSlotsTest {
 
     @Test
     void aRequestWhoseNetworkIsChargedWhileItWaitsLeavesTheLastSlotToOthers() throws Exception {
+        long[] clock = {0};
         // Two uncharged requests from one /48 and one charged request may wait.
-        var slots = new SolverSlots(2, 2, 50 * MS, 100, () -> 0);
+        var slots = new SolverSlots(2, 2, 50 * MS, 100, () -> clock[0]);
         long now = System.nanoTime();
         assertThat(slots.acquire("x", now)).isEqualTo(SHARED);
         assertThat(slots.acquire("y", now)).isEqualTo(RESERVED);
@@ -266,19 +266,23 @@ class SolverSlotsTest {
             var first = waiting(pool, () -> slots.acquire(ClientLimits.key("2001:db8:7:1::1"), System.nanoTime() + 10 * SECOND));
             var second = waiting(pool, () -> slots.acquire(ClientLimits.key("2001:db8:7:2::1"), System.nanoTime() + 10 * SECOND));
             var behind = waiting(pool, () -> slots.acquire("z", System.nanoTime() + 10 * SECOND));
-            // Searches from two more /64 networks of their /56 charge it before the last slot frees.
-            slots.charge(ClientLimits.key("2001:db8:7:3::1"), SECOND);
-            slots.charge(ClientLimits.key("2001:db8:7:4::1"), SECOND);
+            // Searches from sixteen more /64 networks of their /48 charge it before the last slot
+            // frees.
+            for (int i = 0; i < 16; i++) {
+                slots.charge(ClientLimits.key("2001:db8:7:" + Integer.toHexString(0x100 + i) + "::1"), SECOND);
+            }
             slots.release(RESERVED);
             // The request that waited behind them takes it, and they keep their places for the
             // shared slot and their waiting places in their /48, so the charged place is still free.
             assertThat(behind.get(5, SECONDS)).isEqualTo(RESERVED);
-            String elsewhere = ClientLimits.key("2001:db8:7:100::1");
-            assertThat(slots.charged(elsewhere)).isFalse();
-            assertThat(slots.admits(elsewhere)).isFalse();
             slots.charge("heavy", 50 * MS);
             assertThat(slots.admits("heavy")).isTrue();
             var heavy = waiting(pool, () -> slots.acquire("heavy", System.nanoTime() + 10 * SECOND));
+            // A minute later their /48 is no longer charged, and its waiting places are still taken.
+            clock[0] += 60 * SECOND;
+            String elsewhere = ClientLimits.key("2001:db8:7:3::1");
+            assertThat(slots.charged(elsewhere)).isFalse();
+            assertThat(slots.admits(elsewhere)).isFalse();
             slots.release(SHARED);
             assertThat(first.get(10, SECONDS)).isEqualTo(SHARED);
             assertThat(second.isDone()).isFalse();
@@ -513,12 +517,14 @@ class SolverSlotsTest {
     }
 
     @Test
-    void anIpv6SubscriberChargedOnTwoSlash64sCannotTakeTheLastSlotFromAnother() throws Exception {
+    void anIpv6SubscriberChargedOnSixteenSlash64sCannotTakeTheLastSlotFromAnother() throws Exception {
         var controller = new ScheduleController(null, 100, Duration.ofMillis(250), 1, 4096, 2, Duration.ofMillis(50),
                 Duration.ofMillis(100), Duration.ofMillis(10), 64);
         var crafted = SearchLimitsTest.crafted(20, 12, true);
         Supplier<Offerings.Term> costly = () -> new Offerings.Term(crafted.courses(),null,null);
-        for (var network : List.of("2001:db8:0:100::1", "2001:db8:0:1aa::1", "2001:db8:0:300::1")) {
+        // Fifteen /64 networks of one /48, eight of them in one /56, each run a search to the limit.
+        for (int i = 0; i < 15; i++) {
+            String network = "2001:db8:0:" + (i < 8 ? "10" : "20") + Integer.toHexString(i) + "::1";
             assertThat(controller.schedule(network,costly,10,crafted.preferences(),crafted.limit()).truncated())
                     .isTrue();
         }
@@ -531,13 +537,15 @@ class SolverSlotsTest {
                 return hold(release).get();
             },1,defaults(),1));
             assertThat(started.await(10, SECONDS)).isTrue();
-            // Other /64 networks in the /56 of two of them count as charged too. In their /48, three
-            // charged /64 networks are not yet enough, and a fourth is.
-            assertBusy(() -> controller.schedule("2001:db8:0:1ff::1",ONE,1,defaults(),1),"Scheduling is busy");
-            assertThat(controller.schedule("2001:db8:0:200::1",ONE,1,defaults(),1).plans()).hasSize(1);
+            // Fifteen do not charge the other /64 networks of their /56 or /48, and a sixteenth does.
+            for (var other : List.of("2001:db8:0:1ff::1", "2001:db8:0:300::1")) {
+                assertThat(controller.schedule(other,ONE,1,defaults(),1).plans()).as(other).hasSize(1);
+            }
             assertThat(controller.schedule("2001:db8:0:400::1",costly,10,crafted.preferences(),crafted.limit())
                     .busy()).isTrue();
-            assertBusy(() -> controller.schedule("2001:db8:0:200::1",ONE,1,defaults(),1),"Scheduling is busy");
+            for (var other : List.of("2001:db8:0:1ff::1", "2001:db8:0:300::1")) {
+                assertBusy(() -> controller.schedule(other,ONE,1,defaults(),1),"Scheduling is busy");
+            }
             assertThat(controller.schedule("2001:db8:1:100::1",ONE,1,defaults(),1).plans()).hasSize(1);
             assertThat(controller.schedule("198.51.100.2",ONE,1,defaults(),1).plans()).hasSize(1);
             release.countDown();
