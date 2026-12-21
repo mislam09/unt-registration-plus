@@ -310,6 +310,11 @@ extension test fixture with synthetic grades. Run it like `npm run test:e2e`, af
 `npm run build` and with the original demo data. `e2e/screenshots.spec.ts` skips its tests
 unless `SCREENSHOTS=1`, which the script sets, so the suite lists them as skipped.
 
+The colors that the planner, the popup and the panel on myUNT share are in
+[shared/colors.css](shared/colors.css). After changing the accent there, change it in
+`frontend/index.html` and `frontend/public/mark.svg` too, which `npm test` checks, and run
+`npm run icons` to redraw the extension's icons.
+
 ## Chrome extension
 
 The same build produces `dist/extension`. Load it unpacked in Chrome to save linked
