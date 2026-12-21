@@ -125,7 +125,9 @@ type LaneWidths = Record<string, [number, number]>
 
 /**
  * Minimum day widths: narrow lanes everywhere, at least 62 pixels each, then single-line lanes for
- * the days that need them most, as far as `space` allows without scrolling sideways.
+ * the days that need them most, as far as `space` allows without scrolling sideways. Days that
+ * hold the same lanes, such as a pair meeting on Tuesday and Thursday, take the same width, so
+ * their lanes look alike.
  */
 function dayWidths(
   columns: { label: string; events: Positioned[] }[],
@@ -144,16 +146,28 @@ function dayWidths(
           return e.columns * Math.max(lanes.narrow, single ? wide : narrow) + 1
         }),
     )
-  const widths = columns.map((day) => fit(day, false))
+  const alike = new Map<string, number[]>()
+  columns.forEach(({ events }, i) => {
+    const key = events
+      .filter((e) => e.columns > 1)
+      .map((e) => [e.choice?.section.classNumber, e.start, e.end, e.lane, e.columns].join(' '))
+      .join()
+    alike.set(key || String(i), [...(alike.get(key || String(i)) ?? []), i])
+  })
+  const groups = [...alike.values()].map((days) => ({
+    days,
+    narrow: Math.max(...days.map((i) => fit(columns[i], false))),
+    single: Math.max(...days.map((i) => fit(columns[i], true))),
+    need: Math.max(...days.map((i) => crowding(columns[i].events, term))),
+  }))
+  const widths: number[] = []
+  for (const { days, narrow } of groups) for (const i of days) widths[i] = narrow
   let spare = (space ?? Infinity) - widths.reduce((a, b) => a + b, lanes.axis)
-  const crowded = columns
-    .map((day, i) => ({ i, need: crowding(day.events, term), single: fit(day, true) }))
-    .filter(({ need }) => need > lanes.hour)
-    .sort((a, b) => b.need - a.need)
-  for (const { i, single } of crowded) {
-    const extra = Math.max(0, Math.min(spare, single - widths[i]))
-    widths[i] += extra
-    spare -= extra
+  const crowded = groups.filter(({ need }) => need > lanes.hour).sort((a, b) => b.need - a.need)
+  for (const { days, narrow, single } of crowded) {
+    const extra = Math.max(0, Math.min(spare / days.length, single - narrow))
+    for (const i of days) widths[i] += extra
+    spare -= extra * days.length
   }
   return widths
 }

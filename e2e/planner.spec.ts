@@ -1563,6 +1563,9 @@ test('a room too long for its column ends in an ellipsis', async ({ page }) => {
     expect(await eventText(event)).toContainEqual({ text: hall.room, state: 'ellipsis' })
   }
 })
+/** The text spacing that WCAG 1.4.12 asks content to tolerate. */
+const textSpacing =
+  '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; }'
 /**
  * Sessions at one time in different parts of the term: two halves at 110 and 50 minutes, one on
  * a waitlist, and three thirds at 50 minutes with long course codes, one closed.
@@ -1636,11 +1639,7 @@ test('lane course codes break only between subject and number with wider text sp
 }) => {
   await lanes(page)
   await page.setViewportSize({ width: 1024, height: 768 })
-  // The text spacing that WCAG 1.4.12 asks content to tolerate.
-  await page.addStyleTag({
-    content:
-      '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; }',
-  })
+  await page.addStyleTag({ content: textSpacing })
   const events = page.locator('button.event')
   await expect(events).toHaveCount(11)
   // The lanes make room for the wider lines, so each still shows its dates and status whole.
@@ -1721,6 +1720,54 @@ test('lanes take the room a week has, and a week without enough marks its hidden
     ratio: 1,
   })
   await audit(page)
+})
+test('days that hold the same lanes draw them alike', async ({ page }) => {
+  await lanes(page)
+  await expect(page.locator('button.lane')).toHaveCount(11)
+  // The width, style and line heights of the code, dates and status of each lane on a day.
+  const drawn = () =>
+    page.locator('button.lane').evaluateAll((all) => {
+      const days: Record<string, string[]> = {}
+      for (const lane of all) {
+        const box = lane.firstElementChild!
+        const parts = ['strong > span', '.event-dates', '.flag'].map((part) =>
+          Math.round(box.querySelector(part)?.getBoundingClientRect().height ?? 0),
+        )
+        const day = lane.getAttribute('title')!.split(' · ')[2]
+        days[day] = [
+          ...(days[day] ?? []),
+          [
+            Math.round(lane.getBoundingClientRect().width),
+            getComputedStyle(box).getPropertyValue('--compact'),
+            ...parts,
+          ].join(' '),
+        ]
+      }
+      return days
+    })
+  const differences = async () => {
+    const days = await drawn()
+    return [
+      ['Monday', 'Wednesday'],
+      ['Tuesday', 'Thursday'],
+    ]
+      .filter(([a, b]) => days[a].join() !== days[b].join())
+      .map(([a, b]) => a + ' ' + days[a].join() + ', ' + b + ' ' + days[b].join())
+  }
+  for (const spaced of [false, true]) {
+    if (spaced) await page.addStyleTag({ content: textSpacing })
+    for (const [width, height] of [
+      [1920, 1080],
+      [1440, 900],
+      [1366, 768],
+      [1280, 800],
+      [1024, 768],
+      [768, 1024],
+    ]) {
+      await page.setViewportSize({ width, height })
+      await expect.poll(differences, width + (spaced ? ' with wider text spacing' : '')).toEqual([])
+    }
+  }
 })
 test('keyboard focus in a week scrolled sideways keeps lanes clear of the time axis', async ({
   page,
