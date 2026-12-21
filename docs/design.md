@@ -166,13 +166,16 @@ leave out fewer rank first, so the best plan includes as many as fit.
    one of the best plans.
 5. **Budget.** A request may try at most 1,000,000 options and complete at most 200,000
    plans, because scoring a complete plan costs far more than trying an option. A time
-   limit, one second by default, also stops the search. When a search reaches any of these,
+   limit, one second by default, also stops the search, and covers building the conflict
+   table before it and the explanation after it. When a search reaches any of these,
    the response sets `truncated`, its plans are the best found so far and provisional, and
    an empty result does not prove that no schedule exists. Requests are limited to ten
    courses and 480 eligible options.
 6. **Explanations.** When no plan exists, the solver looks for a small set of required
-   courses that cannot be combined and says whether the travel buffer is the cause. Optional
-   courses can always be left out, so they are never named in a conflict.
+   courses that cannot be combined and says whether the travel buffer is the cause. It
+   compares merged options, as the search does. Optional courses can always be left out, so
+   they are never named in a conflict. If the time limit passes first, the result is
+   truncated and gives no reasons.
 
 **Enumeration oracle.** Tests also run a baseline that enumerates every combination
 without pruning and scores it with the same ranking code.

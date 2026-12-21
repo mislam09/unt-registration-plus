@@ -9,6 +9,7 @@ import dev.untplanner.catalog.Course.Section;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.function.Function;
+import java.util.function.LongSupplier;
 import java.util.stream.Collectors;
 
 import static dev.untplanner.schedule.Ranking.*;
@@ -61,7 +62,8 @@ public final class Scheduler {
     static final long MAX_NODES = 1_000_000, MAX_PLANS = 200_000;
     /**
      * Work is counted in meetings handled once in one date segment: placed in the timeline, with
-     * one more for each meeting already on that day, or scored. Each tried option counts as
+     * one more for each meeting already on that day, or scored. Pairs of meetings compared for a
+     * conflict and options checked while explaining count one each. Each tried option counts as
      * {@code NODE_WORK} more. The clock is read whenever {@code CLOCK_WORK} has accumulated, so
      * the time between readings stays short however much work one option or plan takes.
      */
@@ -71,13 +73,19 @@ public final class Scheduler {
 
     /**
      * A search stops after {@code nodes} attempted options or {@code plans} completed plans, or
-     * once {@code nanos} have elapsed since it started. Each completed plan is scored, which
-     * costs far more than an attempted option, so plans have their own cap.
+     * once {@code nanos} have elapsed on {@code clock} since it started. Each completed plan is
+     * scored, which costs far more than an attempted option, so plans have their own cap. The
+     * time limit also covers finding the options' conflicts before the search and explaining an
+     * empty result after it.
      */
-    record Limits(long nodes, long plans, long nanos) {
+    record Limits(long nodes, long plans, long nanos, LongSupplier clock) {
         /** The node and plan budgets without a time limit. */
         static final Limits UNTIMED = new Limits(MAX_NODES, MAX_PLANS, Long.MAX_VALUE);
         static final Limits NONE = new Limits(Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE);
+
+        Limits(long nodes, long plans, long nanos) {
+            this(nodes, plans, nanos, System::nanoTime);
+        }
 
         /** The node and plan budgets and a time limit. */
         static Limits timed(long nanos) {
@@ -89,9 +97,9 @@ public final class Scheduler {
     private final Set<String> optional;
     private final int limit;
     private final Limits limits;
-    private final long started = System.nanoTime();
+    private final long started;
     private final PriorityQueue<Plan> best = new PriorityQueue<>(ORDER.reversed());
-    private final List<List<Option>> domains = new ArrayList<>();
+    private List<List<Option>> domains = new ArrayList<>();
     private final List<Set<String>> removed = new ArrayList<>();
     private final List<Option> chosen = new ArrayList<>();
     private final List<String> reasons = new ArrayList<>();
@@ -119,6 +127,7 @@ public final class Scheduler {
         this.optional = optional;
         this.limit = limit;
         this.limits = limits;
+        started = limits.clock().getAsLong();
     }
 
     /**
@@ -173,8 +182,9 @@ public final class Scheduler {
         search.prepare(courses, starts, ends);
         if (search.reasons.isEmpty()) {
             if (optimized) {
-                search.index(search.merge());
-                search.visit(0, new BitSet(), 0);
+                search.domains = merge(search.domains);
+                search.index();
+                if (!search.truncated) search.visit(0, new BitSet(), 0);
             } else {
                 search.enumerate(0);
             }
@@ -308,12 +318,16 @@ public final class Scheduler {
         return false;
     }
 
-    /** Collapses options with the same meeting times, dates and instructor match into one branch. */
-    private int merge() {
+    /**
+     * Collapses each course's options with the same meeting times, dates and instructor match
+     * into one branch, numbering the results from 0 in order.
+     */
+    private static List<List<Option>> merge(List<List<Option>> courses) {
         int count = 0;
-        for (int i = 0; i < domains.size(); i++) {
+        var all = new ArrayList<List<Option>>(courses.size());
+        for (var options : courses) {
             var groups = new LinkedHashMap<List<Object>,List<Option>>();
-            for (Option o : domains.get(i)) {
+            for (Option o : options) {
                 var times = new ArrayList<Meeting>(o.meetings.size());
                 for (Meeting m : o.meetings) {
                     times.add(new Meeting(m.day(), m.start(), m.end(), m.campus(), null, m.starts(), m.ends()));
@@ -329,12 +343,14 @@ public final class Scheduler {
                 merged.add(new Option(count++, o.code, members.getFirst(), o.meetings, o.missedInstructor,
                         o.lowerBound, o.days, members, o.omits));
             }
-            domains.set(i, merged);
+            all.add(merged);
         }
-        return count;
+        return all;
     }
 
-    private void index(int count) {
+    /** Sorts the merged options and finds their conflicts, unless the time limit passes first. */
+    private void index() {
+        int count = domains.stream().mapToInt(List::size).sum();
         domains.sort(Comparator.<List<Option>>comparingInt(List::size).thenComparing(d -> d.getFirst().code));
         conflicts = new BitSet[count];
         packed = new int[count][];
@@ -359,7 +375,8 @@ public final class Scheduler {
                 BitSet blocked = new BitSet(count);
                 for (int j = i + 1; j < domains.size(); j++) {
                     for (Option other : domains.get(j)) {
-                        if (overlap(option, other, prefs.travelMinutes())) blocked.set(other.id);
+                        if (clash(option, other, prefs.travelMinutes())) blocked.set(other.id);
+                        if (timeUp()) return;
                     }
                 }
                 conflicts[option.id] = blocked;
@@ -547,7 +564,22 @@ public final class Scheduler {
     private boolean late() {
         if (work < clockAt) return false;
         clockAt = work + CLOCK_WORK;
-        return System.nanoTime() - started > limits.nanos();
+        return limits.clock().getAsLong() - started > limits.nanos();
+    }
+
+    /** Marks the result truncated once the time limit has passed, and returns whether it is. */
+    private boolean timeUp() {
+        if (late()) truncated = true;
+        return truncated;
+    }
+
+    /**
+     * Whether options of different courses conflict, counting each pair of meetings on a shared
+     * weekday that the comparison may visit, plus one, as work.
+     */
+    private boolean clash(Option a, Option b, int travel) {
+        work += 1 + ((a.days & b.days) == 0 ? 0 : (long) a.meetings.size() * b.meetings.size());
+        return overlap(a, b, travel);
     }
 
     private void enumerate(int level) {
@@ -611,22 +643,33 @@ public final class Scheduler {
 
     /**
      * Names a small set of required courses that cannot fit together and what ruled out their
-     * other options. Optional courses can always be left out, so they are never named.
+     * other options. Optional courses can always be left out, so they are never named. If the
+     * time limit passes first, the result is truncated and has no reasons.
      */
     private void explain() {
-        var clash = clashes(prefs.travelMinutes());
+        var courses = merge(eligible);
+        var clash = clashes(courses, prefs.travelMinutes());
+        if (clash == null) return;
         var names = new ArrayList<Integer>();
-        for (int i = 0; i < eligible.size(); i++) {
-            if (!optional.contains(eligible.get(i).getFirst().code)) names.add(i);
+        for (int i = 0; i < courses.size(); i++) {
+            if (!optional.contains(courses.get(i).getFirst().code)) names.add(i);
         }
         for (int i : List.copyOf(names)) {
             if (names.size() <= 2) break;
             var rest = new ArrayList<>(names);
             rest.remove(Integer.valueOf(i));
-            if (Boolean.FALSE.equals(fits(rest, clash))) names = rest;
+            Boolean fit = fits(courses, rest, clash);
+            if (truncated) return;
+            if (Boolean.FALSE.equals(fit)) names = rest;
         }
-        boolean buffer = prefs.travelMinutes() > 0 && Boolean.TRUE.equals(fits(names, clashes(0)));
-        var codes = names.stream().map(i -> eligible.get(i).getFirst().code).toList();
+        boolean buffer = false;
+        if (prefs.travelMinutes() > 0) {
+            var near = clashes(courses, 0);
+            if (near == null) return;
+            buffer = Boolean.TRUE.equals(fits(courses, names, near));
+            if (truncated) return;
+        }
+        var codes = names.stream().map(i -> courses.get(i).getFirst().code).toList();
         String list = String.join(", ", codes.subList(0, codes.size() - 1)) + " and " + codes.getLast();
         reasons.add(list + (buffer ? " have no compatible times with the " + prefs.travelMinutes()
                 + "-minute travel buffer between campuses." : " overlap in every combination of eligible options."));
@@ -638,19 +681,22 @@ public final class Scheduler {
         }
     }
 
-    /** Conflicts between eligible options of different courses, indexed by their prepare-time ids. */
-    private BitSet[] clashes(int travel) {
-        var all = eligible.stream().flatMap(List::stream).toList();
-        var clash = new BitSet[all.size()];
-        for (Option o : all) clash[o.id] = new BitSet(all.size());
-        for (int i = 0; i < eligible.size(); i++) {
-            for (int j = i + 1; j < eligible.size(); j++) {
-                for (Option a : eligible.get(i)) {
-                    for (Option b : eligible.get(j)) {
-                        if (overlap(a, b, travel)) {
+    /**
+     * Conflicts between merged options of different courses, indexed by their ids, or null if
+     * the time limit passes first.
+     */
+    private BitSet[] clashes(List<List<Option>> courses, int travel) {
+        var clash = new BitSet[courses.stream().mapToInt(List::size).sum()];
+        for (var options : courses) options.forEach(o -> clash[o.id] = new BitSet(clash.length));
+        for (int i = 0; i < courses.size(); i++) {
+            for (int j = i + 1; j < courses.size(); j++) {
+                for (Option a : courses.get(i)) {
+                    for (Option b : courses.get(j)) {
+                        if (clash(a, b, travel)) {
                             clash[a.id].set(b.id);
                             clash[b.id].set(a.id);
                         }
+                        if (timeUp()) return null;
                     }
                 }
             }
@@ -658,22 +704,35 @@ public final class Scheduler {
         return clash;
     }
 
-    /** Returns whether the courses fit together, or null if the search exceeds its budget. */
-    private Boolean fits(List<Integer> courses, BitSet[] clash) {
-        var order = courses.stream().map(eligible::get).sorted(Comparator.comparingInt(List::size)).toList();
+    /**
+     * Returns whether the chosen courses fit together, or null if the search exceeds its budget
+     * or the time limit passes, which also truncates the result.
+     */
+    private Boolean fits(List<List<Option>> all, List<Integer> chosen, BitSet[] clash) {
+        var order = chosen.stream().map(all::get).sorted(Comparator.comparingInt(List::size)).toList();
         return fits(order, 0, new BitSet(), clash, new int[]{EXPLAIN_NODES});
     }
 
-    private static Boolean fits(List<List<Option>> courses, int level, BitSet blocked, BitSet[] clash, int[] nodes) {
+    /** Counts each tried option and each option checked for a later course as work. */
+    private Boolean fits(List<List<Option>> courses, int level, BitSet blocked, BitSet[] clash, int[] nodes) {
         if (level == courses.size()) return true;
         for (Option option : courses.get(level)) {
             if (blocked.get(option.id)) continue;
             if (--nodes[0] < 0) return null;
+            work += NODE_WORK;
+            if (timeUp()) return null;
             var next = (BitSet) blocked.clone();
             next.or(clash[option.id]);
             boolean open = true;
             for (int i = level + 1; open && i < courses.size(); i++) {
-                open = courses.get(i).stream().anyMatch(o -> !next.get(o.id));
+                open = false;
+                for (Option o : courses.get(i)) {
+                    work++;
+                    if (!next.get(o.id)) {
+                        open = true;
+                        break;
+                    }
+                }
             }
             if (!open) continue;
             Boolean rest = fits(courses, level + 1, next, clash, nodes);

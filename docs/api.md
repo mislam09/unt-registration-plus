@@ -205,15 +205,22 @@ each course.
 
 A search stops early after trying 1,000,000 options, after completing 200,000 plans, which
 cost far more to score, or when its time limit has passed. The limit is one second by
-default and counts from the start of the search. The search reads the clock whenever it has
-done a fixed amount of work, counted in meetings placed and scored in each ranking period, so
-a search whose options are costly stops within a few milliseconds of the limit, as a cheap
-one does. In the [measurements](../benchmarks/README.md#schedule-search), synthetic searches
-that are not crafted to defeat the bounds took at most 128 ms, even with the whole node
-budget, and at most 202 ms on a loaded machine. A stopped search sets `truncated` and
-returns the best plans found so far. They are provisional, and an empty result does not
-prove infeasibility. At most 480 eligible options are accepted. Leaving out an optional
-course does not count as one. Missing offerings return 422.
+default and counts from the start of the search. Finding which options conflict, the search
+itself and explaining an empty result read the clock whenever they have done a fixed amount
+of work, counted in meetings compared, placed and scored in each ranking period, so a search
+whose options are costly stops within a few milliseconds of the limit, as a cheap one does.
+Building the options from the courses comes first and counts toward the limit, but does not
+stop early. Its median time was under 2 ms in a local test, for 480 options of five meetings
+or 30 options of 72 meetings. Reading, parsing and validating the request, turning a
+preview's groups into courses and, for `generate`, loading the offerings happen before the
+search starts and are not counted. In the
+[measurements](../benchmarks/README.md#schedule-search), synthetic searches that are not
+crafted to defeat the bounds took at most 128 ms, even with the whole node budget, and at
+most 202 ms on a loaded machine. A stopped search sets `truncated` and returns the best plans
+found so far. They are provisional, and an empty result does not prove infeasibility. If the
+limit passes while an empty result is being explained, the result is truncated and has no
+reasons. At most 480 eligible options are accepted. Leaving out an optional course does not
+count as one. Missing offerings return 422.
 
 Each client address may send a burst of 60 scheduling requests, then one per 250 ms. A
 request uses one of these, plus one more for each whole 50 ms its search ran, so expensive

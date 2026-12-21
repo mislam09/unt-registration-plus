@@ -1,5 +1,8 @@
 package dev.untplanner.schedule;
 
+import dev.untplanner.catalog.Course;
+import dev.untplanner.catalog.Course.Meeting;
+import dev.untplanner.catalog.Course.Section;
 import jakarta.validation.Validation;
 import org.junit.jupiter.api.Test;
 
@@ -7,7 +10,9 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.LongSupplier;
 
+import static dev.untplanner.schedule.SchedulerTest.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class SearchLimitsTest {
@@ -112,6 +117,75 @@ class SearchLimitsTest {
         assertThat(result.explored()).isPositive().isLessThan(Scheduler.MAX_NODES);
         assertThat(result.completed()).isLessThan(Scheduler.MAX_PLANS);
         assertThat(elapsed).isGreaterThan(limit).isLessThan(limit.plusMillis(100));
+    }
+
+    /**
+     * Two courses whose options all meet on Monday at 9:00 on one campus, so no plan exists. Each
+     * option also has nineteen meetings on another day, at times of its own so that nothing
+     * merges, and {@code copies} repeats each option under other class numbers.
+     */
+    static List<Course> clashing(int options, int copies) {
+        var courses = new ArrayList<Course>();
+        for (int c = 0; c < 2; c++) {
+            var sections = new ArrayList<Section>();
+            for (int k = 0; k < options; k++) {
+                var meetings = new ArrayList<Meeting>();
+                meetings.add(new Meeting(1, 540, 600, "Main", null));
+                for (int j = 0; j < 19; j++) {
+                    int start = 600 + 20 * j + k % 10;
+                    meetings.add(new Meeting(2 + c, start, start + 1 + k / 10, "Main", null));
+                }
+                for (int copy = 0; copy < copies; copy++) {
+                    String number = String.valueOf(1000 * (c + 1) + 10 * k + copy);
+                    sections.add(section(number, meetings.toArray(Meeting[]::new)));
+                }
+            }
+            courses.add(course(c == 0 ? "A" : "B", sections.toArray(Section[]::new)));
+        }
+        return courses;
+    }
+
+    /** A clock that moves on by one at each reading, so a limit of n stops at the (n + 1)th reading after the start. */
+    private static LongSupplier ticks() {
+        long[] now = {0};
+        return () -> now[0]++;
+    }
+
+    private static Scheduler.Limits limit(long readings, LongSupplier clock) {
+        return new Scheduler.Limits(Scheduler.MAX_NODES, Scheduler.MAX_PLANS, readings, clock);
+    }
+
+    @Test
+    void timeLimitCoversFindingConflicts() {
+        var preview = crafted(20, 12, true);
+        var result = Scheduler.solve(preview.courses(), preview.preferences(), preview.limit(), limit(3, ticks()));
+        assertThat(result.truncated()).isTrue();
+        assertThat(result.explored()).isZero();
+    }
+
+    @Test
+    void timeLimitCoversExplainingAnEmptyResult() {
+        var courses = clashing(100, 1);
+        long[] readings = {0};
+        var full = Scheduler.solve(courses, defaults(), 5, limit(Long.MAX_VALUE, () -> readings[0]++));
+        assertThat(full.truncated()).isFalse();
+        assertThat(full.reasons()).containsExactly("A and B overlap in every combination of eligible options.");
+        // Halfway through its clock readings, the search has finished and the explanation has not.
+        var stopped = Scheduler.solve(courses, defaults(), 5, limit(readings[0] / 2, ticks()));
+        assertThat(stopped.truncated()).isTrue();
+        assertThat(stopped.plans()).isEmpty();
+        assertThat(stopped.reasons()).isEmpty();
+        assertThat(stopped.explored()).isEqualTo(full.explored()).isPositive();
+        assertThat(stopped.pruned()).isEqualTo(full.pruned());
+    }
+
+    @Test
+    void explainingRepeatedOptionsCostsNoMoreThanExplainingEachOnce() {
+        long[] once = {0}, repeated = {0};
+        var single = Scheduler.solve(clashing(20, 1), defaults(), 5, limit(Long.MAX_VALUE, () -> once[0]++));
+        var copies = Scheduler.solve(clashing(20, 8), defaults(), 5, limit(Long.MAX_VALUE, () -> repeated[0]++));
+        assertThat(copies.reasons()).isEqualTo(single.reasons()).isNotEmpty();
+        assertThat(repeated[0]).isEqualTo(once[0]);
     }
 
     @Test

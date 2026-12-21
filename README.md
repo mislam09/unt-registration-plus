@@ -315,7 +315,8 @@ tests that each entry names.
   `PartTermTest` covers conflicts by date, scores weighted by each weekday's dates, which
   other sections' date ranges leave unchanged, and spans taken from meeting dates.
   `SearchLimitsTest` stops crafted searches that no bound prunes within 100 ms of their
-  time limit, including one whose options are costly to place and score.
+  time limit, including one whose options are costly to place and score, and checks that
+  the limit also stops finding conflicts and explaining an empty result.
   `ScheduleApiTest`, `ClientLimitsTest`, `ForwardedClientTest`, `DefaultLimitsTest`,
   `ConfiguredLimitsTest` and `SolverSlotsTest` cover request validation, rate limits,
   waits for an address's earlier requests, charges for search time, the slot kept from
