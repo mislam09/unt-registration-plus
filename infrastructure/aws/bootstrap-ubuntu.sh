@@ -25,8 +25,13 @@ packages='docker.io docker-compose-v2 curl ca-certificates python3 unattended-up
 # shellcheck disable=SC2086 # one argument per package
 if ! dpkg-query -W -f '${db:Status-Status}\n' $packages 2>/dev/null | grep -cx installed |
   grep -qx "$(echo "$packages" | wc -w)"; then
-  # The daily update may hold the lock.
-  apt-get -o DPkg::Lock::Timeout=600 update -q
+  # The daily update may hold the locks. The timeout does not cover the one that update takes.
+  tries=0
+  until apt-get update -q; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 60 ] || { echo "bootstrap: cannot update the package lists" >&2; exit 1; }
+    sleep 10
+  done
   apt-get -o DPkg::Lock::Timeout=600 install -y -q --no-install-recommends $packages
 fi
 
