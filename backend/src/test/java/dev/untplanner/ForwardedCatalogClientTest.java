@@ -55,15 +55,9 @@ class ForwardedCatalogClientTest {
             BROWSER_HEADERS.forEach((name, value) ->
                     assertThat(refused.headers().allValues(name)).containsExactly(value));
             assertThat(refused.headers().allValues("Cache-Control")).containsExactly("no-store");
-            // A CORS preflight gets the same refusal rather than Spring Boot's error body. A token
-            // returns every 50 ms, and an admitted preflight takes it.
-            var preflight = preflight(client, "198.51.100.57");
-            for (int i = 0; preflight.statusCode() == 200 && i < 100; i++) preflight = preflight(client, "198.51.100.57");
-            assertThat(preflight.statusCode()).isEqualTo(429);
-            assertThat(preflight.headers().firstValue("Content-Type"))
-                    .isEqualTo(refused.headers().firstValue("Content-Type"));
-            assertThat(preflight.headers().firstValue("Retry-After")).contains("1");
-            assertThat(preflight.body()).isEqualTo(refused.body());
+            // Preflights are still answered. Were they counted, 300 more would be refused as well: a
+            // token returns only every 50 ms.
+            for (int i = 0; i < 300; i++) assertThat(preflight(client, "198.51.100.57").statusCode()).isEqualTo(200);
             // Tomcat rejects an encoded slash itself, before the limit applies.
             assertThat(send(client, "/api/v1/courses%2Fx", "198.51.100.57").statusCode()).isEqualTo(400);
             assertThat(send(client, "/api/v1/terms", "198.51.100.58").statusCode()).isEqualTo(200);

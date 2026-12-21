@@ -130,15 +130,14 @@ class CatalogLimitsTest {
                 jsonPath("$.detail").value("Too many schedule requests from this address. Try again shortly."));
     }
 
-    // Spring answers a CORS preflight with its own handler, which exception handlers do not cover.
     @Test
     @ExtendWith(OutputCaptureExtension.class)
-    void preflightsCountAndGetTheSameRefusalUnlogged(CapturedOutput output) throws Exception {
-        preflight("198.51.100.50").andExpect(status().isOk());
-        read("198.51.100.50", "/api/v1/terms").andExpect(status().isOk());
-        refused(preflight("198.51.100.50"), 3600);
+    void preflightsAreNotCountedAndRefusalsNotLogged(CapturedOutput output) throws Exception {
+        for (int i = 0; i < 3; i++) preflight("198.51.100.50").andExpect(status().isOk());
+        for (int i = 0; i < 2; i++) read("198.51.100.50", "/api/v1/terms").andExpect(status().isOk());
         refused(read("198.51.100.50", "/api/v1/terms"), 3600);
-        refused(preflight("198.51.100.50"), 3600);
+        preflight("198.51.100.50").andExpect(status().isOk());
+        refused(read("198.51.100.50", "/api/v1/terms"), 3600);
         assertThat(output).doesNotContain("TOO_MANY_REQUESTS", "HandlerExceptionResolver");
     }
 
