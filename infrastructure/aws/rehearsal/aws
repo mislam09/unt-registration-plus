@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Stands in for the AWS CLI while verify-local.sh rehearses a deployment.
+
+Keeps stacks, parameters and objects as files under AWS_STUB_STATE and answers only the calls
+that the scripts make, in the output format they ask for. Called on the stand-in instance
+(AWS_STUB_ROLE=instance) it allows what the role in host.yaml allows and refuses the rest.
+Every call's arguments go to calls.log, so the rehearsal can show that none holds a secret.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+state = Path(os.environ["AWS_STUB_STATE"])
+on_instance = os.environ.get("AWS_STUB_ROLE") == "instance"
+args = sys.argv[1:]
+with (state / "calls.log").open("a") as log:
+    log.write(json.dumps(args) + "\n")
+service, action, rest = args[0], args[1], args[2:]
+
+
+def fail(message):
+    sys.exit(f"An error occurred when calling {service} {action}: {message}")
+
+
+def option(name, default=None):
+    return rest[rest.index(name) + 1] if name in rest else default
+
+
+def content(value):
+    return Path(value.removeprefix("file://")).read_text() if value.startswith("file://") else value
+
+
+def allow(condition):
+    if on_instance and not condition:
+        fail("AccessDenied")
+
+
+def object_path(url):
+    return state / "s3" / url.removeprefix("s3://")
+
+
+def stack_file(name):
+    return state / "stacks" / f"{name}.json"
+
+
+def key_of(url):
+    return url.removeprefix("s3://").partition("/")[2]
+
+
+def ssm():
+    if action in ("get-parameter", "put-parameter"):
+        name = option("--name")
+        allow(action == "get-parameter" and name.startswith("/unt-registration-plus/"))
+        path = state / "ssm" / name.strip("/")
+        if action == "put-parameter":
+            if path.exists() and "--overwrite" not in rest:
+                fail("ParameterAlreadyExists")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content(option("--value")))
+        elif name.startswith("/aws/service/canonical/"):
+            print("ami-00000000000000001")
+        elif not path.exists():
+            fail("ParameterNotFound")
+        else:
+            print(name if option("--query") == "Parameter.Name" else path.read_text())
+    elif action == "describe-instance-information":
+        print("Online")
+    elif action == "send-command":
+        allow(False)
+        commands = json.loads(content(option("--parameters")))["commands"]
+        # Run Command's shell has a short PATH and neither HOME nor the operator's environment.
+        done = subprocess.run(
+            ["docker", "exec", "-i", os.environ["AWS_STUB_INSTANCE"], "env", "-i"]
+            + ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "sh", "-s"],
+            input="\n".join(commands),
+            capture_output=True,
+            text=True,
+        )
+        name = f"command-{time.time_ns()}"
+        answer = {
+            "Status": "Success" if done.returncode == 0 else "Failed",
+            "ResponseCode": done.returncode,
+            "StandardOutputContent": done.stdout[:24000],
+            "StandardErrorContent": done.stderr[:24000],
+        }
+        (state / f"{name}.json").write_text(json.dumps(answer))
+        print(name)
+    elif action == "get-command-invocation":
+        print(json.loads((state / f"{option('--command-id')}.json").read_text())[option("--query")])
+    else:
+        fail("not rehearsed")
+
+
+def s3():
+    if action == "ls":
+        allow(key_of(rest[-1]) == "backups/")
+        path = object_path(rest[-1])
+        names = sorted(path.iterdir()) if path.is_dir() else [path] if path.exists() else []
+        for entry in names:
+            print(f"2026-12-21 08:30:00 {entry.stat().st_size:10} {entry.name}")
+        sys.exit(0 if names else 1)
+    if action != "cp":
+        fail("AccessDenied")
+    source, target = [value for value in rest if not value.startswith("--")]
+    if target.startswith("s3://"):
+        allow(key_of(target).startswith("backups/"))
+        object_path(target).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, object_path(target))
+    else:
+        allow(key_of(source).startswith(("releases/", "imports/", "backups/")))
+        if not object_path(source).is_file():
+            fail("(404) Not Found")
+        shutil.copyfile(object_path(source), target)
+
+
+def outputs(name, parameters):
+    if name.endswith("-guardrails"):
+        return {"AlertTopicArn": "arn:aws:sns:us-east-2:000000000000:alerts"}
+    if name.endswith("-host"):
+        instance = os.environ["AWS_STUB_INSTANCE_ID"]
+        return {
+            "BucketName": "rehearsal-bucket",
+            "InstanceId": instance,
+            "InstanceDnsName": f"{instance}.internal",
+            "SecurityGroupId": "sg-host",
+            "VpcId": "vpc-default",
+        }
+    slot = parameters["OriginSlot"]
+    return {
+        "Url": os.environ["AWS_STUB_URL"],
+        "OriginId": f"vo-{slot}",
+        "DistributionId": "distribution",
+    }
+
+
+def cloudformation():
+    allow(False)
+    name = option("--stack-name")
+    path = stack_file(name)
+    if action == "deploy":
+        stack = json.loads(path.read_text()) if path.exists() else {"Parameters": {}}
+        given = json.loads(content(option("--parameter-overrides", "[]")))
+        stack["Parameters"] |= dict(value.split("=", 1) for value in given)
+        stack["Outputs"] = outputs(name, stack["Parameters"])
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(json.dumps(stack))
+        if name.endswith("-edge"):
+            # What the stand-in distribution sends to its origin. Nothing once it is off.
+            enabled = stack["Parameters"]["Enabled"] == "true"
+            secret = stack["Parameters"]["OriginSecret"] if enabled else "off"
+            (state / "distribution" / "origin-secret").write_text(secret)
+    elif action == "describe-stacks":
+        if not path.exists():
+            fail("the stack does not exist")
+        # Stacks[0].Outputs[?OutputKey=='Url'].OutputValue
+        kind = option("--query").split(".")[1].partition("[")[0]
+        print(json.loads(path.read_text())[kind].get(option("--query").split("'")[1], ""))
+    elif action == "describe-stack-resource":
+        if not path.exists():
+            fail("the stack does not exist")
+        if json.loads(path.read_text())["Parameters"]["CreateBudget"] != "true":
+            fail("the resource does not exist")
+    elif action not in ("update-termination-protection", "set-stack-policy"):
+        fail("not rehearsed")
+
+
+def ec2():
+    allow(False)
+    answers = {
+        "describe-vpcs": "vpc-default",
+        "describe-instance-type-offerings": "us-east-2a",
+        "describe-subnets": "subnet-default",
+        "describe-security-groups": "sg-cloudfront",
+    }
+    print(answers[action])
+
+
+match service:
+    case "ssm":
+        ssm()
+    case "s3":
+        s3()
+    case "cloudformation":
+        cloudformation()
+    case "ec2":
+        ec2()
+    case "cloudwatch":
+        allow(option("--namespace") == "UNTRegistrationPlus")
+        with (state / "metrics.log").open("a") as log:
+            log.write(" ".join(rest[rest.index("--metric-data") + 1 :]) + "\n")
+    case "sts":
+        print("000000000000")
+    case "budgets":
+        if not (state / "budget").exists():
+            fail("NotFoundException")
+    case "cloudfront":
+        allow(False)
+        print("etag")
+    case _:
+        fail("not rehearsed")

@@ -1,160 +1,550 @@
 #!/bin/sh
-# Rehearse a deployment on one machine. A PostgreSQL container that rejects non-TLS
-# connections stands in for RDS, and a stub aws command stands in for SSM Parameter Store.
-# The script checks that deploy.sh refuses a group-readable settings file or one whose setting
-# the environment overrides, and that Compose gives every service a verify-full connection. It
-# applies roles.sql as a non-superuser administrator, runs deploy.sh behind Caddy's local CA
-# and imports the demo as the ingest role through deploy.sh compose. It checks that deploy.sh
-# refuses to deploy while a stand-in instance metadata service is reachable or the check
-# cannot run, redeploys an image without the migrate command, checks that deploy.sh compose
-# refuses to run that image as the migrate service but runs other commands, and that it
-# refuses an image missing from the host, redeploys the revision it built, rotates the app
-# role's password and redeploys again. It then checks HTTPS reads, schedule generation,
-# credentials, database privileges, that no password reaches the database server, rate
-# limiting through the proxy, that slowly sent request bodies leave the planner answering and
-# are dropped after 30 s, and browser headers on error responses.
-# Needs Docker Engine 27 or later and python3.
-# The disposable Compose project and its volumes are removed on exit. VERIFY_PROJECT,
-# VERIFY_HTTP_PORT and VERIFY_HTTPS_PORT choose the project prefix and host ports.
+# Rehearse the deployment on one machine, without AWS. A container with systemd, 2 GB of memory
+# and 1 GB of swap stands in for the instance, and the scripts prepare it, install Docker in it
+# and deploy to it as they would on AWS. rehearsal/aws answers the AWS CLI's calls, a second
+# proxy stands in for CloudFront, and containers with public addresses are the viewers.
+# docs/deployment.md lists what the rehearsal covers and what it cannot.
+# Needs Docker Engine 27 or later with about 4 GB of memory, git, python3, openssl and curl, and
+# downloads Ubuntu packages and two container images each time. Everything it creates is
+# removed on exit, or kept for inspection after a failure when VERIFY_KEEP=1 is set.
+# VERIFY_HTTPS_PORT chooses the stand-in distribution's port on 127.0.0.1.
 set -eu
 cd "$(dirname "$0")"
 here=$(pwd)
 # Colima shares only the home directory by default, not the system temp directory.
 work=$(mktemp -d "$here/.verify.XXXXXX")
 suffix=$(printf '%s' "${work##*.}" | tr '[:upper:]' '[:lower:]')
-export COMPOSE_PROJECT_NAME="${VERIFY_PROJECT:-planner-deploy-verify}-$suffix"
-revision=verify-$suffix
-export PLANNER_BUILD_REVISION=$revision PROXY_BIND=127.0.0.1
-# Compose prefers exported variables to the settings file, so a shell that exported the root
-# .env for local development would replace its DB_PORT. Clear every setting the file below
-# defines, the others that deploy.sh or Compose read, and those that change which files
-# Compose reads, so the rehearsal always tests its own settings.
-unset PLANNER_DOMAIN HTTP_PORT HTTPS_PORT DB_HOST DB_PORT DB_NAME PGSSLMODE DB_CA_FILE \
-  MIGRATION_DB_USER APP_DB_USER INGEST_DB_USER MIGRATION_DB_PASSWORD APP_DB_PASSWORD \
-  INGEST_DB_PASSWORD MIGRATION_DB_PASSWORD_PARAMETER APP_DB_PASSWORD_PARAMETER \
-  INGEST_DB_PASSWORD_PARAMETER PLANNER_IMAGE INGEST_IMAGE PLANNER_METADATA_URL COMPOSE_PROFILES \
-  COMPOSE_ENV_FILES COMPOSE_DISABLE_ENV_FILE COMPOSE_PATH_SEPARATOR
-export COMPOSE_FILE="$here/compose.yaml:$work/db.yaml"
-export PLANNER_ENV_FILE="$work/verify.env" PLANNER_STATE_FILE="$work/deployed"
-https_port=${VERIFY_HTTPS_PORT:-18443}
-ca_name=$revision-ca.pem
-unlabelled=$COMPOSE_PROJECT_NAME-unlabelled nocurl=$COMPOSE_PROJECT_NAME-nocurl
+name=planner-verify-$suffix
+port=${VERIFY_HTTPS_PORT:-18443}
+first=verify-$suffix-1 second=verify-$suffix-2 broken=verify-$suffix-broken crashing=verify-$suffix-crashing
+nocurl=verify-$suffix-nocurl
+# Public ranges reserved for tests, so that nothing treats a viewer as a private proxy.
+octet=$(($(od -An -N1 -tu1 /dev/urandom)))
+internet=198.18.$octet vpc=198.19.$octet internet6=2001:db8:$(printf %x "$octet")
+unset PLANNER_METADATA_URL PLANNER_LOCKED
 
-# Through deploy.sh, so every Compose call resolves the SSM passwords the way operators do.
-compose() { "$here/deploy.sh" compose "$@"; }
-cleanup() {
-  status=$?
-  [ "$status" -eq 0 ] || compose logs --tail 30 app proxy >&2 2>/dev/null || true
-  compose --profile tools down -v --remove-orphans >/dev/null 2>&1 || true
-  docker image rm "unt-planner-app:$unlabelled" "unt-planner-ingest:$unlabelled" \
-    "unt-planner-app:$nocurl" "unt-planner-ingest:$nocurl" \
-    "unt-planner-app:$revision" "unt-planner-ingest:$revision" >/dev/null 2>&1 || true
-  rm -rf "$work" "certs/$ca_name"
-  exit "$status"
+passed=0
+check() { printf '  %-76s' "$1"; }
+ok() {
+  passed=$((passed + 1))
+  echo ok
 }
-trap cleanup EXIT
-trap 'exit 130' INT TERM
-secret() { od -An -N18 -tx1 /dev/urandom | tr -d ' \n'; }
-check() { printf '  %-58s' "$1"; }
 failed() {
   echo "failed: $*" >&2
   exit 1
 }
-# Runs a command with its output in a file, stops it after the limit and returns its status.
-limited() {
-  limit=$1 log=$2
-  shift 2
-  "$@" >"$log" 2>&1 &
-  pid=$!
-  (
-    n=0
-    while [ "$n" -lt "$limit" ]; do sleep 1 && n=$((n + 1)); done
-    kill "$pid"
-  ) 2>/dev/null &
-  watchdog=$!
-  status=0
-  wait "$pid" || status=$?
-  kill "$watchdog" 2>/dev/null || true
-  # Reaping the watchdog keeps some shells from reporting its termination.
-  wait "$watchdog" 2>/dev/null || true
-  return "$status"
+cleanup() {
+  status=$?
+  trap - EXIT
+  if [ "$status" -ne 0 ]; then
+    tail -n 30 "$work/output.log" >&2 2>/dev/null || true
+    if [ "${VERIFY_KEEP:-}" = 1 ]; then
+      echo "kept $work and the containers named $name-*" >&2
+      exit "$status"
+    fi
+  fi
+  docker rm -f "$name-instance" "$name-edge" "$name-slow" "$name-viewer1" "$name-viewer2" "$name-viewer3" >/dev/null 2>&1 || true
+  docker volume rm "$name-docker" "$name-containerd" >/dev/null 2>&1 || true
+  docker network rm "$name-internet" "$name-vpc" >/dev/null 2>&1 || true
+  docker image rm "$name-host" >/dev/null 2>&1 || true
+  for revision in "$first" "$second" "$broken" "$crashing" "$nocurl"; do
+    docker image rm "unt-planner-app:$revision" "unt-planner-ingest:$revision" >/dev/null 2>&1 || true
+  done
+  rm -rf "$work"
+  exit "$status"
 }
-# Fails unless the command succeeds within the limit.
-within() {
-  limited "$@" && return
-  shift 2
-  failed "$* did not succeed within $limit s: $(tail -n 5 "$log")"
-}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
 command -v python3 >/dev/null || failed "python3 is required"
 
-admin_password=$(secret) owner_password=$(secret) app_password=$(secret) ingest_password=$(secret)
-# Passwords stay blank in the settings file, so deploy.sh must read them through "aws ssm".
-mkdir -p "$work/bin" "$work/ssm"
-printf %s "$owner_password" >"$work/ssm/owner-password"
-printf %s "$app_password" >"$work/ssm/app-password"
-printf %s "$ingest_password" >"$work/ssm/ingest-password"
-cat >"$work/bin/aws" <<STUB
-#!/bin/sh
-while [ \$# -gt 0 ] && [ "\$1" != --name ]; do shift; done
-cat "$work/ssm/\$(basename "\$2")"
-STUB
-chmod 700 "$work/bin/aws"
+mkdir -p "$work/bin" "$work/aws/ssm/aws/service" "$work/aws/distribution"
+: >"$work/output.log"
+cp rehearsal/aws "$work/bin/aws"
 PATH="$work/bin:$PATH"
-# Quoted values check that deploy.sh reads the settings file the way Compose does.
-cat >"$work/verify.env" <<SETTINGS
-PLANNER_DOMAIN="localhost"
-HTTP_PORT=${VERIFY_HTTP_PORT:-18480}
-HTTPS_PORT='$https_port'
-DB_HOST=db
-DB_PORT=5432
-DB_NAME=planner
-PGSSLMODE=verify-full
-DB_CA_FILE=$ca_name
-MIGRATION_DB_USER=planner_owner
-APP_DB_USER=planner_app
-INGEST_DB_USER=planner_ingest
-MIGRATION_DB_PASSWORD=
-APP_DB_PASSWORD=
-INGEST_DB_PASSWORD=
-MIGRATION_DB_PASSWORD_PARAMETER=/verify/owner-password
-APP_DB_PASSWORD_PARAMETER=/verify/app-password
-INGEST_DB_PASSWORD_PARAMETER=/verify/ingest-password
-SETTINGS
-chmod 640 "$work/verify.env"
-check "deploy.sh refuses a group-readable settings file"
-"$here/deploy.sh" compose config --quiet 2>&1 | grep -q 'must not be accessible to group or others' ||
-  failed "accepted mode 640"
-echo ok
-chmod 600 "$work/verify.env"
-check "deploy.sh refuses a setting the environment overrides"
-for port in 5437 ''; do
-  DB_PORT=$port "$here/deploy.sh" compose config --quiet 2>&1 |
-    grep -q 'the environment sets DB_PORT, but .* gives it another value' ||
-    failed "accepted an exported DB_PORT of '$port'"
+export AWS_STUB_STATE="$work/aws" AWS_STUB_INSTANCE="$name-instance" AWS_STUB_INSTANCE_ID=i-first \
+  AWS_STUB_URL="https://localhost:$port" CURL_CA_BUNDLE="$work/ca.crt"
+PLANNER_PLATFORM=linux/$(docker version --format '{{.Server.Arch}}')
+export PLANNER_PLATFORM PLANNER_POLL_SECONDS=0
+caddy=$(sed -n 's/^ *image: \(caddy:[^ ]*\)$/\1/p' compose.yaml)
+
+# Runs a workstation command and keeps its output for the search for secrets at the end.
+run() {
+  if "$@" >"$work/last.log" 2>&1; then status=0; else status=$?; fi
+  cat "$work/last.log" >>"$work/output.log"
+  return "$status"
+}
+succeeds() { run "$@" || failed "$* exited with $status: $(tail -n 5 "$work/last.log")"; }
+# Fails unless the command fails with the message.
+refuses() {
+  message=$1
+  shift
+  if run "$@"; then failed "$* succeeded"; fi
+  grep -q "$message" "$work/last.log" || failed "unexpected output from $*: $(tail -n 5 "$work/last.log")"
+}
+on_host() { docker exec -i "$name-instance" "$@"; }
+# A command in the directory of the release, with the short environment of a systemd unit.
+in_release() {
+  on_host env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    sh -c 'cd /opt/unt-registration-plus && exec "$@"' sh "$@"
+}
+container() { on_host docker ps -q --filter "label=com.docker.compose.service=$1"; }
+secret() { cat "$work/aws/ssm/unt-registration-plus/$1"; }
+# A new Ubuntu machine with the size of a t4g.small. The CLI is there already, because snaps do
+# not run in a container.
+start_instance() {
+  docker volume create "$name-docker" >/dev/null
+  docker volume create "$name-containerd" >/dev/null
+  docker run -d --name "$name-instance" --hostname "$1" --privileged --cgroupns private \
+    --memory 2g --memory-swap 3g --cpus 2 --tmpfs /run --tmpfs /run/lock --tmpfs /tmp \
+    --network "$name-vpc" --network-alias instance -v "$name-docker:/var/lib/docker" \
+    -v "$name-containerd:/var/lib/containerd" -v "$work/aws:/rehearsal" "$name-host" >/dev/null
+  printf '#!/bin/sh\nAWS_STUB_STATE=/rehearsal AWS_STUB_ROLE=instance exec /usr/local/lib/aws-stub "$@"\n' |
+    on_host sh -c 'cat >/usr/local/bin/aws && chmod 755 /usr/local/bin/aws'
+  on_host sh -c 'cat >/usr/local/lib/aws-stub && chmod 755 /usr/local/lib/aws-stub' <rehearsal/aws
+  tries=0
+  until on_host systemctl is-system-running 2>/dev/null | grep -qx running; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 60 ] || failed "the stand-in instance did not start"
+    sleep 1
+  done
+}
+
+echo "Creating the stand-ins for the instance, CloudFront and three viewers"
+docker build -q -t "$name-host" rehearsal >/dev/null
+docker network create --subnet "$vpc.0/24" "$name-vpc" >/dev/null
+docker network create --subnet "$internet.0/24" --ipv6 --subnet "$internet6::/48" "$name-internet" >/dev/null
+start_instance first
+
+echo "Provisioning with the stand-in for AWS"
+touch "$work/aws/budget"
+check "provision.sh keeps a budget that exists outside CloudFormation"
+succeeds ./provision.sh guardrails alerts@example.com
+grep -q '"CreateBudget": "false"' "$work/aws/stacks/unt-registration-plus-guardrails.json" || failed "would duplicate it"
+ok
+check "provision.sh creates the budget in an empty account"
+rm "$work/aws/budget" "$work/aws/stacks/unt-registration-plus-guardrails.json"
+succeeds ./provision.sh guardrails alerts@example.com
+grep -q '"CreateBudget": "true"' "$work/aws/stacks/unt-registration-plus-guardrails.json" || failed "no budget"
+ok
+check "provision.sh host generates four different secrets"
+succeeds ./provision.sh host
+owner_password=$(secret db/owner-password) app_password=$(secret db/app-password)
+ingest_password=$(secret db/ingest-password) origin_secret=$(secret origin-secret)
+[ "$(printf '%s\n' "$owner_password" "$app_password" "$ingest_password" "$origin_secret" |
+  grep -cxE '[0-9a-f]{48}')" = 4 ] || failed "unexpected secrets"
+[ "$(printf '%s\n' "$owner_password" "$app_password" "$ingest_password" "$origin_secret" | sort -u | wc -l)" -eq 4 ] ||
+  failed "repeated secrets"
+ok
+check "provision.sh host again keeps the secrets and the instance's image"
+# The newest Ubuntu image changes every few weeks, and passing it on would replace the instance.
+: >"$work/aws/calls.log"
+succeeds ./provision.sh host
+[ "$(secret db/app-password)" = "$app_password" ] || failed "the secret changed"
+if grep -q -e canonical -e put-parameter "$work/aws/calls.log"; then failed "looked up an image or stored a secret"; fi
+ok
+
+docker run -d --name "$name-edge" --network "$name-internet" -p "127.0.0.1:$port:443" \
+  -v "$here/rehearsal/cloudfront.caddy:/etc/caddy/Caddyfile:ro" -v "$work/aws/distribution:/distribution:ro" \
+  "$caddy" >/dev/null
+docker network connect "$name-vpc" "$name-edge"
+tries=0
+until docker exec "$name-edge" cat /data/caddy/pki/authorities/local/root.crt >"$work/ca.crt" 2>/dev/null; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 30 ] || failed "the stand-in for CloudFront did not start"
+  sleep 1
 done
-echo ok
+edge4=$(docker inspect --format "{{(index .NetworkSettings.Networks \"$name-internet\").IPAddress}}" "$name-edge")
+edge6=$(docker inspect --format "{{(index .NetworkSettings.Networks \"$name-internet\").GlobalIPv6Address}}" "$name-edge")
 
-echo "Creating a private CA and a server certificate for host db"
-mkdir -p "$work/tls" certs
-(
-  cd "$work/tls"
-  openssl req -x509 -new -nodes -newkey rsa:2048 -days 2 -subj /CN=planner-verify-ca \
-    -keyout ca.key -out ca.pem 2>/dev/null
-  openssl req -new -nodes -newkey rsa:2048 -subj /CN=db -keyout server.key -out server.csr 2>/dev/null
-  printf 'subjectAltName=DNS:db,DNS:localhost\nextendedKeyUsage=serverAuth\n' >ext
-  openssl x509 -req -days 2 -in server.csr -CA ca.pem -CAkey ca.key -CAcreateserial \
-    -extfile ext -out server.crt 2>/dev/null
-  printf 'local all all trust\nhostssl all all all scram-sha-256\nhostnossl all all all reject\n' >hba.conf
-  printf "CREATE ROLE rds_admin LOGIN CREATEROLE CREATEDB PASSWORD '%s';\nCREATE DATABASE planner OWNER rds_admin;\n" \
-    "$admin_password" >admin.sql
-  chmod 644 ./*
+echo "Releasing revision $first to the empty instance"
+started=$(date +%s)
+succeeds env PLANNER_REVISION="$first" ./release.sh
+echo "  took $(($(date +%s) - started)) s"
+
+echo "Host"
+check "a second release of the same revision reuses the upload"
+restarts=$(on_host systemctl show docker --property ExecMainStartTimestamp)
+succeeds env PLANNER_REVISION="$first" ./release.sh
+grep -q "images of revision $first are already uploaded" "$work/last.log" || failed "built again"
+ok
+check "bootstrap-ubuntu.sh changes nothing the second time"
+[ "$(on_host systemctl show docker --property ExecMainStartTimestamp)" = "$restarts" ] || failed "restarted Docker"
+ok
+check "timers for backups, restore checks and metrics are active"
+for unit in backup restore-check metrics; do
+  on_host systemctl is-active --quiet "unt-registration-plus-$unit.timer" || failed "$unit is not active"
+done
+on_host sh -c 'systemd-analyze verify /etc/systemd/system/unt-registration-plus-*' 2>&1 | grep unt-registration-plus &&
+  failed "systemd reports problems"
+ok
+check "security updates install and reboot at 10:00 UTC, logs are bounded"
+config=$(on_host apt-config dump)
+for line in 'APT::Periodic::Unattended-Upgrade "1";' 'Unattended-Upgrade::Automatic-Reboot "true";' \
+  'Unattended-Upgrade::Automatic-Reboot-Time "10:00";'; do
+  printf '%s\n' "$config" | grep -qxF "$line" || failed "missing $line"
+done
+on_host systemd-analyze cat-config systemd/journald.conf | grep -qx SystemMaxUse=200M || failed "journal unbounded"
+[ "$(on_host sh -c 'docker inspect --format "{{index .HostConfig.LogConfig.Config \"max-size\"}}" $(docker ps -q)' |
+  sort -u)" = 10m ] || failed "container logs unbounded"
+ok
+check "every container has a memory limit, and all fit 2 GB plus 1 GB of swap"
+in_release ./deploy.sh compose --profile tools config --format json | python3 -c '
+import json, sys
+services = json.load(sys.stdin)["services"]
+memory = {name: int(service["mem_limit"]) >> 20 for name, service in services.items()}
+total = {name: int(service.get("memswap_limit", service["mem_limit"])) >> 20 for name, service in services.items()}
+# 450 MB is an estimate for Ubuntu, Docker and the Systems Manager agent. Of the one-shot
+# services only one runs at a time.
+always = sum(total[name] for name in ("db", "app", "proxy"))
+worst = always + max(total["migrate"], total["ingest"], total["metadata-check"]) + 450
+if set(services) != {"db", "app", "proxy", "migrate", "ingest", "metadata-check"} or worst > 2800:
+    sys.exit(f"{worst} MB: {memory}")
+' || failed "the limits do not fit"
+[ "$(on_host sh -c 'docker inspect --format "{{.HostConfig.Memory}}" $(docker ps -q)' | grep -cx 0)" = 0 ] ||
+  failed "a container runs without a limit"
+ok
+
+echo "Importing the demo catalog"
+succeeds ./remote.sh ./deploy.sh import demo
+check "an import ends with a backup"
+grep -qE 'stored backups/[0-9TZ]+-after-import.tar, [0-9]+ bytes, [1-9][0-9]* imported rows' "$work/last.log" ||
+  failed "no backup: $(cat "$work/last.log")"
+ok
+check "a catalog file imports from the bucket"
+docker run --rm "unt-planner-ingest:$first" example >"$work/term.json"
+aws s3 cp "$work/term.json" s3://rehearsal-bucket/imports/term.json
+succeeds ./remote.sh ./deploy.sh import catalog term.json
+refuses 'needs the name of a file' ./remote.sh ./deploy.sh import catalog ../releases/term.json
+ok
+check "provision.sh edge admits CloudFront's security group and gets an answer"
+succeeds ./provision.sh edge
+grep -q '"CloudFrontSecurityGroupId": "sg-cloudfront"' "$work/aws/stacks/unt-registration-plus-edge.json" ||
+  failed "no inbound rule"
+ok
+
+# From here the limits are deterministic: after a burst of 30, every further scheduling
+# request, or catalog read, from the same client must get 429.
+on_host sh -c 'cat >/opt/unt-registration-plus/compose.override.yaml' <<'YAML'
+services:
+  app:
+    environment:
+      PLANNER_SCHEDULE_CLIENT_INTERVAL: 1h
+      PLANNER_SCHEDULE_CLIENT_BURST: 30
+      PLANNER_CATALOG_CLIENT_INTERVAL: 1h
+      PLANNER_CATALOG_CLIENT_BURST: 30
+YAML
+# Records every statement, for the search for passwords at the end.
+on_host sh -c 'docker exec -u postgres $(docker ps -q --filter label=com.docker.compose.service=db) \
+  psql -q -c "ALTER SYSTEM SET log_statement = '\''all'\''" -c "SELECT pg_reload_conf()"' >/dev/null
+echo "Releasing revision $second"
+succeeds env PLANNER_REVISION="$second" ./release.sh
+check "a release backs up the database before it migrates"
+grep -q 'stored backups/.*-before-migration.tar' "$work/last.log" || failed "no backup"
+ok
+
+echo "Exposure"
+check "only port 80 of the instance answers from outside"
+open=$(docker run --rm --network "$name-vpc" "$name-host" python3 -c '
+import socket
+found = []
+for port in [22, 53, 80, 443, 2375, 2376, 3000, 5432, 5437, 8080, 8081, 9090]:
+    with socket.socket() as probe:
+        probe.settimeout(1)
+        if probe.connect_ex(("instance", port)) == 0:
+            found.append(port)
+print(found)')
+[ "$open" = '[80]' ] || failed "open ports: $open"
+ok
+check "PostgreSQL publishes no port and Caddy cannot reach it"
+db=$(container db) proxy=$(container proxy) app=$(container app)
+[ -z "$(on_host docker port "$db")" ] || failed "published"
+address=$(on_host docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$db")
+if on_host docker exec "$proxy" nc -z -w 3 db 5432 2>/dev/null || on_host docker exec "$proxy" nc -z -w 3 "$address" 5432; then
+  failed "the proxy reached PostgreSQL"
+fi
+on_host docker exec "$app" bash -c 'exec 3<>/dev/tcp/db/5432' || failed "the app cannot reach it either"
+ok
+check "the planner and PostgreSQL have no route to the internet"
+for id in "$db" "$app"; do
+  if on_host docker exec "$id" sh -c 'cat /proc/net/route' | awk '$2 == "00000000" { found = 1 } END { exit !found }'; then
+    failed "found a default route"
+  fi
+done
+ok
+check "containers run read-only, and only Caddy keeps one capability"
+[ "$(on_host sh -c 'docker inspect --format "{{index .Config.Labels \"com.docker.compose.service\"}} {{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.HostConfig.CapAdd}}" $(docker ps -q)' |
+  sort | tr '\n' ';')" = 'app true [ALL] [];db true [ALL] [];proxy true [ALL] [CAP_NET_BIND_SERVICE];' ] ||
+  failed "unexpected hardening"
+ok
+# Prints the status of a request to the instance that did not come through the distribution.
+direct() { docker run --rm --network "$name-vpc" --entrypoint curl "unt-planner-app:$first" -sS -o /dev/null -w '%{http_code}' "$@"; }
+check "requests that bypass the distribution are refused"
+[ "$(direct http://instance/api/v1/health)" = 403 ] || failed "answered without the secret"
+[ "$(direct -H 'X-Forwarded-For: 203.0.113.9' http://instance/)" = 403 ] || failed "accepted a forwarded address"
+[ "$(direct -H 'X-Origin-Secret: guess' -H 'X-Forwarded-For: 203.0.113.9' http://instance/)" = 403 ] ||
+  failed "accepted a wrong secret"
+[ "$(direct -H "X-Origin-Secret: $origin_secret" http://instance/)" = 403 ] || failed "accepted no viewer"
+ok
+check "a health check on the instance needs neither header"
+on_host curl -fsS http://127.0.0.1:8081/api/v1/health | grep -q '"up"' || failed "no answer"
+[ "$(on_host curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:8081/api/v1/courses?term=demo-2027&q=CSCE')" = 404 ] ||
+  failed "more than the health check answers"
+ok
+
+echo "Viewers"
+base="https://localhost:$port/api/v1"
+https() { curl -fsS --cacert "$work/ca.crt" "$@"; }
+printf '%s' '{"groups":[{"slots":[{"id":1,"open":true,"preferred":false,"timing":"scheduled",
+  "times":[{"day":3,"start":640,"end":810,"zone":2}]}],"options":[[1]]}],"limit":1,
+  "preferences":{"travelMinutes":20,"earliest":540,"latest":1020,"openOnly":true,
+  "minimizeGaps":true,"fewerDays":false,"fewerTransfers":false,"shorterDays":false,
+  "preferredInstructors":[],"pinned":[],"excluded":[],"blocked":[]}}' >"$work/preview.json"
+chmod 644 "$work/preview.json" "$work/ca.crt"
+# Viewers 1 and 2 share an IPv6 /64 network, and viewer 3 is in another one.
+number=0
+for address6 in 1::11 1::12 2::13; do
+  number=$((number + 1))
+  docker run -d --name "$name-viewer$number" --network "$name-internet" --ip "$internet.1$number" \
+    --ip6 "$internet6:$address6" -v "$work/ca.crt:/ca.crt:ro" -v "$work/preview.json:/preview.json:ro" \
+    --entrypoint sleep "unt-planner-app:$first" infinity >/dev/null
+done
+# Prints one status per request: viewer, IP version, preview or search, count, and up to two
+# headers, in which @ stands for the number of the request.
+requests() {
+  target=$edge4
+  [ "$2" = 4 ] || target="[$edge6]"
+  # shellcheck disable=SC2016 # the viewer's shell expands these
+  docker exec "$name-viewer$1" sh -c '
+    for i in $(seq 1 "$3"); do
+      set -- "$1" "$2" "$3" "$4" "$5" -sS -o /dev/null -w "%{http_code}\n" --cacert /ca.crt \
+        --connect-to "localhost:443:$1:443" -H "$(echo "$4" | sed "s/@/$i/")" -H "$(echo "$5" | sed "s/@/$i/")"
+      if [ "$2" = preview ]; then
+        (shift 5 && curl "$@" -H "Content-Type: application/json" --data-binary @/preview.json \
+          https://localhost/api/v1/schedules/preview)
+      else
+        (shift 5 && curl "$@" "https://localhost/api/v1/courses?term=demo-2027&q=CSCE")
+      fi
+    done' sh "$target" "$3" "$4" "${5:-}" "${6:-}"
+}
+# Fails unless a series of requests was admitted at most 30 times and refused at the end.
+exhausts() {
+  answers=$("$@")
+  [ "$(printf '%s\n' "$answers" | grep -cx 200)" -le 30 ] && [ "$(printf '%s\n' "$answers" | tail -n 1)" = 429 ] ||
+    failed "$(printf '%s\n' "$answers" | sort | uniq -c | tr '\n' ' ')"
+}
+check "HTTPS course search returns demo sections"
+https "$base/courses?term=demo-2027&q=CSCE%201030" | grep -q '"classNumber":"11001"' || failed "no demo section"
+ok
+check "HTTPS schedule generation returns plans"
+https -H 'Content-Type: application/json' "$base/schedules/generate" -d '{"term":"demo-2027",
+  "courses":["CSCE 1030","MATH 1710"],"limit":3,"preferences":{"travelMinutes":20,"earliest":480,
+  "latest":1200,"openOnly":false,"minimizeGaps":true,"fewerDays":false,"fewerTransfers":true,
+  "shorterDays":true,"preferredInstructors":[],"pinned":[],"excluded":[],"blocked":[]}}' |
+  grep -q '"plans":\[{' || failed "no plans"
+ok
+check "a viewer who rotates X-Forwarded-For still gets 429 after the burst"
+exhausts requests 1 4 preview 40 'X-Forwarded-For: 198.51.100.@'
+ok
+check "spoofed public, private and repeated headers do not reset the limit"
+[ "$(requests 1 4 preview 1 'X-Forwarded-For: 203.0.113.9')" = 429 ] &&
+  [ "$(requests 1 4 preview 1 'X-Forwarded-For: 10.1.2.3, 172.18.0.1')" = 429 ] &&
+  [ "$(requests 1 4 preview 1 'X-Forwarded-For: 203.0.113.9' 'X-Forwarded-For: 203.0.113.10')" = 429 ] &&
+  [ "$(requests 1 4 preview 1 'X-Real-IP: 203.0.113.9' 'Forwarded: for=203.0.113.9')" = 429 ] ||
+  failed "a spoofed viewer was admitted"
+ok
+check "naming another viewer does not use up that viewer's limit"
+requests 1 4 preview 35 "X-Forwarded-For: $internet.12" >/dev/null
+[ "$(requests 2 4 preview 1)" = 200 ] || failed "viewer 2 was refused"
+ok
+check "the instance itself takes only the last forwarded address"
+# As if CloudFront passed a viewer's repeated headers on instead of joining them.
+[ "$(direct -H "X-Origin-Secret: $origin_secret" -H "X-Forwarded-For: $internet.12" \
+  -H "X-Forwarded-For: 203.0.113.9, $internet.11" -H 'Content-Type: application/json' -d '{}' \
+  http://instance/api/v1/schedules/preview)" = 429 ] || failed "took another entry"
+ok
+check "IPv6 viewers in one /64 share a limit, and another /64 has its own"
+exhausts requests 1 6 preview 40
+[ "$(requests 2 6 preview 1)" = 429 ] || failed "the same /64 has another limit"
+[ "$(requests 3 6 preview 1)" = 200 ] || failed "another /64 shares the limit"
+ok
+check "catalog reads have their own limit, which spoofing does not reset either"
+[ "$(requests 1 4 search 1)" = 200 ] || failed "read refused after the scheduling limit"
+exhausts requests 1 4 search 40 'X-Forwarded-For: 198.51.100.@'
+[ "$(requests 1 4 search 1 'X-Forwarded-For: 203.0.113.9')" = 429 ] || failed "a spoofed viewer was admitted"
+[ "$(requests 2 4 search 1)" = 200 ] || failed "viewer 2 was refused"
+ok
+
+echo "Responses"
+# Requests with the given curl arguments and checks the status and every browser header.
+headers() {
+  expected=$1
+  shift
+  response=$(curl -sS -o /dev/null -D - --cacert "$work/ca.crt" "$@" | tr -d '\r')
+  printf '%s\n' "$response" | head -n 1 | grep -q "^HTTP/[0-9.]* $expected" ||
+    failed "expected $expected, got $(printf '%s\n' "$response" | head -n 1)"
+  for header in strict-transport-security content-security-policy x-content-type-options \
+    cross-origin-opener-policy cross-origin-resource-policy permissions-policy referrer-policy; do
+    [ "$(printf '%s\n' "$response" | grep -ci "^$header:")" = 1 ] || failed "$expected response lacks one $header"
+  done
+}
+check "browser headers on success and error responses"
+headers 200 "$base/health"
+headers 404 "$base/missing"
+# Tomcat rejects an encoded slash before any servlet runs.
+headers 400 "$base/courses%2Fx"
+printf '%s\n' "$response" | grep -qi '^content-type: text/html' || failed "400 did not come from Tomcat"
+# Caddy rejects a body over 512 KB itself, so its fallback policy applies.
+head -c 600000 /dev/zero | tr '\0' ' ' >"$work/large.json"
+headers 413 -H 'Content-Type: application/json' --data-binary "@$work/large.json" "$base/schedules/preview"
+printf '%s\n' "$response" | grep -qi "^content-security-policy: default-src 'none'" || failed "413 did not come from Caddy"
+ok
+check "the planner page keeps the application's policy"
+https -o /dev/null -D - "https://localhost:$port/" |
+  grep -qi "^content-security-policy: default-src 'self'; object-src 'none'" || failed "policy replaced"
+ok
+check "slowly sent request bodies leave the planner answering"
+# Two hundred connections, more than the planner's 64 request threads, each send most of a
+# large scheduling request and then one byte every two seconds until it is answered or closed.
+# They go to the instance directly, as if CloudFront passed every byte on at once.
+docker run -d --name "$name-slow" --network "$name-vpc" -e "ORIGIN_SECRET=$origin_secret" "$name-host" python3 -uc '
+import os, select, socket, time
+request = ("POST /api/v1/schedules/preview HTTP/1.1\r\nHost: localhost\r\nX-Forwarded-For: 203.0.113.9\r\n"
+           "X-Origin-Secret: " + os.environ["ORIGIN_SECRET"] + "\r\n"
+           "Content-Type: application/json\r\nContent-Length: 500000\r\n\r\n{").encode() + b" " * 499000
+connections = []
+for _ in range(200):
+    connection = socket.create_connection(("instance", 80))
+    connection.sendall(request)
+    connections.append(connection)
+started = time.monotonic()
+print("ready")
+while connections and time.monotonic() - started < 60:
+    time.sleep(2)
+    # Readable means answered or closed.
+    for connection in select.select(connections, [], [], 0)[0]:
+        connections.remove(connection)
+    for connection in list(connections):
+        try:
+            connection.sendall(b" ")
+        except OSError:
+            connections.remove(connection)
+print(len(connections), round(time.monotonic() - started))' >/dev/null
+tries=0
+until docker logs "$name-slow" 2>&1 | grep -qx ready; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 30 ] || failed "could not open the slow connections: $(docker logs "$name-slow" 2>&1)"
+  sleep 1
+done
+sleep 3
+https --max-time 5 "$base/health" >/dev/null || failed "no health check answer within 5 s"
+ok
+check "the proxy drops request bodies unfinished after 30 s"
+docker wait "$name-slow" >/dev/null
+read -r open seconds <<LAST
+$(docker logs "$name-slow" 2>&1 | tail -n 1)
+LAST
+[ "$open" = 0 ] && [ "$seconds" -ge 20 ] && [ "$seconds" -le 40 ] || failed "$open of 200 still open after $seconds s"
+[ "$(on_host sh -c 'docker inspect --format "{{.RestartCount}}" $(docker ps -aq)' | sort -u)" = 0 ] ||
+  failed "the uploads used up a container's memory"
+ok
+
+echo "Database"
+# Runs psql as a planner role over the data network, with its password in the environment.
+psql_as() (
+  user=$1 PGPASSWORD=$2
+  export PGPASSWORD
+  shift 2
+  docker exec -i -e PGPASSWORD "$name-instance" docker exec -i -e PGPASSWORD "$(container db)" \
+    psql -X -q -v ON_ERROR_STOP=1 "host=db dbname=planner user=$user" "$@"
 )
-cp "$work/tls/ca.pem" "certs/$ca_name"
+superuser() { on_host docker exec -i -u postgres "$(container db)" psql -X -q -At -v ON_ERROR_STOP=1 -d planner "$@"; }
+check "the superuser and wrong passwords are refused over the network"
+if psql_as postgres "$owner_password" -c 'select 1' >/dev/null 2>"$work/refused"; then failed "the superuser connected"; fi
+grep -q 'no pg_hba.conf entry' "$work/refused" || failed "$(cat "$work/refused")"
+if psql_as planner_app "$ingest_password" -c 'select 1' >/dev/null 2>&1; then failed "accepted a wrong password"; fi
+ok
+check "the app container holds only planner_app credentials"
+app_config=$(on_host docker inspect "$(container app)")
+printf '%s' "$app_config" | grep -q '"DB_USER=planner_app"' || failed "app does not run as planner_app"
+printf '%s' "$app_config" | grep -q '"PLANNER_FLYWAY_MODE=validate"' || failed "app may migrate"
+if printf '%s' "$app_config" | grep -q -e "$owner_password" -e "$ingest_password" -e "$origin_secret" -e planner_owner; then
+  failed "the app container holds another credential"
+fi
+ok
+check "migrations ran as planner_owner"
+[ "$(psql_as planner_app "$app_password" -At -c "select count(*) > 0 and
+  count(*) filter (where installed_by <> 'planner_owner') = 0 from flyway_schema_history")" = t ] ||
+  failed "schema history lists another installer"
+ok
+check "table privileges: app reads, ingest writes rows only"
+privileges="
+  select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname = 'public' and c.relkind = 'r' and not (
+    has_table_privilege('planner_app', c.oid, 'SELECT')
+    and not has_table_privilege('planner_app', c.oid,
+      'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN')
+    and has_table_privilege('planner_ingest', c.oid, 'SELECT')
+    and not has_table_privilege('planner_ingest', c.oid, 'TRUNCATE, REFERENCES, TRIGGER, MAINTAIN')
+    and case when c.relname = 'flyway_schema_history'
+      then not has_table_privilege('planner_ingest', c.oid, 'INSERT, UPDATE, DELETE')
+      else has_table_privilege('planner_ingest', c.oid, 'INSERT')
+        and has_table_privilege('planner_ingest', c.oid, 'UPDATE')
+        and has_table_privilege('planner_ingest', c.oid, 'DELETE') end)"
+[ "$(psql_as planner_app "$app_password" -At -c "$privileges")" = 0 ] || failed "unexpected table privileges"
+ok
+check "planner_app cannot write"
+if psql_as planner_app "$app_password" -c \
+  "insert into source values ('probe', 'probe', 'synthetic', null)" 2>/dev/null; then
+  failed "insert succeeded"
+fi
+ok
+check "only the owner can run functions it creates"
+# shellcheck disable=SC2016 # SQL dollar quotes
+[ "$(psql_as planner_owner "$owner_password" -At -c begin \
+  -c 'create function probe() returns text language sql security definer as $$ select current_user::text $$' \
+  -c "select has_function_privilege('planner_app', 'probe()', 'EXECUTE')
+    or has_function_privilege('planner_ingest', 'probe()', 'EXECUTE')" -c rollback)" = f ] ||
+  failed "another role can run a new function"
+ok
+check "planner_ingest cannot change the schema or its history"
+if psql_as planner_ingest "$ingest_password" -c "create table probe (id int)" 2>/dev/null; then
+  failed "create table succeeded"
+fi
+if psql_as planner_ingest "$ingest_password" -c \
+  "update flyway_schema_history set success = success" 2>/dev/null; then
+  failed "schema history update succeeded"
+fi
+ok
 
+echo "Memory"
+check "an importer that needs too much memory is killed and nothing else"
+# Twice its limit. The planner's containers must keep their processes.
+before=$(on_host sh -c 'docker inspect --format "{{.State.StartedAt}}" $(docker ps -q)')
+refuses . ./remote.sh ./deploy.sh compose --profile tools run --rm -T --entrypoint python ingest \
+  -c "x = bytearray(1300 * 2**20); x[::4096] = b'x' * len(x[::4096])"
+https "$base/health" >/dev/null || failed "the planner stopped answering"
+[ "$(on_host sh -c 'docker inspect --format "{{.State.StartedAt}}" $(docker ps -q)')" = "$before" ] ||
+  failed "another container restarted"
+ok
+
+echo "Deployment guards"
+check "deploy.sh refuses a group-readable settings file"
+on_host chmod 640 /opt/unt-registration-plus/.env
+refuses 'must not be accessible to group or others' ./remote.sh ./deploy.sh compose config --quiet
+on_host chmod 600 /opt/unt-registration-plus/.env
+ok
+check "deploy.sh refuses a setting the environment overrides"
+refuses 'the environment sets HTTP_PORT, but .* gives it another value or none' \
+  ./remote.sh env HTTP_PORT=8080 ./deploy.sh compose config --quiet
+for value in elsewhere ''; do
+  refuses 'the environment sets BUCKET, but .* gives it another value' \
+    ./remote.sh env "BUCKET=$value" ./deploy.sh compose config --quiet
+done
+ok
 # Stands in for an instance metadata service that containers can reach: /imdsv1 answers
 # without a token, /imdsv2 hands out tokens, /slow hands them out after about 3 s, /broken
 # closes connections without answering, and everything else is refused.
-cat >"$work/metadata.caddy" <<'CADDY'
+on_host sh -c 'cat >/root/metadata.caddy' <<'CADDY'
 :80 {
 	respond /imdsv1/latest/meta-data/ "ami-id" 200
 	@token {
@@ -175,494 +565,207 @@ cat >"$work/metadata.caddy" <<'CADDY'
 	}
 }
 CADDY
-chmod 644 "$work/metadata.caddy"
-proxy_image=$(sed -n 's/^ *image: \(caddy:[^ ]*\)$/\1/p' compose.yaml)
-
-# The one-hour refill makes the per-client limit checks deterministic: after a burst of 30,
-# every further scheduling request, or catalog read, from the same client must get 429.
-cat >"$work/db.yaml" <<EOF
-services:
-  db:
-    image: postgres:17-alpine
-    environment:
-      POSTGRES_PASSWORD: $(secret)
-    volumes:
-      - $work/tls:/tls:ro
-      - $work/tls/admin.sql:/docker-entrypoint-initdb.d/admin.sql:ro
-    entrypoint:
-      - /bin/sh
-      - -c
-      - >-
-        install -d -o postgres -m 700 /ssl &&
-        install -o postgres -m 600 /tls/server.key /ssl/server.key &&
-        install -o postgres -m 644 /tls/server.crt /tls/hba.conf /ssl/ &&
-        exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/ssl/server.crt
-        -c ssl_key_file=/ssl/server.key -c hba_file=/ssl/hba.conf
-        -c shared_preload_libraries=pg_stat_statements -c log_statement=all
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 2s
-      retries: 30
-  app:
-    depends_on:
-      db:
-        condition: service_healthy
-    environment:
-      PLANNER_SCHEDULE_CLIENT_INTERVAL: 1h
-      PLANNER_SCHEDULE_CLIENT_BURST: 30
-      PLANNER_CATALOG_CLIENT_INTERVAL: 1h
-      PLANNER_CATALOG_CLIENT_BURST: 30
-  metadata:
-    image: $proxy_image
-    volumes:
-      - $work/metadata.caddy:/etc/caddy/Caddyfile:ro
-EOF
-
-check "Compose gives every service a verify-full connection"
-# Rendered through deploy.sh, as every Compose call is, so the values are the ones it passes on.
-"$here/deploy.sh" compose --profile tools config --format json | python3 -c '
-import json, sys
-services, ca = json.load(sys.stdin)["services"], "/certs/" + sys.argv[1]
-url = "jdbc:postgresql://db:5432/planner?sslmode=verify-full&sslrootcert=" + ca
-expected = {"DB_HOST": "db", "DB_PORT": "5432", "DB_NAME": "planner", "PGSSLMODE": "verify-full",
-            "PGSSLROOTCERT": ca}
-wrong = [name for name in ("migrate", "app") if services[name]["environment"]["JDBC_URL"] != url]
-wrong += ["ingest " + key for key, value in expected.items()
-          if services["ingest"]["environment"][key] != value]
-if wrong:
-    sys.exit("unexpected " + ", ".join(wrong))
-' "$ca_name" || failed "the rendered connections differ from the settings file"
-echo ok
-
-echo "Starting PostgreSQL with TLS required"
-compose up -d --wait db >/dev/null
-# Passwords reach psql through the environment, never through command-line arguments.
-psql_as() (
-  user=$1 PGPASSWORD=$2
-  export PGPASSWORD
-  shift 2
-  compose exec -T -e PGPASSWORD db psql -X -q -v ON_ERROR_STOP=1 \
-    "host=db dbname=planner user=$user sslmode=verify-full sslrootcert=/tls/ca.pem" "$@"
-)
-# The database server logs every statement and records them in pg_stat_statements, so the
-# checks below can show that roles.sql sends it no password.
-verifier() { printf %s "$1" | python3 scram-verifier.py; }
-roles() (
-  export PGPASSWORD="$admin_password" PLANNER_OWNER_VERIFIER="$1" PLANNER_APP_VERIFIER="$2" \
-    PLANNER_INGEST_VERIFIER="$3"
-  compose exec -T -e PGPASSWORD -e PLANNER_OWNER_VERIFIER -e PLANNER_APP_VERIFIER \
-    -e PLANNER_INGEST_VERIFIER db psql -X -q \
-    "host=db dbname=planner user=rds_admin sslmode=verify-full sslrootcert=/tls/ca.pem" -f - <roles.sql
-)
-# Changes one role's password with rotate-role.sql, as an operator would.
-rotate() (
-  export PGPASSWORD="$admin_password" PLANNER_ROLE="$1" PLANNER_VERIFIER="$2"
-  compose exec -T -e PGPASSWORD -e PLANNER_ROLE -e PLANNER_VERIFIER db psql -X -q \
-    "host=db dbname=planner user=rds_admin sslmode=verify-full sslrootcert=/tls/ca.pem" -f - <rotate-role.sql
-)
-# Runs roles or rotate with the given arguments and fails unless it exits with the message.
-refuses() {
-  message=$1
-  shift
-  if "$@" >"$work/sql.log" 2>&1; then failed "$1 succeeded"; fi
-  grep -q "$message" "$work/sql.log" || failed "unexpected $1 output: $(cat "$work/sql.log")"
-}
-owner_verifier=$(verifier "$owner_password") app_verifier=$(verifier "$app_password")
-ingest_verifier=$(verifier "$ingest_password")
-check "roles.sql refuses a blank verifier or a password"
-refuses 'to the output of scram-verifier.py' roles "$owner_verifier" "" "$ingest_verifier"
-refuses 'to the output of scram-verifier.py' roles "$owner_verifier" "$app_password" "$ingest_verifier"
-[ "$(psql_as rds_admin "$admin_password" -At -c \
-  "select count(*) from pg_roles where rolname like 'planner%'")" = 0 ] || failed "roles created"
-echo ok
-roles "$owner_verifier" "$app_verifier" "$ingest_verifier"
-check "roles.sql refuses to run again and keeps the passwords"
-refuses 'the planner roles already exist' roles "$(verifier "$(secret)")" "$(verifier "$(secret)")" \
-  "$(verifier "$(secret)")"
-psql_as planner_app "$app_password" -c 'select 1' >/dev/null
-echo ok
-
-echo "Running deploy.sh"
-./deploy.sh
-
-echo "Importing the demo catalog as planner_ingest through deploy.sh compose"
-./deploy.sh compose --profile tools run --rm ingest demo
-
+on_host docker run -d --name metadata --network unt-registration-plus_public \
+  -v /root/metadata.caddy:/etc/caddy/Caddyfile:ro "$caddy" >/dev/null
+deploy_with_metadata() { ./remote.sh env "PLANNER_METADATA_URL=http://metadata/$1" ./deploy.sh --revision "$2"; }
 check "deploy.sh stops while containers reach instance metadata"
-compose up -d metadata >/dev/null 2>&1
 for endpoint in imdsv1 imdsv2 slow; do
-  if PLANNER_METADATA_URL=http://metadata/$endpoint ./deploy.sh --revision "$revision" \
-    >"$work/metadata.log" 2>&1; then
-    failed "deployed while $endpoint metadata was reachable"
-  fi
-  grep -q 'containers can reach the instance metadata service' "$work/metadata.log" ||
-    failed "unexpected deploy.sh output: $(tail -n 3 "$work/metadata.log")"
+  refuses 'containers can reach the instance metadata service' deploy_with_metadata "$endpoint" "$second"
 done
-PLANNER_METADATA_URL=http://metadata/required ./deploy.sh --revision "$revision" \
-  >"$work/metadata.log" 2>"$work/metadata.err" ||
-  failed "refused a service that requires tokens: $(tail -n 3 "$work/metadata.err")"
-grep -q '^deploy: warning: checking PLANNER_METADATA_URL=http://metadata/required instead' \
-  "$work/metadata.err" || failed "no warning about PLANNER_METADATA_URL on standard error"
-echo ok
+ok
 check "deploy.sh stops when it cannot run the metadata check"
-printf 'FROM unt-planner-app:%s\nUSER 0\nRUN rm /usr/bin/curl\nUSER 10001:10001\n' "$revision" |
-  docker build -q -t "unt-planner-app:$nocurl" - >/dev/null
-docker tag "unt-planner-ingest:$revision" "unt-planner-ingest:$nocurl"
-if ./deploy.sh --revision "$nocurl" >"$work/metadata.log" 2>&1; then
-  failed "deployed an image without curl"
-fi
-grep -q "cannot run the instance metadata check: unt-planner-app:$nocurl has no curl" "$work/metadata.log" ||
-  failed "unexpected deploy.sh output: $(tail -n 3 "$work/metadata.log")"
-if PLANNER_METADATA_URL=http://metadata/broken ./deploy.sh --revision "$revision" \
-  >"$work/metadata.log" 2>&1; then
-  failed "deployed although curl failed"
-fi
-grep -q 'curl exited with 52 for http://metadata/broken/latest/api/token' "$work/metadata.log" &&
-  grep -q 'cannot run the instance metadata check' "$work/metadata.log" ||
-  failed "unexpected deploy.sh output: $(tail -n 3 "$work/metadata.log")"
-[ "$(docker inspect --format '{{.Config.Image}}' "$(compose ps -q app)")" = "unt-planner-app:$revision" ] ||
-  failed "the deployed app changed"
-echo ok
-
-# Images built before the migrate command ignore their arguments, start the web server and
-# migrate at startup as the app role whatever PLANNER_FLYWAY_MODE says. A copy of this
-# revision that drops its arguments, selects migrate mode on its command line, which takes
-# precedence over the environment, and lacks the label stands in for one.
-echo "Redeploying an image that predates the migrate command"
-container=$(docker create "unt-planner-app:$revision")
-docker commit --change 'LABEL dev.untplanner.migrate-command=""' \
-  --change 'ENTRYPOINT ["sh", "-c", "exec java -XX:MaxRAMPercentage=70 -jar /app/planner.jar --planner.flyway.mode=migrate"]' \
-  "$container" "unt-planner-app:$unlabelled" >/dev/null
-docker rm "$container" >/dev/null
-docker tag "unt-planner-ingest:$revision" "unt-planner-ingest:$unlabelled"
-within 300 "$work/unlabelled.log" ./deploy.sh --revision "$unlabelled"
-grep -q 'predates the migrate command; skipping the migration step' "$work/unlabelled.log" ||
-  failed "deploy.sh did not skip the migration step"
-check "the older image migrated at startup as planner_app"
-compose logs --no-log-prefix app 2>&1 | grep -q 'is up to date. No migration necessary' ||
-  failed "the app did not run Flyway migrate"
-echo ok
-# Fails unless the command fails within a minute with the message.
-fails_with() {
-  message=$1
-  shift
-  if limited 60 "$work/migrate.log" "$@"; then failed "$* succeeded"; fi
-  grep -q "$message" "$work/migrate.log" || failed "unexpected output from $*: $(tail -n 3 "$work/migrate.log")"
+refuses 'curl exited with 52 for http://metadata/broken/latest/api/token' deploy_with_metadata broken "$second"
+grep -q 'cannot run the instance metadata check' "$work/last.log" || failed "$(cat "$work/last.log")"
+# Uploads an image made from a Dockerfile on standard input as a release of its own.
+craft() {
+  docker build -q -t "unt-planner-app:$1" - >/dev/null
+  docker tag "unt-planner-ingest:$second" "unt-planner-ingest:$1"
+  mkdir -p "$work/aws/s3/rehearsal-bucket/releases/$1"
+  docker save "unt-planner-app:$1" "unt-planner-ingest:$1" |
+    gzip >"$work/aws/s3/rehearsal-bucket/releases/$1/images.tar.gz"
 }
-refused="unt-planner-app:$unlabelled predates the migrate command"
-{ cat "$PLANNER_ENV_FILE" && echo 'COMPOSE_PROFILES="tools"'; } >"$work/profiles.env"
-chmod 600 "$work/profiles.env"
-check "deploy.sh compose refuses it as the migrate service"
-fails_with "$refused" ./deploy.sh compose --profile tools run --rm migrate
-# Dry runs, so that a command the check misses changes nothing.
-fails_with "$refused" ./deploy.sh compose -p "$COMPOSE_PROJECT_NAME" --profile tools --dry-run up -d
-fails_with "$refused" ./deploy.sh compose '--profile=*' --dry-run create
-fails_with "$refused" ./deploy.sh compose --dry-run scale migrate=1
-fails_with "$refused" env COMPOSE_PROFILES='other, tools' ./deploy.sh compose --dry-run watch
-fails_with "$refused" env PLANNER_ENV_FILE="$work/profiles.env" ./deploy.sh compose --dry-run up -d
-echo ok
-check "deploy.sh compose runs other commands with it"
-within 60 "$work/migrate.log" ./deploy.sh compose --profile tools pull --policy missing migrate
-within 60 "$work/migrate.log" env PLANNER_ENV_FILE="$work/profiles.env" \
-  ./deploy.sh compose --profile tools run --rm ingest --help
-within 60 "$work/migrate.log" env PLANNER_ENV_FILE="$work/profiles.env" \
-  ./deploy.sh compose --profile other --dry-run up -d --no-deps app
-echo ok
-check "deploy.sh compose refuses an image missing from the host"
-fails_with "unt-planner-app:$unlabelled-absent is not on this host; pull it first" \
-  env PLANNER_IMAGE="unt-planner-app:$unlabelled-absent" ./deploy.sh compose --profile tools run --rm migrate
-echo ok
-check "the migrate service runs the image named by PLANNER_IMAGE"
-within 120 "$work/migrate.log" env PLANNER_IMAGE="unt-planner-app:$revision" \
-  ./deploy.sh compose --profile tools run --rm migrate
-grep -q 'is up to date. No migration necessary' "$work/migrate.log" || failed "no migration run"
-echo ok
+printf 'FROM unt-planner-app:%s\nUSER 0\nRUN rm /usr/bin/curl\nUSER 10001:10001\n' "$second" | craft "$nocurl"
+refuses "cannot run the instance metadata check: unt-planner-app:$nocurl has no curl" \
+  ./remote.sh ./deploy.sh --revision "$nocurl"
+ok
+on_host docker rm -f metadata >/dev/null
+check "deploy.sh refuses a revision that was never released"
+refuses 'no images for revision 0000000 on this host or in the bucket' ./remote.sh ./deploy.sh --revision 0000000
+ok
 
-echo "Redeploying revision $revision without building"
-./deploy.sh --revision "$revision"
+echo "Rollback"
+running() { on_host docker inspect --format '{{.Config.Image}}' "$(container app)"; }
+check "a failed migration leaves the running planner alone"
+printf 'FROM unt-planner-app:%s\nENTRYPOINT ["sh", "-c", "exit 1"]\n' "$second" | craft "$broken"
+refuses . ./remote.sh ./deploy.sh --revision "$broken"
+[ "$(running)" = "unt-planner-app:$second" ] || failed "$(running) is running"
+https "$base/health" >/dev/null || failed "the planner stopped answering"
+ok
+check "a planner that does not start fails the deployment"
+# Migrates like the real image but exits instead of serving.
+# shellcheck disable=SC2016 # the container's shell expands $1
+printf 'FROM unt-planner-app:%s\nENTRYPOINT ["sh", "-c", "[ \\"$1\\" = migrate ] && exec java -jar /app/planner.jar migrate", "sh"]\n' \
+  "$second" | craft "$crashing"
+refuses . ./remote.sh ./deploy.sh --revision "$crashing"
+ok
+check "release.sh --rollback returns to the last healthy revision"
+succeeds ./release.sh --rollback
+[ "$(running)" = "unt-planner-app:$second" ] || failed "$(running) is running"
+https "$base/health" >/dev/null || failed "no answer"
+ok
+check "after a healthy deployment it returns to the one before"
+succeeds ./release.sh --rollback
+[ "$(running)" = "unt-planner-app:$first" ] || failed "$(running) is running"
+https "$base/courses?term=demo-2027&q=MATH" | grep -q '"classNumber"' || failed "no courses"
+succeeds ./remote.sh ./deploy.sh --revision "$second"
+ok
+check "the instance keeps the images of two revisions"
+[ "$(on_host docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -c '^unt-planner-')" = 4 ] ||
+  failed "$(on_host docker image ls)"
+ok
 
-check "rotate-role.sql refuses a password or another role"
-refuses 'to the output of scram-verifier.py' rotate planner_app "$app_password"
-refuses 'to the output of scram-verifier.py' rotate rds_admin "$(verifier "$(secret)")"
-echo ok
-check "rotate-role.sql replaces the app role's password"
-previous_app_password=$app_password app_password=$(secret)
-printf %s "$app_password" >"$work/ssm/app-password"
-rotate planner_app "$(verifier "$app_password")"
-if psql_as planner_app "$previous_app_password" -c 'select 1' >/dev/null 2>&1; then
-  failed "the previous password still works"
+echo "Backups"
+bucket=$work/aws/s3/rehearsal-bucket/backups
+unit() { on_host systemctl start "unt-registration-plus-$1.service"; }
+check "the nightly unit stores a backup with its record of rows"
+unit backup || failed "the unit failed"
+newest=$(find "$bucket" -name '*-nightly.tar' | sort | tail -n 1)
+sections=$(superuser -c 'select count(*) from section')
+schema=$(superuser -c 'select version from flyway_schema_history order by installed_rank desc limit 1')
+tar -xOf "$newest" manifest >"$work/manifest"
+if [ "$sections" = 0 ] || ! grep -qx "schema $schema" "$work/manifest" ||
+  ! grep -qx "rows section $sections" "$work/manifest"; then
+  failed "$(cat "$work/manifest")"
 fi
-psql_as planner_app "$app_password" -c 'select 1' >/dev/null
-echo ok
+ok
+check "metrics report memory, disk, the backup and a passing check"
+: >"$work/aws/metrics.log"
+unit metrics || failed "the unit failed"
+grep -qE 'MemoryUsedPercent,Unit=Percent,Value=[0-9.]+ .*DiskUsedPercent,Unit=Percent,Value=[0-9]+ .*BackupAgeHours,Unit=None,Value=0 .*RestoreCheckFailing,Unit=None,Value=0$' \
+  "$work/aws/metrics.log" || failed "$(cat "$work/aws/metrics.log")"
+ok
+check "the restore check passes and removes its scratch database"
+unit restore-check || failed "$(on_host journalctl -u unt-registration-plus-restore-check --no-pager | tail -n 5)"
+[ "$(superuser -c "select count(*) from pg_database where datname not in ('planner', 'postgres', 'template0', 'template1')")" = 0 ] ||
+  failed "left a database behind"
+ok
+check "a backup that lost rows fails the check and raises the alarm metric"
+mkdir "$work/damaged"
+tar -C "$work/damaged" -xf "$newest"
+sed -i.orig -e 's/^rows section .*/rows section 999999/' "$work/damaged/manifest"
+tar -C "$work/damaged" -cf "$bucket/99990101T000000Z-nightly.tar" manifest planner.dump
+: >"$work/aws/metrics.log"
+if unit restore-check 2>/dev/null; then failed "the check passed"; fi
+grep -q 'RestoreCheckFailing,Unit=None,Value=1' "$work/aws/metrics.log" || failed "no metric"
+head -c 20000 "$newest" >"$bucket/99990101T000000Z-nightly.tar"
+if unit restore-check 2>/dev/null; then failed "accepted a truncated backup"; fi
+rm "$bucket/99990101T000000Z-nightly.tar"
+unit restore-check || failed "the check does not recover"
+ok
+check "a restore brings deleted rows back, with roles and privileges"
+superuser -c 'set client_min_messages = warning' -c 'truncate section cascade'
+[ "$(superuser -c 'select count(*) from section')" = 0 ] || failed "could not delete rows"
+succeeds ./remote.sh ./restore.sh "$(basename "$newest")"
+[ "$(superuser -c 'select count(*) from section')" = "$sections" ] || failed "rows are missing"
+[ "$(psql_as planner_app "$app_password" -At -c "$privileges")" = 0 ] || failed "unexpected table privileges"
+https "$base/courses?term=demo-2027&q=CSCE%201030" | grep -q '"classNumber":"11001"' || failed "no demo section"
+ok
 
-echo "Redeploying revision $revision with the new app password"
-./deploy.sh --revision "$revision"
-check "the redeployed app received the new password"
-docker inspect "$(compose ps -q app)" | grep -qF "\"POSTGRES_PASSWORD=$app_password\"" ||
-  failed "the app kept the previous password"
-echo ok
+echo "Rotation"
+check "a rotated password takes effect with the next release"
+succeeds ./provision.sh rotate app-password
+previous_app_password=$app_password app_password=$(secret db/app-password)
+succeeds env PLANNER_REVISION="$second" ./release.sh
+if psql_as planner_app "$previous_app_password" -c 'select 1' >/dev/null 2>&1; then failed "the old password works"; fi
+psql_as planner_app "$app_password" -c 'select 1' >/dev/null || failed "the new password does not work"
+ok
+check "a rotated origin secret takes effect with a release and provision.sh edge"
+succeeds ./provision.sh rotate origin-secret
+previous_origin_secret=$origin_secret origin_secret=$(secret origin-secret)
+refuses 'the instance is healthy, but .* does not answer' env PLANNER_REVISION="$second" ./release.sh
+[ "$(direct -H "X-Origin-Secret: $previous_origin_secret" -H 'X-Forwarded-For: 203.0.113.9' http://instance/)" = 403 ] ||
+  failed "the old secret works"
+succeeds ./provision.sh edge
+https "$base/health" >/dev/null || failed "no answer"
+ok
 
-cacert="$work/caddy-root.crt"
-compose exec -T proxy cat /data/caddy/pki/authorities/local/root.crt >"$cacert"
-https() {
-  curl -fsS --resolve "localhost:$https_port:127.0.0.1" --cacert "$cacert" "$@"
-}
-base="https://localhost:$https_port/api/v1"
-printf '%s' '{"groups":[{"slots":[{"id":1,"open":true,"preferred":false,"timing":"scheduled",
-  "times":[{"day":3,"start":640,"end":810,"zone":2}]}],"options":[[1]]}],"limit":1,
-  "preferences":{"travelMinutes":20,"earliest":540,"latest":1020,"openOnly":true,
-  "minimizeGaps":true,"fewerDays":false,"fewerTransfers":false,"shorterDays":false,
-  "preferredInstructors":[],"pinned":[],"excluded":[],"blocked":[]}}' >"$work/preview.json"
-# Prints the status code of a preview request sent with the given X-Forwarded-For value.
-preview() {
-  curl -sS -o /dev/null -w '%{http_code}' --resolve "localhost:$https_port:127.0.0.1" \
-    --cacert "$cacert" -H 'Content-Type: application/json' -H "X-Forwarded-For: $1" \
-    --data-binary "@$work/preview.json" "$base/schedules/preview"
-}
-# Prints the status code of a course search sent with the given X-Forwarded-For value.
-search() {
-  curl -sS -o /dev/null -w '%{http_code}' --resolve "localhost:$https_port:127.0.0.1" \
-    --cacert "$cacert" -H "X-Forwarded-For: $1" "$base/courses?term=demo-2027&q=CSCE"
-}
-# Requests with the given curl arguments and checks the status and every browser header.
-headers() {
-  status=$1
-  shift
-  response=$(curl -sS -o /dev/null -D - --resolve "localhost:$https_port:127.0.0.1" \
-    --cacert "$cacert" "$@" | tr -d '\r')
-  printf '%s\n' "$response" | head -n 1 | grep -q "^HTTP/[0-9.]* $status" ||
-    failed "expected $status, got $(printf '%s\n' "$response" | head -n 1)"
-  for name in strict-transport-security content-security-policy x-content-type-options \
-    cross-origin-opener-policy cross-origin-resource-policy permissions-policy referrer-policy; do
-    [ "$(printf '%s\n' "$response" | grep -ci "^$name:")" = 1 ] || failed "$status response lacks one $name"
-  done
-}
+echo "Restart"
+check "with 2 GB the instance ran out of memory for nothing but that importer"
+# The first file counts only the instance's own limit, the second every container's too.
+memory=$(on_host sh -c 'cd /sys/fs/cgroup && cat memory.max &&
+  awk "\$1 == \"oom\" { print \$2 }" memory.events.local && awk "\$1 == \"oom_kill\" { print \$2 }" memory.events' | tr '\n' ' ')
+[ "$memory" = "2147483648 0 1 " ] || failed "limit, times out of memory and kills: $memory"
+ok
+check "provision.sh edge off stops the public address, and edge returns it"
+succeeds ./provision.sh edge off
+if https "$base/health" >/dev/null 2>&1; then failed "still answers"; fi
+succeeds ./provision.sh edge
+https "$base/health" >/dev/null || failed "no answer"
+ok
+check "everything returns by itself after the instance restarts"
+docker restart -t 60 "$name-instance" >/dev/null
+https --retry 60 --retry-delay 2 --retry-all-errors "$base/health" >/dev/null 2>&1 || failed "no answer"
+on_host systemctl is-active --quiet unt-registration-plus-backup.timer || failed "the timers did not start"
+[ "$(superuser -c 'select count(*) from section')" = "$sections" ] || failed "rows are missing"
+ok
 
-echo "Checks"
-check "deploy.sh compose uses the deployed images"
-./deploy.sh compose --profile tools config --images | grep -qx "unt-planner-ingest:$revision" ||
-  failed "ingest image is not unt-planner-ingest:$revision"
-echo ok
-check "HTTPS course search returns demo sections"
-https "$base/courses?term=demo-2027&q=CSCE%201030" | grep -q '"classNumber":"11001"' ||
-  failed "no demo section"
-echo ok
-check "HTTPS schedule generation returns plans"
-https -H 'Content-Type: application/json' "$base/schedules/generate" -d '{"term":"demo-2027",
-  "courses":["CSCE 1030","MATH 1710"],"limit":3,"preferences":{"travelMinutes":20,"earliest":480,
-  "latest":1200,"openOnly":false,"minimizeGaps":true,"fewerDays":false,"fewerTransfers":true,
-  "shorterDays":true,"preferredInstructors":[],"pinned":[],"excluded":[],"blocked":[]}}' |
-  grep -q '"plans":\[{' || failed "no plans"
-echo ok
-check "the app container holds only planner_app credentials"
-app_config=$(docker inspect "$(compose ps -q app)")
-printf '%s' "$app_config" | grep -q '"DB_USER=planner_app"' || failed "app does not run as planner_app"
-printf '%s' "$app_config" | grep -q '"PLANNER_FLYWAY_MODE=validate"' || failed "app may migrate"
-if printf '%s' "$app_config" | grep -q -e "$owner_password" -e planner_owner -e '"FLYWAY_'; then
-  failed "app container configuration names the owner"
-fi
-echo ok
-check "migrations ran as planner_owner"
-[ "$(psql_as planner_app "$app_password" -At -c "select count(*) > 0 and
-  count(*) filter (where installed_by <> 'planner_owner') = 0 from flyway_schema_history")" = t ] ||
-  failed "schema history lists another installer"
-echo ok
-check "planner_app reads dates, credit ranges and grade coverage"
-psql_as planner_app "$app_password" -At -c "select count(starts), count(ends) from meeting" \
-  -c "select count(credits_max) from offering" \
-  -c "select count(students) from grade_coverage" >/dev/null
-echo ok
-check "planner_app sessions use TLS"
-[ "$(psql_as planner_app "$app_password" -At -c \
-  "select count(*) from pg_stat_ssl s join pg_stat_activity a using (pid)
-   where a.usename = 'planner_app' and not s.ssl")" = 0 ] || failed "plaintext session"
-echo ok
-check "table privileges: app reads, ingest writes rows only"
-[ "$(psql_as planner_app "$app_password" -At -c "
-  select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
-  where n.nspname = 'public' and c.relkind = 'r' and not (
-    has_table_privilege('planner_app', c.oid, 'SELECT')
-    and not has_table_privilege('planner_app', c.oid,
-      'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN')
-    and has_table_privilege('planner_ingest', c.oid, 'SELECT')
-    and not has_table_privilege('planner_ingest', c.oid, 'TRUNCATE, REFERENCES, TRIGGER, MAINTAIN')
-    and case when c.relname = 'flyway_schema_history'
-      then not has_table_privilege('planner_ingest', c.oid, 'INSERT, UPDATE, DELETE')
-      else has_table_privilege('planner_ingest', c.oid, 'INSERT')
-        and has_table_privilege('planner_ingest', c.oid, 'UPDATE')
-        and has_table_privilege('planner_ingest', c.oid, 'DELETE') end)")" = 0 ] ||
-  failed "unexpected table privileges"
-echo ok
-check "planner_app cannot write"
-if psql_as planner_app "$app_password" -c \
-  "insert into source values ('probe', 'probe', 'synthetic', null)" 2>/dev/null; then
-  failed "insert succeeded"
-fi
-echo ok
-check "only the owner can run functions it creates"
-[ "$(psql_as planner_owner "$owner_password" -At -c begin \
-  -c 'create function probe() returns text language sql security definer as $$ select current_user::text $$' \
-  -c "select has_function_privilege('planner_app', 'probe()', 'EXECUTE')
-    or has_function_privilege('planner_ingest', 'probe()', 'EXECUTE')" -c rollback)" = f ] ||
-  failed "another role can run a new function"
-echo ok
-check "planner_ingest cannot change the schema or its history"
-if psql_as planner_ingest "$ingest_password" -c "create table probe (id int)" 2>/dev/null; then
-  failed "create table succeeded"
-fi
-if psql_as planner_ingest "$ingest_password" -c \
-  "update flyway_schema_history set success = success" 2>/dev/null; then
-  failed "schema history update succeeded"
-fi
-echo ok
-check "no password reaches the database server"
-statements=$(compose exec -T db psql -X -q -At -U postgres -d postgres \
-  -c 'create extension if not exists pg_stat_statements' -c 'select query from pg_stat_statements')
-printf '%s\n' "$statements" | grep -q '^CREATE ROLE planner_app LOGIN PASSWORD' ||
-  failed "pg_stat_statements did not record roles.sql"
-server_log=$(compose logs --no-log-prefix db 2>&1)
-# grep reads all of its input here, so printf never writes to a closed pipe.
-printf '%s\n' "$server_log" | grep 'statement: CREATE ROLE planner_app' >/dev/null || failed "roles.sql was not logged"
-printf '%s\n' "$server_log" | grep 'statement: ALTER ROLE "planner_app" PASSWORD' >/dev/null ||
-  failed "rotate-role.sql was not logged"
-for password in "$owner_password" "$previous_app_password" "$app_password" "$ingest_password"; do
-  if printf '%s\n%s\n' "$statements" "$server_log" | grep -qF -e "$password"; then
-    failed "a password appears in pg_stat_statements or the server log"
-  fi
+echo "Privacy and secrets"
+check "a failing request leaves no viewer address in any log"
+on_host docker stop -t 30 "$(container app)" >/dev/null
+[ "$(requests 2 4 search 1)" = 502 ] || failed "expected 502"
+# Cuts every response off, which Caddy logs with the request unless its filter works.
+on_host docker run -d --name cut-off --network unt-registration-plus_edge --network-alias app \
+  --entrypoint python "unt-planner-ingest:$second" -c '
+import socket
+server = socket.create_server(("", 8080))
+while True:
+    connection = server.accept()[0]
+    connection.recv(65536)
+    connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\npart")
+    connection.close()' >/dev/null
+sleep 2
+requests 2 4 search 1 >/dev/null 2>&1 || true
+on_host docker rm -f cut-off >/dev/null
+{
+  on_host sh -c 'for id in $(docker ps -aq); do docker logs "$id"; done' 2>&1
+  on_host journalctl --no-pager
+} >"$work/host.log"
+grep -q 'aborting with incomplete response' "$work/host.log" || failed "Caddy did not log the error"
+if grep -qF -e "$internet." -e "$internet6:" "$work/host.log"; then failed "$(grep -F "$internet." "$work/host.log" | head -n 1)"; fi
+ok
+check "no password reaches PostgreSQL's log"
+grep -q 'statement: ALTER ROLE planner_app PASSWORD' "$work/host.log" || failed "roles.sql was not logged"
+for value in "$owner_password" "$previous_app_password" "$app_password" "$ingest_password"; do
+  if grep -qF "$value" "$work/host.log"; then failed "found a password"; fi
 done
-echo ok
-check "non-TLS connections are rejected"
-if PGPASSWORD=$app_password compose exec -T -e PGPASSWORD db psql -X \
-  "host=db dbname=planner user=planner_app sslmode=disable" -c 'select 1' >/dev/null 2>&1; then
-  failed "plaintext connection accepted"
-fi
-echo ok
-check "the Compose network has IPv6 enabled"
-[ "$(docker network inspect "${COMPOSE_PROJECT_NAME}_default" --format '{{.EnableIPv6}}')" = true ] ||
-  failed "IPv6 disabled"
-echo ok
-check "the app publishes no port"
-[ -z "$(docker port "$(compose ps -q app)")" ] || failed "app port published"
-echo ok
-check "rotating X-Forwarded-For still gets 429 after the burst"
-admitted=0 code=
-for i in $(seq 1 40); do
-  code=$(preview "198.51.100.$i")
-  [ "$code" != 200 ] || admitted=$((admitted + 1))
+ok
+check "no secret appears in output, AWS CLI arguments or files on the instance"
+for value in "$owner_password" "$previous_app_password" "$app_password" "$ingest_password" \
+  "$previous_origin_secret" "$origin_secret"; do
+  if grep -qF "$value" "$work/output.log" "$work/aws/calls.log" "$work/host.log"; then failed "printed or passed as an argument"; fi
+  if on_host grep -rqF "$value" /opt /etc /root /home /tmp /var/lib/unt-registration-plus /var/log; then failed "stored"; fi
 done
-[ "$code" = 429 ] && [ "$admitted" -le 30 ] || failed "$admitted admitted, last status $code"
-echo ok
-check "a spoofed X-Forwarded-For does not reset the limit"
-[ "$(preview 203.0.113.9)" = 429 ] && [ "$(preview 10.1.2.3)" = 429 ] || failed "spoofed client admitted"
-echo ok
-check "another client reaching Caddy has its own limit"
-# Over IPv6 this container and connections forwarded from the host can share the network's
-# one /64, which the planner counts as one client.
-code=$(docker run --rm --network "${COMPOSE_PROJECT_NAME}_default" -v "$cacert:/ca.crt:ro" \
-  -v "$work/preview.json:/preview.json:ro" --entrypoint curl "unt-planner-app:$revision" -4 -sS \
-  -o /dev/null -w '%{http_code}' --connect-to localhost:443:proxy:443 --cacert /ca.crt \
-  -H 'Content-Type: application/json' --data-binary @/preview.json \
-  https://localhost/api/v1/schedules/preview)
-[ "$code" = 200 ] || failed "got $code"
-echo ok
-check "browser headers on success and error responses"
-headers 200 "$base/health"
-headers 404 "$base/missing"
-# Tomcat rejects an encoded slash before any servlet runs.
-headers 400 "$base/courses%2Fx"
-printf '%s\n' "$response" | grep -qi '^content-type: text/html' || failed "400 did not come from Tomcat"
-headers 429 -H 'Content-Type: application/json' --data-binary "@$work/preview.json" \
-  "$base/schedules/preview"
-# Caddy rejects a body over 512 KB itself, so its fallback policy applies.
-head -c 600000 /dev/zero | tr '\0' ' ' >"$work/large.json"
-headers 413 -H 'Content-Type: application/json' --data-binary "@$work/large.json" \
-  "$base/schedules/preview"
-printf '%s\n' "$response" | grep -qi "^content-security-policy: default-src 'none'" ||
-  failed "413 did not come from Caddy"
-echo ok
-check "catalog reads have their own limit"
-# This client has used up its scheduling burst but only two catalog reads, the search and the 404.
-[ "$(search 198.51.100.1)" = 200 ] || failed "catalog read refused"
-echo ok
-check "rotating X-Forwarded-For still gets 429 for reads"
-# Counting the three reads above, the client may have 30 admitted in all.
-admitted=3 code=
-for i in $(seq 2 40); do
-  code=$(search "198.51.100.$i")
-  [ "$code" != 200 ] || admitted=$((admitted + 1))
-done
-[ "$code" = 429 ] && [ "$admitted" -le 30 ] || failed "$admitted admitted, last status $code"
-echo ok
-check "a spoofed X-Forwarded-For does not reset the read limit"
-[ "$(search 203.0.113.9)" = 429 ] && [ "$(search 10.1.2.3)" = 429 ] || failed "spoofed client admitted"
-echo ok
-check "health checks are not limited"
-https "$base/health" >/dev/null
-echo ok
-check "slowly sent request bodies leave the planner answering"
-# A hundred connections, more than the planner's 64 request threads, each send a scheduling
-# request's headers and then one byte of its body every two seconds until the proxy answers
-# or closes the connection. The script then writes how many are still open and when.
-python3 - "$https_port" "$cacert" "$work/slow" <<'SLOW' &
-import select, socket, ssl, sys, time
-port, cafile, prefix = int(sys.argv[1]), sys.argv[2], sys.argv[3]
-context = ssl.create_default_context(cafile=cafile)
-def ended(connection):
-    # TLS 1.3 session tickets also make a connection readable, without a response or an end.
-    connection.setblocking(False)
-    try:
-        connection.recv(1024)
-        return True
-    except ssl.SSLWantReadError:
-        return False
-    except OSError:
-        return True
-    finally:
-        connection.setblocking(True)
-connections = []
-for _ in range(100):
-    connection = context.wrap_socket(socket.create_connection(("127.0.0.1", port)), server_hostname="localhost")
-    connection.sendall(b"POST /api/v1/schedules/preview HTTP/1.1\r\nHost: localhost\r\n"
-                       b"Content-Type: application/json\r\nContent-Length: 200000\r\n\r\n{")
-    connections.append(connection)
-started = time.monotonic()
-open(prefix + ".ready", "w").close()
-while connections and time.monotonic() - started < 60:
-    time.sleep(2)
-    for connection in select.select(connections, [], [], 0)[0]:
-        if ended(connection):
-            connections.remove(connection)
-    for connection in list(connections):
-        try:
-            connection.sendall(b" ")
-        except OSError:
-            connections.remove(connection)
-with open(prefix + ".closed", "w") as closed:
-    closed.write(f"{len(connections)} {time.monotonic() - started:.0f}\n")
-SLOW
-slow=$!
-n=0
-while [ ! -e "$work/slow.ready" ] && [ "$n" -lt 30 ] && kill -0 "$slow" 2>/dev/null; do
-  sleep 1 && n=$((n + 1))
-done
-[ -e "$work/slow.ready" ] || failed "could not open the slow connections"
-sleep 3
-https --max-time 5 "$base/health" >/dev/null || {
-  kill "$slow"
-  failed "no health check answer within 5 s"
-}
-echo ok
-check "the proxy drops request bodies unfinished after 30 s"
-wait "$slow" || failed "the slow connections failed"
-read -r open seconds <"$work/slow.closed"
-[ "$open" = 0 ] && [ "$seconds" -ge 20 ] && [ "$seconds" -le 40 ] ||
-  failed "$open of 100 still open after $seconds s"
-echo ok
-check "browser headers on a refused read"
-headers 429 "$base/courses?term=demo-2027&q=CSCE"
-echo ok
-check "the planner page keeps the application's policy"
-https -o /dev/null -D - "https://localhost:$https_port/" |
-  grep -qi "^content-security-policy: default-src 'self'; object-src 'none'" || failed "policy replaced"
-echo ok
-echo "Deployment rehearsal passed"
+ok
+
+echo "Rebuild from nothing"
+started=$(date +%s)
+check "provision.sh host --replace-instance starts a new instance"
+docker rm -f "$name-instance" >/dev/null
+docker volume rm "$name-docker" "$name-containerd" >/dev/null
+export AWS_STUB_INSTANCE_ID=i-second
+start_instance second
+succeeds ./provision.sh host --replace-instance
+[ "$(secret db/app-password)" = "$app_password" ] || failed "the secrets changed"
+ok
+check "a release and the latest backup bring the catalog back"
+succeeds env PLANNER_REVISION="$second" ./release.sh
+succeeds ./remote.sh ./restore.sh latest
+[ "$(superuser -c 'select count(*) from section')" = "$sections" ] || failed "rows are missing"
+ok
+check "provision.sh edge moves the same address to the new instance"
+succeeds ./provision.sh edge
+grep -q '"OriginSlot": "B"' "$work/aws/stacks/unt-registration-plus-edge.json" || failed "kept the VPC origin"
+https "$base/courses?term=demo-2027&q=CSCE%201030" | grep -q '"classNumber":"11001"' || failed "no demo section"
+ok
+echo "  took $(($(date +%s) - started)) s"
+echo "Deployment rehearsal passed: $passed checks"

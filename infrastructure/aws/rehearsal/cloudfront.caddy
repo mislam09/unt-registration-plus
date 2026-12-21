@@ -1,0 +1,27 @@
+# Stands in for the CloudFront distribution in verify-local.sh, with a certificate of its own
+# authority. Like CloudFront it appends the viewer's address to X-Forwarded-For, keeps what the
+# viewer sent before it, sets the origin secret over a viewer's own header, passes the Host
+# header on and adds no X-Forwarded-Proto.
+{
+	admin off
+	auto_https disable_redirects
+	skip_install_trust
+}
+(origin) {
+	# From the edge stack, so a new secret works only after provision.sh edge.
+	header_up X-Origin-Secret {file./distribution/origin-secret}
+	header_up -X-Forwarded-Proto
+	header_up -X-Forwarded-Host
+}
+localhost {
+	tls internal
+	@forwarded header X-Forwarded-For *
+	reverse_proxy @forwarded instance:80 {
+		header_up X-Forwarded-For "{http.request.header.X-Forwarded-For}, {http.request.remote.host}"
+		import origin
+	}
+	reverse_proxy instance:80 {
+		header_up X-Forwarded-For {http.request.remote.host}
+		import origin
+	}
+}
