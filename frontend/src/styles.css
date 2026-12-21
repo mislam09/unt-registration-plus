@@ -1252,6 +1252,9 @@ dialog.drawer {
 .history {
   font-size: 13px;
 }
+.history h3 {
+  text-wrap: balance;
+}
 .bars {
   display: grid;
   gap: 10px;

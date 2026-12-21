@@ -95,10 +95,12 @@ function Distribution({
   records,
   coverage,
   focus = [],
+  fictional,
 }: {
   records: History[]
   coverage: Coverage[]
   focus?: string[]
+  fictional: boolean
 }) {
   // A semester can have coverage and no records when every section was left out.
   const slots: Slot[] = [...records, ...coverage]
@@ -217,7 +219,8 @@ function Distribution({
       {sample ? (
         <>
           <h3>
-            {sample.toLocaleString()} students · {semesterRange(rows.map((r) => r.period))}
+            {sample.toLocaleString()} students{fictional && ' at UNT'} ·{' '}
+            {semesterRange(rows.map((r) => r.period))}
           </h3>
           <div className="bars" aria-label="Distribution of recorded grades">
             {grades.map((g) => (
@@ -273,11 +276,17 @@ function Grades({
     <>
       {fictional && (
         <p className="note">
-          Past grades of the real {code} at UNT. The sections and instructors in this sample term are
+          Past grades and instructors of the real {code} at UNT. The classes in this sample term are
           fictional.
         </p>
       )}
-      <Distribution key={focus?.join('\n')} records={records} coverage={coverage} focus={focus} />
+      <Distribution
+        key={focus?.join('\n')}
+        records={records}
+        coverage={coverage}
+        focus={focus}
+        fictional={fictional}
+      />
     </>
   )
 }
@@ -320,7 +329,7 @@ export function CourseDrawer({
         <h3>{c.title}</h3>
         <p>
           {creditText(c)} · {c.options.length} {c.options.length === 1 ? 'option' : 'options'}
-          {synthetic ? ' · Fictional course' : ''}
+          {synthetic ? ' · Fictional classes' : ''}
         </p>
         <button className={saved ? 'secondary' : 'primary'} disabled={full} onClick={() => toggle(c)}>
           {saved ? (
