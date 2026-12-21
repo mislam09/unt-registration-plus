@@ -338,6 +338,18 @@ test('basic WCAG checks, keyboard focus and course drawer', async ({ page }) => 
   await page.getByRole('button', { name: 'Filters' }).click()
   await audit(page)
 })
+test('the about dialog presents an independent tool', async ({ page }) => {
+  await page.getByRole('button', { name: 'Independent student tool · About' }).click()
+  const dialog = page.getByRole('dialog', { name: 'About this independent student tool' })
+  await expect(
+    dialog.getByRole('heading', { name: 'About this independent student tool' }),
+  ).toBeVisible()
+  await expect(dialog).toContainText('unaffiliated with the University of North Texas')
+  await audit(page)
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'About UNT Course Planner' }).click()
+  await expect(dialog).toBeVisible()
+})
 test('text fields and selects have borders of at least 3:1 contrast', async ({ page }) => {
   await page.getByRole('button', { name: 'Filters' }).click()
   const ratios = await page.evaluate(() => {

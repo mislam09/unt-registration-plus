@@ -503,7 +503,7 @@ function Planner({
         </Modal>
       )}
       {dialog === 'about' && (
-        <Modal title="About Course Planner" close={close}>
+        <Modal title="About this independent student tool" close={close}>
           <div className="dialog-body">
             <p>
               This independent student tool is unaffiliated with the University of North Texas. It cannot
