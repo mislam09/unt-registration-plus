@@ -257,6 +257,11 @@ test the production bundle in the packaged app, run
 `PLANNER_TEST_PORT=${API_PORT:-8080} npm run test:e2e -- e2e/planner.spec.ts`. See
 [benchmarks](benchmarks/README.md) for the solver comparison, import and HTTP workloads.
 
+`npm run screenshots` redraws the README images in `docs/images` from the demo term and an
+extension test fixture with synthetic grades. Run it like `npm run test:e2e`, after
+`npm run build` and with the original demo data. `e2e/screenshots.spec.ts` skips its tests
+unless `SCREENSHOTS=1`, which the script sets, so the suite lists them as skipped.
+
 ## Chrome extension
 
 The same build produces `dist/extension`. Load it unpacked in Chrome to save linked
