@@ -1,5 +1,5 @@
 #!/bin/sh
-# Publish the four custom metrics that host.yaml has alarms on. A timer runs this every five
+# Publish the five custom metrics that host.yaml has alarms on. A timer runs this every five
 # minutes. The backup alarm also fires when no metrics arrive.
 set -eu
 cd "$(dirname "$0")"
@@ -19,3 +19,21 @@ aws cloudwatch put-metric-data --namespace UNTRegistrationPlus --metric-data \
   "MetricName=DiskUsedPercent,Unit=Percent,Value=$disk" \
   "MetricName=BackupAgeHours,Unit=None,Value=$(((now - backup) / 3600))" \
   "MetricName=RestoreCheckFailing,Unit=None,Value=$failing"
+
+# CloudFront reports its requests, plain HTTP ones included, only in us-east-1, where an alarm
+# cannot reach the topic. Each minute's count arrives some minutes late, so this takes the hour
+# that ended ten minutes ago. Without the edge stack there is no parameter, and a call that fails
+# only leaves this metric out.
+end=$((now / 60 * 60 - 600))
+if distribution=$(aws ssm get-parameter --name /unt-registration-plus/distribution-id \
+  --query Parameter.Value --output text) &&
+  requests=$(timeout 60 aws cloudwatch get-metric-statistics --region us-east-1 \
+    --namespace AWS/CloudFront --metric-name Requests \
+    --dimensions "Name=DistributionId,Value=$distribution" Name=Region,Value=Global \
+    --start-time $((end - 3600)) --end-time "$end" --period 3600 --statistics Sum \
+    --query 'sum(Datapoints[].Sum)' --output text); then
+  aws cloudwatch put-metric-data --namespace UNTRegistrationPlus --metric-data \
+    "MetricName=RequestsLastHour,Unit=Count,Value=$requests"
+else
+  echo "metrics: CloudFront's requests are not counted, which is normal before ./provision.sh edge" >&2
+fi

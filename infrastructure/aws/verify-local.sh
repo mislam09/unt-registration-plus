@@ -88,6 +88,12 @@ in_release() {
     sh -c 'cd /opt/unt-registration-plus && exec "$@"' sh "$@"
 }
 container() { on_host docker ps -q --filter "label=com.docker.compose.service=$1"; }
+unit() { on_host systemctl start "unt-registration-plus-$1.service"; }
+# Runs the metrics unit as its timer does. metrics.log then holds what it published.
+publish_metrics() {
+  : >"$work/aws/metrics.log"
+  unit metrics || failed "the metrics unit failed"
+}
 secret() { cat "$work/aws/ssm/unt-registration-plus/$1"; }
 # A new Ubuntu machine with the size of a t4g.small, for the instance ID it is given. The CLI is
 # there already, because snaps do not run in a container.
@@ -762,7 +768,6 @@ check "the instance keeps the images of two revisions"
 ok
 
 echo "Backups"
-unit() { on_host systemctl start "unt-registration-plus-$1.service"; }
 check "the nightly unit stores a backup with its record of rows"
 unit backup || failed "the unit failed"
 newest=$(find "$bucket" -name '*-nightly.tar' | sort | tail -n 1)
@@ -774,10 +779,30 @@ if [ "$sections" = 0 ] || ! grep -qx "schema $schema" "$work/manifest" ||
 fi
 ok
 check "metrics report memory, disk, the backup and a passing check"
-: >"$work/aws/metrics.log"
-unit metrics || failed "the unit failed"
+publish_metrics
 grep -qE 'MemoryUsedPercent,Unit=Percent,Value=[0-9.]+ .*DiskUsedPercent,Unit=Percent,Value=[0-9]+ .*BackupAgeHours,Unit=None,Value=0 .*RestoreCheckFailing,Unit=None,Value=0$' \
   "$work/aws/metrics.log" || failed "$(cat "$work/aws/metrics.log")"
+ok
+check "metrics count CloudFront's requests"
+# Set on the instance, because Docker on a Mac shows it a change made outside only a second later.
+on_host sh -c 'echo 123456.0 >/rehearsal/requests'
+publish_metrics
+grep -qx 'MetricName=RequestsLastHour,Unit=Count,Value=123456.0' "$work/aws/metrics.log" ||
+  failed "$(on_host journalctl -u unt-registration-plus-metrics --no-pager | tail -n 5)"
+ok
+check "without an edge stack, or when CloudWatch fails, only that count is missing"
+# Expects the four other metrics and the reason in the journal.
+no_count() {
+  publish_metrics
+  grep -q BackupAgeHours "$work/aws/metrics.log" || failed "no metrics"
+  if grep -q RequestsLastHour "$work/aws/metrics.log"; then failed "$(cat "$work/aws/metrics.log")"; fi
+  on_host journalctl -u unt-registration-plus-metrics --no-pager | grep -q "$1" || failed "no $1 in the journal"
+}
+on_host rm /rehearsal/requests
+no_count InternalServiceFault
+on_host mv /rehearsal/ssm/unt-registration-plus/distribution-id /rehearsal/distribution-id
+no_count ParameterNotFound
+on_host mv /rehearsal/distribution-id /rehearsal/ssm/unt-registration-plus/distribution-id
 ok
 check "the restore check passes and removes its scratch database"
 unit restore-check || failed "$(on_host journalctl -u unt-registration-plus-restore-check --no-pager | tail -n 5)"
@@ -844,6 +869,9 @@ ok
 check "provision.sh edge off stops the public address, and edge returns it"
 succeeds ./provision.sh edge off
 if https "$base/health" >/dev/null 2>&1; then failed "still answers"; fi
+on_host sh -c 'echo 0 >/rehearsal/requests'
+publish_metrics
+grep -q 'RequestsLastHour,Unit=Count,Value=0$' "$work/aws/metrics.log" || failed "no longer counts requests"
 succeeds env PLANNER_REVISION="$second" ./release.sh
 grep -q 'is switched off until ./provision.sh edge' "$work/last.log" || failed "$(tail -n 1 "$work/last.log")"
 succeeds ./provision.sh edge
