@@ -165,4 +165,4 @@ and one section's requirements with the public tabs. The test depends on the act
 and course availability. A change in those conditions may require a different public example.
 It allows 20 s for each action and check on the registrar's pages and 85 s in all, so a slow
 registrar can still fail it.
-It last passed on 2026-12-20 with the extension built from `b8fba52`.
+It last passed on 2026-12-21 with the extension built from `a15b5de`.

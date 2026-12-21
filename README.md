@@ -453,8 +453,8 @@ captures skipped.
 - **Live myUNT pages.** The default tests use sanitized copies of public pages.
   `LIVE_MYUNT=1 npm run test:e2e -- e2e/extension.spec.ts -g signed-out` checks one course
   on the live site. It is opt-in and depends on the active term. It last passed on
-  2026-12-20 against signed-out public class search, with the extension built from
-  `b8fba52`.
+  2026-12-21 against signed-out public class search, with the extension built from
+  `a15b5de`.
 
 ### Planned
 
