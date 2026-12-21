@@ -61,9 +61,10 @@ project is `unt-planner` unless `COMPOSE_PROJECT_NAME` in the shell or in `.env`
 another, and the commands below, `./scripts/test-db.sh` and `docker compose exec` act on
 that project. A second checkout on the same machine therefore needs its own
 `COMPOSE_PROJECT_NAME` in its `.env`, as well as free ports. Otherwise it shares the first
-checkout's containers and database: starting it with other ports recreates the first
-checkout's containers, and the clean-up commands below delete the shared volume. A new name
-starts with an empty database volume.
+checkout's containers, images and database: starting it with other ports recreates the
+first checkout's containers, the commands under [Stop and clean up](#stop-and-clean-up) stop
+or remove them, and the last of those commands also deletes the shared volume and images. A
+new name starts with an empty database volume.
 
 ### Stop and clean up
 
