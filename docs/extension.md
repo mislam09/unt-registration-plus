@@ -6,14 +6,14 @@ what it sends, and [development.md](development.md#chrome-extension) covers buil
 
 ## Parts
 
-| Part                             | Role                                                                                                       |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Content script, `content.tsx`    | Reads the two class search pages and shows the panel. It has no direct access to storage or the API.       |
-| Background worker                | Checks and stores listings, requests grade summaries and opens the planner.                                |
-| Welcome page                     | Opens once after installation with the data notice, then the steps to a first course.                      |
-| Popup                            | Shows the data notice until the student agrees, then saved courses and a link to public class search.      |
-| Planner page                     | The planner from `frontend/`, built into the extension. It works with saved listings only.                 |
-| Data notice, `shared/consent.ts` | Holds the notice and the student's answer. Until they agree, the extension reads no page and calls no API. |
+| Part                             | Role                                                                                                                                          |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Content script, `content.tsx`    | Reads the two class search pages and shows the panel. It has no direct access to storage or the API.                                          |
+| Background worker                | Checks and stores listings, requests grade summaries and opens the planner.                                                                   |
+| Welcome page                     | Opens once after installation with the data notice, then the steps to a first course.                                                         |
+| Popup                            | Shows the data notice until the student agrees, then saved courses and a link to public class search.                                         |
+| Planner page                     | The planner from `frontend/`, built into the extension. It lists the terms of saved listings, then any other term of the API except the demo. |
+| Data notice, `shared/consent.ts` | Holds the notice and the student's answer. Until they agree, the extension reads no page and calls no API.                                    |
 
 The manifest requests the `storage` permission and runs the content script on two pages of
 `https://my.unt.edu/psc/ps*/EMPLOYEE/SA/c/`: course search results and class options. The API

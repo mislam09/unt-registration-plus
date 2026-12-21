@@ -207,7 +207,8 @@ depends on that course being offered.
 | ------------------ | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | Schedule search    | `backend`, `schedule/`                                     | Same results as trying every combination, conflict and ranking rules, limits and explanations           |
 | Limits per address | `ClientLimitsTest`, `SolverSlotsTest`, `CatalogLimitsTest` | Bursts, waiting, charging, forwarded and IPv6 addresses                                                 |
-| API contract       | `HttpContractTest`, `CatalogTest`, `ScheduleApiTest`       | Filters, error answers, body limits, headers, and logs without addresses or requests                    |
+| API contract       | `HttpContractTest`, `CatalogTest`, `ScheduleApiTest`       | Filters, error answers, body limits and headers                                                         |
+| Service            | `ExtensionAccessTest`, `CachingTest`, `RequestLogTest`     | The extension's access, what a browser may keep, and logs without addresses or requests                 |
 | Database           | `DatabaseTest`, `SchemaMigrationTest`                      | Constraints, and migrations from an empty schema and from earlier versions                              |
 | Imports            | `ingestion/tests`                                          | Validation, replacement in one transaction, repeats, and which grade sections are counted               |
 | Page reader        | `parser.test.ts`, `buildings.test.ts`                      | Options, dates, details, unreadable rows and campus codes                                               |
@@ -216,9 +217,11 @@ depends on that course being offered.
 | Extension          | `e2e/extension*.spec.ts`, `e2e/policy.spec.ts`             | The data notice, panel, popup and planner in Chromium, and the content security policy                  |
 | Website            | `website.test.ts`, `SiteTest`, `e2e/site.spec.ts`          | Agreement with the data notice and the credits, error pages, caching, links and accessibility checks    |
 | Store package      | `extension/*.test.ts`, `e2e/release-build.spec.ts`         | Contents of the zip, repeatable builds and use without a host permission for the API                    |
+| Deployed planner   | `e2e/production.spec.ts`                                   | HTTPS, the website, the API, the demo and the extension at a public address                             |
 
-GitHub Actions runs all of these, the build, and the format, type and lint checks for every pull
-request and every push to `main`. The commands are in `.github/workflows/ci.yml`.
+For every pull request and every push to `main`, GitHub Actions runs all but the last of these, the
+build, and the format, type and lint checks. The commands are in `.github/workflows/ci.yml`. The checks
+of a deployed planner run only through `scripts/check-production.sh`.
 
 ## Dependencies
 

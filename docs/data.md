@@ -111,7 +111,7 @@ the workbook's sections with 5 to 29 students, 0.4% list WA, WB or AU, against 7
 ### Instructor names
 
 Names are labels from the source files. `Last,First` becomes `First Last`, a suffix moves after
-the name (`Hartwell,PhD,Avery M` becomes `Avery M Hartwell, PhD`), and names in all capitals or
+the name (`Marlowe,PhD,Quentin D` becomes `Quentin D Marlowe, PhD`), and names in all capitals or
 all lowercase are title-cased. Within a file, names that differ only in case share the first
 spelling.
 

@@ -64,8 +64,8 @@ schedules, best first, and updates them as you change something.
   days, gaps, the longest day and campus changes side by side.
 - **Require or rule out a section.** Open a course, then select **Pin** or **Exclude** beside the
   section.
-- **Make a course optional** under **Saved** when you would take it only if it fits. The planner
-  names the optional courses it left out.
+- **Make a course optional** under **My courses** when you would take it only if it fits. The
+  planner names the optional courses it left out.
 - **Set your preferences.** Choose the hours you like, add times you are unavailable, set the
   travel time between campuses, or ask for fewer gaps, more free days, shorter days or certain
   instructors.

@@ -12,7 +12,7 @@ There are no accounts, cookies, ads or analytics, and pages load no third-party 
 After installation the extension shows a notice of what it reads, keeps and sends. The answer is
 stored in `chrome.storage.local` under `data-notice`, with the version of the notice it was given
 to. Until the student agrees to the current version, the content script reads nothing and adds
-nothing to the page, and the planner calls no API.
+nothing to the page, and the extension calls no API.
 
 ## What the extension reads
 
@@ -35,6 +35,9 @@ It does not read form fields, the student's name or ID, carts, enrollment or aca
 | Answer to the notice  | `chrome.storage.local`                                                     | Removing the extension                                 |
 | Plans and preferences | The extension's own storage, or `localStorage` for the demo on the website | Removing the extension, or clearing the website's data |
 
+The API marks its answers to the extension `no-store`, so a looked-up course does not stay in the
+browser's cache. The website's browser may [keep terms and grades](api.md#caching) for a while.
+
 Calendar files and course lists are built in the browser and saved as downloads. The browser also
 compares a section's instructor with the names in the grade records, and sends nothing about the
 comparison.
@@ -43,12 +46,12 @@ comparison.
 
 Requests carry no cookies (`credentials: 'omit'`).
 
-| When                                             | Request                               | Contents                                                                                       |
-| ------------------------------------------------ | ------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| The planner opens                                | `GET /terms`, `GET /meta`             | Nothing about the student or their courses                                                     |
-| **Grades** is selected, or a saved course opened | `GET /grades`                         | The course code                                                                                |
-| Schedules are built from saved listings          | `POST /schedules/preview`             | Numbered groups and sections, as described below                                               |
-| The demo on the website is used                  | The catalog and `/schedules/generate` | Search text, filters, course codes, pinned and excluded class numbers and schedule preferences |
+| When                                             | Request                               | Contents                                                                                                                    |
+| ------------------------------------------------ | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| The planner opens                                | `GET /terms`, `GET /meta`             | Nothing about the student or their courses                                                                                  |
+| **Grades** is selected, or a saved course opened | `GET /grades`                         | The course code                                                                                                             |
+| Schedules are built from saved listings          | `POST /schedules/preview`             | Numbered groups and sections, as described below                                                                            |
+| The open term is the API's own, such as the demo | The catalog and `/schedules/generate` | Search text, filters, course codes, pinned and excluded class numbers, preferred instructors and other schedule preferences |
 
 A preview request replaces each course with an unnamed group and each section with a number that
 exists only in that request. A section carries its meeting days and times, whether it is open,
@@ -82,5 +85,6 @@ took a second or longer. Its log holds no client addresses, course codes, query 
 bodies. Error answers do not repeat a query string or body. A schedule request that pins a class
 number its courses do not list gets an error naming that number, so that the planner can say which
 pin to remove. [HttpContractTest](../backend/src/test/java/dev/untplanner/HttpContractTest.java)
-checks the log and the answers to rejected requests. [Deployment](deployment.md) covers the proxy
-and the servers in front of the API.
+checks the log and the answers to rejected requests, and
+[RequestLogTest](../backend/src/test/java/dev/untplanner/RequestLogTest.java) the counts.
+[Deployment](deployment.md) covers the proxy and the servers in front of the API.

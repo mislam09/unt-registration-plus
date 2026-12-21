@@ -262,9 +262,11 @@ limits below. Requests from other origins are answered without CORS headers.
 
 ## Caching
 
-Terms may be cached for five minutes and grades for an hour. Both carry a weak `ETag`, so a later
-request with `If-None-Match` gets an empty 304 when nothing changed. Every other answer, and every
-error, is sent with `Cache-Control: no-store`.
+The website's browser may keep terms for five minutes and grades for an hour. Both carry a weak
+`ETag`, so a later request with `If-None-Match` gets an empty 304 when nothing changed. A request with
+an `Origin` header, such as one from the extension, gets the same answer with `no-store` and no
+`ETag`, so the courses a student looks up there do not stay in the browser's cache. Every other
+answer, and every error, is sent with `Cache-Control: no-store`.
 
 ## Request limits
 
