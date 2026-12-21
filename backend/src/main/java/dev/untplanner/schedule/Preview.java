@@ -28,7 +28,8 @@ record Preview(@NotNull @Size(min = 1, max = 10) List<@NotNull @Valid Group> gro
     }
 
     record Slot(@Min(1) @Max(1500) int id, boolean open, boolean preferred,
-                @NotNull @Pattern(regexp = "scheduled|unknown|async") String timing,
+                @NotNull @Pattern(regexp = "scheduled|unknown|async", message = "must be scheduled, unknown or async")
+                String timing,
                 @NotNull @Size(max = 12) List<@NotNull @Valid Time> times) {
         Section section() {
             if (timing.equals("scheduled") == times.isEmpty()) {

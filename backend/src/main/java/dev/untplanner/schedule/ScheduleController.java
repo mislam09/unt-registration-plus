@@ -78,7 +78,8 @@ class ScheduleController {
     /** {@code optional} is null when the request leaves it out. */
     record Request(@NotBlank @Size(max=64) String term,
                    @NotNull @Size(min=1, max=10) List<@NotBlank @Size(max=32) String> courses,
-                   @Size(max=10) List<@NotBlank @Size(max=32) @Pattern(regexp="\\P{Cc}*") String> optional,
+                   @Size(max=10) List<@NotBlank @Size(max=32)
+                           @Pattern(regexp="\\P{Cc}*", message="must not contain control characters") String> optional,
                    @NotNull @Valid Preferences preferences, @Min(1) @Max(20) int limit) {}
 
     /** Course codes as the catalog compares them. */
