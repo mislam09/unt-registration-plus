@@ -37,8 +37,8 @@ class ScheduleController {
      * searches add up to. A search's time also counts toward charging the address, as
      * {@link SolverSlots} describes. A search in the reserved slot stops after
      * {@code token-solver-time}. A request waits up to {@code slot-wait} in all for its
-     * address's earlier requests and for a slot. Uncharged requests from one IPv4 /24 or IPv6
-     * /48 may hold an eighth of the server's request threads waiting for a slot.
+     * address's earlier requests and for a slot. Requests waiting for a slot may hold half the
+     * server's request threads, and uncharged ones from one IPv4 /24 or IPv6 /48 an eighth.
      */
     ScheduleController(Offerings offerings, @Value("${planner.schedule.client-burst:60}") int burst,
                        @Value("${planner.schedule.client-interval:250ms}") Duration interval,
@@ -75,7 +75,8 @@ class ScheduleController {
         }
         long limit = nanos("time-limit", timeLimit), unit = nanos("token-solver-time", tokenTime);
         this.offerings = offerings;
-        slots = new SolverSlots(slotCount, Math.max(1, threads / 8), unit, tracked, System::nanoTime);
+        slots = new SolverSlots(slotCount, Math.max(1, threads / 8), Math.max(1, threads / 2), unit, tracked,
+                System::nanoTime);
         clients = new ClientLimits(burst, intervalNanos, perClient, tracked, System::nanoTime);
         this.slotWait = nanos("slot-wait", slotWait);
         limits = Scheduler.Limits.timed(limit);
