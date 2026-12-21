@@ -20,6 +20,15 @@ it('says everything in the privacy policy that the data notice says', () => {
   expect(policy).toContain('remove the extension from Chrome')
 })
 
+it('says on the home page what the extension and the demo send', () => {
+  const heading = [...parse('index').querySelectorAll('h2')].find((h2) => plain(h2) === 'Your data')
+  const data = plain(heading!.nextElementSibling)
+  // The demo sends from the start, so the promise to wait for an agreement names the extension.
+  expect(data).toContain('The extension reads and sends nothing until you agree to its data notice.')
+  expect(data).toContain('Building a schedule sends meeting times and your preferences to the server.')
+  expect(data).toContain('The demo on this website sends the searches and courses you choose')
+})
+
 it('dates the privacy policy', () => {
   const time = parse('privacy').querySelector('.lead time')
   const date = new Date(time?.getAttribute('datetime') + 'T12:00:00Z')
