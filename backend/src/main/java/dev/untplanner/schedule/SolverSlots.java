@@ -14,8 +14,10 @@ import java.util.regex.Pattern;
  * shared. The last is reserved for clients whose networks were not charged within the last
  * minute, and a search that only finds it free runs for at most one charge unit, so it soon
  * frees again whoever holds it. Requests waiting for a slot take one in the order they arrived.
- * At most one less than the slots of them may come from charged networks, and at most
- * {@code pooled} from uncharged clients in one {@link #pool}. Further ones are refused at once.
+ * At most one less than the slots of them may have come from charged networks, and at most
+ * {@code pooled} from uncharged clients in one {@link #pool}, counting each as it was when it
+ * began to wait, so that a client charged or cleared while it waits cannot make room for more.
+ * Further ones are refused at once.
  *
  * <p>Search time is summed per client, and each whole unit the sum passes costs the client a
  * token. A search of a whole unit charges its client for {@link #CHARGED_NANOS}. Each search
@@ -54,10 +56,13 @@ final class SolverSlots {
     private int sharedBusy, chargedWaiting;
     private boolean reservedBusy;
 
-    /** A request waiting for a slot, and whether its client was charged when it last checked. */
+    /**
+     * A request waiting for a slot, whether its client was charged when it last checked, and
+     * whether it counts among the charged requests waiting, as it was when it began to wait.
+     */
     private static final class Waiter {
         final String pool;
-        boolean limited;
+        boolean limited, countedCharged;
 
         Waiter(String pool) {
             this.pool = pool;
@@ -104,7 +109,7 @@ final class SolverSlots {
      * or returns null. Waiting requests take slots in the order they arrived, the reserved slot
      * going to the first uncharged one. Whether the client is charged is checked again whenever
      * it could take a slot. A request whose network was charged or cleared while it waited keeps
-     * its place.
+     * its place, and its count among the charged requests or its pool's.
      */
     synchronized Slot acquire(String client, long deadline) {
         var request = new Waiter(pool(client));
@@ -112,18 +117,14 @@ final class SolverSlots {
         try {
             while (true) {
                 boolean limited = charged(client);
-                if (queued && limited != request.limited) {
-                    count(request, -1);
-                    request.limited = limited;
-                    count(request, 1);
-                    // A slot this request could have taken may now go to one behind it.
-                    wake();
-                }
+                // A slot this request could have taken may now go to one behind it.
+                if (queued && limited != request.limited) wake();
                 request.limited = limited;
                 Slot slot = take(request, queued);
                 if (slot != null) return slot;
                 if (!queued) {
                     if (!mayWait(limited, request.pool)) return null;
+                    request.countedCharged = limited;
                     queue.add(request);
                     count(request, 1);
                     queued = true;
@@ -165,9 +166,12 @@ final class SolverSlots {
         return limited ? chargedWaiting < shared : pools.getOrDefault(pool, 0) < pooled;
     }
 
-    /** Adds a waiting request to the count of charged requests or of its pool, or takes it away. */
+    /**
+     * Adds a waiting request to the count of charged requests or of its pool, as it was when it
+     * began to wait, or takes it away.
+     */
     private void count(Waiter request, int change) {
-        if (request.limited) {
+        if (request.countedCharged) {
             chargedWaiting += change;
         } else {
             pools.merge(request.pool, change, Integer::sum);

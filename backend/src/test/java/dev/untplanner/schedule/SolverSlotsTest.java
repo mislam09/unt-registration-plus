@@ -261,7 +261,7 @@ class SolverSlotsTest {
         long now = System.nanoTime();
         assertThat(slots.acquire("x", now)).isEqualTo(SHARED);
         assertThat(slots.acquire("y", now)).isEqualTo(RESERVED);
-        var pool = Executors.newFixedThreadPool(3);
+        var pool = Executors.newFixedThreadPool(4);
         try {
             var first = waiting(pool, () -> slots.acquire(ClientLimits.key("2001:db8:7:1::1"), System.nanoTime() + 10 * SECOND));
             var second = waiting(pool, () -> slots.acquire(ClientLimits.key("2001:db8:7:2::1"), System.nanoTime() + 10 * SECOND));
@@ -270,16 +270,59 @@ class SolverSlotsTest {
             slots.charge(ClientLimits.key("2001:db8:7:3::1"), SECOND);
             slots.charge(ClientLimits.key("2001:db8:7:4::1"), SECOND);
             slots.release(RESERVED);
-            // The request that waited behind them takes it, and they keep their places, beyond the
-            // charged waiting place, for the shared slot.
+            // The request that waited behind them takes it, and they keep their places for the
+            // shared slot and their waiting places in their /48, so the charged place is still free.
             assertThat(behind.get(5, SECONDS)).isEqualTo(RESERVED);
-            assertThat(slots.admits("heavy")).isTrue();
+            String elsewhere = ClientLimits.key("2001:db8:7:100::1");
+            assertThat(slots.charged(elsewhere)).isFalse();
+            assertThat(slots.admits(elsewhere)).isFalse();
             slots.charge("heavy", 50 * MS);
-            assertThat(slots.admits("heavy")).isFalse();
-            assertRefusedAtOnce(() -> slots.acquire("heavy", System.nanoTime() + 10 * SECOND));
+            assertThat(slots.admits("heavy")).isTrue();
+            var heavy = waiting(pool, () -> slots.acquire("heavy", System.nanoTime() + 10 * SECOND));
             slots.release(SHARED);
             assertThat(first.get(10, SECONDS)).isEqualTo(SHARED);
             assertThat(second.isDone()).isFalse();
+            slots.release(SHARED);
+            assertThat(second.get(10, SECONDS)).isEqualTo(SHARED);
+            slots.release(SHARED);
+            assertThat(heavy.get(10, SECONDS)).isEqualTo(SHARED);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void aRequestChargedOrClearedWhileItWaitsKeepsTheWaitingPlaceItTook() throws Exception {
+        long[] now = {0};
+        // One charged request, and one uncharged request per address pool, may wait.
+        var slots = new SolverSlots(2, 1, 50 * MS, 100, () -> now[0]);
+        long started = System.nanoTime();
+        assertThat(slots.acquire("x", started)).isEqualTo(SHARED);
+        assertThat(slots.acquire("y", started)).isEqualTo(RESERVED);
+        var pool = Executors.newFixedThreadPool(3);
+        try {
+            var first = waiting(pool, () -> slots.acquire("203.0.113.1", System.nanoTime() + 10 * SECOND));
+            var behind = waiting(pool, () -> slots.acquire("z", System.nanoTime() + 10 * SECOND));
+            // The first request's address is charged while it waits, so it leaves the reserved
+            // slot to the request behind it, but it still holds the waiting place of its /24.
+            slots.charge("203.0.113.1", 50 * MS);
+            slots.release(RESERVED);
+            assertThat(behind.get(10, SECONDS)).isEqualTo(RESERVED);
+            assertThat(slots.admits("203.0.113.2")).isFalse();
+            assertRefusedAtOnce(() -> slots.acquire("203.0.113.2", System.nanoTime() + 10 * SECOND));
+            // It took no charged place, which a charged request may still take.
+            slots.charge("198.51.100.9", 50 * MS);
+            assertThat(slots.admits("198.51.100.9")).isTrue();
+            var second = waiting(pool, () -> slots.acquire("198.51.100.9", System.nanoTime() + 10 * SECOND));
+            // A minute later neither is charged. The first takes the shared slot, and the second,
+            // still waiting, keeps the charged place, but not one of its /24.
+            now[0] += 60 * SECOND;
+            slots.release(SHARED);
+            assertThat(first.get(10, SECONDS)).isEqualTo(SHARED);
+            slots.charge("192.0.2.1", 50 * MS);
+            assertThat(slots.admits("192.0.2.1")).isFalse();
+            assertRefusedAtOnce(() -> slots.acquire("192.0.2.1", System.nanoTime() + 10 * SECOND));
+            assertThat(slots.admits("198.51.100.10")).isTrue();
             slots.release(SHARED);
             assertThat(second.get(10, SECONDS)).isEqualTo(SHARED);
         } finally {

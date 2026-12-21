@@ -282,10 +282,12 @@ waiting requests. A search that runs there because the other slots are busy stop
 50 ms, so the slot soon frees again whoever holds it. Uncharged addresses in one IPv4 /24 or
 IPv6 /48 network may together have at most an eighth of the server's request threads waiting
 for a slot, 8 by default, so one address pool cannot hold them all. Requests that would have
-to wait beyond these limits are refused at once. Requests from eight or more pools can still
-hold every request thread, each for up to 200 ms, and health checks and catalog reads then
-wait for a thread as well. There is no limit on all waiting requests, because requests from
-enough address pools would fill it and have ordinary scheduling requests refused at once.
+to wait beyond these limits are refused at once. A request keeps its place, and counts
+against the limit it began to wait under, even if its address is charged, or its charge
+ends, while it waits. Requests from eight or more pools can still hold every request thread,
+each for up to 200 ms, and health checks and catalog reads then wait for a thread as well.
+There is no limit on all waiting requests, because requests from enough address pools would
+fill it and have ordinary scheduling requests refused at once.
 
 A request over its address's rate, refused, or still waiting after 200 ms returns 429 with a
 `Retry-After` header in seconds. A request that would be refused at once gets the same
