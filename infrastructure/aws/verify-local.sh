@@ -159,6 +159,16 @@ done
 edge4=$(docker inspect --format "{{(index .NetworkSettings.Networks \"$name-internet\").IPAddress}}" "$name-edge")
 edge6=$(docker inspect --format "{{(index .NetworkSettings.Networks \"$name-internet\").GlobalIPv6Address}}" "$name-edge")
 
+check "release.sh asks for the public address first, which the website needs"
+refuses 'the edge stack has no public address; run ./provision.sh edge first' env PLANNER_REVISION="$first" ./release.sh
+ok
+check "provision.sh edge creates it before a release and admits CloudFront's group"
+succeeds ./provision.sh edge
+grep -q "the public address is https://localhost:$port; deploy with ./release.sh" "$work/last.log" || failed "$(tail -n 1 "$work/last.log")"
+grep -q '"CloudFrontSecurityGroupId": "sg-cloudfront"' "$work/aws/stacks/unt-registration-plus-edge.json" ||
+  failed "no inbound rule"
+ok
+
 echo "Releasing revision $first to the empty instance"
 # Prints which of the given ports of the instance answer from outside.
 open_ports() {
@@ -198,21 +208,24 @@ echo "Host"
 check "the first release waits while Ubuntu's daily update holds the package lists"
 grep -q 'Could not get lock /var/lib/apt/lists/lock' "$work/last.log" || failed "it did not have to wait"
 ok
-# As a creation that failed leaves it.
-echo '{"Parameters": {}}' >"$work/aws/stacks/unt-registration-plus-edge.json"
 check "a second release of the same revision reuses the upload"
 restarts=$(on_host systemctl show docker --property ExecMainStartTimestamp)
 succeeds env PLANNER_REVISION="$first" ./release.sh
 grep -q "images of revision $first are already uploaded" "$work/last.log" || failed "built again"
 ok
+# Expects a command to fail while a stack looks as a creation that failed leaves it.
+without_outputs() {
+  stack=$work/aws/stacks/unt-registration-plus-$1.json
+  shift
+  mv "$stack" "$work/stack.json"
+  echo '{"Parameters": {}}' >"$stack"
+  refuses "$@"
+  mv "$work/stack.json" "$stack"
+}
 check "a stack without outputs counts as missing"
-grep -q 'create the public address with ./provision.sh edge' "$work/last.log" || failed "$(tail -n 1 "$work/last.log")"
-rm "$work/aws/stacks/unt-registration-plus-edge.json"
-mv "$work/aws/stacks/unt-registration-plus-host.json" "$work/host.json"
-echo '{"Parameters": {}}' >"$work/aws/stacks/unt-registration-plus-host.json"
-refuses 'the host stack names no bucket' env PLANNER_REVISION="$first" ./release.sh
-refuses 'the host stack names no instance' ./remote.sh true
-mv "$work/host.json" "$work/aws/stacks/unt-registration-plus-host.json"
+without_outputs edge 'the edge stack has no public address' env PLANNER_REVISION="$first" ./release.sh
+without_outputs host 'the host stack names no bucket' env PLANNER_REVISION="$first" ./release.sh
+without_outputs host 'the host stack names no instance' ./remote.sh true
 ok
 check "bootstrap-ubuntu.sh changes nothing the second time"
 [ "$(on_host systemctl show docker --property ExecMainStartTimestamp)" = "$restarts" ] || failed "restarted Docker"
@@ -263,10 +276,9 @@ aws s3 cp "$work/term.json" s3://rehearsal-bucket/imports/term.json
 succeeds ./remote.sh ./deploy.sh import catalog term.json
 refuses 'needs the name of a file' ./remote.sh ./deploy.sh import catalog ../releases/term.json
 ok
-check "provision.sh edge admits CloudFront's security group and gets an answer"
+check "provision.sh edge again gets an answer from the planner"
 succeeds ./provision.sh edge
-grep -q '"CloudFrontSecurityGroupId": "sg-cloudfront"' "$work/aws/stacks/unt-registration-plus-edge.json" ||
-  failed "no inbound rule"
+grep -q "the planner answers at https://localhost:$port" "$work/last.log" || failed "$(tail -n 1 "$work/last.log")"
 ok
 
 # From here the limits are deterministic: after a burst of 30, every further scheduling
@@ -475,9 +487,11 @@ headers 413 -H "Origin: $extension" -H 'Content-Type: application/json' --data-b
 readable
 grep -q '"detail":"Request exceeds 255 KiB' "$work/body" || failed "$(cat "$work/body")"
 ok
-check "the planner page keeps the application's policy"
-https -o /dev/null -D - "https://localhost:$port/" |
-  grep -qi "^content-security-policy: default-src 'self'; object-src 'none'" || failed "policy replaced"
+check "the website keeps the application's policy and links to the public address"
+headers 200 "https://localhost:$port/"
+printf '%s\n' "$response" | grep -qi "^content-security-policy: default-src 'self'; object-src 'none'" ||
+  failed "policy replaced"
+grep -qF "<link rel=\"canonical\" href=\"https://localhost:$port/\" />" "$work/body" || failed "$(grep canonical "$work/body")"
 ok
 check "slowly sent request bodies leave the planner answering"
 # Six hundred connections, more than the planner's 64 request threads, each send most of the
@@ -625,6 +639,16 @@ check "deploy.sh refuses a group-readable settings file"
 on_host chmod 640 /opt/unt-registration-plus/.env
 refuses 'must not be accessible to group or others' ./remote.sh ./deploy.sh compose config --quiet
 on_host chmod 600 /opt/unt-registration-plus/.env
+ok
+check "deploy.sh refuses an address that the planner would not start with"
+settings=/opt/unt-registration-plus/.env
+on_host cp -p "$settings" "$settings.right"
+for value in '' "http://localhost:$port" "https://localhost:$port/"; do
+  on_host sed -i "s|^PLANNER_SITE_URL=.*|PLANNER_SITE_URL=$value|" "$settings"
+  refuses 'set PLANNER_SITE_URL in .env to the public HTTPS origin' ./remote.sh ./deploy.sh --revision "$second"
+done
+on_host mv "$settings.right" "$settings"
+https "$base/health" >/dev/null || failed "the planner stopped answering"
 ok
 check "deploy.sh refuses a setting the environment overrides"
 refuses 'the environment sets HTTP_PORT, but .* gives it another value or none' \

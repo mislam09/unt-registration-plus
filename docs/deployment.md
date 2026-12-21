@@ -70,29 +70,33 @@ cd unt-course-planner/infrastructure/aws
    ./provision.sh host
    ```
 
-3. **Release** (storage only). Builds the images of the checked-out commit, uploads them,
-   prepares the instance and starts the planner. Nothing is public yet.
+3. **Public address** (free within the allowance). The CloudFront distribution, in about 15
+   minutes. The script prints the address, which answers with an error until the next step.
+
+   ```sh
+   ./provision.sh edge
+   ```
+
+4. **Release** (storage only). Builds the images of the checked-out commit, uploads them,
+   prepares the instance and starts the planner. The first release writes the instance's settings
+   to `/opt/unt-registration-plus/.env`. One of them, `PLANNER_SITE_URL`, is the public address,
+   which the website's canonical links and share previews contain. It must be an HTTPS origin
+   without a path or a slash at the end, such as `https://NAME.cloudfront.net`. `deploy.sh`
+   refuses anything else, because the planner would not start with it.
 
    ```sh
    ./release.sh
    ```
 
-4. **Data.** Import the grade releases that the project uses, then a term's catalog from a file
-   in the [import format](../README.md), or the synthetic demo term. Every import ends with a
-   backup.
+5. **Data.** Import the grade releases that the project uses and the demo term with its fictional
+   classes, which the website's demo shows. A term's catalog comes from a file in the
+   [snapshot format](data.md#catalog-snapshots). Every import ends with a backup.
 
    ```sh
    ./remote.sh ./deploy.sh import grades --release all
+   ./remote.sh ./deploy.sh import demo
    aws s3 cp term.json "s3://$(./provision.sh show bucket)/imports/term.json" --region us-east-2
-   ./remote.sh ./deploy.sh import catalog term.json
-   ./remote.sh ./deploy.sh import demo     # instead of a catalog file
-   ```
-
-5. **Public address** (free within the allowance). The CloudFront distribution, in about 15
-   minutes. The script prints the address after the planner has answered there.
-
-   ```sh
-   ./provision.sh edge
+   ./remote.sh ./deploy.sh import catalog term.json     # only with a catalog file
    ```
 
 6. **Extension.** Build it for that address and load `dist/extension`.
@@ -152,7 +156,7 @@ aws s3 ls "s3://$(./provision.sh show bucket)/backups/" --region us-east-2 | gre
 ### Updating Caddy
 
 `compose.yaml` pins Caddy and PostgreSQL by digest, so they receive fixes only when the digests
-change. At least monthly, along with the [base images](maintenance.md#updating-pins), look the
+change. At least monthly, along with the [base images](development.md#update-a-pin), look the
 current ones up, replace them, run the rehearsal and release.
 
 ```sh
@@ -208,7 +212,7 @@ trouble at CloudFront. As an optional step, let any outside uptime service reque
 
 Security updates install daily and restart the instance at 10:00 UTC when they need to. The
 service returns by itself in a minute or two. Container logs are limited to 50 MB each and the
-journal to 200 MB or 14 days. No access log is kept, and errors are logged without addresses.
+journal to 200 MB or 14 days. No access log is kept, and errors are logged without the request or its address.
 
 ### Backups
 
@@ -256,12 +260,14 @@ address stays the same. Service stops from the second command to the last, about
 ```
 
 `release.sh` ends by saying that the address still leads to the old instance. The last command
-moves it. Changes that were made only on the instance, such as edits to `.env`, are gone.
+moves it. Changes that were made only on the
+instance, such as edits to `.env`, are gone.
 
 If the stacks or the account are gone too, all you need is this repository and a downloaded
 backup:
 
-1. Do steps 1 to 3 of the [first deployment](#first-deployment).
+1. Do steps 1 to 4 of the [first deployment](#first-deployment), without step 3 if the edge
+   stack still exists.
 2. Upload and restore the backup.
 
    ```sh
@@ -269,8 +275,8 @@ backup:
    ./remote.sh ./restore.sh BACKUP.tar
    ```
 
-3. Do step 5. The address stays the same if the edge stack still exists. Otherwise it is new, so
-   do step 6 and publish an update of the extension.
+3. If the edge stack still exists, run `./provision.sh edge`, which moves its address to the new
+   instance. Otherwise the address is new, so do step 6 and publish an update of the extension.
 
 A backup is a tar archive of `manifest` and `planner.dump`, which `pg_restore` reads without
 these scripts.
@@ -385,7 +391,9 @@ memory, and a checkout inside a directory that Docker can share. A container wit
 of memory and 1 GB of swap plays the instance. The real scripts install Docker in it, release,
 back up, restore, roll back, also across an incompatible migration, rotate secrets, restart and
 rebuild. A small program answers the AWS CLI's calls, a second proxy plays CloudFront, and three
-containers with public addresses play viewers who try to spoof theirs.
+containers with public addresses play viewers who try to spoof theirs. With the planner stopped, it
+checks that the extension can read the proxy's own errors and that the logs hold nothing of a
+request.
 
 It does not cover the templates' effect, the role's permissions, the alarms, email, swap and the
 AWS CLI's installation on the instance, the real metadata service, or how fast a `t4g.small` is.
