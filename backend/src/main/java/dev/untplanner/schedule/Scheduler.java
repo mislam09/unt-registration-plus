@@ -29,8 +29,14 @@ public final class Scheduler {
                        @JsonInclude(JsonInclude.Include.NON_NULL) List<String> omitted,
                        @JsonIgnore long weighted) {}
 
-    public record Result(List<Plan> plans, List<String> reasons, long explored,
-                         long completed, long pruned, boolean truncated) {}
+    /**
+     * {@code unavailable} maps each optional course without an eligible option, which every plan
+     * leaves out, to the sentence naming the rules that removed its options, in code order. It is
+     * null, and left out of responses, when the request has no optional course.
+     */
+    public record Result(List<Plan> plans, List<String> reasons,
+                         @JsonInclude(JsonInclude.Include.NON_NULL) SortedMap<String,String> unavailable,
+                         long explored, long completed, long pruned, boolean truncated) {}
 
     /**
      * Members are interchangeable class-number bundles, sorted by their string form. An option
@@ -89,6 +95,8 @@ public final class Scheduler {
     private final List<Set<String>> removed = new ArrayList<>();
     private final List<Option> chosen = new ArrayList<>();
     private final List<String> reasons = new ArrayList<>();
+    /** Optional courses without an eligible option, in request order. */
+    private final Map<String,String> unavailable = new LinkedHashMap<>();
     private List<List<Option>> eligible;
     private Segments segments;
     private BitSet[] conflicts;
@@ -174,7 +182,9 @@ public final class Scheduler {
         if (search.best.isEmpty() && search.reasons.isEmpty() && !search.truncated) {
             search.explain();
         }
-        return new Result(search.best.stream().sorted(ORDER).toList(), List.copyOf(search.reasons),
+        var unavailable = search.omissible ? Collections.unmodifiableSortedMap(new TreeMap<>(search.unavailable))
+                : null;
+        return new Result(search.best.stream().sorted(ORDER).toList(), List.copyOf(search.reasons), unavailable,
                 search.explored, search.completed, search.pruned, search.truncated);
     }
 
@@ -183,7 +193,6 @@ public final class Scheduler {
                 .flatMap(s -> s.meetings().stream()).toList());
         int count = 0;
         Set<String> available = new HashSet<>();
-        var unavailable = new ArrayList<String>();
         for (Course c : courses) {
             Map<String,Section> sections = c.sections().stream()
                     .collect(Collectors.toMap(Section::classNumber, Function.identity()));
@@ -225,8 +234,13 @@ public final class Scheduler {
                         false));
             }
             if (options.isEmpty()) {
-                (optional.contains(c.code()) ? unavailable : reasons).add(c.code() + " has no eligible option. Check "
-                        + (rejected.isEmpty() ? "linked sections" : String.join(", ", rejected)) + ".");
+                String reason = c.code() + " has no eligible option. Check "
+                        + (rejected.isEmpty() ? "linked sections" : String.join(", ", rejected)) + ".";
+                if (optional.contains(c.code())) {
+                    unavailable.put(c.code(), reason);
+                } else {
+                    reasons.add(reason);
+                }
             }
             domains.add(options);
             removed.add(rejected);
@@ -240,7 +254,7 @@ public final class Scheduler {
             omissible = true;
         }
         // A plan schedules at least one course, so none exists when every course is optional and ineligible.
-        if (unavailable.size() == courses.size()) reasons.addAll(unavailable);
+        if (unavailable.size() == courses.size()) reasons.addAll(unavailable.values());
         eligible = List.copyOf(domains);
         var missing = new TreeSet<>(prefs.pinned());
         missing.removeAll(available);

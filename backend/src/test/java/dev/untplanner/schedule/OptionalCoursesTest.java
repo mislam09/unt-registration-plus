@@ -10,6 +10,7 @@ import java.util.Set;
 
 import static dev.untplanner.schedule.SchedulerTest.*;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 
 class OptionalCoursesTest {
     /** Solves with and without pruning, requires the same result, and returns it. */
@@ -18,6 +19,7 @@ class OptionalCoursesTest {
         var full = Scheduler.baseline(courses, optional, null, null, prefs, limit, Scheduler.Limits.NONE);
         assertThat(top.plans()).isEqualTo(full.plans());
         assertThat(top.reasons()).isEqualTo(full.reasons());
+        assertThat(top.unavailable()).isEqualTo(full.unavailable());
         assertThat(top.truncated()).isFalse();
         return top;
     }
@@ -37,6 +39,7 @@ class OptionalCoursesTest {
 
         var result = solve(List.of(a, b, elective), Set.of("E"), defaults(), 5);
         assertThat(result.reasons()).isEmpty();
+        assertThat(result.unavailable()).isEmpty();
         assertThat(result.plans()).singleElement().satisfies(plan -> {
             assertThat(plan.classes()).containsOnlyKeys("A", "B");
             assertThat(plan.omitted()).containsExactly("E");
@@ -72,10 +75,16 @@ class OptionalCoursesTest {
     @Test
     void reportsOmissionsOnlyWhenARequestHasOptionalCourses() {
         var a = course("A", section("1", at(600)));
-        assertThat(Scheduler.solve(List.of(a), defaults(), 1).plans().getFirst().omitted()).isNull();
-        assertThat(solve(List.of(a), Set.of(), defaults(), 1).plans().getFirst().omitted()).isNull();
+        var plain = Scheduler.solve(List.of(a), defaults(), 1);
+        assertThat(plain.plans().getFirst().omitted()).isNull();
+        assertThat(plain.unavailable()).isNull();
+        var none = solve(List.of(a), Set.of(), defaults(), 1);
+        assertThat(none.plans().getFirst().omitted()).isNull();
+        assertThat(none.unavailable()).isNull();
         var b = course("B", section("2", at(720)));
-        assertThat(solve(List.of(a, b), Set.of("B"), defaults(), 1).plans().getFirst().omitted()).isEmpty();
+        var some = solve(List.of(a, b), Set.of("B"), defaults(), 1);
+        assertThat(some.plans().getFirst().omitted()).isEmpty();
+        assertThat(some.unavailable()).isEmpty();
     }
 
     @Test
@@ -101,10 +110,25 @@ class OptionalCoursesTest {
         var elective = course("E", unknown("2"));
         var result = solve(List.of(a, elective), Set.of("E"), defaults(), 5);
         assertThat(result.reasons()).isEmpty();
+        assertThat(result.unavailable())
+                .containsExactly(entry("E", "E has no eligible option. Check unconfirmed times."));
         assertThat(result.plans()).singleElement().satisfies(plan -> {
             assertThat(plan.classes()).containsOnlyKeys("A");
             assertThat(plan.omitted()).containsExactly("E");
         });
+
+        // Only courses without an eligible option are unavailable, in code order. F has one but cannot
+        // fit, and Z's only section is closed while open seats are required.
+        var closed = new Section("3", "3", "Lecture", "In person", "Closed", 0, 10, "scheduled", List.of(),
+                List.of(at(700)));
+        var f = course("F", section("4", at(560)));
+        var several = solve(List.of(a, course("Z", closed), f, elective), Set.of("Z", "F", "E"), defaults(), 5);
+        assertThat(several.reasons()).isEmpty();
+        assertThat(several.unavailable()).containsExactly(
+                entry("E", "E has no eligible option. Check unconfirmed times."),
+                entry("Z", "Z has no eligible option. Check open seats."));
+        assertThat(several.plans()).singleElement()
+                .satisfies(plan -> assertThat(plan.omitted()).containsExactly("E", "F", "Z"));
     }
 
     @Test
@@ -121,6 +145,8 @@ class OptionalCoursesTest {
         assertThat(none.plans()).isEmpty();
         assertThat(none.reasons()).containsExactly("C has no eligible option. Check unconfirmed times.",
                 "D has no eligible option. Check unconfirmed times.");
+        assertThat(none.unavailable()).containsExactly(entry("C", "C has no eligible option. Check unconfirmed times."),
+                entry("D", "D has no eligible option. Check unconfirmed times."));
     }
 
     @Test

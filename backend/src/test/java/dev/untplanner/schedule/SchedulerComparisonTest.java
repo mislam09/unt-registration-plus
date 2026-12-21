@@ -404,7 +404,8 @@ class SchedulerComparisonTest {
      * Solves every subset of the optional courses as required courses, lists the rest as omitted
      * and keeps the plans that leave out the fewest, then the least penalized, then by class lists
      * with an omitted course's empty list last. Without a plan, the reasons are those for the
-     * required courses alone, or for each course when every course is optional.
+     * required courses alone, or for each course when every course is optional. The unavailable
+     * courses are the optional ones that have no plan when solved alone, with that reason.
      */
     private static Scheduler.Result subsets(Dated c, Set<String> optional) {
         var span = span(c);
@@ -435,7 +436,14 @@ class SchedulerComparisonTest {
         plans.sort(Comparator.<Scheduler.Plan>comparingInt(p -> p.omitted().size())
                 .thenComparingLong(Scheduler.Plan::weighted).thenComparing(SchedulerComparisonTest::lists));
         var best = plans.stream().limit(c.limit()).toList();
-        return new Scheduler.Result(best, best.isEmpty() ? reasons : List.of(), 0, 0, 0, false);
+        var unavailable = new TreeMap<String,String>();
+        for (var code : flexible) {
+            var course = c.courses().stream().filter(x -> x.code().equals(code)).toList();
+            var alone = Scheduler.baseline(course, span[0], span[1], pinning(c.prefs(), course), 1,
+                    Scheduler.Limits.NONE);
+            if (alone.plans().isEmpty()) unavailable.put(code, alone.reasons().getFirst());
+        }
+        return new Scheduler.Result(best, best.isEmpty() ? reasons : List.of(), unavailable, 0, 0, 0, false);
     }
 
     /**
@@ -472,9 +480,11 @@ class SchedulerComparisonTest {
             assertThat(top.truncated()).as(label).isFalse();
             assertThat(top.plans()).as(label).isEqualTo(full.plans());
             assertThat(top.reasons()).as(label).isEqualTo(full.reasons());
+            assertThat(top.unavailable()).as(label).isEqualTo(full.unavailable());
             var expected = subsets(c, optional);
             assertThat(top.plans()).as(label).isEqualTo(expected.plans());
             assertThat(top.reasons()).as(label).isEqualTo(expected.reasons());
+            assertThat(top.unavailable()).as(label).isEqualTo(expected.unavailable());
 
             var plans = top.plans();
             if (plans.isEmpty()) {

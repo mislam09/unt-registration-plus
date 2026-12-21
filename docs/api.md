@@ -94,8 +94,12 @@ are, ignoring case and surrounding spaces. An optional code missing from `course
 twice returns 400. A plan may leave out optional courses, but it always schedules at least
 one course. Pins and exclusions narrow an optional course's options without requiring it.
 When the request lists optional courses, each plan has `omitted`, the codes of the optional
-courses it leaves out, in code order, or an empty array. Without optional courses, plans
-have no `omitted` field, and responses are the same as when `optional` is absent.
+courses it leaves out, in code order, or an empty array. The response then also has
+`unavailable`, an object that maps each optional course without an eligible option, in code
+order, to the reason, such as
+`{"ENGL 1310": "ENGL 1310 has no eligible option. Check open seats."}`, or is empty. Every
+plan leaves those courses out. Without optional courses, plans have no `omitted` field, the
+response has no `unavailable` field, and responses are the same as when `optional` is absent.
 
 Plans sort first by how many optional courses they leave out, fewest first. This order is
 lexicographic, not a penalty, so a plan that includes one more optional course ranks ahead
@@ -130,8 +134,9 @@ a rule gets another line, such as
 `ART 1300 also has options ruled out. Check unconfirmed times.` Optional courses can always
 be left out, so plans are empty only when the required courses cannot be scheduled, and
 reasons name only required courses. An optional course without an eligible option is left
-out of every plan, unless every course is optional and none has an eligible option. Then
-no plan exists, and each course is named.
+out of every plan, and `unavailable` gives its reason whether or not plans exist. When every
+course is optional and none has an eligible option, no plan exists, and `reasons` also names
+each course.
 
 A search stops early after trying 1,000,000 options, after completing 200,000 plans, which
 cost far more to score, or when its time limit has passed. The limit is one second by
@@ -197,7 +202,8 @@ it, a request may hold at most 2,400 meeting blocks. Requests outside these limi
 400. Use the reserved preference label `preferred` to score matching slots. Responses label
 the groups C0, C1 and so on in request order, and the browser maps these labels and the
 numeric slot IDs back to the local course records. A group with `optional` set to `true`
-works like an optional course: plans may leave it out and then list its label in `omitted`.
+works like an optional course: plans may leave it out and then list its label in `omitted`,
+and `unavailable` uses its label as the key and in the reason.
 When `optional` is absent, null or false, the group is required. The service does not
 persist previews. Conflicts, ranking periods, reasons, truncation and request limits work
 as for generated schedules.

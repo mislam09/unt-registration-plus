@@ -124,8 +124,9 @@ the request lists it as optional.
    times, the open-seats setting, blocked times and conflicts inside the option. If a
    required course has no option left, the response names the course and the rules that
    removed its options. An optional course gains one more option, leaving it out, which has
-   no meetings, so it is left out when nothing else remains. A plan must schedule at least
-   one course.
+   no meetings, so it is left out when nothing else remains. The response then names such a
+   course and the rules separately, because plans can still exist. A plan must schedule at
+   least one course.
 2. **Scoring.** A plan's penalty always counts minutes outside the preferred hours and
    courses that miss an attainable preferred instructor. Gap minutes, days on campus,
    campus changes and minutes of daily span beyond eight hours count when enabled. Plans
@@ -176,7 +177,8 @@ on 464 seeded synthetic inputs and, with each plan's unrounded total, on 300 mor
 part-of-term meetings. It then marks some courses optional in 740 of these inputs, the
 part-of-term ones included, and requires the same agreement. Both results must also equal
 a second reference built from the enumeration alone: every subset of the optional courses
-solved as required courses, with the rest listed as left out.
+solved as required courses, with the rest listed as left out, and each optional course
+without a plan of its own reported with its reason.
 [SchedulerTest](../backend/src/test/java/dev/untplanner/schedule/SchedulerTest.java) and
 [PartTermTest](../backend/src/test/java/dev/untplanner/schedule/PartTermTest.java) check
 the running day, campus-change and long-day totals against the final scoring after random

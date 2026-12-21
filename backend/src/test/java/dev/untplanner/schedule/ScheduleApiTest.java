@@ -151,14 +151,18 @@ class ScheduleApiTest {
                 .andExpect(jsonPath("$.plans[0].classes['ZZ 1'][1]").value("201"))
                 .andExpect(jsonPath("$.plans[0].classes['ZZ 2']").doesNotExist())
                 .andExpect(jsonPath("$.plans[0].omitted.length()").value(1))
-                .andExpect(jsonPath("$.plans[0].omitted[0]").value("ZZ 2"));
+                .andExpect(jsonPath("$.plans[0].omitted[0]").value("ZZ 2"))
+                .andExpect(jsonPath("$.reasons").isEmpty())
+                .andExpect(jsonPath("$.unavailable.length()").value(1))
+                .andExpect(jsonPath("$.unavailable['ZZ 2']").value("ZZ 2 has no eligible option. Check open seats."));
         // Allowing closed sections fits its online section, and that plan ranks before leaving it out.
         http.perform(post("/api/v1/schedules/generate").contentType("application/json")
                         .content(optional(both.replace("\"openOnly\":true", "\"openOnly\":false"), "[\"ZZ 2\"]")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.plans.length()").value(2))
                 .andExpect(jsonPath("$.plans[0].classes['ZZ 2'][0]").value("203"))
                 .andExpect(jsonPath("$.plans[0].omitted").isEmpty())
-                .andExpect(jsonPath("$.plans[1].omitted[0]").value("ZZ 2"));
+                .andExpect(jsonPath("$.plans[1].omitted[0]").value("ZZ 2"))
+                .andExpect(jsonPath("$.unavailable").isEmpty());
         http.perform(post("/api/v1/schedules/generate").contentType("application/json").content(both))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.plans").isEmpty())
                 .andExpect(jsonPath("$.reasons[0]").value("ZZ 2 has no eligible option. Check open seats."));
@@ -167,13 +171,13 @@ class ScheduleApiTest {
     @Test
     void responsesWithoutOptionalCoursesKeepTheirForm() throws Exception {
         String plain = respond("generate", BODY);
-        assertThat(plain).contains("\"classes\"").doesNotContain("omitted");
+        assertThat(plain).contains("\"classes\"").doesNotContain("omitted").doesNotContain("unavailable");
         for (String none : new String[]{"[]", "null"}) {
             assertThat(respond("generate", optional(BODY, none))).isEqualTo(plain);
         }
         String twoGroups = preview(time(1, 600, 660, ""), time(2, 600, 660, ""));
         String anonymous = respond("preview", twoGroups);
-        assertThat(anonymous).contains("\"classes\"").doesNotContain("omitted");
+        assertThat(anonymous).contains("\"classes\"").doesNotContain("omitted").doesNotContain("unavailable");
         assertThat(respond("preview", twoGroups.replace("\"options\":[[2]]", "\"options\":[[2]],\"optional\":false")))
                 .isEqualTo(anonymous);
     }
@@ -209,7 +213,17 @@ class ScheduleApiTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.plans.length()").value(1))
                 .andExpect(jsonPath("$.plans[0].classes.C1[0]").value("2"))
                 .andExpect(jsonPath("$.plans[0].classes.C0").doesNotExist())
-                .andExpect(jsonPath("$.plans[0].omitted[0]").value("C0"));
+                .andExpect(jsonPath("$.plans[0].omitted[0]").value("C0"))
+                .andExpect(jsonPath("$.unavailable").isEmpty());
+        // A closed group cannot be scheduled while open seats are required, and the response says so.
+        String closed = preview(time(1, 600, 660, ""), time(2, 600, 660, ""))
+                .replace("{\"id\":2,\"open\":true", "{\"id\":2,\"open\":false")
+                .replace("\"options\":[[2]]", "\"options\":[[2]],\"optional\":true");
+        http.perform(post("/api/v1/schedules/preview").contentType("application/json").content(closed))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.plans.length()").value(1))
+                .andExpect(jsonPath("$.plans[0].omitted[0]").value("C1"))
+                .andExpect(jsonPath("$.reasons").isEmpty())
+                .andExpect(jsonPath("$.unavailable.C1").value("C1 has no eligible option. Check open seats."));
     }
 
     private static final String PREVIEW_TAIL = BODY.substring(BODY.indexOf("\"limit\""));

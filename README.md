@@ -301,8 +301,9 @@ tests that each entry names.
   with part-of-term meetings, and on 740 of them with some courses optional, where both
   also match the best plans of every subset of the optional courses solved as required
   (`SchedulerComparisonTest`). `OptionalCoursesTest` covers leaving out optional courses
-  that cannot fit or have no eligible option, ranking plans with more of them first
-  whatever their penalty, and explanations that name only required courses.
+  that cannot fit or have no eligible option, the reasons reported for the latter, ranking
+  plans with more of them first whatever their penalty, and explanations that name only
+  required courses.
   `SchedulerTest` covers conflict rules, the documented weights, bound totals, truncation
   and explanations, and
   `PartTermTest` covers conflicts by date, scores weighted by each weekday's dates, which
