@@ -5,8 +5,14 @@ courses from myUNT, build a schedule and register.
 
 ## Install and turn on
 
-Add the extension to Chrome with the steps in the [README](../README.md#install). It needs Chrome
-120 or later on a computer.
+The extension needs Chrome 120 or later on a computer. The [README](../README.md#install) says where
+to get it. To add a copy from a GitHub release yourself:
+
+1. Open the [latest release](https://github.com/mislam09/unt-registration-plus/releases/latest).
+   Under **Assets**, download the extension's zip file, not the ones named "Source code".
+2. Unzip it and keep the folder. Chrome runs the extension from there.
+3. In Chrome, go to `chrome://extensions` and turn on **Developer mode**.
+4. Select **Load unpacked** and choose the folder.
 
 A page then opens with a short notice of what the extension reads, keeps and sends. Select **Agree
 and turn on** to start. With **Not now** the extension stays off, and its menu shows the notice
@@ -24,9 +30,9 @@ myUNT shows up to 50 results for one search. A subject with a course number keep
 
 ## See past grades
 
-Select **Grades** beside a course. The summary names the semester, how many grades it counts and
-the share of each letter grade. The planner's **Grade history** tab shows every semester on record
-and lets you choose one instructor.
+Select **Grades** beside a course. The summary names the semester, how many students and sections
+it counts and the share of each letter grade. The planner's **Grade history** tab shows every
+semester on record and lets you choose one instructor.
 
 - Records cover Fall 2017, Spring and Fall 2018, and every semester from Spring 2023 through
   Fall 2025.
