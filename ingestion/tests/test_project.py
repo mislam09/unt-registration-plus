@@ -1,3 +1,4 @@
+import json
 import re
 import tomllib
 from pathlib import Path
@@ -13,3 +14,10 @@ def test_project_dependencies_repeat_the_hashed_runtime_pins():
     project = tomllib.loads((HERE / "pyproject.toml").read_text())["project"]
     assert project["dependencies"] == pins
     assert project["requires-python"] == ">=3.13"
+
+
+def test_the_release_version_is_left_to_package_json():
+    project = tomllib.loads((HERE / "pyproject.toml").read_text())["project"]
+    assert "version" not in project
+    assert project["dynamic"] == ["version"]
+    assert "version" in json.loads((HERE.parent / "package.json").read_text())
