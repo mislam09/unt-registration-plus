@@ -540,16 +540,34 @@ test.describe('extension', () => {
       })
       const ui = panel(page)
       context.on('page', (opened) => void watch(opened, problems))
-      await page.goto(search)
-      const listing = await page.locator('main').innerHTML()
-      // The panel would appear within a fraction of a second.
-      await page.waitForTimeout(1500)
-      expect(await page.locator('main').innerHTML()).toBe(listing)
-      expect(requests.map((r) => r.url())).toEqual([])
 
       const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))
-      const popup = await context.newPage()
-      await popup.goto(new URL('popup.html', worker.url()).href)
+      const open = async (name: string) => {
+        const opened = await context.newPage()
+        await opened.goto(new URL(name, worker.url()).href)
+        return opened
+      }
+      // Until the student agrees, the extension's pages show the notice and send nothing, and myUNT's
+      // pages stay as they were sent.
+      const popup = await open('popup.html')
+      const early = await open('index.html')
+      await expect(early.getByRole('heading', { name: notice.title })).toBeVisible()
+      for (const [url, body] of Object.entries(fixtures)) {
+        await page.goto(url)
+        // The panel would appear within a fraction of a second.
+        await page.waitForTimeout(1500)
+        const [shown, sent] = await page.evaluate(
+          (html) =>
+            [document, new DOMParser().parseFromString(html, 'text/html')].map(
+              (d) => d.documentElement.outerHTML,
+            ),
+          body,
+        )
+        expect(shown).toBe(sent)
+      }
+      expect(requests.map((r) => r.url())).toEqual([])
+      await early.close()
+
       const stored = () => popup.evaluate(() => chrome.storage.local.get(null))
       await popup.getByRole('button', { name: notice.agree }).click()
       await expect.poll(async () => (await stored())[noticeKey]).toEqual({ version: noticeVersion })
