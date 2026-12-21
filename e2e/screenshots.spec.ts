@@ -1,4 +1,5 @@
 import { chromium, expect, test } from '@playwright/test'
+import { extensionArgs } from './launch'
 import { mkdir, readFile, stat } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import type { Browser, BrowserContextOptions, Page } from '@playwright/test'
@@ -143,7 +144,7 @@ async function panel(options: BrowserContextOptions) {
     ...options,
     channel: 'chromium',
     headless: true,
-    args: ['--disable-extensions-except=' + extension, '--load-extension=' + extension],
+    args: extensionArgs(extension),
   })
   // The extension stays off until the student agrees to its data notice.
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))
