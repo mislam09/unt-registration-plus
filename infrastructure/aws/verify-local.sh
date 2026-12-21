@@ -440,6 +440,16 @@ headers() {
     [ "$(printf '%s\n' "$response" | grep -ci "^$header:")" = 1 ] || failed "$expected response lacks one $header"
   done
 }
+extension=chrome-extension://abcdefghijklmnopabcdefghijklmnop
+# Fails unless the last response admits the extension that asked, once, as Chrome demands.
+readable() {
+  [ "$(printf '%s\n' "$response" | grep -i '^access-control-allow-origin:' | cut -d ' ' -f 2-)" = "$extension" ] ||
+    failed "$expected response does not admit the extension: $response"
+  for line in 'access-control-expose-headers: retry-after' 'cache-control: no-store'; do
+    [ "$(printf '%s\n' "$response" | grep -cix "$line")" = 1 ] || failed "$expected response lacks one $line"
+  done
+  printf '%s\n' "$response" | grep -qix 'vary: origin' || failed "$expected response does not vary by origin"
+}
 check "browser headers on success and error responses"
 headers 200 "$base/health"
 headers 404 "$base/missing"
@@ -454,6 +464,15 @@ headers 400 -H 'Content-Type: application/json' --data-binary "@$work/large.json
 printf ' ' >>"$work/large.json"
 headers 413 -H 'Content-Type: application/json' --data-binary "@$work/large.json" "$base/schedules/preview"
 printf '%s\n' "$response" | grep -qi "^content-security-policy: default-src 'none'" || failed "413 did not come from Caddy"
+grep -q '"detail":"Request exceeds 255 KiB' "$work/body" || failed "$(cat "$work/body")"
+if printf '%s\n' "$response" | grep -qi '^access-control-'; then failed "grants access without an origin"; fi
+ok
+check "the extension can read the planner's answers and the proxy's 413"
+headers 400 -H "Origin: $extension" -H 'Content-Type: application/json' -d '{' "$base/schedules/preview"
+readable
+headers 413 -H "Origin: $extension" -H 'Content-Type: application/json' --data-binary "@$work/large.json" \
+  "$base/schedules/preview"
+readable
 grep -q '"detail":"Request exceeds 255 KiB' "$work/body" || failed "$(cat "$work/body")"
 ok
 check "the planner page keeps the application's policy"
@@ -840,9 +859,31 @@ done
 on_host grep -q '^passed ' /var/lib/unt-registration-plus/restore-check || failed "the restore check failed"
 ok
 
+echo "Without the planner"
+app=$(container app) proxy=$(container proxy)
+on_host docker stop -t 30 "$app" >/dev/null
+check "the extension can read the proxy's 502, and other sites cannot"
+headers 502 -H "Origin: $extension" "$base/courses?term=demo&q=CSCE"
+readable
+headers 502 -H 'Origin: https://example.com' "$base/courses?term=demo&q=CSCE"
+if printf '%s\n' "$response" | grep -qi '^access-control-'; then failed "admits another site"; fi
+ok
+check "the proxy answers the extension's preflight, so Chrome sends the request"
+preflight() {
+  headers "$1" -X OPTIONS -H "Origin: $2" -H 'Access-Control-Request-Method: POST' \
+    -H 'Access-Control-Request-Headers: content-type' "$base/schedules/preview"
+}
+preflight 204 "$extension"
+readable
+for line in 'access-control-allow-methods: GET, POST' 'access-control-allow-headers: Content-Type'; do
+  printf '%s\n' "$response" | grep -qix "$line" || failed "lacks $line: $response"
+done
+preflight 502 https://example.com
+if printf '%s\n' "$response" | grep -qi '^access-control-'; then failed "admits another site"; fi
+ok
+
 echo "Privacy and secrets"
 check "a failing request leaves no viewer address in any log"
-on_host docker stop -t 30 "$(container app)" >/dev/null
 [ "$(requests 2 4 search 1)" = 502 ] || failed "expected 502"
 # Cuts every response off, which Caddy logs with the request unless its filter works.
 on_host docker run -d --name cut-off --network unt-registration-plus_edge --network-alias app \
@@ -863,6 +904,14 @@ on_host docker rm -f cut-off >/dev/null
 } >"$work/host.log"
 grep -q 'aborting with incomplete response' "$work/host.log" || failed "Caddy did not log the error"
 if grep -qF -e "$internet." -e "$internet6:" "$work/host.log"; then failed "$(grep -F "$internet." "$work/host.log" | head -n 1)"; fi
+ok
+check "answers that break off leave nothing of the request in the logs either"
+# PostgreSQL's log is left out, because this rehearsal makes it record every statement.
+on_host sh -c 'docker logs "$1" && docker logs "$2" && journalctl --no-pager' sh "$proxy" "$app" >"$work/request.log" 2>&1
+grep -q 'aborting with incomplete response' "$work/request.log" || failed "searched the wrong logs"
+for part in CSCE term=demo api/v1/courses api/v1/schedules "$extension" curl/ X-Forwarded-For; do
+  if grep -qiF "$part" "$work/request.log"; then failed "$part: $(grep -iF "$part" "$work/request.log" | head -n 1)"; fi
+done
 ok
 check "no password reaches PostgreSQL's log"
 grep -q 'statement: ALTER ROLE planner_app PASSWORD' "$work/host.log" || failed "roles.sql was not logged"

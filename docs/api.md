@@ -100,7 +100,8 @@ left out has a coverage entry with `shown` 0 and no records.
 
 ## Generate schedules
 
-`POST /schedules/generate` takes a JSON object of at most 256 KiB.
+`POST /schedules/generate` takes a JSON object of at most 256 KiB. The proxy of a
+[deployment](deployment.md) takes at most 255 KiB.
 
 | Field         | Required | Value                                              |
 | ------------- | -------- | -------------------------------------------------- |
@@ -328,7 +329,8 @@ Errors are `application/problem+json` with `title`, `status` and `detail`.
 | 400    | A parameter, query string or request body breaks a rule                      |
 | 404    | The course or path does not exist                                            |
 | 405    | The path does not support the method. The `Allow` header lists those it does |
-| 413    | A schedule request is larger than 256 KiB                                    |
+| 413    | A schedule request is larger than 256 KiB, or 255 KiB behind the proxy       |
+| 502    | Only from the proxy, while the service restarts. The body is empty           |
 | 415    | A schedule request's `Content-Type` is not JSON                              |
 | 422    | A requested course is not offered in the term                                |
 | 429    | The client is over a [limit](#request-limits)                                |
