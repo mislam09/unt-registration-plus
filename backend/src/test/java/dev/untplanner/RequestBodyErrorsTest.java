@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
+import static dev.untplanner.HttpContractTest.BROWSER_HEADERS;
 import static java.util.stream.Collectors.joining;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.argumentSet;
@@ -41,15 +42,6 @@ class RequestBodyErrorsTest {
             "times":[{"day":1,"start":600,"end":660,"zone":1}]}],"options":[[1]]}],"limit":5,\
             "preferences":%s}""".formatted(PREFERENCES);
     private static final Map<String,String> BODIES = Map.of("generate", GENERATE, "preview", PREVIEW);
-    private static final Map<String,String> BROWSER_HEADERS = Map.of(
-            "Content-Security-Policy", "default-src 'self'; object-src 'none'; base-uri 'none'; "
-                    + "frame-ancestors 'none'; form-action 'self'",
-            "Cross-Origin-Opener-Policy", "same-origin",
-            "Cross-Origin-Resource-Policy", "same-origin",
-            "Permissions-Policy", "camera=(), geolocation=(), microphone=(), payment=(), usb=()",
-            "Referrer-Policy", "no-referrer",
-            "X-Content-Type-Options", "nosniff",
-            "Cache-Control", "no-store");
     private static final String NOT_JSON = "The request body is not valid JSON.";
     private static final String NOT_OBJECT = "The request body must be a single JSON object.";
     private static final String PARSER_LIMIT = "The request body exceeds a JSON parser limit.";
@@ -339,6 +331,14 @@ class RequestBodyErrorsTest {
         }
     }
 
+    /** A problem response carries the browser headers and must not be cached. */
+    private static void assertProblemHeaders(HttpResponse<String> result) {
+        assertThat(result.headers().firstValue("Content-Type")).hasValueSatisfying(
+                value -> assertThat(value).startsWith("application/problem+json"));
+        BROWSER_HEADERS.forEach((name, value) -> assertThat(result.headers().allValues(name)).containsExactly(value));
+        assertThat(result.headers().allValues("Cache-Control")).containsExactly("no-store");
+    }
+
     @ParameterizedTest
     @MethodSource("rejectedBodies")
     void namesTheFieldWithoutRepeatingValues(String route, String body, String detail) throws Exception {
@@ -346,9 +346,7 @@ class RequestBodyErrorsTest {
         assertThat(result.statusCode()).isEqualTo(400);
         assertThat(result.body()).isEqualTo("{\"title\":\"Bad Request\",\"status\":400,\"detail\":\"" + detail + "\"}")
                 .doesNotContain("private", "<b>", "Exception", "5.25", "539.5", "5.4e2", "2147483648", "99999999999");
-        assertThat(result.headers().firstValue("Content-Type")).hasValueSatisfying(
-                value -> assertThat(value).startsWith("application/problem+json"));
-        BROWSER_HEADERS.forEach((name, value) -> assertThat(result.headers().allValues(name)).containsExactly(value));
+        assertProblemHeaders(result);
     }
 
     @Test
@@ -377,10 +375,7 @@ class RequestBodyErrorsTest {
             assertThat(result.body()).isEqualTo("{\"title\":\"Unsupported Media Type\",\"status\":415,"
                     + "\"detail\":\"Send the request body with Content-Type application/json.\"}");
             assertThat(result.headers().allValues("Accept")).containsExactly("application/json, application/*+json");
-            assertThat(result.headers().firstValue("Content-Type")).hasValueSatisfying(
-                    value -> assertThat(value).startsWith("application/problem+json"));
-            BROWSER_HEADERS.forEach((name, value) ->
-                    assertThat(result.headers().allValues(name)).containsExactly(value));
+            assertProblemHeaders(result);
         }
         assertThat(output).doesNotContain("private");
     }
