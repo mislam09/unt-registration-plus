@@ -4,6 +4,7 @@ from dataclasses import replace
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
+from urllib.error import HTTPError
 
 import pytest
 from openpyxl import Workbook
@@ -199,6 +200,46 @@ def test_rejects_unexpected_file(tmp_path):
     (tmp_path / release.filename).write_bytes(b"unverified")
     with pytest.raises(ValueError, match="checksum"):
         release.fetch(tmp_path)
+
+
+class Stalled(BytesIO):
+    def read(self, *_):
+        raise TimeoutError("The read operation timed out")
+
+
+@pytest.fixture
+def downloads(monkeypatch):
+    """Answers each download with the next item of the list, or raises it."""
+    answers = []
+
+    def answer(url, timeout):
+        item = answers.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+    monkeypatch.setattr("planner_etl.grades.urlopen", answer)
+    return answers
+
+
+def test_a_stalled_download_is_tried_again(downloads):
+    release = replace(RELEASES[0], digest=sha256(b"grades").hexdigest())
+    downloads += [Stalled(), TimeoutError("timed out"), BytesIO(b"grades")]
+    assert release.fetch(None) == b"grades"
+
+
+def test_a_download_that_keeps_failing_says_what_to_do(downloads):
+    downloads += [Stalled(), Stalled(), Stalled(), BytesIO(b"grades")]
+    with pytest.raises(OSError, match="read operation timed out.*again, or use --directory"):
+        RELEASES[0].fetch(None)
+    assert len(downloads) == 1
+
+
+def test_a_missing_download_is_not_tried_again(downloads):
+    downloads += [HTTPError("https://example.org", 404, "Not Found", None, None), BytesIO()]
+    with pytest.raises(OSError, match="404.*--directory"):
+        RELEASES[0].fetch(None)
+    assert len(downloads) == 1
 
 
 def test_rejects_unknown_term():

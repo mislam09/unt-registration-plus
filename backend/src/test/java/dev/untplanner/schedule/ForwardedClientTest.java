@@ -64,14 +64,20 @@ class ForwardedClientTest {
     @Test
     void refusesALimitedAddressBeforeReadingItsRequest() throws Exception {
         try (var client = HttpClient.newHttpClient()) {
-            HttpResponse<String> refused;
-            int admitted = 0;
-            while ((refused = preview(client, "198.51.100.9")).statusCode() == 200 && admitted < 200) admitted++;
+            HttpResponse<String> refused, unread;
+            int tries = 0;
+            // A token returns every 250 ms. If one returns just before the unreadable request, that request
+            // is admitted and gets 400, so use up the tokens again. A server that read the body before
+            // checking the limit would answer 400 on every try.
+            do {
+                int admitted = 0;
+                while ((refused = preview(client, "198.51.100.9")).statusCode() == 200 && admitted < 200) admitted++;
+                unread = preview(client, "198.51.100.9", "{");
+            } while (unread.statusCode() == 400 && ++tries < 10);
             assertThat(refused.statusCode()).isEqualTo(429);
             assertThat(refused.body()).isEqualTo("{\"title\":\"Too Many Requests\",\"status\":429,"
                     + "\"detail\":\"Too many schedule requests at once. Try again shortly.\"}");
             // A body that cannot be parsed gets the same refusal, so it was never read.
-            var unread = preview(client, "198.51.100.9", "{");
             assertThat(unread.statusCode()).isEqualTo(429);
             assertThat(unread.body()).isEqualTo(refused.body());
             for (var header : List.of("Content-Type", "Retry-After", "Cache-Control", "Content-Security-Policy")) {

@@ -11,8 +11,7 @@ current. [Design](design.md) explains how the parts fit together, and
   in a folder the machine shares, or mounted folders arrive empty. Colima shares your home folder
   by default.
 - **Java 21** for the backend. The Maven wrapper downloads Maven. On macOS,
-  `brew install openjdk@21 libpq` installs it with the PostgreSQL client, and `. scripts/env.sh`
-  adds both to the current shell.
+  `brew install openjdk@21` installs it, and `. scripts/env.sh` adds it to the current shell.
 - **Node.js 22.12** or later with npm, for the planner, the extension and the browser tests.
 - **Python 3.13** for the importer.
 - **Chrome 120** or later to load the extension. The browser tests use Playwright's Chromium.
@@ -185,9 +184,12 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The planner tests start the development server on port 5173 or use one already running there. The
-extension tests load `dist/extension` into a temporary Chromium profile and open reduced copies of
-myUNT pages from `extension/fixtures`. Unless `LIVE_MYUNT=1` is set, that browser cannot resolve
+The planner tests start the development server on port 5173 or use one already running there. A
+checkout runs one development server at a time, so if yours is on another port, name that port, as
+in `PLANNER_TEST_PORT=5180 npm run test:e2e`, or stop the server first.
+
+The extension tests load `dist/extension` into a temporary Chromium profile and open reduced copies
+of myUNT pages from `extension/fixtures`. Unless `LIVE_MYUNT=1` is set, that browser cannot resolve
 `my.unt.edu`, so a run sends the university nothing. The tests call the API address built into the
 extension, so if yours is on another port, set `VITE_API_BASE` for the build.
 

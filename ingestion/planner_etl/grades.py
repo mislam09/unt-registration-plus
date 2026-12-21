@@ -6,7 +6,9 @@ import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import date
+from http.client import HTTPException
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.request import urlopen
 
 from openpyxl import load_workbook
@@ -45,6 +47,12 @@ REASONS = (
 # without grades mostly repeats students graded in another section of the course.
 STATUSES = ("shown", *(reason for reason in REASONS if reason != SMALL))
 WITHHELD = {"no_grades"}
+# The most bytes read from a file.
+LIMIT = 8_000_000
+# A download that receives nothing for this many seconds has stalled. Starting it again is usually
+# quicker than waiting.
+STALLED = 20
+ATTEMPTS = 3
 
 
 @dataclass(frozen=True)
@@ -72,6 +80,23 @@ RECENT = Source(
 )
 
 
+def download(url: str) -> bytes:
+    """The file, read to at most one byte over the limit."""
+    log.info("Downloading %s", url)
+    for left in reversed(range(ATTEMPTS)):
+        try:
+            with urlopen(url, timeout=STALLED) as stream:
+                return stream.read(LIMIT + 1)
+        except (OSError, HTTPException) as error:
+            refused = isinstance(error, HTTPError) and error.code < 500
+            if refused or not left:
+                raise OSError(
+                    f"Download failed: {error}. Run the command again, or use --directory with "
+                    "downloaded files."
+                ) from error
+            log.info("Download failed: %s. Trying again.", error)
+
+
 @dataclass(frozen=True)
 class Release:
     filename: str
@@ -83,15 +108,11 @@ class Release:
     def fetch(self, directory: Path | None) -> bytes:
         if directory:
             log.info("Reading %s from %s", self.filename, directory)
-            stream = (directory / self.filename).open("rb")
+            with (directory / self.filename).open("rb") as stream:
+                data = stream.read(LIMIT + 1)
         else:
-            url = f"{self.source.download}/{self.filename}"
-            log.info("Downloading %s", url)
-            stream = urlopen(url, timeout=45)
-        limit = 8_000_000
-        with stream:
-            data = stream.read(limit + 1)
-        if len(data) > limit or hashlib.sha256(data).hexdigest() != self.digest:
+            data = download(f"{self.source.download}/{self.filename}")
+        if len(data) > LIMIT or hashlib.sha256(data).hexdigest() != self.digest:
             raise ValueError(f"checksum mismatch for {self.filename}")
         return data
 
