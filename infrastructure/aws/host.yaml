@@ -260,13 +260,15 @@ Resources:
   TrafficAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      # CloudFront's own metrics are only in us-east-1. Nothing is cached, so every request
-      # reaches the instance and shows up in the packets it sends. A refused request takes
-      # about one packet, a page with its scripts about a hundred. At this level for a whole
-      # month, CloudFront would charge about $27 for requests.
+      # CloudFront's own metrics are only in us-east-1. No response is cached, so every HTTPS
+      # request reaches the instance and shows up in the packets it sends. A refused request
+      # takes about one packet, a page with its scripts about a hundred. At this level for a
+      # whole month, CloudFront would charge about $27 for HTTPS requests. It answers plain
+      # HTTP requests itself, with a redirect, and charges for them too. This alarm cannot see
+      # those, so only the budget reports them.
       AlarmDescription: >-
-        Far more traffic than students cause, for two hours. Requests past CloudFront's free
-        allowance cost money. docs/deployment.md says how to switch the public address off.
+        Far more HTTPS traffic than students cause, for two hours. Requests past CloudFront's
+        free allowance cost money. docs/deployment.md says how to switch the public address off.
       Namespace: AWS/EC2
       MetricName: NetworkPacketsOut
       Dimensions:
