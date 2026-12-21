@@ -11,6 +11,7 @@
 #                                     the bucket
 #   ./deploy.sh compose ARGS          run docker compose with the deployed settings:
 #                                     ./deploy.sh compose logs app proxy
+#                                     "compose config" shows "hidden" in place of the secrets
 # A deployment checks that containers cannot reach the instance metadata service, starts
 # PostgreSQL, sets the roles' passwords, backs up the database, runs the one-shot migration as
 # the schema owner, starts the app with only the read-only role's credentials and waits for
@@ -33,11 +34,20 @@ done
 docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is required"
 compose() { docker compose --env-file "$env_file" "$@"; }
 
+# "compose config" prints every value it is given, and Systems Manager keeps what a command
+# prints, so that one gets no secret.
+hidden=
+if [ "${1:-}" = compose ]; then
+  for argument in "$@"; do
+    case $argument in config | convert) hidden=hidden ;; esac
+  done
+fi
 # Secrets are exported for Compose and never written to disk or to a command line.
 for name in MIGRATION_DB_PASSWORD APP_DB_PASSWORD INGEST_DB_PASSWORD ORIGIN_SECRET; do
   parameter=$(setting "${name}_PARAMETER")
   [ -n "$parameter" ] || fail "set ${name}_PARAMETER in $env_file"
-  value=$(aws ssm get-parameter --with-decryption --name "$parameter" \
+  value=$hidden
+  [ -n "$value" ] || value=$(aws ssm get-parameter --with-decryption --name "$parameter" \
     --query Parameter.Value --output text) || fail "cannot read $parameter"
   [ -n "$value" ] || fail "$parameter is empty"
   export "$name=$value"
