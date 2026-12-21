@@ -184,9 +184,12 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The planner tests start the development server on port 5173 or use one already running there. The
-extension tests load `dist/extension` into a temporary Chromium profile and open reduced copies of
-myUNT pages from `extension/fixtures`. Unless `LIVE_MYUNT=1` is set, that browser cannot resolve
+The planner tests start the development server on port 5173 or use one already running there. A
+checkout runs one development server at a time, so if yours is on another port, name that port, as
+in `PLANNER_TEST_PORT=5180 npm run test:e2e`, or stop the server first.
+
+The extension tests load `dist/extension` into a temporary Chromium profile and open reduced copies
+of myUNT pages from `extension/fixtures`. Unless `LIVE_MYUNT=1` is set, that browser cannot resolve
 `my.unt.edu`, so a run sends the university nothing. The tests call the API address built into the
 extension, so if yours is on another port, set `VITE_API_BASE` for the build.
 
