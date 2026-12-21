@@ -495,6 +495,8 @@ test.describe('extension', () => {
       args: [
         '--disable-extensions-except=' + extension,
         '--load-extension=' + extension,
+        // Nothing but the planner's own address is reached.
+        '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE ' + site.hostname,
         ...(process.env.PRODUCTION_CA ? ['--ignore-certificate-errors'] : []),
       ],
     })
@@ -502,39 +504,41 @@ test.describe('extension', () => {
       const directory = 'https://my.unt.edu/psc/ps_4/EMPLOYEE/SA/c/SSR_STUDENT_FL.'
       const search = directory + 'SSR_CLSRCH_ES_FL.GBL'
       const detail = directory + 'SSR_MD_SP_FL.GBL'
-      // Fixtures stand in for myUNT, and nothing but the planner's own address is reached.
+      const fixture = async (name: string) =>
+        '<!doctype html><html lang="en"><body><main>' +
+        (await readFile('extension/fixtures/' + name + '.html', 'utf8')) +
+        '</main></body></html>'
+      // These stand in for myUNT.
+      const fixtures: Record<string, string> = {
+        [search]: await fixture('search'),
+        [detail]: await fixture('class-options'),
+      }
       const requests: Request[] = []
       const others: string[] = []
-      await context.route(/^https?:/, async (route) => {
-        const request = route.request()
-        const url = new URL(request.url())
-        if (url.origin === site.origin) {
-          requests.push(request)
-          return route.continue()
-        }
-        const fixture = { [search]: 'search', [detail]: 'class-options' }[url.href]
-        if (!fixture) {
-          if (url.pathname !== '/favicon.ico') others.push(url.href)
-          return route.abort()
-        }
-        const body = await readFile('extension/fixtures/' + fixture + '.html', 'utf8')
-        return route.fulfill({
-          contentType: 'text/html',
-          body: '<!doctype html><html lang="en"><body><main>' + body + '</main></body></html>',
-        })
+      context.on('request', (request) => {
+        const { href, origin } = new URL(request.url())
+        if (origin === site.origin) requests.push(request)
+        else if (/^https?:/.test(href) && !(href in fixtures)) others.push(href)
       })
+      // The popup and the planner, from the moment each opens.
+      const problems: string[] = []
       const answered = async (route: string) => {
         const match = () => requests.find((r) => new URL(r.url()).pathname === api + route)
         await expect.poll(() => !!match(), 'a request to ' + route).toBe(true)
-        const response = (await match()!.response())!
-        expect(response.status()).toBe(200)
-        return response
+        const response = await match()!.response()
+        // The browser's messages say why there is none, such as a cross-origin refusal.
+        expect(response?.status(), problems.join('\n')).toBe(200)
+        return response!
       }
 
       const page = await context.newPage()
+      // Only this page is intercepted. Playwright itself answers the preflight requests of intercepted
+      // pages, which would hide an API that refuses the extension.
+      await page.route(/^https?:/, (route) => {
+        const body = fixtures[route.request().url()]
+        return body ? route.fulfill({ contentType: 'text/html', body }) : route.abort()
+      })
       const ui = panel(page)
-      // The popup and the planner, from the moment each opens.
-      const problems: string[] = []
       context.on('page', (opened) => void watch(opened, problems))
       await page.goto(search)
       const listing = await page.locator('main').innerHTML()
@@ -568,9 +572,9 @@ test.describe('extension', () => {
       const term = planner.getByLabel('Academic term')
       await expect(term).toHaveValue('public-2027-Spring')
       await expect(term.locator('option', { hasText: /demo|fictional/i })).toHaveCount(0)
-      await expect(planner.locator('.event').first()).toBeVisible()
       const preview = await answered('/schedules/preview')
       expect((await preview.json()).plans.length).toBeGreaterThan(0)
+      await expect(planner.locator('.event').first()).toBeVisible()
       // Schedules are built from times alone.
       expect(preview.request().postData()).not.toMatch(/CSCE|9000\d|Sample|2027/)
       for (const width of [1366, 375]) {
@@ -580,6 +584,13 @@ test.describe('extension', () => {
       }
       expect(problems).toEqual([])
       expect(others).toEqual([])
+      // The API admits no such header across origins. That the request fails shows that Chrome applied
+      // the API's own rules to the planner above.
+      const header = planner.evaluate(
+        (url) => fetch(url, { headers: { 'X-Unlisted': '1' } }).then(({ status }) => status),
+        site.origin + api + '/health',
+      )
+      await expect(header).rejects.toThrow('Failed to fetch')
     } finally {
       await context.close()
     }
