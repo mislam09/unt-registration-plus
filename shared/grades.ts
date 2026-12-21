@@ -37,6 +37,13 @@ export const listedCodes = new Set([
   'Z',
 ])
 
+const letters = ['A', 'B', 'C', 'D', 'F']
+const rank = (code: string) =>
+  letters.includes(code) ? letters.indexOf(code) : letters.length + (listedCodes.has(code) ? 0 : 1)
+
+/** Sorts grade codes as every list of grades shows them: A to F, the other listed codes, the rest. */
+export const byGrade = (a: string, b: string) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0)
+
 // UNT's catalog defines these codes outside its grading list (docs/data.md cites the page).
 const meanings: Record<string, string> = { WA: 'administrative withdrawal', AU: 'audit' }
 

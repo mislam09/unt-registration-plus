@@ -6,6 +6,7 @@ import type { Workspace } from './state'
 import { changeSection } from './state'
 import { creditText } from '../../shared/credits'
 import {
+  byGrade,
   codeMeaning,
   coverageNote,
   listedCodes,
@@ -140,11 +141,11 @@ function Distribution({
   for (const row of rows)
     for (const [key, n] of Object.entries(row.counts)) totals.set(key, (totals.get(key) || 0) + n)
   const sample = rows.reduce((sum, r) => sum + r.sample, 0)
-  const letters = ['A', 'B', 'C', 'D', 'F']
-  const codes = [...totals.keys()]
-  const grades = [...letters, ...codes.filter((g) => listedCodes.has(g) && !letters.includes(g)).sort()]
+  // A chart always has the letters, also those that no student received.
+  const codes = [...new Set(['A', 'B', 'C', 'D', 'F', ...totals.keys()])].sort(byGrade)
+  const grades = codes.filter((g) => listedCodes.has(g))
   // Codes outside UNT's grading list share one bar, and the note below it names each.
-  const others = codes.filter((g) => !listedCodes.has(g)).sort()
+  const others = codes.filter((g) => !listedCodes.has(g))
   const otherCodes = useId()
   // Coverage counts the sections of a whole course, so it does not describe one instructor's grades.
   // Semesters imported before coverage was recorded have none, so a count would leave them out.

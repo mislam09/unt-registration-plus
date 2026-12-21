@@ -1,6 +1,13 @@
 import { coursePattern, termPattern, validCapture } from '../../shared/public'
 import type { Capture } from '../../shared/public'
-import { coverageNote, listedCodes, newestFirst, periodLabel, sameSeries } from '../../shared/grades'
+import {
+  byGrade,
+  coverageNote,
+  listedCodes,
+  newestFirst,
+  periodLabel,
+  sameSeries,
+} from '../../shared/grades'
 import type { Grades as GradeHistory } from '../../shared/model'
 
 export type Command =
@@ -115,16 +122,13 @@ export function gradeDetails({ records, coverage }: GradeHistory): Grades | null
   const students = [...counts.values()].reduce((total, n) => total + n, 0)
   if (!students) return null
   const note = coverageNote(coverage.filter(same))
-  const other = counts.get('Other')
-  counts.delete('Other')
   return {
     period: newest.period,
     students,
     ...(note?.graded && { sections: { shown: note.graded - note.left, graded: note.graded } }),
-    shares: [...counts, ...(other ? [['Other', other] as const] : [])].map(([grade, n]) => [
-      grade,
-      (100 * n) / students,
-    ]),
+    shares: [...counts]
+      .sort(([a], [b]) => byGrade(a, b))
+      .map(([grade, n]) => [grade, (100 * n) / students]),
   }
 }
 

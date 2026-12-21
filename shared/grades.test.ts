@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { codeMeaning, coverageNote, listedCodes, newestFirst } from './grades'
+import { byGrade, codeMeaning, coverageNote, listedCodes, newestFirst } from './grades'
 import type { Coverage, Exclusion } from './model'
 
 // Synthetic coverage of one course in one release.
@@ -10,6 +10,12 @@ const entry = (period: string, shown: number, excluded: Exclusion[]): Coverage =
   convention: 'Synthetic codes',
   shown,
   excluded,
+})
+
+it('sorts A to F first, then the other listed codes and then the rest', () => {
+  const codes = ['Other', 'WB', 'W', 'F', 'AU', 'I', 'NP', 'D', 'A', 'C', 'B']
+  const order = ['A', 'B', 'C', 'D', 'F', 'I', 'NP', 'W', 'AU', 'Other', 'WB']
+  expect(codes.sort(byGrade)).toEqual(order)
 })
 
 it('explains codes outside the grading list only where UNT defines them', () => {

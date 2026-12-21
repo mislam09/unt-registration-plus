@@ -285,6 +285,26 @@ it('sums one source and grading convention in the newest semester', () => {
   expect(gradeSummary('CSCE 1030', grades)).toBe('Fall 2018 · 100 students')
 })
 
+it('lists grades from A to F whichever the first record has', () => {
+  const grades = gradeDetails(
+    history([
+      row('2025 Fall', 'Letter grades', { A: 4, B: 3, C: 5, F: 1, W: 2 }),
+      row('2025 Fall', 'Letter grades', { WB: 1, W: 2, P: 1, I: 1, F: 1, D: 2, A: 2 }),
+    ]),
+  )
+  expect(grades?.shares).toEqual([
+    ['A', 24],
+    ['B', 12],
+    ['C', 20],
+    ['D', 8],
+    ['F', 8],
+    ['I', 4],
+    ['P', 4],
+    ['W', 16],
+    ['Other', 4],
+  ])
+})
+
 it('orders periods by season when the API lists one year by instructor', () => {
   const grades = gradeDetails(
     history([
