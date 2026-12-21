@@ -3,8 +3,11 @@ import type { Locator, Page, Route } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { readFile } from 'node:fs/promises'
 
+// The planner's path on the public website.
+const planner = '/demo'
+
 test.beforeEach(async ({ page }) => {
-  await page.goto('/')
+  await page.goto(planner)
   await expect(page.getByRole('heading', { name: 'Weekly schedule' })).toBeVisible()
 })
 async function audit(page: Page) {
@@ -664,7 +667,7 @@ test('flags closed sections wherever a schedule lists them', async ({ page }) =>
 })
 test('planner tabs for the same term stay in step', async ({ page, context }) => {
   const other = await context.newPage()
-  await other.goto('/')
+  await other.goto(planner)
   await expect(other.getByRole('button', { name: 'Saved 4' })).toBeVisible()
   await page.getByRole('button', { name: 'Save BIOL 1710' }).click()
   await expect(page.getByRole('button', { name: 'Saved 5' })).toBeVisible()
@@ -829,7 +832,7 @@ test('an update in another tab invalidates open registration and comparison dial
 }) => {
   await expect(page.locator('.event')).toHaveCount(11)
   const other = await context.newPage()
-  await other.goto('/')
+  await other.goto(planner)
   await expect(other.locator('.event')).toHaveCount(11)
   const dialog = page.getByRole('dialog')
   const register = page.getByRole('button', { name: 'Registration list' })
