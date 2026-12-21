@@ -1,0 +1,114 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  UNT Registration Plus public address: a CloudFront distribution that serves HTTPS on its
+  *.cloudfront.net name and reaches the instance through a VPC origin. The extension depends on
+  that name, which cannot be had again once deleted, so the stack never deletes the distribution.
+Parameters:
+  InstanceId:
+    Type: AWS::EC2::Instance::Id
+  InstanceDnsName:
+    Type: String
+    Description: The instance's private DNS name.
+  SecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+    Description: The instance's security group.
+  OriginSecret:
+    Type: String
+    NoEcho: true
+    MinLength: 32
+    Description: Value of /unt-registration-plus/origin-secret. The proxy refuses requests without it.
+  OriginSlot:
+    Type: String
+    Default: A
+    AllowedValues: [A, B]
+    Description: >-
+      Which of two VPC origins to use. CloudFront refuses to change one that is in use, so
+      provision.sh switches to the other one after the instance was replaced.
+  CloudFrontSecurityGroupId:
+    Type: String
+    Default: ''
+    Description: >-
+      The CloudFront-VPCOrigins-Service-SG group of the VPC. CloudFront creates it with the
+      first VPC origin, so provision.sh fills it in with a second update.
+  Enabled:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+    Description: false stops the distribution from answering and keeps its name.
+Conditions:
+  SlotA: !Equals [!Ref OriginSlot, A]
+  SlotB: !Equals [!Ref OriginSlot, B]
+  HasCloudFrontSecurityGroup: !Not [!Equals [!Ref CloudFrontSecurityGroupId, '']]
+Resources:
+  OriginA:
+    Type: AWS::CloudFront::VpcOrigin
+    Condition: SlotA
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      VpcOriginEndpointConfig:
+        Name: !Sub unt-registration-plus-${InstanceId}
+        Arn: !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${InstanceId}
+        HTTPPort: 80
+        OriginProtocolPolicy: http-only
+  OriginB:
+    Type: AWS::CloudFront::VpcOrigin
+    Condition: SlotB
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      VpcOriginEndpointConfig:
+        Name: !Sub unt-registration-plus-${InstanceId}
+        Arn: !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${InstanceId}
+        HTTPPort: 80
+        OriginProtocolPolicy: http-only
+  # Admits only VPC origins of this account, unlike CloudFront's prefix list, which every
+  # distribution of every account shares.
+  FromCloudFront:
+    Type: AWS::EC2::SecurityGroupIngress
+    Condition: HasCloudFrontSecurityGroup
+    Properties:
+      GroupId: !Ref SecurityGroupId
+      Description: CloudFront VPC origins of this account
+      IpProtocol: tcp
+      FromPort: 80
+      ToPort: 80
+      SourceSecurityGroupId: !Ref CloudFrontSecurityGroupId
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      DistributionConfig:
+        Comment: UNT Registration Plus. The extension depends on this name; do not delete.
+        Enabled: !Ref Enabled
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        # Edge locations in North America and Europe, the cheapest class past the free allowance.
+        PriceClass: PriceClass_100
+        # No Logging: viewer addresses are not recorded.
+        Origins:
+          - Id: instance
+            DomainName: !Ref InstanceDnsName
+            VpcOriginConfig:
+              VpcOriginId: !If [SlotA, !GetAtt OriginA.Id, !GetAtt OriginB.Id]
+              OriginReadTimeout: 30
+              OriginKeepaliveTimeout: 5
+            OriginCustomHeaders:
+              # Replaces a header of the same name that a viewer sends.
+              - HeaderName: X-Origin-Secret
+                HeaderValue: !Ref OriginSecret
+        DefaultCacheBehavior:
+          TargetOriginId: instance
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+          # Managed policies: CachingDisabled, and AllViewer, which passes the Host header on.
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+          OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3
+Outputs:
+  Url:
+    Value: !Sub https://${Distribution.DomainName}
+  DistributionId:
+    Value: !Ref Distribution
+  OriginId:
+    Value: !If [SlotA, !GetAtt OriginA.Id, !GetAtt OriginB.Id]

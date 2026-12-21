@@ -1,0 +1,338 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  UNT Registration Plus host: one instance that runs the planner, its proxy and PostgreSQL in
+  containers, the role and security group it uses, the bucket for releases and backups, and
+  the alarms that watch it.
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: A VPC with an internet gateway, such as the default one.
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+    Description: A public subnet of the VPC.
+  ImageId:
+    Type: AWS::EC2::Image::Id
+    Description: >-
+      An Ubuntu 24.04 arm64 image. Another one replaces the instance and its database, so
+      provision.sh keeps the first value unless told to replace the instance.
+  AlertTopicArn:
+    Type: String
+    Description: Output of the guardrails stack.
+Resources:
+  # Outlives the stack, unless the stack's creation fails.
+  Bucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      # Versions keep a backup that the instance overwrites, which it can do but not delete.
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: backups
+            Status: Enabled
+            Prefix: backups/
+            ExpirationInDays: 30
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 30
+          - Id: releases
+            Status: Enabled
+            Prefix: releases/
+            ExpirationInDays: 30
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 1
+          - Id: imports
+            Status: Enabled
+            Prefix: imports/
+            ExpirationInDays: 30
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 1
+          - Id: leftovers
+            Status: Enabled
+            ExpiredObjectDeleteMarker: true
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+  BucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Bucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: RefusePlainHttp
+            Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource:
+              - !GetAtt Bucket.Arn
+              - !Sub ${Bucket.Arn}/*
+            Condition:
+              Bool:
+                aws:SecureTransport: false
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: planner-host
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              # Session Manager and Run Command, the only ways in. None of these actions can be
+              # limited to a resource. The managed policy for this also reads every parameter.
+              - Sid: SystemsManagerAgent
+                Effect: Allow
+                Action:
+                  - ssm:UpdateInstanceInformation
+                  - ssmmessages:CreateControlChannel
+                  - ssmmessages:CreateDataChannel
+                  - ssmmessages:OpenControlChannel
+                  - ssmmessages:OpenDataChannel
+                  - ec2messages:AcknowledgeMessage
+                  - ec2messages:DeleteMessage
+                  - ec2messages:FailMessage
+                  - ec2messages:GetEndpoint
+                  - ec2messages:GetMessages
+                  - ec2messages:SendReply
+                Resource: '*'
+              - Sid: ReadOwnSecrets
+                Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/unt-registration-plus/*
+              - Sid: ReadReleasesAndBackups
+                Effect: Allow
+                Action: s3:GetObject
+                Resource:
+                  - !Sub ${Bucket.Arn}/releases/*
+                  - !Sub ${Bucket.Arn}/imports/*
+                  - !Sub ${Bucket.Arn}/backups/*
+              - Sid: AddBackups
+                Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub ${Bucket.Arn}/backups/*
+              - Sid: ListBackups
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt Bucket.Arn
+                Condition:
+                  StringEquals:
+                    s3:prefix: backups/
+              - Sid: PublishOwnMetrics
+                Effect: Allow
+                Action: cloudwatch:PutMetricData
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    cloudwatch:namespace: UNTRegistrationPlus
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref Role]
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      # The edge stack adds the only inbound rule, for CloudFront.
+      GroupDescription: UNT Registration Plus host. Inbound only from CloudFront, no SSH.
+      VpcId: !Ref VpcId
+      SecurityGroupEgress:
+        - Description: Package mirrors
+          IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+        - Description: AWS services, container images and grade releases
+          IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+  Instance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref ImageId
+      InstanceType: t4g.small
+      # T4g instances would otherwise buy CPU credits when they run out.
+      CreditSpecification:
+        CPUCredits: standard
+      IamInstanceProfile: !Ref InstanceProfile
+      NetworkInterfaces:
+        # The public address is for outbound connections. Nothing depends on its value.
+        - DeviceIndex: '0'
+          SubnetId: !Ref SubnetId
+          AssociatePublicIpAddress: true
+          GroupSet: [!Ref SecurityGroup]
+      MetadataOptions:
+        HttpEndpoint: enabled
+        HttpTokens: required
+        # Keeps the role's credentials from containers, which are one hop further away.
+        HttpPutResponseHopLimit: 1
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs:
+            VolumeType: gp3
+            VolumeSize: 20
+            Encrypted: true
+            DeleteOnTermination: true
+      Tags:
+        - Key: Name
+          Value: unt-registration-plus
+  # Eight alarms and four custom metrics, within the monthly allowance of ten each. AWS moves
+  # the instance to other hardware by itself when the system check fails.
+  SystemCheckAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: The hardware or network under the instance fails its check.
+      Namespace: AWS/EC2
+      MetricName: StatusCheckFailed_System
+      Dimensions:
+        - Name: InstanceId
+          Value: !Ref Instance
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 5
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      AlarmActions: [!Ref AlertTopicArn]
+      OKActions: [!Ref AlertTopicArn]
+  InstanceCheckAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: The operating system does not answer. The alarm restarts the instance.
+      Namespace: AWS/EC2
+      MetricName: StatusCheckFailed_Instance
+      Dimensions:
+        - Name: InstanceId
+          Value: !Ref Instance
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 5
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      AlarmActions:
+        - !Sub arn:${AWS::Partition}:automate:${AWS::Region}:ec2:reboot
+        - !Ref AlertTopicArn
+      OKActions: [!Ref AlertTopicArn]
+  CpuCreditAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: >-
+        Fewer CPU credits than one hour earns, so the instance is about to slow to a fifth of
+        its speed. Expected for the first hours of a new instance, which starts without any.
+      Namespace: AWS/EC2
+      MetricName: CPUCreditBalance
+      Dimensions:
+        - Name: InstanceId
+          Value: !Ref Instance
+      Statistic: Minimum
+      Period: 300
+      EvaluationPeriods: 3
+      Threshold: 24
+      ComparisonOperator: LessThanThreshold
+      AlarmActions: [!Ref AlertTopicArn]
+      OKActions: [!Ref AlertTopicArn]
+  TrafficAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      # CloudFront's own metrics are only in us-east-1. Nothing is cached, so every request
+      # reaches the instance and shows up in the packets it sends. A refused request takes
+      # about one packet, a page with its scripts about a hundred. At this level for a whole
+      # month, CloudFront would charge about $27 for requests.
+      AlarmDescription: >-
+        Far more traffic than students cause, for two hours. Requests past CloudFront's free
+        allowance cost money. docs/deployment.md says how to switch the public address off.
+      Namespace: AWS/EC2
+      MetricName: NetworkPacketsOut
+      Dimensions:
+        - Name: InstanceId
+          Value: !Ref Instance
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 2
+      Threshold: 50000
+      ComparisonOperator: GreaterThanThreshold
+      AlarmActions: [!Ref AlertTopicArn]
+      OKActions: [!Ref AlertTopicArn]
+  MemoryAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Memory in use has stayed above 90 percent for 15 minutes.
+      Namespace: UNTRegistrationPlus
+      MetricName: MemoryUsedPercent
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 3
+      Threshold: 90
+      ComparisonOperator: GreaterThanThreshold
+      AlarmActions: [!Ref AlertTopicArn]
+      OKActions: [!Ref AlertTopicArn]
+  DiskAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: The disk is more than 80 percent full.
+      Namespace: UNTRegistrationPlus
+      MetricName: DiskUsedPercent
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 3
+      Threshold: 80
+      ComparisonOperator: GreaterThanThreshold
+      AlarmActions: [!Ref AlertTopicArn]
+      OKActions: [!Ref AlertTopicArn]
+  BackupAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: >-
+        No backup for 26 hours, or no metrics for an hour, which also happens until the first
+        release and while the instance is off.
+      Namespace: UNTRegistrationPlus
+      MetricName: BackupAgeHours
+      Statistic: Maximum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 26
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: breaching
+      AlarmActions: [!Ref AlertTopicArn]
+      OKActions: [!Ref AlertTopicArn]
+  RestoreCheckAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: The weekly restore check failed or has not passed for eight days.
+      Namespace: UNTRegistrationPlus
+      MetricName: RestoreCheckFailing
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      AlarmActions: [!Ref AlertTopicArn]
+      OKActions: [!Ref AlertTopicArn]
+Outputs:
+  BucketName:
+    Value: !Ref Bucket
+  InstanceId:
+    Value: !Ref Instance
+  InstanceDnsName:
+    Value: !GetAtt Instance.PrivateDnsName
+  SecurityGroupId:
+    Value: !Ref SecurityGroup
+  VpcId:
+    Value: !Ref VpcId

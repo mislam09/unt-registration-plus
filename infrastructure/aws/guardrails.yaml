@@ -1,0 +1,81 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  UNT Registration Plus guardrails, created before anything that costs money: a monthly budget
+  that counts spending before credits, and the topic that the host's alarms notify.
+Parameters:
+  AlertEmail:
+    Type: String
+    Description: Receives budget notifications and, after confirming the subscription, alarms.
+    AllowedPattern: '[^@\s]+@[^@\s]+'
+  MonthlyLimit:
+    Type: Number
+    Default: 20
+    Description: Monthly budget in US dollars, before credits.
+  CreateBudget:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+    Description: >-
+      false when a budget with this name already exists outside CloudFormation, which cannot
+      adopt it. provision.sh decides this.
+Conditions:
+  HasBudget: !Equals [!Ref CreateBudget, 'true']
+Resources:
+  Budget:
+    Type: AWS::Budgets::Budget
+    Condition: HasBudget
+    Properties:
+      Budget:
+        BudgetName: unt-registration-plus-monthly
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: !Ref MonthlyLimit
+          Unit: USD
+        CostTypes:
+          # Credits would hide the spending until they run out.
+          IncludeCredit: false
+          IncludeRefund: false
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            ThresholdType: PERCENTAGE
+            Threshold: 50
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            ThresholdType: PERCENTAGE
+            Threshold: 80
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            ThresholdType: PERCENTAGE
+            Threshold: 100
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+        - Notification:
+            NotificationType: FORECASTED
+            ComparisonOperator: GREATER_THAN
+            ThresholdType: PERCENTAGE
+            Threshold: 100
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: UNT Registration Plus alerts
+      Subscription:
+        - Protocol: email
+          Endpoint: !Ref AlertEmail
+Outputs:
+  AlertTopicArn:
+    Value: !Ref AlertTopic
