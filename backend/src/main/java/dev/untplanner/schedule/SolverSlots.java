@@ -95,8 +95,8 @@ final class SolverSlots {
      * Takes a slot, waiting until {@code deadline} on {@link System#nanoTime()} if none is free,
      * or returns null. Waiting requests take slots in the order they arrived, the reserved slot
      * going to the first uncharged one. Whether the client is charged is checked again whenever
-     * it could take a slot, and a request whose network was charged while it waited needs a
-     * charged waiting place.
+     * it could take a slot. A request whose network was charged or cleared while it waited keeps
+     * its place.
      */
     synchronized Slot acquire(String client, long deadline) {
         var request = new Waiter(pool(client));
@@ -105,15 +105,19 @@ final class SolverSlots {
             while (true) {
                 boolean limited = charged(client);
                 if (queued && limited != request.limited) {
-                    leave(request);
-                    queued = false;
+                    count(request, -1);
+                    request.limited = limited;
+                    count(request, 1);
+                    // A slot this request could have taken may now go to one behind it.
+                    wake();
                 }
                 request.limited = limited;
                 Slot slot = take(request, queued);
                 if (slot != null) return slot;
                 if (!queued) {
                     if (!mayWait(limited, request.pool)) return null;
-                    enter(request);
+                    queue.add(request);
+                    count(request, 1);
                     queued = true;
                 }
                 long left = deadline - System.nanoTime();
@@ -153,23 +157,24 @@ final class SolverSlots {
         return limited ? chargedWaiting < shared : pools.getOrDefault(pool, 0) < pooled;
     }
 
-    private void enter(Waiter request) {
-        queue.add(request);
+    /** Adds a waiting request to the count of charged requests or of its pool, or takes it away. */
+    private void count(Waiter request, int change) {
         if (request.limited) {
-            chargedWaiting++;
+            chargedWaiting += change;
         } else {
-            pools.merge(request.pool, 1, Integer::sum);
+            pools.merge(request.pool, change, Integer::sum);
+            pools.remove(request.pool, 0);
         }
     }
 
     /** Removes a waiting request, and wakes the others in case one of them may now take a free slot. */
     private void leave(Waiter request) {
         queue.remove(request);
-        if (request.limited) {
-            chargedWaiting--;
-        } else {
-            pools.computeIfPresent(request.pool, (key, n) -> n > 1 ? n - 1 : null);
-        }
+        count(request, -1);
+        wake();
+    }
+
+    private void wake() {
         if (sharedBusy < shared || !reservedBusy) notifyAll();
     }
 
