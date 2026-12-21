@@ -45,7 +45,13 @@ ALTER DEFAULT PRIVILEGES FOR ROLE planner_owner IN SCHEMA public
 -- That default applies in every schema, so this one does too.
 ALTER DEFAULT PRIVILEGES FOR ROLE planner_owner REVOKE EXECUTE ON ROUTINES FROM PUBLIC;
 
--- Bound runaway statements per role, in addition to the application's query timeout.
+-- PostgreSQL also lets PUBLIC create large objects, so a role that can only read tables could
+-- fill the disk with them.
+REVOKE EXECUTE ON FUNCTION lo_creat(integer), lo_create(oid), lo_from_bytea(oid, bytea) FROM PUBLIC;
+
+-- Bound runaway statements per role, in addition to the application's query timeout. A session
+-- can lift the timeouts, but not the limit on the files that a large sort writes.
+ALTER ROLE planner_app SET temp_file_limit = '64MB';
 ALTER ROLE planner_app SET statement_timeout = '5s';
 ALTER ROLE planner_ingest SET statement_timeout = '10min';
 COMMIT;
