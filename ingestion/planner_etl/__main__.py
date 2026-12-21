@@ -54,6 +54,19 @@ def main():
     print(json.dumps({**result, "seconds": round(time.perf_counter() - started, 3)}))
 
 
+def reason(error: psycopg.Error) -> str:
+    """What the server, or the library that could not reach it, gave as the cause.
+
+    Other messages can quote parts of a malformed DATABASE_URL, and so its password.
+    """
+    if error.diag.message_primary:
+        return error.diag.message_primary
+    unreached = "connection failed: "
+    if isinstance(error, psycopg.OperationalError) and str(error).startswith(unreached):
+        return str(error).removeprefix(unreached).splitlines()[0]
+    return "check the database settings, the service and the schema"
+
+
 if __name__ == "__main__":
     try:
         main()
@@ -65,7 +78,6 @@ if __name__ == "__main__":
             f"Validation failed: {len(issues)} total" + (", 10 shown" if len(issues) > 10 else "")
         )
     except psycopg.Error as error:
-        detail = error.diag.message_primary or "check the service and schema"
-        sys.exit(f"Database import failed ({error.sqlstate or 'connection'}): {detail}")
+        sys.exit(f"Database import failed ({error.sqlstate or 'connection'}): {reason(error)}")
     except (ValueError, OSError) as error:
         sys.exit(str(error))

@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 from datetime import date
@@ -122,18 +123,51 @@ def dates(data, *values):
     data["courses"][0]["sections"][0]["meetings"][0].update(starts=starts, ends=ends)
 
 
+def cli(*arguments, **settings):
+    """Run the importer as a command, with these settings in place of any for the database."""
+    names = ("DATABASE_URL", "DB_HOST", "DB_PORT", "PGSSLMODE")
+    kept = {name: value for name, value in os.environ.items() if name not in names}
+    return subprocess.run(
+        [sys.executable, "-m", "planner_etl", *arguments],
+        capture_output=True,
+        text=True,
+        cwd=Path(__file__).parents[1],
+        env=kept | settings,
+        check=False,
+    )
+
+
+def test_cli_says_why_the_database_refused_a_connection():
+    # Port 1 is reserved, so nothing listens on it.
+    result = cli("demo", DB_HOST="127.0.0.1", DB_PORT="1")
+    assert result.returncode == 1
+    assert "Database import failed (connection): connection to server at " in result.stderr
+    assert "port 1 failed: Connection refused" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "postgresql//planner:hidden@db/planner",
+        "postgresql://planner:hid den@db/planner",
+        "postgresql://planner:x@hidden@db.invalid/planner",
+        "postgresql://planner:hidden/x@db/planner",
+    ],
+)
+def test_cli_never_repeats_a_malformed_database_url(url):
+    result = cli("demo", DATABASE_URL=url)
+    assert result.returncode == 1
+    assert "Database import failed (connection): check the" in result.stderr
+    assert "hid" not in result.stderr
+    assert "Traceback" not in result.stderr
+
+
 def test_cli_rejects_dates_at_the_calendar_limit(tmp_path):
     data = json.loads(demo().model_dump_json())
     data["courses"][0]["sections"][0]["meetings"][0].update(starts="9999-12-31", ends="9999-12-31")
     path = tmp_path / "term.json"
     path.write_text(json.dumps(data))
-    result = subprocess.run(
-        [sys.executable, "-m", "planner_etl", "catalog", str(path), "--validate-only"],
-        capture_output=True,
-        text=True,
-        cwd=Path(__file__).parents[1],
-        check=False,
-    )
+    result = cli("catalog", str(path), "--validate-only")
     assert result.returncode == 1
     assert "class 11001: meeting dates include no Tuesday" in result.stderr
     assert "Validation failed: 1 total" in result.stderr
