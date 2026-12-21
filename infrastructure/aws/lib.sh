@@ -43,6 +43,15 @@ db_container() {
     --filter label=com.docker.compose.service=db --filter health=healthy | grep . ||
     fail "PostgreSQL is not running"
 }
+# Timers catch up on a missed run as soon as the instance starts, before PostgreSQL is healthy.
+wait_for_db() {
+  tries=0
+  until (db_container) >/dev/null 2>&1; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 60 ] || fail "PostgreSQL did not become healthy within 5 minutes"
+    sleep 5
+  done
+}
 # Runs a command in the database container as the superuser, who needs no password there.
 in_db() { docker exec -i -u postgres "$(db_container)" "$@"; }
 sql() { in_db psql -X -q -At -v ON_ERROR_STOP=1 "$@"; }

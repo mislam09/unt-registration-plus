@@ -10,6 +10,7 @@ cd "$(dirname "$0")"
 . ./lib.sh
 reason=${1:-nightly}
 case $reason in *[!a-z-]*) fail "a reason has only lowercase letters and hyphens" ;; esac
+wait_for_db
 lock
 work=$(mktemp -d "$state/backup.XXXXXX")
 trap 'rm -rf "$work"' EXIT

@@ -6,6 +6,7 @@
 set -eu
 cd "$(dirname "$0")"
 . ./lib.sh
+wait_for_db
 lock
 work=$(mktemp -d "$state/check.XXXXXX")
 result=failed
