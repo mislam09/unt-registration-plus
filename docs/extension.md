@@ -21,10 +21,10 @@ covers only that origin.
    shown and why, and that sections under five are not counted. A newer semester whose
    sections with grades were all left out is named in the summary, with the reasons in the
    expanded text. That text counts one release of each such semester: the newest grades'
-   source when it covers the semester, otherwise the source that sorts first. The planner's
-   Grade history tab lists every semester and source. On the class options it also shows
-   whether that course and term are saved on this device. Open
-   the native title link to see the class options. Expand **Course Information** to include
+   release when it covers the semester, otherwise the release whose source, then link and
+   grading convention, sort first. The planner's Grade history tab lists every semester and
+   source. On the class options it also shows whether that course and term are saved on this
+   device. Open the native title link to see the class options. Expand **Course Information** to include
    credits and the course description. A section link opens **Class Information**. Visit
    **Class Details** for its instruction mode and **Enrollment Information** for its
    requirements, then close the dialog. Select **Save options** to copy the visible options
