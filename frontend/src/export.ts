@@ -91,14 +91,23 @@ export function calendarFile(items: Choice[], term: Term) {
   return [...lines, 'END:VCALENDAR', ''].map(fold).join('\r\n')
 }
 
-/** The registration warning for the demo catalog, repeated in its course list. */
-export const fictional = 'These class numbers are fictional. Do not use them for registration.'
+/** The day the term's class details were last updated, such as "December 21, 2026". */
+export function detailsDate(term: Term) {
+  return new Date(term.collected).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' })
+}
+
+/** What the class numbers of a schedule are for, in the registration list and the course list file. */
+export function registrationNote(term: Term) {
+  return term.kind === 'synthetic'
+    ? 'This sample schedule uses fictional classes and class numbers.'
+    : `Register in myUNT with these class numbers. Class details last updated ${detailsDate(term)}.`
+}
 
 export function classList(items: Choice[], term: Term) {
   const credits = listedCredits(items)
   return [
     term.label + ' · ' + term.source,
-    ...(term.kind === 'synthetic' ? ['Demo catalog. ' + fictional] : []),
+    registrationNote(term),
     ...items.map(({ course: c, section: s }, i) =>
       [c.code, credits[i], s.component, s.number, '#' + s.classNumber, times(s, term)]
         .filter(Boolean)

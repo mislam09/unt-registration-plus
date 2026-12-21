@@ -46,7 +46,8 @@ test('search, inspect, pin, save, compare and persist a new plan', async ({ page
   await expect(page.locator('.arrows')).toContainText('Option 2')
   await page.getByRole('button', { name: 'Registration list' }).click()
   await expect(dialog.getByText('#11001')).toBeVisible()
-  await expect(dialog.getByText(/fictional/)).toBeVisible()
+  const sample = 'This sample schedule uses fictional classes and class numbers.'
+  await expect(dialog.getByText(sample)).toBeVisible()
   // Demo class numbers cannot be used in myUNT, so the dialog does not send students there.
   await expect(dialog.getByRole('link', { name: 'Open myUNT' })).toHaveCount(0)
   const download = page.waitForEvent('download')
@@ -54,9 +55,10 @@ test('search, inspect, pin, save, compare and persist a new plan', async ({ page
   expect((await download).suggestedFilename()).toBe('schedule.ics')
   const list = page.waitForEvent('download')
   await dialog.getByRole('button', { name: 'Course list' }).click()
+  const [term] = await (await page.request.get('/api/v1/terms')).json()
   expect((await readFile((await (await list).path())!, 'utf8')).split('\n').slice(0, 2)).toEqual([
-    'Spring 2027 · Synthetic catalog',
-    'Demo catalog. These class numbers are fictional. Do not use them for registration.',
+    term.label + ' · ' + term.source,
+    sample,
   ])
 })
 test('filters, empty results and recoverable failures', async ({ page }) => {

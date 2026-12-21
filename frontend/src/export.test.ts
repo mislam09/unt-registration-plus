@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { calendarFile } from './export'
+import { calendarFile, detailsDate, registrationNote } from './export'
 import type { Choice } from './calendar'
 import type { Term } from '../../shared/model'
 
@@ -44,4 +44,16 @@ it('names the app as the producer of the calendar', () => {
 it('keeps unique identifiers on one line without control characters', () => {
   const uid = property(event('ZZ 1010', 'Lecture', 'GAB 105', '9\r9', 'te\nst'), 'UID')
   expect(uid).toBe('UID:te\\nst-9\\n9-1-540@untplanner.local')
+})
+
+it('says what the class numbers are for and when the class details were last updated', () => {
+  const real = { ...term, kind: 'public', collected: '2026-12-01' } as Term
+  // The stored day is shown as it is in every time zone.
+  expect(detailsDate(real)).toBe('December 1, 2026')
+  expect(registrationNote(real)).toBe(
+    'Register in myUNT with these class numbers. Class details last updated December 1, 2026.',
+  )
+  expect(registrationNote({ ...real, kind: 'synthetic' })).toBe(
+    'This sample schedule uses fictional classes and class numbers.',
+  )
 })

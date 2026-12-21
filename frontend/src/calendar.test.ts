@@ -72,6 +72,7 @@ describe('part-of-term meetings', () => {
     source: 'Test catalog',
     starts: '2027-01-11',
     ends: '2027-05-07',
+    collected: '2026-12-19',
   } as Term
   const first = { starts: '2027-01-11', ends: '2027-03-05' },
     second = { starts: '2027-03-08', ends: '2027-05-07' },
@@ -144,14 +145,15 @@ describe('part-of-term meetings', () => {
     expect(text).toContain('COUNT=17;BYDAY=FR')
     expect(classList([eight, full], term).split('\n')).toEqual([
       'Spring 2027 · Test catalog',
+      'Register in myUNT with these class numbers. Class details last updated December 19, 2026.',
       'ZZ 1010 · Lecture · 081 · #081 · Tue / Thu · 10:00–11:50 AM · Jan 11 – Mar 5',
       'ZZ 1030 · Lecture · 001 · #001 · Fri · 9:00–9:50 AM',
     ])
   })
-  it('marks the course list of the demo catalog as fictional', () => {
+  it('labels the course list of the demo catalog as fictional', () => {
     expect(classList([full], { ...term, kind: 'synthetic' }).split('\n')).toEqual([
       'Spring 2027 · Test catalog',
-      'Demo catalog. These class numbers are fictional. Do not use them for registration.',
+      'This sample schedule uses fictional classes and class numbers.',
       'ZZ 1030 · Lecture · 001 · #001 · Fri · 9:00–9:50 AM',
     ])
   })

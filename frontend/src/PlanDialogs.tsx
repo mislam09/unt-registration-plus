@@ -4,7 +4,7 @@ import type { Plan, Term, Course } from '../../shared/model'
 import { choices, duration, partTerm } from './calendar'
 import type { Choice } from './calendar'
 import { listedCredits } from '../../shared/credits'
-import { calendarFile, calendarReady, classList, fictional, saveFile } from './export'
+import { calendarFile, calendarReady, classList, registrationNote, saveFile } from './export'
 import { Modal } from './ui'
 import { SessionDates, StatusFlag } from './Week'
 
@@ -155,14 +155,7 @@ export function Registration({
   return (
     <Modal title="Registration list" close={close}>
       <div className="dialog-body">
-        {synthetic ? (
-          <p className="warning">{fictional}</p>
-        ) : (
-          <p>
-            Check linked sections, prerequisites and current availability in myUNT. You must complete
-            registration there.
-          </p>
-        )}
+        <p className={synthetic ? 'note' : undefined}>{registrationNote(term)}</p>
         {items.map(({ course: c, section: s }, i) => (
           <div key={s.classNumber} className="compare-line">
             <span>
@@ -201,8 +194,7 @@ export function Registration({
         </p>
         {calendar ? (
           <p className="muted">
-            Calendar exports repeat timed meetings weekly between their dates in Central Time. Check
-            holidays and exam changes separately.
+            The calendar file repeats each class every week between its dates, in Central Time.
           </p>
         ) : (
           items.some((i) => i.section.meetings.length > 0) && (

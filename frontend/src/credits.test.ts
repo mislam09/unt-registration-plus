@@ -44,9 +44,10 @@ it('lists the known credits of each course once, with its first section', () => 
   const fixed = { code: 'ZZ 3', credits: 3 } as Course
   const items = [choice(lab, '301'), choice(unknown, '1'), choice(lab, '302'), choice(fixed, '2')]
   expect(listedCredits(items)).toEqual(['1–6 credits', '', '', '3 credits'])
-  const term = { label: 'Spring 2027', source: 'Test catalog', starts: '', ends: '' } as Term
+  const term = { label: 'Spring 2027', source: 'Test catalog', collected: '2026-12-19' } as Term
   expect(classList([choice(lab, '301'), choice(lab, '302')], term).split('\n')).toEqual([
     'Spring 2027 · Test catalog',
+    'Register in myUNT with these class numbers. Class details last updated December 19, 2026.',
     'ZZ 1 · 1–6 credits · Lab · 301 · #301 · Asynchronous',
     'ZZ 1 · Lab · 302 · #302 · Asynchronous',
   ])
