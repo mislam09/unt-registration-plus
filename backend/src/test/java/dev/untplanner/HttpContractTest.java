@@ -104,8 +104,28 @@ class HttpContractTest {
         assertThat(method.statusCode()).isEqualTo(405);
         assertThat(path.statusCode()).isEqualTo(404);
         assertThat(path.body()).contains("No static resource api/v1/private-path.").doesNotContain("private-query");
-        assertThat(output).contains("Request method 'DELETE' is not supported")
-                .doesNotContain("private-value", "private-query", "private-path", "203.0.113.7");
+        assertThat(output).contains("Rejected a request method that the path does not support")
+                .doesNotContain("private-value", "private-query", "private-path", "203.0.113.7", "DELETE");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"DELETE, /api/v1/terms, GET", "PRIVATE-METHOD, /api/v1/terms, GET",
+            "GET, /api/v1/schedules/preview, POST"})
+    @ExtendWith(OutputCaptureExtension.class)
+    void unsupportedMethodsGetAFixedDetailAndTheAllowHeader(String method, String path, String allowed,
+            CapturedOutput output) throws Exception {
+        var result = send(method, path);
+        assertThat(result.statusCode()).isEqualTo(405);
+        assertThat(result.body()).isEqualTo("""
+                {"title":"Method Not Allowed","status":405,"detail":"The request method is not supported \
+                for this path."}""");
+        assertThat(result.headers().firstValue("Content-Type")).hasValueSatisfying(
+                value -> assertThat(value).startsWith("application/problem+json"));
+        assertThat(result.headers().allValues("Allow")).containsExactly(allowed);
+        BROWSER_HEADERS.forEach((name, value) -> assertThat(result.headers().allValues(name)).containsExactly(value));
+        // Spring's own warning quoted the method. PRIVATE-METHOD appears nowhere else.
+        assertThat(output).contains("Rejected a request method that the path does not support")
+                .doesNotContain("'" + method + "'", "PRIVATE-METHOD");
     }
 
     @Test

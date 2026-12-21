@@ -150,9 +150,9 @@ lives in memory and is lost on restart. API responses are sent with
 
 The API writes no access log. It does not log client addresses, query strings or request
 bodies. Its log records startup, database migrations and connection pool events, a warning
-that names the database error when the catalog is unavailable, a warning that names the
-HTTP method when a route does not support it, and unexpected server errors with their
-exception. Error responses repeat no query string or request body. Responses to unknown
+that names the database error when the catalog is unavailable, a fixed warning that does
+not name the method when a route does not support a request's method, and unexpected server
+errors with their exception. Error responses repeat no query string or request body. Responses to unknown
 paths and unexpected server errors name the request path, and a schedule request pinning a
 class number that its courses do not list gets a 400 naming that number, so the student can
 unpin it.

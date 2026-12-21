@@ -19,6 +19,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.util.StringUtils;
 import org.springframework.validation.ObjectError;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -60,8 +61,9 @@ import java.util.stream.Stream;
 /**
  * Explains why a JSON request body was rejected. Details name the field by its path, such as
  * {@code preferences.blocked[0].start}, and never repeat a submitted value or an unknown field
- * name. This replaces Spring Boot's default problem-details handler, at the same order, and
- * keeps its responses for every other exception, including failed validation of query parameters.
+ * name. A method that the path does not support gets a fixed detail as well. This replaces
+ * Spring Boot's default problem-details handler, at the same order, and keeps its responses for
+ * every other exception, including failed validation of query parameters.
  */
 @RestControllerAdvice
 @Order(0)
@@ -72,6 +74,7 @@ class RequestBodyErrors extends ResponseEntityExceptionHandler implements JsonMa
     private static final String MEDIA_TYPE = "Send the request body with Content-Type application/json.";
     private static final String UNPARSED_MEDIA_TYPE = "The Content-Type header could not be parsed. "
             + "Send application/json, optionally with charset=UTF-8.";
+    private static final String METHOD = "The request method is not supported for this path.";
     /** Spring's details, kept for failures that none of the cases below describe. */
     private static final String UNREADABLE = "Failed to read request", INVALID = "Invalid request content.";
     private static final String DUPLICATE = "Duplicate Object property \"";
@@ -129,6 +132,17 @@ class RequestBodyErrors extends ResponseEntityExceptionHandler implements JsonMa
                 && StringUtils.hasLength(request.getHeader(HttpHeaders.CONTENT_TYPE));
         return handleExceptionInternal(ex, ProblemDetail.forStatusAndDetail(status,
                 unparsed ? UNPARSED_MEDIA_TYPE : MEDIA_TYPE), headers, status, request);
+    }
+
+    /**
+     * Spring's detail and its warning repeat the request's method, which may be any token a client
+     * sends. The Allow header still names the methods that the path supports.
+     */
+    @Override
+    protected ResponseEntity<Object> handleHttpRequestMethodNotSupported(HttpRequestMethodNotSupportedException ex,
+            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        pageNotFoundLogger.warn("Rejected a request method that the path does not support");
+        return handleExceptionInternal(ex, ProblemDetail.forStatusAndDetail(status, METHOD), headers, status, request);
     }
 
     /** The declared type of the body that the request's handler reads, or null if unknown. */

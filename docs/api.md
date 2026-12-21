@@ -365,3 +365,13 @@ integer or boolean may also be sent as a JSON string, such as `"5"` or `"true"`,
 an integer, where 0 is `false` and any other integer `true`, and a text field as a number but
 not as a boolean. The string `"null"` counts as `null` for `from`, `to`, a group's `optional`
 and the entries of `options`.
+
+A method that a path does not support, such as `DELETE` on `/terms` or `GET` on
+`/schedules/preview`, returns 405 with an `Allow` header that names the supported methods and
+this `application/problem+json` body, which does not repeat the method:
+
+```json
+{"title":"Method Not Allowed","status":405,"detail":"The request method is not supported for this path."}
+```
+
+The web server refuses `TRACE` on every path before routing, with a 405 of its own.
