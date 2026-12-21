@@ -223,6 +223,33 @@ test('the popup goes from the notice to the steps to saved courses', async () =>
   expect(requests).toEqual([])
 })
 
+test('the popup names saved options that it cannot read and can remove them', async () => {
+  const view = await popup()
+  const message = view.getByText('This version cannot read the saved options for')
+  // Options in the form of a later release, which a rollback leaves behind.
+  await store(view, { [keyOf('SAMP 3000')]: { ...listing, version: 99 } })
+  await view.reload()
+  await expectNotice(view)
+  await expect(message).toHaveCount(0)
+
+  await agree(view).click()
+  await expect(message).toHaveText(
+    'This version cannot read the saved options for SAMP 3000 (Spring 2027). Save them again from myUNT.',
+  )
+  await expect(steps(view)).toHaveCount(3)
+  expect(await overflow(view)).toBe(0)
+  await expectAccessible(view)
+
+  await seed(view)
+  await view.reload()
+  await expect(message).toBeVisible()
+  await expect(view.getByRole('button', { name: 'SAMP 1000 · Spring 2027', exact: true })).toBeVisible()
+  await view.getByRole('button', { name: 'Remove SAMP 3000 (Spring 2027)' }).click()
+  await expect(message).toHaveCount(0)
+  await expect(view.getByRole('heading', { name: 'Saved from myUNT' })).toBeFocused()
+  expect(Object.keys(await stored(view)).sort()).toEqual(['data-notice', keyOf('SAMP 1000')])
+})
+
 test('the answer buttons never cover the link that has the focus', async () => {
   const page = await context.newPage()
   const url = (await welcome()).url()

@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { periodLabel } from '../../shared/grades'
-import { captures, storageKey } from '../../shared/public'
-import type { Capture } from '../../shared/public'
+import { captures, storageKey, unreadableCaptures, unreadableMessage } from '../../shared/public'
+import type { Capture, Unreadable } from '../../shared/public'
 import { ClassSearch, Heading, Notice, Steps, Title, useConsent, useFocusNext } from './first-use'
 import { send } from './messages'
 
-function Course(props: { name: string; onOpen: () => void; onRemove: () => void }) {
+/** A saved course. One that cannot be read has no `onOpen`. */
+function Course(props: { name: string; onOpen?: () => void; onRemove: () => void }) {
   const { name, onOpen, onRemove } = props
   useFocusNext()
   return (
     <div className="course">
-      <button onClick={onOpen}>{name}</button>
+      {onOpen ? <button onClick={onOpen}>{name}</button> : <span>{name}</span>}
       <button aria-label={'Remove ' + name} onClick={onRemove}>
         Remove
       </button>
@@ -21,17 +22,19 @@ function Course(props: { name: string; onOpen: () => void; onRemove: () => void 
 
 function Popup() {
   const agreed = useConsent()
-  const [list, setList] = useState<Capture[]>()
+  const [saved, setSaved] = useState<{ list: Capture[]; unread: Unreadable[] }>()
   const [error, setError] = useState('')
+  async function load() {
+    const [list, unread] = await Promise.all([captures(), unreadableCaptures()])
+    setSaved({ list, unread })
+  }
   useEffect(() => {
-    captures()
-      .then(setList)
-      .catch(() => setError('Could not read saved listings.'))
+    load().catch(() => setError('Could not read saved listings.'))
   }, [])
   async function remove(key: string) {
     try {
       await chrome.storage.local.remove(key)
-      setList(await captures())
+      await load()
     } catch {
       setError('Could not remove this listing.')
     }
@@ -46,13 +49,21 @@ function Popup() {
       Open planner <span aria-hidden="true">↗</span>
     </button>
   )
-  const ready = agreed !== undefined && (list || error)
+  const ready = agreed !== undefined && (saved || error)
   return (
     <>
       <Title />
+      {!!saved?.unread.length && agreed && (
+        <>
+          <p>{unreadableMessage(saved.unread)}</p>
+          {saved.unread.map(({ key, label }) => (
+            <Course key={key} name={label} onRemove={() => remove(key)} />
+          ))}
+        </>
+      )}
       {!ready ? null : !agreed ? (
         <Notice onDecline={() => window.close()} />
-      ) : list?.length === 0 ? (
+      ) : saved?.list.length === 0 ? (
         <>
           <Steps />
           {planner()}
@@ -61,7 +72,7 @@ function Popup() {
         <>
           {planner('primary')}
           <Heading>Saved from myUNT</Heading>
-          {list?.map((item) => (
+          {saved?.list.map((item) => (
             <Course
               key={storageKey(item)}
               name={item.course.code + ' · ' + periodLabel(item.term)}
