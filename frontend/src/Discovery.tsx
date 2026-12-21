@@ -299,7 +299,7 @@ export function Discovery({
                     : 'No open sections'}
                 </small>
               </button>
-              {selected && index >= 0 && (
+              {selected && index >= 0 && codes.length > 1 && (
                 <label className="check optional">
                   <input
                     type="checkbox"

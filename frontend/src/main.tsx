@@ -151,7 +151,9 @@ function Planner({
   const plans = shown?.plans || []
   const index = Math.min(ws.option, Math.max(0, plans.length - 1))
   const plan = plans[index]
-  const omitted = plan?.omitted ?? []
+  // A previous plan stays on screen while the next loads, so it may leave out courses no longer optional.
+  const omitted = (plan?.omitted ?? []).filter((code) => optional.includes(code))
+  const unavailable = omitted.flatMap((code) => shown?.unavailable?.[code] ?? [])
   const items = choices(courses, plan)
   const days = classDays(items)
   const credits = creditTotal(courses.filter((c) => !omitted.includes(c.code)))
@@ -317,16 +319,23 @@ function Planner({
                 </button>
               </div>
             )}
-            {!!codes.length && !pending && !problem && omitted.length > 0 && (
-              <p className="omitted">
-                <b>
-                  {omitted.length === 1
-                    ? 'Optional course not scheduled:'
-                    : 'Optional courses not scheduled:'}
-                </b>{' '}
-                {omitted.join(', ')}
-              </p>
-            )}
+            <div role="status" className="omitted-status">
+              {!!codes.length && !pending && !problem && omitted.length > 0 && (
+                <div className="omitted">
+                  <p>
+                    <b>
+                      {omitted.length === 1
+                        ? 'Optional course not scheduled:'
+                        : 'Optional courses not scheduled:'}
+                    </b>{' '}
+                    {omitted.join(', ')}
+                  </p>
+                  {unavailable.map((reason) => (
+                    <p key={reason}>{reason}</p>
+                  ))}
+                </div>
+              )}
+            </div>
             {shown?.truncated && (
               <p role="status" className="warning">
                 Search limit reached. Pin sections to narrow the search. Results may be incomplete.

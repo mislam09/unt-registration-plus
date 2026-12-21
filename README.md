@@ -212,9 +212,10 @@ The demo starts with a four-course example. Select **Start empty** to build a ne
 Add courses, inspect compatible sections and pin or exclude individual classes. The
 planner generates up to five ranked schedules as you edit. Compare alternatives and export
 the registration list from the selected option. Schedules include every saved course
-unless you mark it **Optional** under **Saved**. Plans may then leave that course out, and
-those that leave out fewer optional courses come first. Above the calendar, the planner
-names the optional courses the shown plan leaves out, and the course and credit counts
+unless you mark it **Optional** under **Saved**, which you can do once more than one course
+is saved. Plans may then leave that course out, and those that leave out fewer optional
+courses come first. Above the calendar, the planner names the optional courses the shown
+plan leaves out and why any has no eligible section, and the course and credit counts
 cover only the courses it schedules. The comparison lists them for each option. Meetings
 that run for only part of the term, such as eight-week sessions, show their dates in the
 calendar, list, course details, comparison and registration list. Calendar exports repeat

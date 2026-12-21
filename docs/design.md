@@ -58,9 +58,10 @@ cannot take, and a time limit on each search bound the solver's work.
 schedules as the plan changes. For a catalog term it calls the search, batch and generate
 endpoints. For a term saved from myUNT it filters the saved courses in the browser and
 calls the preview endpoint. Both requests carry the saved courses the student marked
-optional, and the planner shows the ones each plan leaves out. In development Vite serves
-it and forwards `/api` to the service on the port in `API_PORT`, 8080 by default. The
-Docker image builds it into the Spring Boot jar, so one process serves both.
+optional, and the planner shows the ones each plan leaves out, with the reason for any that
+has no eligible section. In development Vite serves it and forwards `/api` to the service
+on the port in `API_PORT`, 8080 by default. The Docker image builds it into the Spring Boot
+jar, so one process serves both.
 
 **Extension capture and preview.** The content script reads the visible class options on
 the public class search page and stores them only when the student selects

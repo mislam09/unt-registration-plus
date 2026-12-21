@@ -317,9 +317,15 @@ export async function preview(
   }
   const result = await request<Results>('/schedules/preview', signal, { groups, preferences, limit: 5 })
   const courseCode = (label: string) => courses[Number(label.slice(1))]?.code ?? label
+  const named = (text: string) => text.replace(/\bC\d+\b/g, courseCode)
   return {
     ...result,
-    reasons: result.reasons.map((r) => r.replace(/\bC\d+\b/g, courseCode)),
+    reasons: result.reasons.map(named),
+    ...(result.unavailable && {
+      unavailable: Object.fromEntries(
+        Object.entries(result.unavailable).map(([label, reason]) => [courseCode(label), named(reason)]),
+      ),
+    }),
     plans: result.plans.map((plan) => ({
       ...plan,
       ...(plan.omitted && { omitted: plan.omitted.map(courseCode) }),

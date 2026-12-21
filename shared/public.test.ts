@@ -38,13 +38,16 @@ it('marks optional groups and maps the courses a plan leaves out back to their c
     course('ZZ 1', [section('001', 'In person', meetings([1, 600, 650, 'Denton']))]),
     course('ZZ 2', [section('002', 'In person', meetings([1, 620, 670, 'Denton']))]),
   ]
-  const respond = (plans: object[]) => async () =>
-    Response.json({ reasons: [], plans, truncated: false })
+  const respond = (plans: object[], unavailable?: object) => async () =>
+    Response.json({ reasons: [], plans, unavailable, truncated: false })
   const fetch = vi.fn<(url: string, init: { body: string }) => Promise<Response>>(
-    respond([
-      { classes: { C0: ['1'] }, omitted: ['C1'] },
-      { classes: { C1: ['2'] }, omitted: ['C0'] },
-    ]),
+    respond(
+      [
+        { classes: { C0: ['1'] }, omitted: ['C1'] },
+        { classes: { C1: ['2'] }, omitted: ['C0'] },
+      ],
+      {},
+    ),
   )
   vi.stubGlobal('fetch', fetch)
   const prefs = initial({ kind: 'public' } as Term).prefs
@@ -56,15 +59,23 @@ it('marks optional groups and maps the courses a plan leaves out back to their c
     [{ 'ZZ 1': ['001'] }, ['ZZ 2']],
     [{ 'ZZ 2': ['002'] }, ['ZZ 1']],
   ])
-  await preview(courses, prefs, new AbortController().signal, ['ZZ 2'])
+  expect(result.unavailable).toEqual({})
+  // Reasons for optional courses without an eligible option are keyed and worded by course code.
+  fetch.mockImplementation(
+    respond([{ classes: { C0: ['1'] }, omitted: ['C1'] }], {
+      C1: 'C1 has no eligible option. Check open seats.',
+    }),
+  )
+  const closed = await preview(courses, prefs, new AbortController().signal, ['ZZ 2'])
   expect(
     JSON.parse(fetch.mock.calls[1][1].body).groups.map((g: { optional: boolean }) => g.optional),
   ).toEqual([false, true])
-  // Plans of requests without optional courses carry no omitted list.
+  expect(closed.unavailable).toEqual({ 'ZZ 2': 'ZZ 2 has no eligible option. Check open seats.' })
+  // Requests without optional courses get no omitted or unavailable lists.
   fetch.mockImplementation(respond([{ classes: { C0: ['1'] } }]))
-  expect((await preview(courses, prefs, new AbortController().signal)).plans[0]).not.toHaveProperty(
-    'omitted',
-  )
+  const plain = await preview(courses, prefs, new AbortController().signal)
+  expect(plain.plans[0]).not.toHaveProperty('omitted')
+  expect(plain).not.toHaveProperty('unavailable')
 })
 it('sends seat state, asynchronous timing and travel groups for verified campuses only', async () => {
   const seats = 'SSR_CLSRCH_F_WK_SSR_DESCR50_1$3" class="ps_box-value">Open Seats '

@@ -426,13 +426,18 @@ button.course-link:hover:not(:disabled) {
   font-size: 12px;
   color: #365249;
 }
-.omitted {
+.omitted-status {
   flex: none;
+}
+.omitted {
   padding: 8px 17px;
   border-bottom: 1px solid var(--line);
   background: #fff5de;
   color: #704614;
   font-size: 13px;
+}
+.omitted p + p {
+  margin-top: 2px;
 }
 .sample-note {
   display: flex;
