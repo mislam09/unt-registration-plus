@@ -1,5 +1,6 @@
 package dev.untplanner;
 
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.http.HttpStatus;
@@ -33,6 +34,10 @@ class SitePages {
         this.resources = resources;
         this.folder = root + "site/";
         this.address = address;
+        if (address.isEmpty() && read("index").isPresent()) {
+            LoggerFactory.getLogger(SitePages.class).info("PLANNER_SITE_URL is not set, so the website's pages "
+                    + "have no canonical links and no preview image for shared links.");
+        }
     }
 
     private static boolean origin(String address) {

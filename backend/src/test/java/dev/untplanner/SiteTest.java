@@ -284,6 +284,16 @@ class SiteTest {
                 .contains("og:title");
     }
 
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void aServerWithPagesSaysAtStartupWhenItHasNoAddress(CapturedOutput output) {
+        new SitePages(new DefaultResourceLoader(), root.toUri().toString(), "https://planner.example");
+        new SitePages(new DefaultResourceLoader(), "classpath:/", "");
+        assertThat(output).doesNotContain("PLANNER_SITE_URL");
+        new SitePages(new DefaultResourceLoader(), root.toUri().toString(), "");
+        assertThat(output).containsOnlyOnce("PLANNER_SITE_URL is not set");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"planner.example", "http://planner.example", "https://planner.example/",
             "https://planner.example/app", "https://user@planner.example", "https://planner.example?x=1", "https://"})
