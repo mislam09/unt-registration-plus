@@ -32,7 +32,7 @@ export function Heading({ id, children }: { id?: string; children: ReactNode }) 
   )
 }
 
-/** Moves the focus to the next view's heading when a view leaves the page with its buttons. */
+/** Moves the focus to the heading of what is left when a component leaves the page with its buttons. */
 export function useFocusNext() {
   useEffect(() => () => document.querySelector('h2')?.focus(), [])
 }

@@ -3,8 +3,21 @@ import { createRoot } from 'react-dom/client'
 import { periodLabel } from '../../shared/grades'
 import { captures, storageKey } from '../../shared/public'
 import type { Capture } from '../../shared/public'
-import { ClassSearch, Heading, Notice, Steps, Title, useConsent } from './first-use'
+import { ClassSearch, Heading, Notice, Steps, Title, useConsent, useFocusNext } from './first-use'
 import { send } from './messages'
+
+function Course(props: { name: string; onOpen: () => void; onRemove: () => void }) {
+  const { name, onOpen, onRemove } = props
+  useFocusNext()
+  return (
+    <div className="course">
+      <button onClick={onOpen}>{name}</button>
+      <button aria-label={'Remove ' + name} onClick={onRemove}>
+        Remove
+      </button>
+    </div>
+  )
+}
 
 function Popup() {
   const agreed = useConsent()
@@ -15,9 +28,9 @@ function Popup() {
       .then(setList)
       .catch(() => setError('Could not read saved listings.'))
   }, [])
-  async function remove(item: Capture) {
+  async function remove(key: string) {
     try {
-      await chrome.storage.local.remove(storageKey(item))
+      await chrome.storage.local.remove(key)
       setList(await captures())
     } catch {
       setError('Could not remove this listing.')
@@ -49,14 +62,12 @@ function Popup() {
           {planner('primary')}
           <Heading>Saved from myUNT</Heading>
           {list?.map((item) => (
-            <div className="course" key={storageKey(item)}>
-              <button onClick={() => open(item)}>
-                {item.course.code} · {periodLabel(item.term)}
-              </button>
-              <button aria-label={'Remove ' + item.course.code} onClick={() => remove(item)}>
-                Remove
-              </button>
-            </div>
+            <Course
+              key={storageKey(item)}
+              name={item.course.code + ' · ' + periodLabel(item.term)}
+              onOpen={() => open(item)}
+              onRemove={() => remove(storageKey(item))}
+            />
           ))}
           <ClassSearch />
         </>
