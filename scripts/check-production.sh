@@ -10,9 +10,9 @@
 # version of the checkout. Name the published package to check that a newer server still works for
 # the students who have it. Its version only has to be one that the server supports.
 #
-# The checks change nothing on the server. A run sends it about 40 API requests one after another, far
-# below the limits for one address (docs/api.md). Screenshots of the pages are left in
-# test-results/production.
+# The checks can run while students use the planner. They change nothing on the server, and a run sends
+# it about 40 API requests one after another, far below the limits for one address (docs/api.md).
+# Screenshots of the pages are left in test-results/production.
 #
 # To rehearse with a local copy behind Caddy, set PRODUCTION_CA to the file with its root
 # certificate and PRODUCTION_HTTP_URL to its plain HTTP address. A copy without TLS can be checked
