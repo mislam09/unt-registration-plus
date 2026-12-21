@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   accepts,
   gradeDetails,
   gradeSummary,
   listingLimit,
   savedListing,
+  send,
   supported,
   validMessage,
 } from './messages'
@@ -34,6 +35,31 @@ it('rejects unexpected commands and invalid identifiers', () => {
   expect(validMessage({ type: 'saved', code: 'CSCE 1030' })).toBe(false)
   expect(validMessage({ type: 'saved', term: '2027 Spring', code: 'listing:x' })).toBe(false)
   expect(validMessage({ type: 'consent' })).toBe(true)
+})
+
+describe('a message the worker does not answer', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const ask = (runtime: object) => {
+    vi.stubGlobal('chrome', { runtime })
+    return send({ type: 'history', code: 'CSCE 1030' })
+  }
+  const sendMessage = async () => {
+    throw new Error('Synthetic failure')
+  }
+  it('asks for a reload once the extension was updated under the page', async () => {
+    const updated = {
+      ok: false,
+      error: 'UNT Registration Plus was updated. Reload this page to keep using it.',
+    }
+    expect(await ask({ id: undefined, sendMessage })).toEqual(updated)
+    expect(await ask({ id: undefined })).toEqual(updated)
+  })
+  it('asks for another attempt while the extension is still there', async () => {
+    expect(await ask({ id: 'extension-id', sendMessage })).toEqual({
+      ok: false,
+      error: 'This did not work. Try again.',
+    })
+  })
 })
 
 describe('saved listings', () => {

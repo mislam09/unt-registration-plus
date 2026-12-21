@@ -405,6 +405,33 @@ test('shows grades after an answer that the extension may not read', async () =>
   expect(answers).toEqual([])
 })
 
+test('asks for a reload after the extension was updated under an open page', async () => {
+  await fixture(detail, 'class-options')
+  const ui = injected(page)
+  await expect.poll(() => ui.count('Save 3 options')).toBe(1)
+  // Chromium brings an unpacked extension back after a reload only in developer mode.
+  const extensions = await context.newPage()
+  await extensions.goto('chrome://extensions')
+  await extensions.evaluate(
+    'chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true })',
+  )
+  await extensions.close()
+  const [worker] = context.serviceWorkers()
+  const restarted = context.waitForEvent('serviceworker')
+  // The worker may stop before it answers this call.
+  await worker.evaluate(() => chrome.runtime.reload()).catch(() => {})
+  await restarted
+  const updated = 'UNT Registration Plus was updated. Reload this page to keep using it.'
+  for (const button of [grades, 'Save 3 options', 'Open planner']) {
+    await ui.click(button)
+    // Grades and the other two buttons each have their own status.
+    await expect.poll(ui.status).toBe(button === grades ? updated : updated + '\n' + updated)
+  }
+  await page.reload()
+  await ui.click('Save 3 options')
+  await expect.poll(ui.status).toBe('Saved on this device.')
+})
+
 test('says so when it can read none of the class options', async () => {
   await fixture(detail, 'class-options', (body) => body.replaceAll('Section ', 'Class '))
   const ui = injected(page)

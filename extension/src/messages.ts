@@ -157,6 +157,13 @@ export async function send(message: Command): Promise<Reply> {
   try {
     return await chrome.runtime.sendMessage(message)
   } catch {
-    return { ok: false, error: 'Planner unavailable. Refresh this page to reconnect.' }
+    // An update leaves the script on an open page without a worker to ask, and without this ID.
+    const connected = !!chrome.runtime?.id
+    return {
+      ok: false,
+      error: connected
+        ? 'This did not work. Try again.'
+        : 'UNT Registration Plus was updated. Reload this page to keep using it.',
+    }
   }
 }
