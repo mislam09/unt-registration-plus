@@ -1785,6 +1785,34 @@ test('meetings for part of the term show their dates side by side in each view',
   await expect(row('MATH 1100')).toContainText('Jan 11 – Mar 5')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
+test('a location too long for one line wraps beside its pin', async ({ page }) => {
+  const whole: [null, null] = [null, null]
+  const rooms = { room: 'NTDP B185 · Discovery Park, GAB 105 · Denton, SAGE 116', campus: 'Denton' }
+  await testCatalog(page, [course('ENGL 1310', '001', [meeting(1, 540, 590, whole, rooms)])])
+  for (const width of [1366, 360]) {
+    await page.setViewportSize({ width, height: 844 })
+    if (width === 360) await page.getByRole('button', { name: 'List', exact: true }).click()
+    await page
+      .getByRole('button', { name: /^ENGL 1310/ })
+      .last()
+      .click()
+    const fact = page.getByRole('dialog').locator('.fact', { hasText: 'Discovery Park' })
+    const place = await fact.evaluate((row) => {
+      const icon = row.querySelector('svg')!.getBoundingClientRect()
+      const lines = document.createRange()
+      lines.selectNodeContents(row.querySelector('span')!)
+      const rects = [...lines.getClientRects()]
+      const level = (icon.top + icon.bottom) / 2 - (rects[0].top + rects[0].bottom) / 2
+      return {
+        lines: new Set(rects.map((r) => r.top)).size,
+        level: Math.abs(level) <= 2,
+        beside: rects.every((r) => r.left >= icon.right),
+      }
+    })
+    expect(place, 'at ' + width).toEqual({ lines: 2, level: true, beside: true })
+    await page.keyboard.press('Escape')
+  }
+})
 test('short meetings show their time like full-term ones and name every detail', async ({ page }) => {
   await partialTerm(page)
   const short = page.getByRole('button', {

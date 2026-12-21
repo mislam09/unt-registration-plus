@@ -441,12 +441,14 @@ export function CourseDrawer({
                   <strong>{times(s, term)}</strong>
                   <div className="fact">
                     <MapPin />
-                    {locations(s)}
-                    {s.meetings.length > 0
-                      ? ' · ' + (knownMode(s) || 'Instruction mode unconfirmed')
-                      : ''}
+                    <span>
+                      {locations(s)}
+                      {s.meetings.length > 0
+                        ? ' · ' + (knownMode(s) || 'Instruction mode unconfirmed')
+                        : ''}
+                    </span>
                   </div>
-                  <div className="fact people">
+                  <div className="fact">
                     <UsersRound />
                     <span className="instructors">
                       {!synthetic && s.instructors.length
