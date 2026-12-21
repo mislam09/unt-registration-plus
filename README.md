@@ -68,7 +68,9 @@ offers a variable 3–4 credits. To add [historical grade distributions](docs/da
 repository and a 2023–25 workbook from the copy that Grades LLC hosts for
 [its public information request](https://foia.grades.llc/schools/unt/requests/2e79c251).
 All three are University of North Texas records released under the Texas Public
-Information Act.
+Information Act. A course's grade history then shows each semester or all semesters
+combined, with codes outside UNT's grading list such as WA grouped under Other, and says how
+many sections it leaves out and why.
 The [extension guide](docs/extension.md) covers saving real course options from myUNT.
 
 The application and PostgreSQL bind to loopback, by default on ports 8080 and 5437. To
@@ -336,9 +338,9 @@ captures skipped.
   planner and import the demo term.
   `PLANNER_TEST_PORT=8080 npm run test:e2e -- e2e/planner.spec.ts` runs the planner tests
   against that production bundle.
-- **Catalog API.** Search filters, course details and batches, grade history, health
-  checks and problem details for invalid input and database outages: `CatalogTest` and
-  `DatabaseTest` in `./mvnw verify`. `HealthControllerTest` checks that health checks ask
+- **Catalog API.** Search filters, course details and batches, grade history and coverage,
+  health checks and problem details for invalid input and database outages: `CatalogTest`
+  and `DatabaseTest` in `./mvnw verify`. `HealthControllerTest` checks that health checks ask
   the database at most once a second. `HttpContractTest` covers request size limits,
   malformed and excess query parameters, 405 responses that do not repeat the method,
   response headers and the absence of client addresses, query strings, bodies and methods
@@ -387,10 +389,12 @@ captures skipped.
 - **Catalog import.** Snapshot validation, transactional replacement, replays, change
   counts, meeting dates and variable credits: `test_catalog.py` and `test_database.py` in
   `python -m pytest`.
-- **Grade import.** Exclusion rules, instructor labels, replays and rule changes:
-  `test_grades.py` and `test_database.py` in `python -m pytest`. Importing the pinned files
+- **Grade import.** Exclusion rules and their order, codes kept as released, coverage per
+  course and semester, instructor labels, replays and rule changes: `test_grades.py` and
+  `test_database.py` in `python -m pytest`. Importing the pinned files
   with `python -m planner_etl grades --release all` gives the per-term counts in [data.md](docs/data.md).
-- **Planner.** Search, course details with grade history, pins and exclusions, optional
+- **Planner.** Search, course details with grade history by semester or across semesters,
+  other codes and the sections each view leaves out, pins and exclusions, optional
   courses, ranked comparisons, calendar and list views, part-of-term dates, variable
   credits, registration lists, calendar exports, persistence across reloads and tabs,
   recovery from failed requests, searches stopped by their limits or by a busy server, and
@@ -399,8 +403,8 @@ captures skipped.
   API's content security policy without violations: `e2e/policy.spec.ts`.
 - **Extension.** Capturing visible options from sanitized copies of public myUNT pages,
   expanded course details, section requirements, multi-line fields, seat states, skipped
-  rows, storage validation, opening the planner
-  in the right term, schedules for saved listings through the anonymous preview endpoint
+  rows, storage validation, the grade summary with other codes and left-out sections,
+  opening the planner in the right term, schedules for saved listings through the anonymous preview endpoint
   (including sections in different halves of a term at the same time and optional
   courses), the catalog requests for the demo term when nothing is saved and staying off
   unsupported pages: `e2e/extension.spec.ts` in `npm run test:e2e` after `npm run build`. Unit tests in
@@ -451,7 +455,10 @@ captures skipped.
 - **Saved listing details.** Expand Course Information before saving to include credits
   and the description. Section requirements come only from the public tabs you open.
   A broad myUNT search can stop at 50 results.
-- **Grade history.** Coverage varies across twelve terms in 2017–18 and 2023–25.
+- **Grade history.** Coverage varies across twelve terms in 2017–18 and 2023–25, and
+  [data.md](docs/data.md#validation-and-coverage) counts the sections left out of each.
+  Their enrollment is withheld for sections under five, sections that list no grades and
+  every section left out of a semester that has a section under five.
   A renumbered course shows no history from its earlier code.
 - **Live myUNT pages.** The default tests use sanitized copies of public pages.
   `LIVE_MYUNT=1 npm run test:e2e -- e2e/extension.spec.ts -g signed-out` checks one course

@@ -16,9 +16,11 @@ covers only that origin.
 2. Select **Grade history** in the **UNT Course Planner (independent extension)** bar beside
    a course for a dated summary. It expands the newest period's grade shares and sample size
    for one source and grading convention, links that source, and says when its series
-   starts. The planner's Grade history tab lists every semester and source. On the class
-   options it also shows whether that course and term are saved on this device. Open the
-   native title link to see the class options. Expand **Course Information** to include
+   starts. Codes outside UNT's grading list, such as WA, share an Other entry that one line
+   explains, and the summary says how many of that period's sections with grades are not
+   shown and why. The planner's Grade history tab lists every semester and source. On the
+   class options it also shows whether that course and term are saved on this device. Open
+   the native title link to see the class options. Expand **Course Information** to include
    credits and the course description. A section link opens **Class Information**. Visit
    **Class Details** for its instruction mode and **Enrollment Information** for its
    requirements, then close the dialog. Select **Save options** to copy the visible options

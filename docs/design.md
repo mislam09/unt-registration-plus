@@ -41,9 +41,11 @@ the previous snapshot. The README's [course data](../README.md#course-data) sect
 the rules.
 
 **Grade import.** `python -m planner_etl grades --release all` verifies two CSV files and a
-workbook against their SHA-256 digests and stores per-section counts with their source.
-The API and both interfaces group results by source, grading convention and semester.
-[data.md](data.md) describes the exclusions and instructor labels.
+workbook against their SHA-256 digests and stores per-section counts with their source,
+and for each course and semester the number of sections shown and left out for each
+reason. The API and both interfaces group results by source, grading convention and
+semester, and say what each view leaves out. [data.md](data.md) describes the exclusions
+and instructor labels.
 
 **API.** The service only reads the database. Course searches and offering loads run in
 read-only transactions. Invalid parameters return `application/problem+json`, and an
@@ -229,7 +231,11 @@ placements and removals, because an overestimated bound would prune the best pla
   obtained, and the later ones from the copy that Grades LLC hosts for
   [its request](https://foia.grades.llc/schools/unt/requests/2e79c251). The planner credits
   each as University of North Texas, via the project or company that obtained the copy.
-  Spring 2019 is excluded pending verification. Instructor names are labels from
+  Spring 2019 is excluded pending verification. Codes are kept as released. Those outside
+  UNT's grading list share an Other bar that names each with its meaning where UNT's
+  catalog gives one. The grade history shows one semester or all semesters of a source
+  and says how many sections with grades it leaves out and why, with their enrollment except
+  where it could reveal the size of a section under five. Instructor names are labels from
   the source, not identities, and a renumbered course shows no history from its old code.
   Past grades do not predict a future section.
 - **Instructors.** In terms that are not synthetic, a section instructor whose name equals
