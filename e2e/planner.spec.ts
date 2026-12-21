@@ -3,6 +3,7 @@ import type { Locator, Page, Route } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { readFile } from 'node:fs/promises'
 import packageJson from '../package.json' with { type: 'json' }
+import { spaceText } from './spacing'
 
 // The planner's path on the public website.
 const planner = '/demo'
@@ -1925,19 +1926,6 @@ function titleDates(title: string) {
     .join('–')
   return [words, numbers]
 }
-/** The text spacing that WCAG 1.4.12 asks content to tolerate. */
-const textSpacing =
-  '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; }'
-/**
- * Applies the text spacing as a same-origin stylesheet. The packaged app's Content Security
- * Policy blocks inline styles, so an injected <style> works only against the dev server.
- */
-async function spaceText(page: Page) {
-  await page.route('**/text-spacing.test.css', (route) =>
-    route.fulfill({ contentType: 'text/css', body: textSpacing }),
-  )
-  await page.addStyleTag({ url: '/text-spacing.test.css' })
-}
 /**
  * Sessions at one time in different parts of the term: two halves at 110 and 50 minutes, one on
  * a waitlist, and three thirds at 50 minutes with long course codes, one closed.
@@ -2523,7 +2511,7 @@ test('a first-half session still conflicts with a weekly class and explains aver
   await expect(dialog.getByText(note)).toBeVisible()
   await dialog.getByRole('button', { name: 'Cancel' }).click()
 
-  // Demo PSYC 1630 801 meets Monday and Wednesday 1:00–3:40 PM from January 11 to March 5.
+  // Demo PSYC 1630 801 meets Monday and Wednesday 1:00–3:40 PM from July 7 to August 29.
   await pin('PSYC 1630', 'General Psychology', '801')
   await expect(
     page.getByRole('button', {

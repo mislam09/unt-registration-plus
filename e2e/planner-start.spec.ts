@@ -3,6 +3,7 @@ import type { BrowserContext, Page, Worker } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { resolve } from 'node:path'
 import { notice } from '../shared/consent'
+import { spaceText } from './spacing'
 import type { Capture } from '../shared/public'
 
 /** How the planner opens: in the extension from `dist/extension`, and as the website's demo. */
@@ -643,16 +644,14 @@ test.describe('on the website', () => {
       })
     const widths = [320, 480, 620, 621, 640, 700, 900, 901, 1024, 1180, 1181, 1366]
     const right = { whole: true, apart: true, beside: true, room: true }
-    for (const spacing of [
-      '',
-      '* { letter-spacing: 0.12em !important; word-spacing: 0.16em !important }',
-    ])
+    for (const spacing of ['', ' with wider text spacing']) {
+      if (spacing) await spaceText(page)
       for (const width of widths) {
-        if (spacing) await page.addStyleTag({ content: spacing })
         await page.setViewportSize({ width, height: 800 })
-        await expect.poll(layout, width + ' ' + spacing).toEqual(right)
-        expect(await fits(page), width + ' ' + spacing).toBe(true)
+        await expect.poll(layout, width + spacing).toEqual(right)
+        expect(await fits(page), width + spacing).toBe(true)
       }
+    }
   })
 
   test('keeps the banner while the demo cannot load and says so', async ({ page }) => {
