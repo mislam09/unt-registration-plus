@@ -1230,6 +1230,14 @@ dialog.drawer {
   border-radius: 6px;
   padding: 10px 14px;
 }
+.links {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  margin: 0 0 18px;
+  padding: 0;
+  list-style: none;
+}
 .section-actions {
   margin-top: 4px;
 }

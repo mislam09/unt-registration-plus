@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test'
 import type { Locator, Page, Route } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { readFile } from 'node:fs/promises'
+import packageJson from '../package.json' with { type: 'json' }
 
 // The planner's path on the public website.
 const planner = '/demo'
@@ -495,20 +496,53 @@ test('a section with unconfirmed times says why it cannot be pinned', async ({ p
   await expect(dialog.getByRole('button', { name: 'Pin section 001' })).toHaveAccessibleDescription('')
   await audit(page)
 })
-test('the about dialog presents an independent tool', async ({ page }) => {
-  await page.getByRole('button', { name: 'Independent student tool · About' }).click()
-  const dialog = page.getByRole('dialog', { name: 'About this independent student tool' })
-  await expect(
-    dialog.getByRole('heading', { name: 'About this independent student tool' }),
-  ).toBeVisible()
-  await expect(dialog).toContainText('unaffiliated with the University of North Texas')
+test('the about dialog says what the planner does and links to its public pages', async ({ page }) => {
+  await page.locator('footer').getByRole('button', { name: /About/ }).click()
+  const dialog = page.getByRole('dialog', { name: 'About UNT Registration Plus' })
+  await expect(dialog.getByRole('heading', { name: 'About UNT Registration Plus' })).toBeVisible()
+  await expect(dialog.locator('.dialog-body > p')).toHaveText([
+    'UNT Registration Plus shows past grades for myUNT classes, saves the options you choose and builds schedules that fit together.',
+    'Version ' + packageJson.version,
+    'The open term is a sample with fictional classes.',
+  ])
+  const links = dialog.getByRole('listitem').getByRole('link')
+  await expect(links).toHaveText([
+    'Privacy policy',
+    'Data sources and licenses',
+    'Source code',
+    'Report a problem',
+    'mohammadislam5@my.unt.edu',
+  ])
+  expect(await links.evaluateAll((all) => all.map((link) => link.getAttribute('href')))).toEqual([
+    '/privacy',
+    '/legal',
+    'https://github.com/mislam09/unt-registration-plus',
+    'https://github.com/mislam09/unt-registration-plus/issues',
+    'mailto:mohammadislam5@my.unt.edu',
+  ])
   await audit(page)
   await page.keyboard.press('Escape')
-  // The app's name opens the same dialog and is named after it.
-  await page
-    .getByRole('button', { name: 'UNT Registration Plus · About this independent student tool' })
-    .click()
+  // The app's name opens the same dialog.
+  await page.locator('.app-header .brand').click()
   await expect(dialog).toBeVisible()
+})
+test('the about and registration dialogs say when real class details were last updated', async ({
+  page,
+}) => {
+  await testCatalog(page, [course('HIST 2610', '001', [meeting(1, 540, 590, [null, null])])])
+  await page.locator('.app-header .brand').click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Spring 2027 · Class details last updated December 19, 2026')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Registration list' }).click()
+  await expect(dialog.locator('.dialog-body > p').first()).toHaveText(
+    'Register in myUNT with these class numbers. Class details last updated December 19, 2026.',
+  )
+  await expect(dialog).toContainText(
+    'The calendar file repeats each class every week between its dates, in Central Time.',
+  )
+  await expect(dialog.getByRole('link', { name: 'Open myUNT' })).toBeVisible()
+  await audit(page)
 })
 test('the app name stays whole beside the header controls', async ({ page }) => {
   await expect(page).toHaveTitle('UNT Registration Plus')
