@@ -2,9 +2,13 @@ import { test, expect } from '@playwright/test'
 import type { Locator, Page, Route } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { readFile } from 'node:fs/promises'
+import packageJson from '../package.json' with { type: 'json' }
+
+// The planner's path on the public website.
+const planner = '/demo'
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/')
+  await page.goto(planner)
   await expect(page.getByRole('heading', { name: 'Weekly schedule' })).toBeVisible()
 })
 async function audit(page: Page) {
@@ -13,9 +17,6 @@ async function audit(page: Page) {
     .analyze()
   expect(results.violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([])
 }
-// Every grade view ends its section counts with this note.
-const underFive =
-  "Sections under five students are not shown or counted. UNT's releases omit them (in 2017–18, those under four)."
 // A course row is named by its visible text: code, title, then credits and open sections.
 const courseRow = (page: Page, code: string, title: string) =>
   page.getByRole('button', { name: new RegExp('^' + code + ' ' + title + ' ') })
@@ -30,7 +31,7 @@ test('search, inspect, pin, save, compare and persist a new plan', async ({ page
   await expect(dialog.getByText(/Linked with Lab/).first()).toBeVisible()
   await dialog.getByRole('button', { name: 'Pin section 001' }).click()
   await dialog.getByText('Grade history').click()
-  await expect(dialog.getByText(/recorded outcomes|No verified historical/)).toBeVisible()
+  await expect(dialog.getByText(/\d students at UNT · |No grade history for CSCE 1030/)).toBeVisible()
   await page.keyboard.press('Escape')
   await search.fill('MATH 1710')
   await page.getByRole('button', { name: 'Save MATH 1710' }).click()
@@ -46,7 +47,8 @@ test('search, inspect, pin, save, compare and persist a new plan', async ({ page
   await expect(page.locator('.arrows')).toContainText('Option 2')
   await page.getByRole('button', { name: 'Registration list' }).click()
   await expect(dialog.getByText('#11001')).toBeVisible()
-  await expect(dialog.getByText(/fictional/)).toBeVisible()
+  const sample = 'This sample schedule uses fictional classes and class numbers.'
+  await expect(dialog.getByText(sample)).toBeVisible()
   // Demo class numbers cannot be used in myUNT, so the dialog does not send students there.
   await expect(dialog.getByRole('link', { name: 'Open myUNT' })).toHaveCount(0)
   const download = page.waitForEvent('download')
@@ -54,9 +56,10 @@ test('search, inspect, pin, save, compare and persist a new plan', async ({ page
   expect((await download).suggestedFilename()).toBe('schedule.ics')
   const list = page.waitForEvent('download')
   await dialog.getByRole('button', { name: 'Course list' }).click()
+  const [term] = await (await page.request.get('/api/v1/terms')).json()
   expect((await readFile((await (await list).path())!, 'utf8')).split('\n').slice(0, 2)).toEqual([
-    'Spring 2027 · Synthetic catalog',
-    'Demo catalog. These class numbers are fictional. Do not use them for registration.',
+    term.label + ' · ' + term.source,
+    sample,
   ])
 })
 test('filters, empty results and recoverable failures', async ({ page }) => {
@@ -387,7 +390,9 @@ test('basic WCAG checks, keyboard focus and course drawer', async ({ page }) => 
   await expect(excluded.locator('.match')).toHaveText('Excluded')
   await audit(page)
   await page.getByRole('dialog').getByRole('button', { name: 'Grade history' }).click()
-  await expect(page.getByRole('dialog').getByText(/recorded outcomes|No verified/)).toBeVisible()
+  await expect(
+    page.getByRole('dialog').getByText(/\d students at UNT · |No grade history/),
+  ).toBeVisible()
   await audit(page)
   await page.keyboard.press('Escape')
   await expect(button).toBeFocused()
@@ -493,20 +498,53 @@ test('a section with unconfirmed times says why it cannot be pinned', async ({ p
   await expect(dialog.getByRole('button', { name: 'Pin section 001' })).toHaveAccessibleDescription('')
   await audit(page)
 })
-test('the about dialog presents an independent tool', async ({ page }) => {
-  await page.getByRole('button', { name: 'Independent student tool · About' }).click()
-  const dialog = page.getByRole('dialog', { name: 'About this independent student tool' })
-  await expect(
-    dialog.getByRole('heading', { name: 'About this independent student tool' }),
-  ).toBeVisible()
-  await expect(dialog).toContainText('unaffiliated with the University of North Texas')
+test('the about dialog says what the planner does and links to its public pages', async ({ page }) => {
+  await page.locator('footer').getByRole('button', { name: /About/ }).click()
+  const dialog = page.getByRole('dialog', { name: 'About UNT Registration Plus' })
+  await expect(dialog.getByRole('heading', { name: 'About UNT Registration Plus' })).toBeVisible()
+  await expect(dialog.locator('.dialog-body > p')).toHaveText([
+    'UNT Registration Plus shows past grades for myUNT classes, saves the options you choose and builds schedules that fit together.',
+    'Version ' + packageJson.version,
+    'The open term is a sample with fictional classes.',
+  ])
+  const links = dialog.getByRole('listitem').getByRole('link')
+  await expect(links).toHaveText([
+    'Privacy policy',
+    'Data sources and licenses',
+    'Source code',
+    'Report a problem',
+    'mohammadislam5@my.unt.edu',
+  ])
+  expect(await links.evaluateAll((all) => all.map((link) => link.getAttribute('href')))).toEqual([
+    '/privacy',
+    '/legal',
+    'https://github.com/mislam09/unt-registration-plus',
+    'https://github.com/mislam09/unt-registration-plus/issues',
+    'mailto:mohammadislam5@my.unt.edu',
+  ])
   await audit(page)
   await page.keyboard.press('Escape')
-  // The app's name opens the same dialog and is named after it.
-  await page
-    .getByRole('button', { name: 'UNT Registration Plus · About this independent student tool' })
-    .click()
+  // The app's name opens the same dialog.
+  await page.locator('.app-header .brand').click()
   await expect(dialog).toBeVisible()
+})
+test('the about and registration dialogs say when real class details were last updated', async ({
+  page,
+}) => {
+  await testCatalog(page, [course('HIST 2610', '001', [meeting(1, 540, 590, [null, null])])])
+  await page.locator('.app-header .brand').click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Spring 2027 · Class details last updated December 19, 2026')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Registration list' }).click()
+  await expect(dialog.locator('.dialog-body > p').first()).toHaveText(
+    'Register in myUNT with these class numbers. Class details last updated December 19, 2026.',
+  )
+  await expect(dialog).toContainText(
+    'The calendar file repeats each class every week between its dates, in Central Time.',
+  )
+  await expect(dialog.getByRole('link', { name: 'Open myUNT' })).toBeVisible()
+  await audit(page)
 })
 test('the app name stays whole beside the header controls', async ({ page }) => {
   await expect(page).toHaveTitle('UNT Registration Plus')
@@ -594,6 +632,73 @@ test('narrow screens support both panels without document overflow', async ({ pa
   ).toBe(true)
   await audit(page)
 })
+for (const width of [360, 768, 1024, 1440])
+  test(`every dialog fits a window ${width} pixels wide`, async ({ page }) => {
+    // Synthetic grades that fill the view, with codes outside the grading list and left-out sections.
+    const series = {
+      source: 'Test fixture grades',
+      url: 'https://example.com/grades',
+      convention: 'letter',
+    }
+    const counts = { A: 1200, B: 400, C: 200, D: 50, F: 100, I: 1, P: 1, W: 40, WA: 5, WB: 3 }
+    await page.route('**/api/v1/grades?*', (route) =>
+      route.fulfill({
+        json: {
+          records: ['2024 Fall', '2025 Fall'].map((period) => ({
+            ...series,
+            period,
+            instructor: 'Instructor With a Longer Name; Another Instructor With a Longer Name',
+            counts,
+            sample: 2000,
+          })),
+          coverage: ['2024 Fall', '2025 Fall'].map((period) => ({
+            ...series,
+            period,
+            shown: 40,
+            excluded: [
+              { reason: 'duplicate_grade', sections: 1, students: 6 },
+              { reason: 'ambiguous_instructor', sections: 2, students: 1088 },
+            ],
+          })),
+        },
+      }),
+    )
+    await page.setViewportSize({ width, height: 800 })
+    const dialog = page.getByRole('dialog')
+    const fits = async (name: string) => {
+      const [box, overflow] = await dialog.evaluate((e) => {
+        const { left, right, top, bottom } = e.getBoundingClientRect()
+        const scrolling = [
+          document.documentElement,
+          ...e.querySelectorAll('.dialog-body, .table-scroll'),
+        ]
+        return [
+          { left, right, top, bottom },
+          scrolling.some((part) => part.scrollWidth > part.clientWidth),
+        ] as const
+      })
+      expect(overflow, name + ' scrolls sideways').toBe(false)
+      expect(
+        Math.min(box.left, box.top, width - box.right, 800 - box.bottom),
+        name,
+      ).toBeGreaterThanOrEqual(0)
+      await audit(page)
+    }
+    for (const name of [/^UNT Registration Plus/, 'Registration list', /^Compare/, 'Preferences']) {
+      await page.getByRole('button', { name }).click()
+      await fits(String(name))
+      await page.keyboard.press('Escape')
+      await expect(dialog).toHaveCount(0)
+    }
+    await page.getByRole('button', { name: 'List', exact: true }).click()
+    await page.locator('.agenda-row').first().click()
+    await fits('Sections')
+    await dialog.getByRole('button', { name: 'Grade history', exact: true }).click()
+    await dialog.getByLabel('Semester').selectOption('All semesters')
+    await dialog.getByText('left out').click()
+    await expect(dialog.getByRole('heading', { name: '4,000 students at UNT · ' })).toBeVisible()
+    await fits('Grade history')
+  })
 test('keeps the current schedule visible while new options load', async ({ page }) => {
   await expect(page.locator('.event')).toHaveCount(11)
   let release = () => {}
@@ -664,7 +769,7 @@ test('flags closed sections wherever a schedule lists them', async ({ page }) =>
 })
 test('planner tabs for the same term stay in step', async ({ page, context }) => {
   const other = await context.newPage()
-  await other.goto('/')
+  await other.goto(planner)
   await expect(other.getByRole('button', { name: 'Saved 4' })).toBeVisible()
   await page.getByRole('button', { name: 'Save BIOL 1710' }).click()
   await expect(page.getByRole('button', { name: 'Saved 5' })).toBeVisible()
@@ -829,7 +934,7 @@ test('an update in another tab invalidates open registration and comparison dial
 }) => {
   await expect(page.locator('.event')).toHaveCount(11)
   const other = await context.newPage()
-  await other.goto('/')
+  await other.goto(planner)
   await expect(other.locator('.event')).toHaveCount(11)
   const dialog = page.getByRole('dialog')
   const register = page.getByRole('button', { name: 'Registration list' })
@@ -1060,32 +1165,28 @@ test('grade history shows the distribution for the chosen instructor', async ({ 
   await courseRow(page, 'CSCE 1030', 'Computer Science I').click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Grade history' }).click()
-  await expect(dialog.getByRole('heading', { name: '100 recorded outcomes' })).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: '100 students at UNT · Fall 2018' })).toBeVisible()
   const bar = (grade: string) =>
     dialog.locator('.bar').filter({ has: page.locator('b', { hasText: grade }) })
   await expect(bar('A')).toContainText('40.0%')
   await expect(bar('W')).toContainText('10.0%')
-  await expect(dialog.getByRole('link', { name: 'Test fixture grades' })).toHaveAttribute(
-    'href',
-    'https://example.com/grades',
-  )
-  await dialog.getByLabel('Historical instructor').selectOption('Instructor A')
-  await expect(dialog.getByRole('heading', { name: '50 recorded outcomes' })).toBeVisible()
+  // One credit, whichever release the grades are from. The page it opens names each release.
+  await expect(dialog.getByRole('link')).toHaveText(['Source: UNT public records'])
+  await expect(dialog.getByRole('link')).toHaveAttribute('href', '/legal#grade-data')
+  await dialog.getByLabel('Instructor').selectOption('Instructor A')
+  await expect(dialog.getByRole('heading', { name: '50 students at UNT · Fall 2018' })).toBeVisible()
   await expect(bar('A')).toContainText('60.0%')
   await expect(bar('F')).toContainText('4.0%')
   await expect(bar('W')).toHaveCount(0)
-  await dialog.getByLabel('Grade source').selectOption({ label: 'Test fixture grades · Pass/fail' })
-  await expect(dialog.getByRole('heading', { name: '15 recorded outcomes' })).toBeVisible()
+  await dialog.getByLabel('Years').selectOption({ label: 'Fall 2018 · Test fixture grades · Pass/fail' })
+  await expect(dialog.getByRole('heading', { name: '15 students at UNT · Fall 2018' })).toBeVisible()
   await expect(bar('P')).toContainText('100.0%')
-  await dialog.getByLabel('Grade source').selectOption({ label: 'Other release · letter' })
-  await expect(dialog.getByLabel('Historical instructor')).toHaveValue('')
-  await expect(dialog.getByRole('heading', { name: '6 recorded outcomes' })).toBeVisible()
-  await expect(dialog.getByRole('link', { name: 'Other release' })).toHaveAttribute(
-    'href',
-    'https://example.org/',
-  )
+  await dialog.getByLabel('Years').selectOption({ label: 'Fall 2018 · Other release · letter' })
+  await expect(dialog.getByLabel('Instructor')).toHaveValue('')
+  await expect(dialog.getByRole('heading', { name: '6 students at UNT · Fall 2018' })).toBeVisible()
+  await expect(dialog.getByRole('link')).toHaveText(['Source: UNT public records'])
 })
-test('grade history combines every semester of the chosen source', async ({ page }) => {
+test('grade history combines every semester of the chosen years', async ({ page }) => {
   const record = (period: string, instructor: string, counts: Record<string, number>) => ({
     period,
     instructor,
@@ -1112,7 +1213,7 @@ test('grade history combines every semester of the chosen source', async ({ page
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Grade history' }).click()
   const semester = dialog.getByLabel('Semester')
-  const instructor = dialog.getByLabel('Historical instructor')
+  const instructor = dialog.getByLabel('Instructor')
   const bar = (grade: string) =>
     dialog.locator('.bar').filter({ has: page.locator('b', { hasText: grade }) })
   await expect(semester.locator('option')).toHaveText([
@@ -1123,26 +1224,30 @@ test('grade history combines every semester of the chosen source', async ({ page
   ])
   await instructor.selectOption('Instructor A')
   await semester.selectOption('All semesters')
-  await expect(
-    dialog.getByText('Historical outcomes for Fall 2017 to Fall 2018 combined.'),
-  ).toBeVisible()
   await expect(instructor).toHaveValue('Instructor A')
-  await expect(dialog.getByRole('heading', { name: '80 recorded outcomes' })).toBeVisible()
+  await expect(
+    dialog.getByRole('heading', { name: '80 students at UNT · Fall 2017 to Fall 2018' }),
+  ).toBeVisible()
   await expect(bar('A')).toContainText('62.5%')
   await instructor.selectOption('')
-  await expect(dialog.getByRole('heading', { name: '100 recorded outcomes' })).toBeVisible()
+  await expect(
+    dialog.getByRole('heading', { name: '100 students at UNT · Fall 2017 to Fall 2018' }),
+  ).toBeVisible()
   await expect(instructor.locator('option')).toHaveText([
-    'All listed instructors',
+    'All instructors',
     'Instructor A',
     'Instructor B',
   ])
-  await dialog.getByLabel('Grade source').selectOption({ label: 'Other release · letter' })
-  await expect(dialog.getByText('Historical outcomes for Fall 2017.')).toBeVisible()
-  await expect(dialog.getByRole('heading', { name: '5 recorded outcomes' })).toBeVisible()
+  await expect(dialog.getByLabel('Years').locator('option')).toHaveText([
+    'Fall 2017 to Fall 2018',
+    'Fall 2017',
+  ])
+  await dialog.getByLabel('Years').selectOption({ label: 'Fall 2017' })
+  await expect(dialog.getByRole('heading', { name: '5 students at UNT · Fall 2017' })).toBeVisible()
   await instructor.selectOption('Instructor C')
   await semester.selectOption('2018 Spring')
   await expect(instructor).toHaveValue('')
-  await expect(dialog.getByRole('heading', { name: '20 recorded outcomes' })).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: '20 students at UNT · Spring 2018' })).toBeVisible()
   await audit(page)
 })
 
@@ -1172,7 +1277,7 @@ test('grade history groups codes outside the grading list and says what UNT defi
   await courseRow(page, 'CSCE 1030', 'Computer Science I').click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Grade history' }).click()
-  await expect(dialog.getByRole('heading', { name: '100 recorded outcomes' })).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: '100 students at UNT · Fall 2025' })).toBeVisible()
   const labels = dialog.locator('.bar b')
   await expect(labels).toHaveText(['A', 'B', 'C', 'D', 'F', 'W', 'Other'])
   const other = dialog.getByRole('group', { name: 'Other codes' })
@@ -1189,7 +1294,9 @@ test('grade history groups codes outside the grading list and says what UNT defi
   const track = (await other.locator(':scope > div').boundingBox())!
   expect(label.x + label.width).toBeLessThanOrEqual(track.x)
 })
-test('grade history says which sections each view leaves out and why', async ({ page }) => {
+test('grade history says how many sections each view includes and why others are left out', async ({
+  page,
+}) => {
   // Synthetic grades and coverage. Summer 2025 lost its only section, and Fall 2024 was
   // imported before coverage was recorded.
   const series = {
@@ -1245,74 +1352,70 @@ test('grade history says which sections each view leaves out and why', async ({ 
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Grade history' }).click()
   const semester = dialog.getByLabel('Semester')
-  const sections = (name: string) => dialog.getByRole('region', { name: 'Course sections ' + name })
+  const sections = dialog.locator('.coverage')
+  const summary = sections.locator('summary')
   await expect(semester).toHaveValue('2025 Fall')
-  await expect(dialog.getByRole('heading', { name: '300 recorded outcomes' })).toBeVisible()
-  const fall = sections('in Fall 2025')
-  await expect(fall.locator('p, li')).toHaveText([
+  await expect(dialog.getByRole('heading', { name: '300 students at UNT · Fall 2025' })).toBeVisible()
+  await expect(summary).toHaveText('Grades from 12 sections of this course · 3 left out')
+  await expect(sections.locator('p, li')).toHaveText([
     '3 of 15 sections not shown:',
     '1 section (6 students): a grade listed twice',
     '2 sections (1,088 students): grade totals that do not match enrollment',
     '3 more sections list no grades.',
-    underFive,
   ])
+  // The reasons wait behind the count, which the keyboard opens.
+  await expect(sections.locator('li').first()).toBeHidden()
+  await summary.focus()
+  await page.keyboard.press('Enter')
+  await expect(sections.locator('li').first()).toBeVisible()
   await audit(page)
-  // The counts describe the course's sections, whichever instructor is chosen.
-  await dialog.getByLabel('Historical instructor').selectOption('Mina Chen')
-  await expect(dialog.getByRole('heading', { name: '100 recorded outcomes' })).toBeVisible()
-  await expect(fall.locator('p').first()).toHaveText('3 of 15 sections not shown:')
-  await dialog.getByLabel('Historical instructor').selectOption('')
+  // The count is of the whole course's sections, so one instructor's grades hide it.
+  await dialog.getByLabel('Instructor').selectOption('Mina Chen')
+  await expect(dialog.getByRole('heading', { name: '100 students at UNT · Fall 2025' })).toBeVisible()
+  await expect(sections).toHaveCount(0)
+  await dialog.getByLabel('Instructor').selectOption('')
 
   await semester.selectOption('2025 Spring')
-  await expect(sections('in Spring 2025').locator('p')).toHaveText([
-    'All 4 sections with grades are shown.',
-    underFive,
-  ])
+  await expect(sections).toHaveText('Grades from 4 sections of this course')
+  await expect(summary).toHaveCount(0)
+  // With nothing to chart, the reason shows at once.
   await semester.selectOption('2025 Summer')
-  await expect(dialog.getByRole('heading', { name: 'No recorded outcomes shown' })).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: 'No grades shown for Summer 2025' })).toBeVisible()
   await expect(dialog.locator('.bar')).toHaveCount(0)
-  await expect(sections('in Summer 2025').locator('p')).toHaveText([
-    '1 of 1 section (25 students) not shown: no instructor named.',
-    underFive,
-  ])
+  await expect(sections).toHaveText('1 of 1 section (25 students) not shown: no instructor named.')
+  // Fall 2024 has no recorded counts, so nothing is said about its sections.
   await semester.selectOption('2024 Fall')
-  await expect(sections('in Fall 2024').locator('p')).toHaveText([
-    'No count of left-out sections was recorded for Fall 2024.',
-    underFive,
-  ])
+  await expect(dialog.getByRole('heading', { name: '40 students at UNT · Fall 2024' })).toBeVisible()
+  await expect(sections).toHaveCount(0)
   await semester.selectOption('2023 Fall')
-  await expect(dialog.getByRole('heading', { name: 'No recorded outcomes shown' })).toBeVisible()
-  await expect(sections('in Fall 2023').locator('p')).toHaveText([
+  await expect(dialog.getByRole('heading', { name: 'No grades shown for Fall 2023' })).toBeVisible()
+  await expect(sections).toHaveText(
     '1 of 4 sections (310 students) not shown: grade totals that do not match enrollment.',
-    underFive,
-  ])
+  )
 
   await semester.selectOption('All semesters')
+  // The heading names the semesters behind the chart. Fall 2023 has no grades shown.
   await expect(
-    dialog.getByText('Historical outcomes for Fall 2023 to Fall 2025 combined.'),
+    dialog.getByRole('heading', { name: '440 students at UNT · Fall 2024 to Fall 2025' }),
   ).toBeVisible()
-  await expect(dialog.getByRole('heading', { name: '440 recorded outcomes' })).toBeVisible()
-  await expect(dialog.getByLabel('Historical instructor').locator('option')).toHaveText([
-    'All listed instructors',
+  await expect(dialog.getByLabel('Instructor').locator('option')).toHaveText([
+    'All instructors',
     'Avery Reed',
     'Mina Chen',
     'Kai Nguyen',
   ])
-  const all = sections('from Fall 2023 to Fall 2025')
-  await expect(all.locator('p, li')).toHaveText([
-    '5 of 24 sections not shown:',
-    '1 section (25 students): no instructor named',
-    '1 section (6 students): a grade listed twice',
-    '3 sections (1,398 students): grade totals that do not match enrollment',
-    '3 more sections list no grades.',
-    'No count of left-out sections was recorded for Fall 2024, so the counts above do not cover it.',
-    underFive,
-  ])
-  await dialog.getByLabel('Historical instructor').selectOption('Avery Reed')
-  await expect(dialog.getByRole('heading', { name: '300 recorded outcomes' })).toBeVisible()
+  // A count over every semester would leave out Fall 2024, so none is given.
+  await expect(sections).toHaveCount(0)
+  await dialog.getByLabel('Instructor').selectOption('Avery Reed')
+  await expect(
+    dialog.getByRole('heading', { name: '300 students at UNT · Spring 2025 to Fall 2025' }),
+  ).toBeVisible()
   await audit(page)
+  await semester.selectOption('2025 Fall')
+  await dialog.getByLabel('Instructor').selectOption('')
+  await sections.locator('summary').click()
   await page.setViewportSize({ width: 390, height: 844 })
-  const box = (await all.boundingBox())!
+  const box = (await sections.boundingBox())!
   expect(box.x + box.width).toBeLessThanOrEqual(390)
   expect(await dialog.locator('.dialog-body').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
 })
@@ -1360,28 +1463,33 @@ test('grade history counts the sections of the chosen source only', async ({ pag
   await courseRow(page, 'CSCE 1030', 'Computer Science I').click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Grade history' }).click()
-  const source = dialog.getByLabel('Grade source')
-  const note = (name: string) =>
-    dialog
-      .getByRole('region', { name: 'Course sections ' + name })
-      .locator('p')
-      .first()
-  await expect(dialog.getByRole('heading', { name: '30 recorded outcomes' })).toBeVisible()
-  await expect(note('in Fall 2025')).toHaveText(
+  const source = dialog.getByLabel('Years')
+  const sections = dialog.locator('.coverage')
+  await expect(dialog.getByRole('heading', { name: '30 students at UNT · Fall 2025' })).toBeVisible()
+  await expect(sections.locator('summary')).toHaveText(
+    'Grades from 1 section of this course · 1 left out',
+  )
+  await expect(sections.locator('p')).toHaveText(
     '1 of 2 sections (40 students) not shown: grade totals that do not match enrollment.',
   )
-  await source.selectOption({ label: 'Other release · letter' })
-  await expect(dialog.getByRole('heading', { name: '10 recorded outcomes' })).toBeVisible()
-  await expect(note('in Fall 2025')).toHaveText('All 2 sections with grades are shown.')
+  await source.selectOption({ label: 'Fall 2025 · Other release · letter' })
+  await expect(dialog.getByRole('heading', { name: '10 students at UNT · Fall 2025' })).toBeVisible()
+  await expect(sections).toHaveText('Grades from 2 sections of this course')
   await dialog.getByLabel('Semester').selectOption('All semesters')
-  await expect(dialog.getByRole('heading', { name: '16 recorded outcomes' })).toBeVisible()
-  await expect(note('from Fall 2024 to Fall 2025')).toHaveText(
+  await expect(
+    dialog.getByRole('heading', { name: '16 students at UNT · Fall 2024 to Fall 2025' }),
+  ).toBeVisible()
+  await expect(sections.locator('summary')).toHaveText(
+    'Grades from 3 sections of this course · 1 left out',
+  )
+  await expect(sections.locator('p')).toHaveText(
     '1 of 4 sections (9 students) not shown: no instructor named.',
   )
-  await source.selectOption({ label: 'Test fixture grades · letter' })
-  await expect(dialog.getByRole('heading', { name: '30 recorded outcomes' })).toBeVisible()
-  await expect(note('in Fall 2025')).toHaveText(
-    '1 of 2 sections (40 students) not shown: grade totals that do not match enrollment.',
+  await expect(source.locator('option')).toHaveText(['Fall 2025', 'Fall 2024 to Fall 2025'])
+  await source.selectOption({ label: 'Fall 2025' })
+  await expect(dialog.getByRole('heading', { name: '30 students at UNT · Fall 2025' })).toBeVisible()
+  await expect(sections.locator('summary')).toHaveText(
+    'Grades from 1 section of this course · 1 left out',
   )
 })
 test('grade history explains a course whose every section was left out', async ({ page }) => {
@@ -1409,31 +1517,85 @@ test('grade history explains a course whose every section was left out', async (
   await courseRow(page, 'CSCE 1030', 'Computer Science I').click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Grade history' }).click()
-  await expect(dialog.getByRole('heading', { name: 'No recorded outcomes shown' })).toBeVisible()
-  await expect(
-    dialog.getByRole('region', { name: 'Course sections in Fall 2018' }).locator('p'),
-  ).toHaveText([
+  await expect(dialog.getByRole('heading', { name: 'No grades shown for Fall 2018' })).toBeVisible()
+  await expect(dialog.locator('.coverage p')).toHaveText([
     '1 of 1 section (30 students) not shown: grade totals that do not match enrollment.',
     '2 more sections list no grades.',
-    underFive,
   ])
-  await expect(dialog.getByRole('link', { name: 'Test fixture grades' })).toBeVisible()
+  await expect(dialog.getByRole('link', { name: 'Source: UNT public records' })).toBeVisible()
   await audit(page)
 })
 
-test('grade history with nothing recorded still says sections under five are not counted', async ({
-  page,
-}) => {
+test('a course without records says it has no grade history', async ({ page }) => {
   await page.route('**/api/v1/grades?*', (route) =>
     route.fulfill({ json: { records: [], coverage: [] } }),
   )
   await courseRow(page, 'CSCE 1030', 'Computer Science I').click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Grade history' }).click()
-  await expect(dialog.locator('.dialog-body > p')).toHaveText([
-    'No verified historical grades are available for CSCE 1030.',
-    underFive,
-  ])
+  await expect(dialog.locator('.dialog-body')).toHaveText('No grade history for CSCE 1030.')
+})
+test('a sample term tells the grades of the real course from its fictional classes', async ({
+  page,
+}) => {
+  const label =
+    'Past grades and instructors of the real CSCE 1030 at UNT. The classes in this sample term are fictional.'
+  let term = { ...testTerm, kind: 'synthetic' }
+  await page.route('**/api/v1/terms', (route) => route.fulfill({ json: [term] }))
+  await page.route('**/api/v1/courses?*', (route) =>
+    route.fulfill({
+      json: {
+        items: [course('CSCE 1030', '001', [meeting(1, 540, 590, [null, null])])],
+        hasMore: false,
+      },
+    }),
+  )
+  await page.route('**/api/v1/grades?*', (route) =>
+    route.fulfill({
+      json: {
+        records: [
+          {
+            period: '2025 Fall',
+            instructor: 'Instructor A',
+            source: 'Test fixture grades',
+            url: 'https://example.com/grades',
+            convention: 'letter',
+            counts: { A: 6, B: 4 },
+            sample: 10,
+          },
+        ],
+        coverage: [],
+      },
+    }),
+  )
+  await page.reload()
+  const dialog = page.getByRole('dialog')
+  const history = async () => {
+    await courseRow(page, 'CSCE 1030', 'Test course 001').click()
+    await dialog.getByRole('button', { name: 'Grade history', exact: true }).click()
+  }
+  await history()
+  await expect(dialog.locator('.drawer-title p')).toHaveText('3 credits · 1 option · Fictional classes')
+  await expect(dialog.getByText(label)).toBeVisible()
+  await audit(page)
+  // The chart says whose students it counts even where a phone has scrolled the label away.
+  await page.setViewportSize({ width: 360, height: 480 })
+  await dialog.getByLabel('Instructor').selectOption('Instructor A')
+  await dialog.locator('.bars').evaluate((bars) => bars.scrollIntoView({ block: 'end' }))
+  await expect(dialog.getByText(label)).not.toBeInViewport()
+  await expect(
+    dialog.getByRole('heading', { name: '10 students at UNT · Fall 2025', exact: true }),
+  ).toBeInViewport()
+
+  term = testTerm
+  await page.setViewportSize({ width: 1366, height: 844 })
+  await page.reload()
+  await history()
+  await expect(
+    dialog.getByRole('heading', { name: '10 students · Fall 2025', exact: true }),
+  ).toBeVisible()
+  await expect(dialog.locator('.drawer-title p')).toHaveText('3 credits · 1 option')
+  await expect(dialog.getByText(/real|fictional/i)).toHaveCount(0)
 })
 
 test('closing the drawer after pinning from the calendar keeps keyboard focus', async ({ page }) => {
@@ -2400,7 +2562,7 @@ test('a variable-credit course shows its range and turns the plan total into one
   await row.click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.locator('.drawer-title p')).toHaveText(
-    '3–4 credits · 2 options · Synthetic catalog',
+    '3–4 credits · 2 options · Fictional classes',
   )
   await dialog.getByRole('button', { name: 'Save course' }).click()
   await page.keyboard.press('Escape')
@@ -2562,14 +2724,14 @@ test('offers grade history recorded under an identical instructor name in real t
   await courseRow(page, 'CSCE 1030', 'Computer Science I').click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.locator('.section-row', { hasText: '#11002' })).toContainText('Mina Chen')
-  await expect(dialog.getByText(/Grade history under this name|matched by name only/)).toHaveCount(0)
+  await expect(dialog.getByText(/Grade history under this name|Rate My Professors/)).toHaveCount(0)
   expect(lookups).toBe(0)
   // Records loaded for the grade history tab still never label demo sections.
   await dialog.getByRole('button', { name: 'Grade history', exact: true }).click()
-  await expect(dialog.getByLabel('Historical instructor')).toBeVisible()
+  await expect(dialog.getByLabel('Instructor')).toBeVisible()
   await dialog.getByRole('button', { name: 'Sections', exact: true }).click()
   await expect(dialog.locator('.section-row', { hasText: '#11002' })).toContainText('Mina Chen')
-  await expect(dialog.getByText(/Grade history under this name|matched by name only/)).toHaveCount(0)
+  await expect(dialog.getByText(/Grade history under this name|Rate My Professors/)).toHaveCount(0)
   expect(lookups).toBe(1)
   await page.keyboard.press('Escape')
   served = history
@@ -2627,38 +2789,40 @@ test('offers grade history recorded under an identical instructor name in real t
   const row = (number: string) => dialog.locator('.section-row', { hasText: '#6' + number })
   const link = (number: string) =>
     row(number).getByRole('button', { name: /^Grade history under this name/ })
-  const note = 'Past grades matched by name only. They may belong to a different person.'
   await expect(link('001')).toHaveAccessibleName('Grade history under this name (Avery Reed)')
-  await expect(link('001')).toHaveAccessibleDescription(note)
-  await expect(row('001')).toContainText(note)
   await expect(link('002')).toHaveAccessibleName('Grade history under this name (kai NGUYEN)')
   // Part of a team-taught label, or a similar spelling, is not the same name.
   await expect(link('003')).toHaveCount(0)
   await expect(link('004')).toHaveCount(0)
-  await expect(row('004')).not.toContainText(note)
+  // The name is plain text, and the link beside it says which site it searches.
+  const search = row('001').getByRole('link')
+  await expect(search).toHaveText('Rate My Professors: search for Avery Reed')
+  await expect(search).toHaveAttribute(
+    'href',
+    'https://www.ratemyprofessors.com/search/professors?q=Avery%20Reed%20University%20of%20North%20Texas',
+  )
+  await expect(row('001').locator('.instructor')).toHaveText(/^Avery Reed/)
   await audit(page)
   // At the narrowest width the instructors icon stays on the line of the first name it labels.
   await page.setViewportSize({ width: 320, height: 844 })
   for (const number of ['001', '002', '005']) {
     const facts = row(number).locator('.fact').nth(1)
     const icon = (await facts.locator(':scope > svg').boundingBox())!
-    const name = (await facts.getByRole('link').first().boundingBox())!
+    const name = (await facts.locator('.instructor > span').first().boundingBox())!
     const middle = icon.y + icon.height / 2
     expect([middle > name.y, middle < name.y + name.height]).toEqual([true, true])
   }
   await page.setViewportSize({ width: 1366, height: 844 })
 
   const semester = dialog.getByLabel('Semester')
-  const instructor = dialog.getByLabel('Historical instructor')
-  const heading = (n: number) => dialog.getByRole('heading', { name: n + ' recorded outcomes' })
-  const caveat =
-    ' The counts below cover the chosen semester. The match is by name only, so these records may belong to a different person.'
+  const instructor = dialog.getByLabel('Instructor')
+  const heading = (n: number) => dialog.getByRole('heading', { name: n + ' students · ' })
   await link('001').click()
   await expect(dialog.getByRole('button', { name: 'Grade history', pressed: true })).toBeVisible()
   // The link leaves the page, so focus moves to the note that says what is now shown.
   await expect(dialog.getByRole('note')).toBeFocused()
   await expect(dialog.getByRole('note')).toHaveText(
-    'Grades are recorded under “Avery Reed” for Fall 2018 and Spring 2018.' + caveat,
+    'Grades recorded under the name “Avery Reed” in Fall 2018 and Spring 2018.',
   )
   await expect(instructor).toHaveValue('Avery Reed')
   await expect(semester).toHaveValue('2018 Fall')
@@ -2670,7 +2834,7 @@ test('offers grade history recorded under an identical instructor name in real t
   ])
   await expect(heading(10)).toBeVisible()
   await expect(instructor.locator('option')).toHaveText([
-    'All listed instructors',
+    'All instructors',
     'Avery Reed',
     'Jordan Silva & Mina Chen (team-taught)',
   ])
@@ -2681,7 +2845,6 @@ test('offers grade history recorded under an identical instructor name in real t
   await semester.selectOption('All semesters')
   await expect(instructor).toHaveValue('Avery Reed')
   await expect(heading(15)).toBeVisible()
-  await expect(dialog.getByRole('note')).toContainText('The counts below cover the chosen semesters.')
 
   await dialog.getByRole('button', { name: 'Sections' }).click()
   await link('002').focus()
@@ -2699,8 +2862,7 @@ test('offers grade history recorded under an identical instructor name in real t
   await expect(link('005')).toHaveAccessibleName('Grade history under this name (Mina McDonald)')
   await link('005').click()
   await expect(dialog.getByRole('note')).toHaveText(
-    'Grades are recorded under “Mina McDonald” for Spring 2018 and under “Mina Mcdonald” for Fall 2017.' +
-      caveat,
+    'Grades recorded under the name “Mina McDonald” in Spring 2018 and “Mina Mcdonald” in Fall 2017.',
   )
   await expect(semester).toHaveValue('2018 Spring')
   await expect(instructor).toHaveValue('Mina McDonald')

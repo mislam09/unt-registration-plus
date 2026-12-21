@@ -1216,17 +1216,27 @@ dialog.drawer {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  column-gap: 4px;
+  gap: 5px 10px;
 }
+/* Flush with the names, with a target taller than its line that does not move them. */
 .instructor button.text {
   font-size: 12px;
-  padding: 2px 6px;
+  padding: 3px 0;
+  margin: -3px 0;
+  border: none;
 }
-.name-note {
-  background: #e8f3ff;
-  color: #1d4778;
+.note {
+  background: var(--brand-tint);
   border-radius: 6px;
   padding: 10px 14px;
+}
+.links {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  margin: 0 0 18px;
+  padding: 0;
+  list-style: none;
 }
 .section-actions {
   margin-top: 4px;
@@ -1241,6 +1251,9 @@ dialog.drawer {
 }
 .history {
   font-size: 13px;
+}
+.history h3 {
+  text-wrap: balance;
 }
 .bars {
   display: grid;
@@ -1270,17 +1283,12 @@ dialog.drawer {
   text-align: right;
 }
 .coverage {
-  background: #f5f6f9;
+  background: var(--soft);
   border-radius: 6px;
   padding: 10px 14px;
   margin: 0 0 14px;
 }
-.coverage h4 {
-  margin: 0 0 4px;
-  font-size: 13px;
-}
-.coverage p,
-.coverage ul {
+.coverage :is(p, ul) {
   margin: 4px 0 0;
 }
 .coverage ul {
@@ -1324,6 +1332,9 @@ summary {
   justify-content: space-between;
   padding: 9px 0;
   border-bottom: 1px solid #e7e9ee;
+}
+.compare-line small {
+  display: block;
 }
 .block-input {
   margin: 14px 0 0;
@@ -1634,13 +1645,16 @@ dialog .ranking {
   .comparison {
     font-size: 12px;
   }
+  .comparison button {
+    gap: 4px;
+  }
   .comparison th {
     white-space: normal;
     font-size: 11px;
   }
   .comparison th,
   .comparison td {
-    padding: 5px 4px;
+    padding: 5px 3px;
   }
   .sample-note {
     padding: 13px 18px;
