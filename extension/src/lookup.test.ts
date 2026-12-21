@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { lookUp, problems } from './lookup'
 
+// The worker's requests cross origins, which the shared client learns as it loads.
+vi.hoisted(() => vi.stubGlobal('chrome', { runtime: { id: 'extension-id' } }))
+
 const answer = {
   records: [
     {
@@ -68,6 +71,8 @@ it.each([
   ['a service that stays down', [refusal(503), refusal(502)], 'unavailable'],
   ['a failing service', [refusal(500)], 'unavailable'],
   ['a service that cannot be reached', [lost, lost], 'unavailable'],
+  ['a service that is busy once its proxy lets go', [lost, refusal(429)], 'busy'],
+  ['a busy service that goes down', [refusal(429), lost], 'unavailable'],
   ['a service that takes too long', [late], 'unavailable'],
   ['a refused request', [refusal(400)], 'update'],
   ['a route that is gone', [refusal(404)], 'update'],

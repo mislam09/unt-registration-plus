@@ -68,6 +68,12 @@ describe('a busy service', () => {
       expect(fetch).toHaveBeenCalledTimes(1)
     }
   })
+  it('is asked once by the website when a request reaches nothing', async () => {
+    const fetch = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'))
+    vi.stubGlobal('fetch', fetch)
+    await expect(terms()).rejects.toThrow('Failed to fetch')
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
   it('is left alone once the student has moved on', async () => {
     const fetch = answers(busy(429, '2'), Response.json([]))
     const controller = new AbortController()

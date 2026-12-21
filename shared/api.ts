@@ -18,16 +18,26 @@ export class ServiceError extends Error {
 /** The longest pause, in seconds, that a student may be left waiting for a second attempt. */
 const longestPause = 5
 
+/** The pause, in seconds, when no answer names one. */
+const usualPause = 1
+
 /**
  * The milliseconds to wait before asking a busy service again: what its Retry-After header says, or a
  * second without one. Undefined when the service is not busy, or for longer than a student would wait.
  */
 function pauseFor({ status, headers }: Response) {
   if (status !== 429 && status !== 502 && status !== 503) return undefined
-  const asked = Number(headers.get('Retry-After') ?? 1)
-  const seconds = asked >= 0 ? asked : 1
+  const asked = Number(headers.get('Retry-After') ?? usualPause)
+  const seconds = asked >= 0 ? asked : usualPause
   return seconds <= longestPause ? seconds * 1000 : undefined
 }
+
+/**
+ * Whether the browser may have withheld an answer. A proxy answers for the service while it restarts,
+ * and the extension may not read that answer, so the request fails like one that reached nothing. The
+ * website shares the service's origin and reads every answer.
+ */
+const withheld = (error: unknown) => inExtension && error instanceof TypeError && navigator.onLine
 
 const pause = (milliseconds: number, signal?: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
@@ -43,9 +53,10 @@ const pause = (milliseconds: number, signal?: AbortSignal) =>
   })
 
 /**
- * Sends one request and checks its answer, asking a busy service once more. No route changes
- * anything, so a second attempt is safe. Extensions update later than the service, so an answer
- * without the fields `shape` names becomes a message instead of failing wherever a page reads it.
+ * Sends one request and checks its answer. A service that is busy, or whose answer is withheld, is
+ * asked once more. No route changes anything, so a second attempt is safe. Extensions update later than
+ * the service, so an answer without the fields `shape` names becomes a message instead of failing
+ * wherever a page reads it.
  */
 export async function request<T>(
   route: string,
@@ -67,12 +78,12 @@ export async function request<T>(
           }),
     })
   }
-  let response = await send()
-  const wait = pauseFor(response)
-  if (wait !== undefined) {
-    await pause(wait, signal)
-    response = await send()
-  }
+  const first = await send().catch((error: unknown) => {
+    if (!withheld(error)) throw error
+  })
+  const wait = first ? pauseFor(first) : usualPause * 1000
+  if (wait !== undefined) await pause(wait, signal)
+  const response = first && wait === undefined ? first : await send()
   if (!response.ok) {
     const problem = await response.json().catch(() => null)
     const hint =
