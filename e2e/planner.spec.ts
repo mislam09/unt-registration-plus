@@ -376,11 +376,13 @@ test('removing a saved course can be undone with its pins and exclusions', async
   await expect.poll(stored).toEqual(before)
   await expect(page.locator('.event')).toHaveCount(11)
 
-  // Removing from the course details offers the same undo once the details close.
+  // Removing from the course details offers the same undo, and the focus moves to it once the
+  // details close.
   await page.getByRole('button', { name: /^MATH 1710 Calculus I/ }).click()
   await dialog.getByRole('button', { name: 'Remove from saved' }).click()
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'Undo removing MATH 1710' }).click()
+  await expect(page.getByRole('button', { name: 'Undo removing MATH 1710' })).toBeFocused()
+  await page.keyboard.press('Enter')
   await expect(rows).toHaveText(['CSCE 1030', 'MATH 1710', 'ENGL 1310', 'HIST 2610'])
   await page.getByRole('button', { name: 'Remove ENGL 1310' }).click()
   await expect(

@@ -77,6 +77,7 @@ function Planner({
   const [removed, setRemoved] = useState<Removal>()
   const undoButton = useRef<HTMLButtonElement>(null)
   const restoredRow = useRef<string>(undefined)
+  const undoAfterDetails = useRef(false)
   const { codes, prefs } = ws
   const failed = saved.error ? saved : result.error ? result : undefined
   // 400 and 422 mean the service refused the saved courses or sections themselves. Any other
@@ -121,6 +122,11 @@ function Planner({
     // A row removed from the Saved list takes the focus with it, so the focus moves to Undo.
     if (removed && document.activeElement === document.body) undoButton.current?.focus()
   }, [removed])
+  useEffect(() => {
+    // Course details are a modal dialog, so a removal made there offers Undo once they close.
+    if (!detail && undoAfterDetails.current) undoButton.current?.focus()
+    undoAfterDetails.current = false
+  }, [detail])
   useEffect(() => {
     // Undo takes its button away, so the focus moves to the restored row once it is listed.
     const code = restoredRow.current
@@ -410,7 +416,10 @@ function Planner({
         <CourseDrawer
           key={detail.code}
           course={detail}
-          close={() => setDetail(undefined)}
+          close={() => {
+            undoAfterDetails.current = undoable?.code === detail.code
+            setDetail(undefined)
+          }}
           workspace={ws}
           update={update}
           toggle={toggleSaved}
