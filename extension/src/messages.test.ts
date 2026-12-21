@@ -278,7 +278,7 @@ it('says which sections of the newest period and series are not shown', () => {
       excluded: [
         { reason: 'no_grades', sections: 3, students: null },
         { reason: 'small_group', sections: 1, students: null },
-        { reason: 'enrollment_mismatch', sections: 2, students: 310 },
+        { reason: 'enrollment_mismatch', sections: 2, students: null },
       ],
     },
     {
@@ -300,7 +300,7 @@ it('says which sections of the newest period and series are not shown', () => {
     left: '3 of 15 sections not shown',
     coverage:
       '3 of 15 sections not shown: 1 section: fewer than five students, hidden for privacy; ' +
-      '2 sections (310 students): grade totals that do not match enrollment. 3 more sections list no grades.',
+      '2 sections: grade totals that do not match enrollment. 3 more sections list no grades.',
   })
   expect(gradeSummary(grades)).toBe(
     '2025 Fall · A grades 75.0% of 40 outcomes · 3 of 15 sections not shown · Public grade records',

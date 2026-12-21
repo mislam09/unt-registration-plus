@@ -57,8 +57,10 @@ sections the records of that period and series sum, and `excluded`, the sections
 left out for each `reason` with their number (`sections`) and enrollment (`students`), in
 the order the import checks the reasons. `students` is null for `no_grades`, sections that
 list no grade, and `small_group`, sections under five students, which are hidden for
-privacy. The other reasons are `missing_instructor`, `ambiguous_instructor`, `blank_grade`,
-`zero_count`, `duplicate_grade` and `enrollment_mismatch`, defined in
+privacy. Where an entry has `small_group`, `students` is null for every reason, so that the
+figures cannot be summed to the size of a hidden section. The other reasons are
+`missing_instructor`, `ambiguous_instructor`, `blank_grade`, `zero_count`, `duplicate_grade`
+and `enrollment_mismatch`, defined in
 [historical grade data](data.md#validation-and-coverage). A period whose every section was
 left out has a coverage entry with `shown` 0 and no records. A period imported before
 coverage was recorded has records but no coverage entry.

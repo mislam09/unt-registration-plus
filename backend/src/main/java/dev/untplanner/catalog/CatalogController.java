@@ -57,7 +57,12 @@ class CatalogController {
     record History(String period, String instructor, String source, String url,
                    String convention, Map<String,Integer> counts, int sample) {}
 
-    /** Sections the importer left out for one reason. students is null where it is withheld. */
+    /**
+     * Sections the importer left out for one reason. students is null where it is withheld: for
+     * sections under five, for sections that list no grades, and for every reason in a semester
+     * where the release has a section of the course under five, so that no sum of the figures
+     * gives the size of such a section.
+     */
     record Exclusion(String reason, int sections, Integer students) {}
 
     /** How many sections of the course one release shows for a semester, and which it left out. */
@@ -110,7 +115,9 @@ class CatalogController {
         Map<Key, List<Exclusion>> excluded = new HashMap<>();
         // Exclusions follow the order in which the importer checks its reasons.
         db.sql("""
-                select c.period,s.label,s.url,c.convention,c.status,c.sections,c.students
+                select c.period,s.label,s.url,c.convention,c.status,c.sections,
+                    case when bool_or(c.status='small_group') over (partition by c.batch_id,c.period)
+                        then null else c.students end
                 from grade_coverage c join import_batch b on b.id=c.batch_id join source s on s.id=b.source_id
                 where c.course_code=upper(:code) and s.kind in ('external','official')
                 order by %s, array_position(array['shown','no_grades','small_group','missing_instructor',

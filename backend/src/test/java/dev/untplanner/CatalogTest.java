@@ -308,7 +308,24 @@ class CatalogTest {
                         equalTo(List.of("small_group", "enrollment_mismatch"))))
                 .andExpect(jsonPath("$.coverage[0].excluded[*].sections").value(equalTo(List.of(1, 1))))
                 .andExpect(jsonPath("$.coverage[0].excluded[*].students").value(
-                        equalTo(Arrays.asList(null, 40))));
+                        equalTo(Arrays.asList(null, null))));
+    }
+
+    @Test
+    void gradeCoverageGivesEnrollmentOnlyWhereNoSectionUnderFiveIsLeftOut() throws Exception {
+        db.update("""
+                INSERT INTO grade_coverage VALUES (-2,'2017 Spring','ZZ 1','Historical','shown',2,30),
+                    (-2,'2017 Spring','ZZ 1','Historical','no_grades',1,NULL),
+                    (-2,'2017 Spring','ZZ 1','Historical','missing_instructor',1,22),
+                    (-2,'2017 Spring','ZZ 1','Historical','enrollment_mismatch',2,61)""");
+        http.perform(get("/api/v1/grades").param("code","ZZ 1"))
+                .andExpect(jsonPath("$.coverage[*].period").value(equalTo(List.of("2017 Fall", "2017 Spring"))))
+                .andExpect(jsonPath("$.coverage[0].excluded[*].students").value(
+                        equalTo(Arrays.asList(null, null))))
+                .andExpect(jsonPath("$.coverage[1].excluded[*].reason").value(
+                        equalTo(List.of("no_grades", "missing_instructor", "enrollment_mismatch"))))
+                .andExpect(jsonPath("$.coverage[1].excluded[*].students").value(
+                        equalTo(Arrays.asList(null, 22, 61))));
     }
 
     @Test
@@ -361,7 +378,7 @@ class CatalogTest {
                 "url":"https://example.org/","convention":"Historical","counts":{"A":10,"W":2},"sample":12}],\
                 "coverage":[{"period":"2017 Fall","source":"Historical test fixture","url":"https://example.org/",\
                 "convention":"Historical","shown":1,"excluded":[{"reason":"small_group","sections":1,\
-                "students":null},{"reason":"enrollment_mismatch","sections":1,"students":40}]}]}"""));
+                "students":null},{"reason":"enrollment_mismatch","sections":1,"students":null}]}]}"""));
         http.perform(get("/api/v1/courses?term=fixture&day=0")).andExpect(status().isBadRequest())
                 .andExpect(content().string("""
                         {"title":"Bad Request","status":400,"detail":"Invalid request content."}"""));

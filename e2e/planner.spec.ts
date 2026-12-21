@@ -706,7 +706,7 @@ test('grade history says which sections each view leaves out and why', async ({ 
             excluded: [
               { reason: 'no_grades', sections: 3, students: null },
               { reason: 'small_group', sections: 1, students: null },
-              { reason: 'enrollment_mismatch', sections: 2, students: 310 },
+              { reason: 'enrollment_mismatch', sections: 2, students: null },
             ],
           },
           {
@@ -716,6 +716,12 @@ test('grade history says which sections each view leaves out and why', async ({ 
             excluded: [{ reason: 'missing_instructor', sections: 1, students: 25 }],
           },
           { ...series, period: '2025 Spring', shown: 4, excluded: [] },
+          {
+            ...series,
+            period: '2023 Fall',
+            shown: 3,
+            excluded: [{ reason: 'enrollment_mismatch', sections: 1, students: 310 }],
+          },
         ],
       },
     }),
@@ -731,7 +737,7 @@ test('grade history says which sections each view leaves out and why', async ({ 
   await expect(fall.locator('p, li')).toHaveText([
     '3 of 15 sections not shown:',
     '1 section: fewer than five students, hidden for privacy',
-    '2 sections (310 students): grade totals that do not match enrollment',
+    '2 sections: grade totals that do not match enrollment',
     '3 more sections list no grades.',
   ])
   await audit(page)
@@ -755,10 +761,15 @@ test('grade history says which sections each view leaves out and why', async ({ 
   await expect(sections('in Fall 2024').locator('p')).toHaveText([
     'No count of left-out sections was recorded for Fall 2024.',
   ])
+  await semester.selectOption('2023 Fall')
+  await expect(dialog.getByRole('heading', { name: 'No recorded outcomes shown' })).toBeVisible()
+  await expect(sections('in Fall 2023').locator('p')).toHaveText([
+    '1 of 4 sections (310 students) not shown: grade totals that do not match enrollment.',
+  ])
 
   await semester.selectOption('All semesters')
   await expect(
-    dialog.getByText('Historical outcomes for Fall 2024 to Fall 2025 combined.'),
+    dialog.getByText('Historical outcomes for Fall 2023 to Fall 2025 combined.'),
   ).toBeVisible()
   await expect(dialog.getByRole('heading', { name: '440 recorded outcomes' })).toBeVisible()
   await expect(dialog.getByLabel('Historical instructor').locator('option')).toHaveText([
@@ -767,12 +778,12 @@ test('grade history says which sections each view leaves out and why', async ({ 
     'Mina Chen',
     'Kai Nguyen',
   ])
-  const all = sections('from Fall 2024 to Fall 2025')
+  const all = sections('from Fall 2023 to Fall 2025')
   await expect(all.locator('p, li')).toHaveText([
-    '4 of 20 sections not shown:',
+    '5 of 24 sections not shown:',
     '1 section: fewer than five students, hidden for privacy',
     '1 section (25 students): no instructor named',
-    '2 sections (310 students): grade totals that do not match enrollment',
+    '3 sections: grade totals that do not match enrollment',
     '3 more sections list no grades.',
     'No count of left-out sections was recorded for Fall 2024.',
   ])
