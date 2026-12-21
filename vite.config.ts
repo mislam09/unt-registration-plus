@@ -1,5 +1,6 @@
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
+import { apiBase } from './extension/api-base.mjs'
 import packageJson from './package.json' with { type: 'json' }
 
 const apiPort = process.env.API_PORT || '8080'
@@ -10,7 +11,13 @@ export default defineConfig({
   root: 'frontend',
   base: './',
   plugins: [react()],
-  define: { __VERSION__: JSON.stringify(packageJson.version) },
+  define: {
+    __VERSION__: JSON.stringify(packageJson.version),
+    // The extension's planner page comes from this build, so its API base is checked here too.
+    'import.meta.env.VITE_API_BASE': JSON.stringify(
+      apiBase(process.env.VITE_API_BASE || undefined).href,
+    ),
+  },
   build: { outDir: '../dist/web', emptyOutDir: true },
   server: {
     host: '127.0.0.1',

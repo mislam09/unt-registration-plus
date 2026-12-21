@@ -1,9 +1,5 @@
 import type { Course, Filters, Grades, Page, Preferences, Results, Term } from './model'
-
-const base =
-  location.protocol === 'chrome-extension:'
-    ? import.meta.env.VITE_API_BASE || 'http://127.0.0.1:8080/api/v1'
-    : '/api/v1'
+import { apiRoot } from './site'
 
 /** A response the service refused. Its HTTP status tells a bad request from a passing failure. */
 export class ServiceError extends Error {
@@ -16,7 +12,7 @@ export class ServiceError extends Error {
 
 export async function request<T>(route: string, signal?: AbortSignal, body?: unknown): Promise<T> {
   const timeout = AbortSignal.timeout(9000)
-  const response = await fetch(base + route, {
+  const response = await fetch(apiRoot + route, {
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     credentials: 'omit',
     ...(body === undefined
