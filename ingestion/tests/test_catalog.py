@@ -6,9 +6,11 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
+import psycopg
 import pytest
 from pydantic import ValidationError
 
+from planner_etl.__main__ import reason
 from planner_etl.catalog import Catalog, Instructor, Meeting, Section, display_name
 from planner_etl.demo import FIRST_HALF, SECOND_HALF, demo
 
@@ -153,20 +155,53 @@ def test_cli_says_why_the_database_refused_a_connection():
 
 
 @pytest.mark.parametrize(
-    "url",
+    ("settings", "cause"),
     [
-        "postgresql//planner:hidden@db/planner",
-        "postgresql://planner:hid den@db/planner",
-        "postgresql://planner:x@hidden@db.invalid/planner",
-        "postgresql://planner:hidden/x@db/planner",
+        ({"DB_HOST": "db.invalid"}, "failed to resolve host 'db.invalid': "),
+        ({"DB_HOST": "127.0.0.1", "PGSSLMODE": ""}, 'invalid sslmode value: ""\n'),
+        ({"DB_HOST": "127.0.0.1", "PGSSLMODE": "on"}, 'invalid sslmode value: "on"\n'),
+        ({"DB_HOST": "127.0.0.1", "DB_PORT": "99999"}, 'invalid port number: "99999"\n'),
     ],
 )
-def test_cli_never_repeats_a_malformed_database_url(url):
+def test_cli_quotes_the_setting_that_prevents_a_connection(settings, cause):
+    result = cli("demo", **settings)
+    assert result.returncode == 1
+    assert "Database import failed (connection): " + cause in result.stderr
+
+
+INVALID = "the connection settings are invalid"
+UNRESOLVED = "the host name did not resolve"
+
+
+@pytest.mark.parametrize(
+    ("url", "cause"),
+    [
+        ("postgresql//planner:hidden@db/planner", INVALID),
+        ("postgresql://planner:hid den@db/planner", INVALID),
+        ("postgresql://planner:hidden@127.0.0.1/planner?sslmode=hidden", INVALID),
+        ("postgresql://planner:x@hidden@db.invalid/planner", UNRESOLVED),
+        ("postgresql://planner:hidden/x@db/planner", UNRESOLVED),
+        ("postgresql://planner:hidden@db.invalid/planner", UNRESOLVED),
+    ],
+)
+def test_cli_never_repeats_a_malformed_database_url(url, cause):
     result = cli("demo", DATABASE_URL=url)
     assert result.returncode == 1
-    assert "Database import failed (connection): check the" in result.stderr
+    assert f"Database import failed (connection): {cause}\n" in result.stderr
     assert "hid" not in result.stderr
     assert "Traceback" not in result.stderr
+
+
+def test_cli_never_repeats_a_url_given_as_the_host():
+    result = cli("demo", DB_HOST="postgresql://planner:hidden@db.invalid/planner")
+    assert result.returncode == 1
+    assert f"Database import failed (connection): {UNRESOLVED}\n" in result.stderr
+    assert "hid" not in result.stderr
+
+
+def test_a_server_that_does_not_answer_is_named_as_the_cause():
+    timeout = psycopg.errors.ConnectionTimeout("connection timeout expired")
+    assert reason(timeout) == "the server did not answer within 5 seconds"
 
 
 def test_cli_rejects_dates_at_the_calendar_limit(tmp_path):

@@ -1,6 +1,7 @@
 import argparse
 import json
 import logging
+import os
 import sys
 import time
 from pathlib import Path
@@ -9,7 +10,7 @@ import psycopg
 from pydantic import ValidationError
 
 from .catalog import Catalog
-from .database import connect, import_catalog
+from .database import CONNECT_SECONDS, connect, import_catalog
 from .demo import demo, import_demo
 from .grades import SELECTIONS, import_releases
 
@@ -58,13 +59,24 @@ def main():
 def reason(error: psycopg.Error) -> str:
     """What the server, or the library that could not reach it, gave as the cause.
 
-    Other messages can quote parts of a malformed DATABASE_URL, and so its password.
+    The library quotes settings that it cannot use. From a malformed URL these can include the
+    password, so such a message is replaced by one that quotes nothing.
     """
     if error.diag.message_primary:
         return error.diag.message_primary
-    unreached = "connection failed: "
-    if isinstance(error, psycopg.OperationalError) and str(error).startswith(unreached):
-        return str(error).removeprefix(unreached).splitlines()[0]
+    if isinstance(error, psycopg.errors.ConnectionTimeout):
+        return f"the server did not answer within {CONNECT_SECONDS} seconds"
+    message = str(error)
+    from_url = os.getenv("DATABASE_URL") or "://" in message
+    if message and (message.startswith("connection failed: ") or not from_url):
+        first = message.splitlines()[0]
+        return first.removeprefix("connection failed: ").removeprefix("connection is bad: ")
+    if message.startswith("failed to resolve host "):
+        return "the host name did not resolve"
+    if isinstance(error, psycopg.ProgrammingError) or message.startswith(
+        "connection is bad: invalid "
+    ):
+        return "the connection settings are invalid"
     return "check the database settings, the service and the schema"
 
 
