@@ -273,7 +273,13 @@ function dayOffsets(courses: Course[]): (meeting: Meeting) => { from?: number; t
     starts && ends ? { from: offset(starts), to: offset(ends) } : {}
 }
 
-export async function preview(courses: Course[], prefs: Preferences, signal: AbortSignal) {
+/** Plans may leave out the courses whose codes are `optional`. */
+export async function preview(
+  courses: Course[],
+  prefs: Preferences,
+  signal: AbortSignal,
+  optional: string[] = [],
+) {
   const classes = courses.flatMap((course) => course.sections.map((section) => section.classNumber))
   const zones = new Map<string, number>()
   const id = (number: string) => classes.indexOf(number) + 1
@@ -293,6 +299,7 @@ export async function preview(courses: Course[], prefs: Preferences, signal: Abo
       }),
     })),
     options: course.options.map((bundle) => bundle.map(id)),
+    optional: optional.includes(course.code),
   }))
   const preferences = {
     earliest: prefs.earliest,
@@ -315,6 +322,7 @@ export async function preview(courses: Course[], prefs: Preferences, signal: Abo
     reasons: result.reasons.map((r) => r.replace(/\bC\d+\b/g, courseCode)),
     plans: result.plans.map((plan) => ({
       ...plan,
+      ...(plan.omitted && { omitted: plan.omitted.map(courseCode) }),
       classes: Object.fromEntries(
         Object.entries(plan.classes).map(([code, ids]) => [
           courseCode(code),

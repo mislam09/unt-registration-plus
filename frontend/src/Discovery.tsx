@@ -22,6 +22,8 @@ type PanelProps = {
   codes: string[]
   saved: Course[]
   savedState: { loading: boolean; error?: string; retry: () => void }
+  optional: string[]
+  toggleOptional: (code: string) => void
   toggle: (c: Course) => void
   open: (c: Course) => void
   reset: () => void
@@ -149,6 +151,8 @@ export function Discovery({
   codes,
   saved,
   savedState,
+  optional,
+  toggleOptional,
   toggle,
   open,
   reset,
@@ -193,6 +197,9 @@ export function Discovery({
               <Trash2 />
               Clear all
             </button>
+          )}
+          {codes.length > 1 && (
+            <small>Schedules include every course unless you mark it optional.</small>
           )}
         </div>
       ) : (
@@ -292,6 +299,16 @@ export function Discovery({
                     : 'No open sections'}
                 </small>
               </button>
+              {selected && index >= 0 && (
+                <label className="check optional">
+                  <input
+                    type="checkbox"
+                    checked={optional.includes(c.code)}
+                    onChange={() => toggleOptional(c.code)}
+                  />
+                  Optional<span className="visually-hidden"> {c.code}</span>
+                </label>
+              )}
               <button
                 className={'add icon' + (index >= 0 ? ' included' : '')}
                 aria-label={(index >= 0 ? 'Remove ' : 'Save ') + c.code}

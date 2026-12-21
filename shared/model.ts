@@ -74,6 +74,8 @@ export type Plan = {
   transfers: number
   longestDay: number
   outsideMinutes: number
+  /** Optional courses this plan leaves out, present when the request had optional courses. */
+  omitted?: string[]
 }
 export type Results = {
   plans: Plan[]

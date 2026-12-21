@@ -829,6 +829,21 @@ test('schedules first- and second-half sections at the same time through preview
   await expect(
     planner.getByText('CSCE 1030 and CSCE 1040 overlap in every combination of eligible options.'),
   ).toBeVisible()
+
+  // Marked optional, the conflicting course is left out instead.
+  await planner.getByRole('button', { name: 'Saved 2' }).click()
+  await planner.getByRole('checkbox', { name: 'Optional CSCE 1040' }).check()
+  await expect(planner.locator('.omitted')).toHaveText('Optional course not scheduled: CSCE 1040')
+  await expect(planner.locator('.option-bar b')).toHaveText('Option 1 of 1')
+  await expect(planner.locator('.event', { hasText: 'CSCE 1040' })).toHaveCount(0)
+  await expect(planner.locator('.event', { hasText: 'CSCE 1030' }).first()).toBeVisible()
+  const marked = JSON.parse(previews.at(-1)!)
+  expect(marked.groups.map((group: { optional: boolean }) => group.optional)).toEqual([false, true])
+  expect(previews.at(-1)).not.toMatch(/CSCE/)
+  await planner.reload()
+  await planner.getByRole('button', { name: 'Saved 2' }).click()
+  await expect(planner.getByRole('checkbox', { name: 'Optional CSCE 1040' })).toBeChecked()
+  await expect(planner.locator('.omitted')).toHaveText('Optional course not scheduled: CSCE 1040')
 })
 
 test('never injects outside the supported page paths', async () => {

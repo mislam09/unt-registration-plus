@@ -26,6 +26,7 @@ import {
   saveWorkspace,
   storageKey,
   toggleCourse,
+  toggleOptional,
 } from './state'
 import type { Workspace } from './state'
 import { Discovery } from './Discovery'
@@ -75,7 +76,13 @@ function Planner({
       pinned: prior.prefs.pinned.filter((id) => ids.has(id)),
       excluded: prior.prefs.excluded.filter((id) => ids.has(id)),
     }
-    return { ...prior, codes, prefs, option: codes.length === prior.codes.length ? prior.option : 0 }
+    return {
+      ...prior,
+      codes,
+      optional: prior.optional.filter((code) => codes.includes(code)),
+      prefs,
+      option: codes.length === prior.codes.length ? prior.option : 0,
+    }
   })
   const [persisted, setPersisted] = useState(true)
   const [dialog, setDialog] = useState<Dialog>(null)
@@ -85,6 +92,7 @@ function Planner({
   const [mobileBrowse, browse] = useState(false)
   const [notice, setNotice] = useState('')
   const { codes, prefs } = ws
+  const optional = codes.filter((code) => ws.optional.includes(code))
   const key = JSON.stringify([term.id, codes])
   const selectedLocal = local ? codes.flatMap((code) => local.filter((c) => c.code === code)) : []
   const saved = useResource(key, (signal) =>
@@ -99,12 +107,12 @@ function Planner({
   // Solve only once the saved courses are known to exist with their pinned sections.
   const consistent = !!local || (!!saved.data && reconcile(ws, saved.data).ws === ws)
   const result = useResource<Results>(
-    JSON.stringify([key, prefs]),
+    JSON.stringify([key, optional, prefs]),
     (signal) =>
       codes.length
         ? local
-          ? preview(selectedLocal, prefs, signal)
-          : api.solve(term.id, codes, prefs, signal)
+          ? preview(selectedLocal, prefs, signal, optional)
+          : api.solve(term.id, codes, optional, prefs, signal)
         : Promise.resolve({ plans: [], reasons: [], truncated: false }),
     80,
     consistent || !codes.length,
@@ -143,9 +151,10 @@ function Planner({
   const plans = shown?.plans || []
   const index = Math.min(ws.option, Math.max(0, plans.length - 1))
   const plan = plans[index]
+  const omitted = plan?.omitted ?? []
   const items = choices(courses, plan)
   const days = classDays(items)
-  const credits = creditTotal(courses)
+  const credits = creditTotal(courses.filter((c) => !omitted.includes(c.code)))
   const pending = (saved.loading || result.loading) && !shown
   const problem = saved.error || result.error
   const close = () => setDialog(null)
@@ -233,6 +242,8 @@ function Planner({
             retry: saved.retry,
           }}
           open={setDetail}
+          optional={optional}
+          toggleOptional={(code) => update(toggleOptional(ws, code))}
           sample={ws.sample}
           selected={selected}
           setSelected={setSelected}
@@ -246,6 +257,7 @@ function Planner({
                 Weekly schedule
               </h1>
               <p>
+                {omitted.length > 0 && codes.length - omitted.length + ' of '}
                 {codes.length} {codes.length === 1 ? 'course' : 'courses'}
                 {codes.length > 0 && courses.length === codes.length && credits && ' · ' + credits}
                 {plan && ' · ' + days + ' class ' + (days === 1 ? 'day' : 'days')}
@@ -305,6 +317,16 @@ function Planner({
                 </button>
               </div>
             )}
+            {!!codes.length && !pending && !problem && omitted.length > 0 && (
+              <p className="omitted">
+                <b>
+                  {omitted.length === 1
+                    ? 'Optional course not scheduled:'
+                    : 'Optional courses not scheduled:'}
+                </b>{' '}
+                {omitted.join(', ')}
+              </p>
+            )}
             {shown?.truncated && (
               <p role="status" className="warning">
                 Search limit reached. Pin sections to narrow the search. Results may be incomplete.
@@ -358,6 +380,9 @@ function Planner({
                 {shown?.reasons.map((reason) => (
                   <p key={reason}>{reason}</p>
                 ))}
+                {!shown?.truncated && codes.length > 1 && optional.length < codes.length && (
+                  <p>Mark a saved course optional to see schedules that leave it out.</p>
+                )}
                 <button
                   className="primary"
                   onClick={() => {

@@ -78,6 +78,67 @@ test('blocked time disqualifies the pinned sample lecture', async ({ page }) => 
   await expect(page.getByText('No compatible schedule')).toBeVisible()
   await expect(page.getByText(/CSCE 1030 has no eligible option/)).toBeVisible()
 })
+test('a saved course marked optional is left out when it cannot fit', async ({ page }) => {
+  const bodies: string[] = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('/schedules/generate')) bodies.push(request.postData()!)
+  })
+  await expect(page.locator('.event')).toHaveCount(11)
+  const head = page.locator('.schedule-head p')
+  await expect(head).toHaveText('4 courses · 13 credits · 5 class days')
+  // ART 1300 meets Mon / Wed 9:00–10:20 AM, across the pinned CSCE 1030 lecture at 10:00 AM.
+  await page.getByLabel('Find courses').fill('ART 1300')
+  await page.getByRole('button', { name: 'Save ART 1300' }).click()
+  await expect(page.getByRole('heading', { name: 'No compatible schedule' })).toBeVisible()
+  const hint = page.getByText('Mark a saved course optional to see schedules that leave it out.')
+  await expect(hint).toBeVisible()
+  expect(JSON.parse(bodies.at(-1)!).optional).toEqual([])
+
+  await page.getByRole('button', { name: 'Saved 5' }).click()
+  await expect(
+    page.getByText('Schedules include every course unless you mark it optional.'),
+  ).toBeVisible()
+  const optional = page.getByRole('checkbox', { name: 'Optional ART 1300' })
+  await expect(optional).not.toBeChecked()
+  await optional.check()
+  const notice = page.locator('.omitted')
+  await expect(notice).toHaveText('Optional course not scheduled: ART 1300')
+  await expect(page.locator('.event')).toHaveCount(11)
+  // The three credits of ART 1300 are not counted.
+  await expect(head).toHaveText('4 of 5 courses · 13 credits · 5 class days')
+  expect(JSON.parse(bodies.at(-1)!)).toMatchObject({
+    courses: ['CSCE 1030', 'MATH 1710', 'ENGL 1310', 'HIST 2610', 'ART 1300'],
+    optional: ['ART 1300'],
+  })
+  await audit(page)
+
+  const dialog = page.getByRole('dialog')
+  await page.getByRole('button', { name: 'Compare schedules' }).click()
+  await expect(dialog.getByText(/leave out fewer optional courses come first/)).toBeVisible()
+  await expect(dialog.getByRole('columnheader', { name: 'Not scheduled' })).toBeVisible()
+  await expect(dialog.locator('tbody tr td:last-child').first()).toHaveText('ART 1300')
+  await expect(dialog.locator('.compare-line', { hasText: 'ART 1300' })).toContainText(
+    'Optional · not scheduled',
+  )
+  await audit(page)
+  await page.keyboard.press('Escape')
+
+  await page.reload()
+  await page.getByRole('button', { name: 'Saved 5' }).click()
+  await expect(optional).toBeChecked()
+  await expect(notice).toHaveText('Optional course not scheduled: ART 1300')
+  // A course that fits is scheduled even when optional, and nothing is reported missing.
+  await page.getByRole('checkbox', { name: 'Optional HIST 2610' }).check()
+  await expect(page.getByRole('button', { name: /^HIST 2610 · Lecture/ }).first()).toBeVisible()
+  await expect(notice).toHaveText('Optional course not scheduled: ART 1300')
+  await optional.uncheck()
+  await expect(page.getByRole('heading', { name: 'No compatible schedule' })).toBeVisible()
+  await expect(notice).toHaveCount(0)
+  await page.getByRole('button', { name: 'Remove ART 1300' }).click()
+  await expect(page.locator('.event')).toHaveCount(11)
+  await page.getByRole('button', { name: 'Compare schedules' }).click()
+  await expect(dialog.getByRole('columnheader', { name: 'Not scheduled' })).toHaveCount(0)
+})
 test('calendar aligns to the minute and switches to a list', async ({ page }) => {
   const event = page.getByRole('button', { name: /CSCE 1030 · Lecture 002 · Monday/ })
   await expect(event).toBeVisible()

@@ -211,17 +211,21 @@ moving to another port when it is taken.
 The demo starts with a four-course example. Select **Start empty** to build a new plan.
 Add courses, inspect compatible sections and pin or exclude individual classes. The
 planner generates up to five ranked schedules as you edit. Compare alternatives and export
-the registration list from the selected option. Meetings that run for only part of the
-term, such as eight-week sessions, show their dates in the calendar, list, course details,
-comparison and registration list. Calendar exports repeat each meeting through its own
-dates. Sessions in different parts of the term can meet at the same time. The class-day
-count above the calendar includes every weekday with a meeting in any part of the term.
-When the shown plan includes part-of-term meetings, the summary bar, which wide windows
-show beside the option arrows, notes that its gap and campus-change figures are averaged
-over the term's weeks. When any compared plan includes them, the comparison notes that
-penalties and figures are averaged and that the longest day is the longest in any week. A
-variable-credit course shows its range, such as 1–6 credits, and the plan's credit total
-becomes a range when it includes one.
+the registration list from the selected option. Schedules include every saved course
+unless you mark it **Optional** under **Saved**. Plans may then leave that course out, and
+those that leave out fewer optional courses come first. Above the calendar, the planner
+names the optional courses the shown plan leaves out, and the course and credit counts
+cover only the courses it schedules. The comparison lists them for each option. Meetings
+that run for only part of the term, such as eight-week sessions, show their dates in the
+calendar, list, course details, comparison and registration list. Calendar exports repeat
+each meeting through its own dates. Sessions in different parts of the term can meet at the
+same time. The class-day count above the calendar includes every weekday with a meeting in
+any part of the term. When the shown plan includes part-of-term meetings, the summary bar,
+which wide windows show beside the option arrows, notes that its gap and campus-change
+figures are averaged over the term's weeks. When any compared plan includes them, the
+comparison notes that penalties and figures are averaged and that the longest day is the
+longest in any week. A variable-credit course shows its range, such as 1–6 credits, and the
+plan's credit total becomes a range when it includes one.
 
 Run `npm test` for unit tests and `npm run build` for a type-checked production bundle in
 `dist/web` and the extension in `dist/extension`. `npm run test:e2e` runs the Chromium
@@ -316,19 +320,19 @@ tests that each entry names.
 - **Grade import.** Exclusion rules, instructor labels, replays and rule changes:
   `test_grades.py` and `test_database.py` in `python -m pytest`. Importing the pinned files
   with `python -m planner_etl grades --release all` gives the per-term counts in [data.md](docs/data.md).
-- **Planner.** Search, course details with grade history, pins and exclusions, ranked
-  comparisons, calendar and list views, part-of-term dates, variable credits, registration
-  lists, calendar exports, persistence across reloads and tabs, recovery from failed
-  requests and basic axe accessibility checks: `e2e/planner.spec.ts` in
+- **Planner.** Search, course details with grade history, pins and exclusions, optional
+  courses, ranked comparisons, calendar and list views, part-of-term dates, variable
+  credits, registration lists, calendar exports, persistence across reloads and tabs,
+  recovery from failed requests and basic axe accessibility checks: `e2e/planner.spec.ts` in
   `npm run test:e2e`, with unit tests in `npm test`. The production bundle runs under the
   API's content security policy without violations: `e2e/policy.spec.ts`.
 - **Extension.** Capturing visible options from sanitized copies of public myUNT pages,
   expanded course details, section requirements, multi-line fields, seat states, skipped
   rows, storage validation, opening the planner
   in the right term, schedules for saved listings through the anonymous preview endpoint
-  (including sections in different halves of a term at the same time), the catalog
-  requests for the demo term when nothing is saved and staying off unsupported pages:
-  `e2e/extension.spec.ts` in `npm run test:e2e` after `npm run build`. Unit tests in
+  (including sections in different halves of a term at the same time and optional
+  courses), the catalog requests for the demo term when nothing is saved and staying off
+  unsupported pages: `e2e/extension.spec.ts` in `npm run test:e2e` after `npm run build`. Unit tests in
   `npm test` cover the parser, the building directory, messages and the preview payload.
 - **Deployment configuration.** TLS-only PostgreSQL, least-privilege database roles
   created and rotated without sending their passwords to the server, HTTPS through Caddy,
@@ -382,10 +386,6 @@ tests that each entry names.
   on the live site. It is opt-in and depends on the active term. It last passed on
   2026-12-20 against signed-out public class search, with the extension built from
   `b8fba52`.
-
-### Planned
-
-- Marking saved courses optional in the planner. The API already accepts optional courses.
 
 ## Documentation
 

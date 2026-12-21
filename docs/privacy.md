@@ -11,11 +11,11 @@ The planner keeps each plan in the `localStorage` of the origin that serves it. 
 development server, the packaged app and the planner inside the extension are separate
 origins, so each keeps its own plans. Clearing the site's data in the browser removes them.
 
-- `planner:v1:TERM` holds the plan for one term: up to ten saved course codes, the
-  selected schedule option, whether the demo example is still untouched, and the
-  preferences. These are the preferred earliest and latest times, travel minutes, the
-  open-seats, gaps, fewer-days, campus-change and long-day settings, blocked times, pinned
-  and excluded class numbers and preferred instructor IDs.
+- `planner:v1:TERM` holds the plan for one term: up to ten saved course codes, which of
+  them are marked optional, the selected schedule option, whether the demo example is
+  still untouched, and the preferences. These are the preferred earliest and latest times,
+  travel minutes, the open-seats, gaps, fewer-days, campus-change and long-day settings,
+  blocked times, pinned and excluded class numbers and preferred instructor IDs.
 - `planner:term` holds the ID of the term opened last.
 
 `TERM` is the API's term ID, such as `demo-2027`, or `public-YEAR-SEASON`, such as
@@ -96,8 +96,9 @@ All requests go to the configured API without cookies (`credentials: 'omit'`).
   after any saved terms. With nothing saved, it opens a catalog term, such as the
   synthetic demo.
 - For a catalog term, the planner sends the same search, batch and schedule generation
-  requests as the browser planner, including search text, course codes, pinned and
-  excluded class numbers and preferred instructor IDs (see [API](#api)).
+  requests as the browser planner, including search text, course codes and which of them
+  are optional, pinned and excluded class numbers and preferred instructor IDs (see
+  [API](#api)).
 - In the planner, opening a course's details requests its grade history by course code
   for terms that are not synthetic, including saved listings, as in the
   [browser planner](#browser-planner). For the synthetic demo, only the **Grade history**
@@ -109,7 +110,8 @@ All requests go to the configured API without cookies (`credentials: 'omit'`).
   or unverified campus. A meeting with known dates also carries its first and last day as
   day counts from the Monday on or before the earliest meeting date in the request. If a
   count would exceed 400, the API's limit, no meeting carries day counts. Options list slot
-  numbers. The preferences are sent with pins and exclusions translated to slot numbers.
+  numbers. Each group says whether the course is marked optional. The preferences are sent
+  with pins and exclusions translated to slot numbers.
 
 A preview request contains no course codes, titles, class or section numbers, instructor
 names, rooms, campus names, calendar dates, terms or seat counts. The browser maps the

@@ -44,6 +44,12 @@ export const api = {
   },
   grades: (code: string, signal?: AbortSignal) =>
     request<History[]>('/grades?' + new URLSearchParams({ code }), signal),
-  solve: (term: string, courses: string[], preferences: Preferences, signal: AbortSignal) =>
-    request<Results>('/schedules/generate', signal, { term, courses, preferences, limit: 5 }),
+  solve: (
+    term: string,
+    courses: string[],
+    optional: string[],
+    preferences: Preferences,
+    signal: AbortSignal,
+  ) =>
+    request<Results>('/schedules/generate', signal, { term, courses, optional, preferences, limit: 5 }),
 }

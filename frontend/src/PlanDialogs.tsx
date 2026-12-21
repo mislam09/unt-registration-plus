@@ -25,6 +25,7 @@ export function Compare({
 }) {
   const [option, setOption] = useState(index)
   const plan = plans[option]
+  const omitting = plans.some((p) => p.omitted?.length)
   const costs = plan.breakdown
   const reasons = [
     costs.outsideHours && costs.outsideHours + ' for early or late meetings',
@@ -39,6 +40,8 @@ export function Compare({
       <div className="dialog-body">
         <p className="muted">
           Select an option to inspect its sections. Lower penalties fit your preferences better.
+          {omitting &&
+            ' Options that leave out fewer optional courses come first, whatever their penalty.'}
         </p>
         <div className="table-scroll">
           <table className="comparison">
@@ -50,6 +53,7 @@ export function Compare({
                 <th>Longest day</th>
                 <th>Transfers</th>
                 <th>Penalty</th>
+                {omitting && <th>Not scheduled</th>}
               </tr>
             </thead>
             <tbody>
@@ -66,6 +70,7 @@ export function Compare({
                   <td>{duration(p.longestDay)}</td>
                   <td>{p.transfers}</td>
                   <td>{p.penalty}</td>
+                  {omitting && <td>{p.omitted?.join(', ') || 'None'}</td>}
                 </tr>
               ))}
             </tbody>
@@ -76,6 +81,7 @@ export function Compare({
           <div key={c.code} className="compare-line">
             <strong>{c.code}</strong>
             <span>
+              {plan.omitted?.includes(c.code) && <span className="muted">Optional · not scheduled</span>}
               {c.sections
                 .filter((s) => plan.classes[c.code]?.includes(s.classNumber))
                 .map((s, i) => (

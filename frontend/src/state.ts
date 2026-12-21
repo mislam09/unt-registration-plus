@@ -2,6 +2,8 @@ import type { Course, Preferences, Term } from '../../shared/model'
 
 export type Workspace = {
   codes: string[]
+  /** Saved courses that schedules may leave out. */
+  optional: string[]
   prefs: Preferences
   option: number
   sample: boolean
@@ -11,6 +13,7 @@ export function initial(term: Term, example = true): Workspace {
   const sample = example && term.kind === 'synthetic' && term.id === 'demo-2027'
   return {
     codes: sample ? ['CSCE 1030', 'MATH 1710', 'ENGL 1310', 'HIST 2610'] : [],
+    optional: [],
     sample,
     option: 0,
     prefs: {
@@ -41,15 +44,21 @@ export function readWorkspace(term: Term): Workspace {
   }
 }
 
-/** Validates a stored workspace. Returns undefined for missing or malformed data. */
+/**
+ * Validates a stored workspace. Returns undefined for missing or malformed data. Workspaces saved
+ * before courses could be optional have no `optional` list.
+ */
 export function parseWorkspace(term: Term, stored: string | null): Workspace | undefined {
   try {
     const value = JSON.parse(stored || 'null')
+    const optional: unknown = value?.optional ?? []
     if (
       value &&
       Array.isArray(value.codes) &&
       value.codes.length <= 10 &&
       value.codes.every((c: unknown) => typeof c === 'string') &&
+      Array.isArray(optional) &&
+      optional.every((c: unknown) => typeof c === 'string') &&
       Number.isInteger(value.option) &&
       value.option >= 0 &&
       value.prefs &&
@@ -60,6 +69,7 @@ export function parseWorkspace(term: Term, stored: string | null): Workspace | u
       return {
         ...initial(term, false),
         ...value,
+        optional: value.codes.filter((code: string) => optional.includes(code)),
         prefs: { ...initial(term, false).prefs, ...value.prefs },
       }
     }
@@ -93,7 +103,20 @@ export function toggleCourse(ws: Workspace, c: Course): Workspace {
         excluded: ws.prefs.excluded.filter((x) => !ids.has(x)),
       }
     : ws.prefs
-  return { ...ws, codes: toggle(ws.codes, c.code), option: 0, prefs, sample: false }
+  return {
+    ...ws,
+    codes: toggle(ws.codes, c.code),
+    optional: ws.optional.filter((code) => code !== c.code),
+    option: 0,
+    prefs,
+    sample: false,
+  }
+}
+
+/** Marks a saved course optional, so schedules may leave it out, or required again. */
+export function toggleOptional(ws: Workspace, code: string): Workspace {
+  if (!ws.codes.includes(code)) return ws
+  return { ...ws, optional: toggle(ws.optional, code), option: 0, sample: false }
 }
 
 export function changeSection(
@@ -117,6 +140,7 @@ export function changeSection(
   // scheduler rejects constraints on sections outside the request.
   if (!saved && action === 'excluded') return ws
   return {
+    ...ws,
     codes: saved ? ws.codes : [...ws.codes, course.code],
     prefs,
     option: 0,
@@ -146,6 +170,7 @@ export function reconcile(ws: Workspace, offered: Course[]): Reconciled {
     ws: {
       ...ws,
       codes: ws.codes.filter((code) => present.has(code)),
+      optional: ws.optional.filter((code) => present.has(code)),
       prefs: { ...ws.prefs, pinned, excluded },
       option: 0,
     },

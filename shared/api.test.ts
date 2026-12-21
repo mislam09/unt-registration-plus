@@ -69,8 +69,8 @@ describe('error responses', () => {
     const results = { plans: [], reasons: ['None fit'], truncated: false }
     const fetch = vi.fn().mockResolvedValue(Response.json(results))
     vi.stubGlobal('fetch', fetch)
-    const preferences = {} as Parameters<typeof api.solve>[2]
-    const body = await api.solve('demo', ['CSCE 1030'], preferences, new AbortController().signal)
+    const preferences = {} as Parameters<typeof api.solve>[3]
+    const body = await api.solve('demo', ['CSCE 1030'], [], preferences, new AbortController().signal)
     expect(body).toEqual(results)
     const [url, init] = fetch.mock.calls[0]
     expect(url).toBe('/api/v1/schedules/generate')
@@ -79,8 +79,17 @@ describe('error responses', () => {
     expect(JSON.parse(init.body)).toEqual({
       term: 'demo',
       courses: ['CSCE 1030'],
+      optional: [],
       preferences,
       limit: 5,
     })
+  })
+  it('sends the courses that schedules may leave out', async () => {
+    const fetch = vi.fn().mockResolvedValue(Response.json({ plans: [], reasons: [], truncated: false }))
+    vi.stubGlobal('fetch', fetch)
+    const preferences = {} as Parameters<typeof api.solve>[3]
+    const courses = ['CSCE 1030', 'ART 1300', 'HIST 2610']
+    await api.solve('demo', courses, ['ART 1300'], preferences, new AbortController().signal)
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({ courses, optional: ['ART 1300'] })
   })
 })

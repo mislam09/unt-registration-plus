@@ -33,6 +33,39 @@ it('sends only ordinal references, meeting constraints and preferences', async (
   expect(result.plans[0].classes).toEqual({ 'CSCE 1030': ['90004', '90005'] })
   expect(result.reasons[0]).toContain('CSCE 1030')
 })
+it('marks optional groups and maps the courses a plan leaves out back to their codes', async () => {
+  const courses = [
+    course('ZZ 1', [section('001', 'In person', meetings([1, 600, 650, 'Denton']))]),
+    course('ZZ 2', [section('002', 'In person', meetings([1, 620, 670, 'Denton']))]),
+  ]
+  const respond = (plans: object[]) => async () =>
+    Response.json({ reasons: [], plans, truncated: false })
+  const fetch = vi.fn<(url: string, init: { body: string }) => Promise<Response>>(
+    respond([
+      { classes: { C0: ['1'] }, omitted: ['C1'] },
+      { classes: { C1: ['2'] }, omitted: ['C0'] },
+    ]),
+  )
+  vi.stubGlobal('fetch', fetch)
+  const prefs = initial({ kind: 'public' } as Term).prefs
+  const result = await preview(courses, prefs, new AbortController().signal, ['ZZ 1', 'ZZ 2'])
+  const body = fetch.mock.calls[0][1].body
+  expect(JSON.parse(body).groups.map((g: { optional: boolean }) => g.optional)).toEqual([true, true])
+  expect(body).not.toMatch(/ZZ/)
+  expect(result.plans.map((p) => [p.classes, p.omitted])).toEqual([
+    [{ 'ZZ 1': ['001'] }, ['ZZ 2']],
+    [{ 'ZZ 2': ['002'] }, ['ZZ 1']],
+  ])
+  await preview(courses, prefs, new AbortController().signal, ['ZZ 2'])
+  expect(
+    JSON.parse(fetch.mock.calls[1][1].body).groups.map((g: { optional: boolean }) => g.optional),
+  ).toEqual([false, true])
+  // Plans of requests without optional courses carry no omitted list.
+  fetch.mockImplementation(respond([{ classes: { C0: ['1'] } }]))
+  expect((await preview(courses, prefs, new AbortController().signal)).plans[0]).not.toHaveProperty(
+    'omitted',
+  )
+})
 it('sends seat state, asynchronous timing and travel groups for verified campuses only', async () => {
   const seats = 'SSR_CLSRCH_F_WK_SSR_DESCR50_1$3" class="ps_box-value">Open Seats '
   document.body.innerHTML = grid.replace(seats + '4', seats + '0').replace('>NTDP E264<', '>XYZ 110<')
