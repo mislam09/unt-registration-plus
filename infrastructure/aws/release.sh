@@ -8,9 +8,7 @@
 # host stack that provision.sh creates.
 set -eu
 cd "$(dirname "$0")"
-AWS_REGION=${PLANNER_REGION:-us-east-2} AWS_PAGER=
-export AWS_REGION AWS_PAGER
-fail() { echo "release: $*" >&2; exit 1; }
+. ./stacks.sh
 
 case ${1:-} in
 --rollback)
@@ -27,9 +25,8 @@ if [ -z "$revision" ]; then
   [ -z "$(git status --porcelain)" ] || fail "commit or stash the changes first; a release is named after its commit"
   revision=$(git rev-parse --short HEAD)
 fi
-bucket=$(aws cloudformation describe-stacks --stack-name unt-registration-plus-host \
-  --query "Stacks[0].Outputs[?OutputKey=='BucketName'].OutputValue" --output text)
-[ -n "$bucket" ] || fail "the host stack names no bucket"
+bucket=$(stack_value host Outputs BucketName)
+[ -n "$bucket" ] || fail "the host stack names no bucket; run ./provision.sh host first"
 release=s3://$bucket/releases/$revision
 
 if aws s3 ls "$release/images.tar.gz" >/dev/null 2>&1; then
@@ -73,12 +70,17 @@ fi
 ./bootstrap-ubuntu.sh
 ./deploy.sh --revision $revision
 SCRIPT
-url=$(aws cloudformation describe-stacks --stack-name unt-registration-plus-edge \
-  --query "Stacks[0].Outputs[?OutputKey=='Url'].OutputValue" --output text 2>/dev/null) || url=
-if [ -n "$url" ]; then
+
+url=$(stack_value edge Outputs Url)
+if [ -z "$url" ]; then
+  echo "release: revision $revision is healthy on the instance; create the public address with ./provision.sh edge"
+elif [ "$(stack_value edge Parameters InstanceId)" != "$(stack_value host Outputs InstanceId)" ]; then
+  echo "release: revision $revision is healthy on the new instance, but $url still leads to the old one"
+  echo "release: restore a backup with ./remote.sh ./restore.sh latest, then run ./provision.sh edge"
+elif [ "$(stack_value edge Parameters Enabled)" = false ]; then
+  echo "release: revision $revision is healthy on the instance; $url is switched off until ./provision.sh edge"
+else
   curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "$url/api/v1/health" >/dev/null ||
     fail "the instance is healthy, but $url/api/v1/health does not answer"
   echo "release: revision $revision answers at $url"
-else
-  echo "release: revision $revision is healthy on the instance; create the public address with ./provision.sh edge"
 fi

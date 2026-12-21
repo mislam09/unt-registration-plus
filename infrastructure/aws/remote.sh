@@ -3,17 +3,16 @@
 # in the directory of the deployed release.
 #   ./remote.sh ./deploy.sh import grades --release all
 #   ./remote.sh ./deploy.sh compose logs --tail 50 app
-# Run Command keeps the command and the first 24,000 characters of its output for 30 days, so
-# never put a secret in either. "-" reads a script from standard input instead.
+# Run Command keeps the command, the first 24,000 characters of its output and the first 8,000
+# of its error output for 30 days, so never put a secret in any of them. "-" reads a script from
+# standard input instead.
 set -eu
-AWS_REGION=${PLANNER_REGION:-us-east-2} AWS_PAGER=
-export AWS_REGION AWS_PAGER
-fail() { echo "remote: $*" >&2; exit 1; }
+cd "$(dirname "$0")"
+. ./stacks.sh
 [ "$#" -gt 0 ] || fail "expected a command"
 command -v python3 >/dev/null || fail "python3 is required"
-instance=$(aws cloudformation describe-stacks --stack-name unt-registration-plus-host \
-  --query "Stacks[0].Outputs[?OutputKey=='InstanceId'].OutputValue" --output text)
-[ -n "$instance" ] || fail "the host stack names no instance"
+instance=$(stack_value host Outputs InstanceId)
+[ -n "$instance" ] || fail "the host stack names no instance; run ./provision.sh host first"
 if [ "$1" = - ]; then
   script=$(cat)
 else

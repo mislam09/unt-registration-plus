@@ -15,18 +15,9 @@
 # Needs the AWS CLI v2 signed in to the account as an administrator.
 set -eu
 cd "$(dirname "$0")"
-AWS_REGION=${PLANNER_REGION:-us-east-2} AWS_PAGER=
-export AWS_REGION AWS_PAGER
-fail() { echo "provision: $*" >&2; exit 1; }
+. ./stacks.sh
 prefix=unt-registration-plus
-aws sts get-caller-identity >/dev/null || fail "sign in to AWS first"
 
-stack_value() { # STACK Outputs|Parameters KEY; prints nothing for a missing stack or key
-  field=Output
-  [ "$2" = Outputs ] || field=Parameter
-  aws cloudformation describe-stacks --stack-name "$prefix-$1" \
-    --query "Stacks[0].$2[?${field}Key=='$3'].${field}Value" --output text 2>/dev/null | grep -vx None || true
-}
 output() {
   value=$(stack_value "$1" Outputs "$2")
   [ -n "$value" ] || fail "the $1 stack has no output $2; run ./provision.sh $1 first"
