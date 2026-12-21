@@ -301,7 +301,7 @@ detail names one of them.
 | Text or array size | `term must be at most 64 characters`, `courses must have 1 to 10 entries` |
 | Blank text | `courses[0] must not be blank` |
 | Text pattern | `optional[0] must not contain control characters`, `groups[0].slots[0].timing must be scheduled, unknown or async` |
-| Entry of `preferredInstructors`, `pinned` or `excluded` | `An entry in preferences.pinned must be a class number of 1 to 8 digits` |
+| Entry of `preferredInstructors`, `pinned` or `excluded`, named without a position since repeated entries count once | `An entry in preferences.pinned must be a string`, `An entry in preferences.pinned must be a class number of 1 to 8 digits` |
 | Order of two fields | `preferences.earliest must be before latest`, `preferences.blocked[0].start must be before end` |
 
 ```sh

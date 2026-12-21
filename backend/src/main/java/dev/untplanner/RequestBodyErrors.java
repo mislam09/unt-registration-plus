@@ -39,6 +39,7 @@ import java.lang.annotation.Annotation;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -118,15 +119,17 @@ class RequestBodyErrors extends ResponseEntityExceptionHandler implements JsonMa
             return (path.isEmpty() ? name : path + "." + name) + " is repeated";
         }
         if (path.isEmpty()) return NOT_OBJECT;
-        boolean element = refs.getLast().getPropertyName() == null;
+        var last = refs.getLast();
+        // Set entries have no index.
+        String subject = last.from() instanceof Set<?> ? "An entry in " + path : path;
+        boolean element = last.getPropertyName() == null;
         return switch (error) {
-            case InvalidNullException e -> path + (element ? " must not be null" : " is required");
+            case InvalidNullException e -> subject + (element ? " must not be null" : " is required");
             case InputCoercionException e -> {
-                var last = refs.getLast();
                 String range = range(last.from(), last.getPropertyName());
-                yield path + (range == null ? " is out of range" : " must be " + range);
+                yield subject + (range == null ? " is out of range" : " must be " + range);
             }
-            case MismatchedInputException e -> path + " must be " + kind(e.getTargetType());
+            case MismatchedInputException e -> subject + " must be " + kind(e.getTargetType());
             default -> UNREADABLE;
         };
     }
@@ -208,16 +211,21 @@ class RequestBodyErrors extends ResponseEntityExceptionHandler implements JsonMa
 
     /**
      * The path of the first {@code count} references, such as {@code groups[0].slots}, or null
-     * if a property name is not a plain identifier, so that no submitted text is repeated.
+     * if a property name is not a plain identifier, so that no submitted text is repeated. A Set
+     * reports how many entries it holds so far rather than an entry's position, so its entries
+     * get no index, and the path is null if one is not the last reference.
      */
     private static String path(List<JacksonException.Reference> refs, int count) {
         var path = new StringBuilder();
-        for (var ref : refs.subList(0, count)) {
+        for (int i = 0; i < count; i++) {
+            var ref = refs.get(i);
             String name = ref.getPropertyName();
             if (name != null) {
                 if (!NAME.matcher(name).matches()) return null;
                 if (!path.isEmpty()) path.append('.');
                 path.append(name);
+            } else if (ref.from() instanceof Set<?>) {
+                if (i < count - 1) return null;
             } else if (ref.getIndex() >= 0) {
                 path.append('[').append(ref.getIndex()).append(']');
             } else {
