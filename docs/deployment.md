@@ -33,14 +33,18 @@ to 200 ms for the first to finish and otherwise returns 429.
 
 Each address pays rate-limit tokens for its search time, which holds it to about a fifth of
 one slot over time, so about ten addresses sending costly searches could keep both slots
-busy. A search of 50 ms or more also charges its address for a minute, as do searches that
-add up to more than 25 ms a second. Two charged /64 networks in an IPv6 /56, or four in a
-/48, charge the whole network, so moving to another /64 does not escape the charge (see
+busy. A search of 50 ms or more also charges its address for a minute, as do shorter
+searches sent faster than the address's tokens allow over time, once their time, less 100 ms
+a second, adds up to 200 ms. Two charged /64 networks in an IPv6 /56, or four in a /48,
+charge the whole network, so moving to another /64 does not escape the charge (see
 [API](api.md#generate-schedules)). Searches from charged addresses share one slot, which
-keeps the other for addresses that were not charged. A student, or a campus address sending
-ordinary searches a few times a second, is not charged. A search that only finds the free
-slot stops after 50 ms, so the slot soon frees again whoever holds it, and requests waiting
-for a slot take one in the order they arrived.
+keeps the other for addresses that were not charged. A campus address sending ordinary
+searches shorter than 50 ms, such as a 12 ms search four times a second or a 19 ms one three
+times a second, is not charged, nor are IPv6 students in a /48 whose own /64 networks are
+not, however many there are. A search of 50 ms or more, which ordinary searches of many
+courses can take, still charges its address. A search that only finds the free slot stops
+after 50 ms, so the slot soon frees again whoever holds it, and requests waiting for a slot
+take one in the order they arrived.
 
 In one-minute tests of a two-slot planner, attackers sent requests whenever allowed, most of
 them searches crafted to run until the one-second time limit. Meanwhile ordinary clients

@@ -18,11 +18,12 @@ import java.util.regex.Pattern;
  * {@code pooled} from uncharged clients in one {@link #pool}. Further ones are refused at once.
  *
  * <p>Search time is summed per client, and each whole unit the sum passes costs the client a
- * token. Separately, each search adds its time to a load kept for the client. The load drains
- * continuously by {@link #ALLOWANCE} units every {@link #DRAIN_NANOS}, and whenever it reaches
- * that many units the client counts as charged for {@link #CHARGED_NANOS}. A single search of a
- * whole unit therefore charges its client, while searches that keep below the drain never do.
- * An IPv6 /56 or /48 counts as charged while {@link #NEIGHBOURS} of its /64 clients have been
+ * token. A search of a whole unit charges its client for {@link #CHARGED_NANOS}. Each search
+ * also adds its time to a load kept for the client, which drains continuously by
+ * {@link #ALLOWANCE} units every {@link #DRAIN_NANOS} and charges the client whenever it
+ * reaches that many units. With the default limits, that drain is about as much search time
+ * as a client's tokens allow for searches below a unit, so such searches charge it only in a
+ * burst. An IPv6 /56 or /48 counts as charged while {@link #NEIGHBOURS} of its /64 clients have been
  * charged within that time, so a subscriber cannot escape a charge by moving to another /64,
  * while one /64, or any number of /64s that are not charged, cannot charge the others. Only the
  * most recently used sums, loads and charges are remembered. Waits run on the system clock; the
@@ -33,7 +34,7 @@ final class SolverSlots {
 
     static final long CHARGED_NANOS = 60_000_000_000L, DRAIN_NANOS = 2_000_000_000L;
     /** Units of load a client may carry, and drains every {@link #DRAIN_NANOS}. */
-    static final int ALLOWANCE = 1;
+    static final int ALLOWANCE = 4;
     /** How many charged /64 clients charge their /56 and their /48. */
     static final List<Integer> NEIGHBOURS = List.of(2, 4);
     private static final Pattern IPV4 = Pattern.compile("\\d{1,3}(\\.\\d{1,3}){3}");
@@ -195,7 +196,8 @@ final class SolverSlots {
     }
 
     /**
-     * Adds a search's time to the client's sum and load, and returns how many whole units the sum
+     * Adds a search's time to the client's sum and load, charges the client if the search took a
+     * whole unit or the load reached its allowance, and returns how many whole units the sum
      * passed, the tokens to charge it.
      */
     synchronized long charge(String client, long nanos) {
@@ -211,7 +213,7 @@ final class SolverSlots {
         }
         level = level > Long.MAX_VALUE - spent ? Long.MAX_VALUE : level + spent;
         load.put(client, new long[] {level, now});
-        if (level >= threshold) mark(client, now);
+        if (spent >= unit || level >= threshold) mark(client, now);
         return sum / unit;
     }
 

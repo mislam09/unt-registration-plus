@@ -109,17 +109,18 @@ class SolverSlotsTest {
     }
 
     @Test
-    void searchTimeCostsTokensPerWholeUnitAndALoadOfAUnitChargesForAMinute() {
+    void searchTimeCostsTokensPerWholeUnitAndASearchOfAUnitChargesForAMinute() {
         long[] now = {0};
         var slots = new SolverSlots(2, 2, 50 * MS, 2, () -> now[0]);
         assertThat(slots.charged("a")).isFalse();
         assertThat(slots.charge("a", 0)).isZero();
         assertThat(slots.charge("a", 30 * MS)).isZero();
         assertThat(slots.charged("a")).isFalse();
-        // Two short searches at once pass a whole unit, which costs a token and charges the client.
+        // Two short searches at once pass a whole unit, which costs a token but does not charge.
         assertThat(slots.charge("a", 30 * MS)).isEqualTo(1);
-        assertThat(slots.charged("a")).isTrue();
+        assertThat(slots.charged("a")).isFalse();
         assertThat(slots.charge("a", 140 * MS)).isEqualTo(3);
+        assertThat(slots.charged("a")).isTrue();
         assertThat(slots.charged("b")).isFalse();
         now[0] += 30 * SECOND;
         assertThat(slots.charge("a", 49 * MS)).isZero();
@@ -140,31 +141,39 @@ class SolverSlotsTest {
     void loadsDrainSoThatSteadyOrdinarySearchesAreNeverCharged() {
         long[] now = {0};
         var slots = new SolverSlots(2, 2, 50 * MS, 4096, () -> now[0]);
-        String campus = "198.51.100.7", student = "198.51.100.8";
-        // Ten students on /64 networks of one /48, five in each of two /56 networks, and a neighbour.
-        var students = IntStream.range(0, 10)
-                .mapToObj(i -> ClientLimits.key("2001:db8:ca:" + (i < 5 ? "1" : "2") + "0" + i + "::1")).toList();
+        String campus = "198.51.100.7", student = "198.51.100.8", steady = "198.51.100.9";
+        // Twenty students on /64 networks of one /48, ten in each of two /56 networks, and a
+        // neighbour on a third.
+        var students = IntStream.range(0, 20)
+                .mapToObj(i -> ClientLimits.key("2001:db8:ca:" + (i < 10 ? "1" : "2") + "0" + i + "::1")).toList();
         String neighbour = ClientLimits.key("2001:db8:ca:300::1");
         var everyone = new ArrayList<>(students);
-        everyone.addAll(List.of(campus, student, neighbour));
-        // For ten minutes, the campus address and each student on the /48 send a 1 ms search
-        // every 250 ms, the other student a 12 ms search every second and the neighbour a 12 ms
-        // search every five seconds. Each address's tokens would allow this.
+        everyone.addAll(List.of(campus, student, steady));
+        // For ten minutes, the campus address sends a 12 ms search every 250 ms and, every two
+        // seconds, three 19 ms searches at once. Another address sends a 19 ms search three times
+        // a second, and one more a 49 ms search every 500 ms, about what its tokens allow. Each
+        // student on the /48 sends a 12 ms search every second, while the neighbour runs a
+        // search to the one-second limit every five seconds.
         for (int tick = 0; tick < 10 * 60 * 4; tick++) {
-            slots.charge(campus, MS);
-            for (var client : students) slots.charge(client, MS);
-            if (tick % 4 == 0) slots.charge(student, 12 * MS);
-            if (tick % 20 == 0) slots.charge(neighbour, 12 * MS);
+            slots.charge(campus, 12 * MS);
+            if (tick % 8 == 0) for (int i = 0; i < 3; i++) slots.charge(campus, 19 * MS);
+            if (tick % 4 != 0) slots.charge(student, 19 * MS);
+            if (tick % 2 == 0) slots.charge(steady, 49 * MS);
+            for (int i = 0; i < students.size(); i++) if (tick % 4 == i % 4) slots.charge(students.get(i), 12 * MS);
+            if (tick % 20 == 0) slots.charge(neighbour, SECOND);
             now[0] += 250 * MS;
             for (var client : everyone) assertThat(slots.charged(client)).as(client).isFalse();
+            assertThat(slots.charged(neighbour)).isTrue();
         }
-        // Searches of 30 ms at the token rate, which they cost 1.6 tokens of 250 ms, add up faster
-        // than the load drains.
+        // Five searches just below a unit, one after another, add up faster than the load
+        // drains.
         String heavy = "203.0.113.5";
-        assertThat(slots.charge(heavy, 30 * MS)).isZero();
-        now[0] += 400 * MS;
+        for (int i = 0; i < 4; i++) {
+            slots.charge(heavy, 49 * MS);
+            now[0] += 49 * MS;
+        }
         assertThat(slots.charged(heavy)).isFalse();
-        slots.charge(heavy, 30 * MS);
+        slots.charge(heavy, 49 * MS);
         assertThat(slots.charged(heavy)).isTrue();
         // A whole unit at once charges a client however long ago its last search ran.
         now[0] += 3600 * SECOND;

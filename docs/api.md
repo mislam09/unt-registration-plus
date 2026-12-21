@@ -257,20 +257,23 @@ then for a free slot, up to 200 ms in all, so students sharing an address, or a 
 replaces a request still running, take turns when searches are short. As many requests per
 address may wait as may run. Requests waiting for a slot take one in the order they arrived.
 
-Each search also adds its time to a load kept for its address. The load drains by 25 ms each
-second, and whenever it reaches 50 ms, the address counts as charged for a minute. One
-search of 50 ms or more therefore charges its address, while an address whose searches never
-add up to 25 ms within a second is never charged. Every address in an IPv6 /56 network
-counts as charged while two of its /64 networks have been charged within the last minute,
-and every address in a /48 while four have, so a subscriber cannot avoid the charge by
-moving to another /64. One /64 that is charged, or any number that are not, charges no
-other. Searches from charged addresses share all but one slot with each other, and only as
-many of their requests may wait for a slot as there are such slots. The last slot is for the
-rest, and goes to the first of their waiting requests. A search that runs there because the
-other slots are busy stops after 50 ms, so the slot soon frees again whoever holds it.
-Uncharged addresses in one IPv4 /24 or IPv6 /48 network may together have at most an eighth
-of the server's request threads waiting for a slot, 8 by default, so one address pool cannot
-hold them all. Requests that would have to wait beyond these limits are refused at once.
+A search of 50 ms or more charges its address for a minute. Each search also adds its time
+to a load kept for its address, which drains by 100 ms each second, and whenever the load
+reaches 200 ms, the address counts as charged for a minute as well. That drain is about the
+most search time an address's tokens allow over time for searches shorter than 50 ms, so
+such searches charge it only when many come at once, as five of 49 ms one after another do.
+An address sending a 12 ms search four times a second, or a 19 ms search three times a
+second, is never charged. Every address in an IPv6 /56 network counts as charged while two
+of its /64 networks have been charged within the last minute, and every address in a /48
+while four have, so a subscriber cannot avoid the charge by moving to another /64. One /64
+that is charged, or any number that are not, charges no other. Searches from charged
+addresses share all but one slot with each other, and only as many of their requests may
+wait for a slot as there are such slots. The last slot is for the rest, and goes to the
+first of their waiting requests. A search that runs there because the other slots are busy
+stops after 50 ms, so the slot soon frees again whoever holds it. Uncharged addresses in one
+IPv4 /24 or IPv6 /48 network may together have at most an eighth of the server's request
+threads waiting for a slot, 8 by default, so one address pool cannot hold them all. Requests
+that would have to wait beyond these limits are refused at once.
 
 A request over its address's rate, refused, or still waiting after 200 ms returns 429 with a
 `Retry-After` header in seconds. A request that would be refused at once gets the same
@@ -285,11 +288,11 @@ Behind a proxy on a loopback or private address, the client address comes from
 The properties `planner.schedule.client-burst`, `planner.schedule.client-interval` (for
 example `250ms`), `planner.schedule.client-concurrency` and
 `planner.schedule.tracked-clients` change the per-client limits, and
-`planner.schedule.token-solver-time` the search time charged as one more request. The load
-that charges an address is that time, and drains by it every two seconds. That time also
-limits a search in the last slot when it is shorter than the time limit.
-`planner.schedule.solver-slots`, `planner.schedule.slot-wait` and
-`planner.schedule.time-limit` change the solver slots, the wait for an address's earlier
+`planner.schedule.token-solver-time` the search time charged as one more request. A search
+that long charges its address, and so does a load of four times that time, which drains by
+that much every two seconds. That time also limits a search in the last slot when it is
+shorter than the time limit. `planner.schedule.solver-slots`, `planner.schedule.slot-wait`
+and `planner.schedule.time-limit` change the solver slots, the wait for an address's earlier
 requests and a slot, and the time limit, and `server.tomcat.threads.max`, 64 by default, the
 request threads and so the waiting limit per address pool. The matching environment
 variables, such as `PLANNER_SCHEDULE_SOLVER_SLOTS` and `SERVER_TOMCAT_THREADS_MAX`, work
