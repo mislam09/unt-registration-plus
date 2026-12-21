@@ -13,10 +13,17 @@ await mkdir(out, { recursive: true })
 await cp('extension/icons', out + '/icons', { recursive: true })
 await cp('dist/web', out, { recursive: true })
 await cp('extension/popup.html', out + '/popup.html')
+await cp('extension/welcome.html', out + '/welcome.html')
+await cp('extension/pages.css', out + '/pages.css')
 await cp('shared/colors.css', out + '/colors.css')
 await writeFile(out + '/manifest.json', JSON.stringify(manifest, null, 2))
 await build({
-  entryPoints: ['extension/src/background.ts', 'extension/src/content.tsx', 'extension/src/popup.tsx'],
+  entryPoints: [
+    'extension/src/background.ts',
+    'extension/src/content.tsx',
+    'extension/src/popup.tsx',
+    'extension/src/welcome.tsx',
+  ],
   outdir: out,
   bundle: true,
   minify: true,

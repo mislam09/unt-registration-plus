@@ -12,6 +12,9 @@
 !e2e/
 !e2e/**
 !playwright.config.ts
+!site/pages/**
+!site/public/**
+!docs/images/*.png
 !backend/
 !backend/mvnw
 !backend/.mvn/

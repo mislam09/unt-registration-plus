@@ -1,9 +1,8 @@
 {
   "manifest_version": 3,
   "name": "UNT Registration Plus",
-  "description": "Save visible public myUNT class options, inspect historical grades and compare weekly schedules. Independent of UNT.",
+  "description": "See past grades in myUNT class search, save class options and build weekly schedules without time conflicts.",
   "permissions": ["storage"],
-  "host_permissions": ["http://127.0.0.1:8080/*"],
   "action": {
     "default_popup": "popup.html",
     "default_title": "UNT Registration Plus",

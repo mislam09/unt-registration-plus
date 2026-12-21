@@ -16,7 +16,14 @@ WORKDIR /src
 COPY backend/.mvn .mvn
 COPY backend/mvnw backend/pom.xml ./
 COPY backend/src/main src/main
+COPY site/pages src/main/resources/site
+COPY site/public shared/colors.css src/main/resources/static/
+COPY docs/images/extension-panel.png docs/images/planner-week.png src/main/resources/static/images/
+COPY --from=web /src/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2 \
+  src/main/resources/static/fonts/
+# The planner is the website's demo page.
 COPY --from=web /src/dist/web src/main/resources/static
+RUN mv src/main/resources/static/index.html src/main/resources/site/demo.html
 RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -ntp -DskipTests package
 
 FROM eclipse-temurin:21-jre-jammy@sha256:c49679030e6d840bd2ec87f6f0fe4bef44f788db4b80128c2b09f71563aa1a7f AS app

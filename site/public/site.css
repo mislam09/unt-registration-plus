@@ -1,0 +1,271 @@
+/* The website's own styles. Colors come from colors.css, which the planner and extension share. */
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/inter-latin-wght-normal.woff2') format('woff2');
+}
+
+* {
+  box-sizing: border-box;
+}
+html {
+  background: var(--soft);
+  color: var(--text);
+  font:
+    17px/1.6 Inter,
+    system-ui,
+    sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+}
+header,
+footer,
+main {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd,
+figure {
+  margin: 0;
+}
+h1,
+h2,
+h3 {
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+h1 {
+  font-size: clamp(1.9rem, 1.3rem + 2.8vw, 3rem);
+  font-weight: 700;
+}
+h2 {
+  font-size: 1.5rem;
+  font-weight: 670;
+}
+h3 {
+  font-size: 1.06rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+b {
+  font-weight: 650;
+}
+a {
+  color: var(--brand);
+  text-underline-offset: 3px;
+}
+a:hover {
+  color: var(--brand-dark);
+}
+a:focus-visible {
+  outline: 3px solid #287bba;
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+code {
+  font:
+    0.92em ui-monospace,
+    monospace;
+  background: var(--hover);
+  border-radius: 4px;
+  padding: 2px 5px;
+}
+
+.skip {
+  position: absolute;
+  left: 12px;
+  top: -60px;
+  z-index: 1;
+  background: white;
+  padding: 10px 16px;
+}
+.skip:focus {
+  top: 12px;
+}
+
+/* The header and footer wrap onto a second line on phones. */
+header,
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 24px;
+  padding-block: 14px;
+  font-size: 0.94rem;
+}
+footer {
+  margin-top: 72px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+  color: var(--text);
+  font-size: 1.1rem;
+  font-weight: 660;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+nav {
+  display: flex;
+  gap: 20px;
+}
+nav a {
+  padding: 9px 0;
+  font-weight: 550;
+  text-decoration: none;
+}
+nav a:hover,
+nav a[aria-current] {
+  text-decoration: underline 2px;
+}
+
+section {
+  margin-top: 72px;
+}
+section > h2 + * {
+  margin-top: 20px;
+}
+.hero {
+  margin-top: 48px;
+}
+.lead {
+  color: var(--muted);
+  font-size: 1.12rem;
+  max-width: 44em;
+}
+.hero .lead {
+  margin-top: 18px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  margin-top: 26px;
+  color: var(--muted);
+}
+.button {
+  background: var(--brand);
+  color: white;
+  border-radius: 8px;
+  padding: 11px 20px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.button:hover {
+  background: var(--brand-dark);
+  color: white;
+}
+section > p:not([class]) {
+  max-width: 44em;
+}
+section > p + p {
+  margin-top: 12px;
+}
+
+figure {
+  margin-top: 40px;
+}
+figure a {
+  display: block;
+}
+figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgb(35 38 46 / 8%);
+}
+figcaption {
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.cards,
+.steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 16px;
+  padding: 0;
+  list-style: none;
+}
+.cards li,
+.steps li {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 22px;
+}
+.cards p,
+.steps p {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 0.96rem;
+}
+.steps {
+  counter-reset: step;
+}
+.steps li::before {
+  counter-increment: step;
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-bottom: 14px;
+  border-radius: 50%;
+  background: var(--brand-tint);
+  color: var(--brand);
+  font-weight: 650;
+}
+
+/* Pages of running text. */
+.text {
+  max-width: 760px;
+  margin-top: 40px;
+  min-height: 50vh;
+}
+.text h2 {
+  margin-top: 40px;
+  font-size: 1.28rem;
+}
+.text p,
+.text ul,
+.text dl {
+  margin-top: 12px;
+}
+.text ul {
+  padding-left: 1.2em;
+}
+.text li + li {
+  margin-top: 8px;
+}
+dt {
+  font-weight: 650;
+}
+dd + dt {
+  margin-top: 12px;
+}
+.text a {
+  overflow-wrap: anywhere;
+}
