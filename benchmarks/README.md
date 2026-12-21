@@ -67,8 +67,8 @@ random placements and removals, with weekly and part-term meetings.
 
 The three tables in this section come from the CSVs measured at `245ef6f` on 2026-12-21, in
 the second of two consecutive runs of the command above. The comparisons with the first run
-come from its CSVs in [first-run](first-run). Load averages are one-minute averages sampled
-during each run, which the CSVs do not record.
+come from its CSVs in [first-run](first-run). The CSVs record neither the run time above nor
+the load averages, which are one-minute averages sampled during each run.
 
 On an Apple M6 with 12 cores and 32 GiB, macOS 27.2.1 arm64 and OpenJDK 21.0.13.1, all 464
 ordered results and reasons matched and neither solver truncated. 38 inputs have no

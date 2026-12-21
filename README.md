@@ -433,7 +433,8 @@ captures skipped, and the deployment rehearsal `infrastructure/aws/verify-local.
 - **Performance.** The solver, import and HTTP measurements in
   [benchmarks](benchmarks/README.md) come from `SchedulerComparisonTest` with a report path
   and `./benchmarks/run.sh`. The solver tables and the import and HTTP figures were
-  measured at `245ef6f` on 2026-12-21.
+  measured at `245ef6f` on 2026-12-21, the solver comparison and scaling tables with other
+  work running on the machine.
 
 ### Awaiting external data or credentials
 
@@ -483,6 +484,8 @@ Intended work that is not done yet.
 - **License.** No license has been chosen, so the repository includes none.
 - **Public release review.** The repository stays private until its code, data sources and
   documentation have been reviewed for release.
+- **Idle-machine solver timings.** The solver comparison and scaling tables are to be
+  measured again on an otherwise idle machine, since other work ran while they were measured.
 
 ## Documentation
 
