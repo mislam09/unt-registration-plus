@@ -1,7 +1,7 @@
-import { api } from '../../shared/api'
 import { readConsent } from '../../shared/consent'
 import { listingKey, storageKey, termId, validCapture } from '../../shared/public'
-import { accepts, gradeDetails, listingLimit, savedListing, validMessage } from './messages'
+import { lookUp } from './lookup'
+import { accepts, listingLimit, savedListing, validMessage } from './messages'
 import type { Command, Consent, Message, Reply } from './messages'
 
 void chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
@@ -37,7 +37,7 @@ async function handle(message: Command): Promise<Reply> {
       await openPlanner(message.term, message.code)
       return { ok: true }
     case 'history':
-      return { ok: true, grades: gradeDetails(await api.grades(message.code)) }
+      return lookUp(message.code)
     case 'saved': {
       const key = listingKey(message.term, message.code)
       const entry: unknown = (await chrome.storage.local.get(key))[key]
@@ -59,7 +59,7 @@ async function answer(message: Message): Promise<Reply | Consent> {
         ? 'Chrome could not save this course. Try again.'
         : message.type === 'open'
           ? 'Chrome could not open the planner. Try again.'
-          : 'Grade history unavailable. You can still use myUNT.',
+          : 'This did not work. Try again.',
     )
   }
 }
