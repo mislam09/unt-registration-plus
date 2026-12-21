@@ -5,8 +5,9 @@
 #   ./release.sh                            (the first release, before anything is public)
 #   ./provision.sh edge                     the CloudFront distribution, which prints the address
 # Each step can be repeated and changes only what differs. The others are for later:
-#   ./provision.sh host --replace-instance  a new instance from the newest Ubuntu image. This
-#                                           deletes the old one with its database.
+#   ./provision.sh host --replace-instance  a new instance from the newest Ubuntu image, even
+#                                           if the old one has the same. This deletes the old
+#                                           one with its database.
 #   ./provision.sh edge off                 stop answering on the public address, which stays
 #                                           reserved; ./provision.sh edge turns it on again
 #   ./provision.sh rotate NAME              a new value for owner-password, app-password,
@@ -78,14 +79,22 @@ guardrails)
   echo "provision: confirm the subscription in the message AWS sent to receive alarms"
   ;;
 host)
+  replace=
+  case ${2:-} in
+  '') ;;
+  --replace-instance) replace=1 ;;
+  *) fail "host takes no argument but --replace-instance" ;;
+  esac
   topic=$(output guardrails AlertTopicArn)
   for name in db/owner-password db/app-password db/ingest-password origin-secret; do
     aws ssm get-parameter --name "/$prefix/$name" --query Parameter.Name --output text >/dev/null 2>&1 ||
       generate "/$prefix/$name"
   done
-  # Kept across updates, because another image or subnet would replace the instance.
+  # Kept across updates, because a change to any of these replaces the instance. A new
+  # Generation does so even when the image and subnet are still the newest.
   settings=
-  if [ -z "$(stack_value host Parameters ImageId)" ] || [ "${2:-}" = --replace-instance ]; then
+  replaced=$(stack_value host Outputs InstanceId)
+  if [ -z "$(stack_value host Parameters ImageId)" ] || [ -n "$replace" ]; then
     vpc=$(aws ec2 describe-vpcs --filters Name=is-default,Values=true --query 'Vpcs[0].VpcId' --output text)
     [ "$vpc" != None ] || fail "$AWS_REGION has no default VPC; create one with: aws ec2 create-default-vpc"
     zone=$(aws ec2 describe-instance-type-offerings --location-type availability-zone \
@@ -94,13 +103,15 @@ host)
       --filters "Name=vpc-id,Values=$vpc" "Name=availability-zone,Values=$zone" Name=default-for-az,Values=true)
     image=$(aws ssm get-parameter --query Parameter.Value --output text \
       --name /aws/service/canonical/ubuntu/server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id)
-    settings=$(printf 'VpcId=%s\nSubnetId=%s\nImageId=%s' "$vpc" "$subnet" "$image")
-    [ "${2:-}" != --replace-instance ] || unprotect host
+    settings=$(printf 'VpcId=%s\nSubnetId=%s\nImageId=%s\nGeneration=%s' \
+      "$vpc" "$subnet" "$image" "$(date -u +%Y%m%dT%H%M%SZ)")
+    [ -z "$replace" ] || unprotect host
   fi
   printf 'AlertTopicArn=%s\n%s' "$topic" "${settings:+$settings
 }" | deploy_stack host
   protect host Instance
   instance=$(output host InstanceId)
+  [ -z "$replace" ] || [ "$instance" != "$replaced" ] || fail "the stack still has the old instance $instance"
   echo "provision: waiting for instance $instance to reach Systems Manager"
   tries=0
   until [ "$(aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$instance" \

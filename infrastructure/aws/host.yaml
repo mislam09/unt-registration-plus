@@ -15,6 +15,13 @@ Parameters:
     Description: >-
       An Ubuntu 24.04 arm64 image. Another one replaces the instance and its database, so
       provision.sh keeps the first value unless told to replace the instance.
+  Generation:
+    Type: String
+    Default: first
+    AllowedPattern: '[A-Za-z0-9]+'
+    Description: >-
+      Any new value replaces the instance and its database, also when no newer image exists.
+      Set by provision.sh.
   AlertTopicArn:
     Type: String
     Description: Output of the guardrails stack.
@@ -176,6 +183,8 @@ Resources:
       NetworkInterfaces:
         # The public address is for outbound connections. Nothing depends on its value.
         - DeviceIndex: '0'
+          # Changing any property of the interface replaces the instance.
+          Description: !Sub unt-registration-plus ${Generation}
           SubnetId: !Ref SubnetId
           AssociatePublicIpAddress: true
           GroupSet: [!Ref SecurityGroup]
