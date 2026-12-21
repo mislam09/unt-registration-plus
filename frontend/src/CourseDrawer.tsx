@@ -273,6 +273,7 @@ export function CourseDrawer({
   toggle,
   plan,
   term,
+  removal,
   returnFocus,
 }: {
   course: Course
@@ -283,6 +284,8 @@ export function CourseDrawer({
   toggle: (c: Course) => void
   plan?: Plan
   term: Term
+  /** What removing this course undid, while its removal can be undone. */
+  removal?: string
   returnFocus?: () => HTMLElement | null
 }) {
   const [grades, setGrades] = useState(false)
@@ -315,6 +318,11 @@ export function CourseDrawer({
             </>
           )}
         </button>
+        {/* The page's own status is inert while these details are open, so they announce a
+            removal made here. */}
+        <div role="status" className="removed">
+          {removal}
+        </div>
       </div>
       <nav className="tabs" aria-label="Course details">
         <button aria-pressed={!grades} onClick={() => setGrades(false)}>

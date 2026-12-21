@@ -457,6 +457,7 @@ function Planner({
           toggle={toggleSaved}
           plan={plan}
           term={term}
+          removal={undoable?.code === detail.code ? removalText(undoable) : undefined}
           returnFocus={() =>
             document.querySelector<HTMLElement>(
               '.course-row[data-course="' + CSS.escape(detail.code) + '"] .course-link',

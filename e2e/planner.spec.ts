@@ -399,9 +399,17 @@ test('removing a saved course can be undone with its pins and exclusions', async
   await expect(page.locator('.event')).toHaveCount(11)
 
   // Removing from the course details offers the same undo, and the focus moves to it once the
-  // details close.
+  // details close. The page's status is inert behind them, so they announce the removal.
   await page.getByRole('button', { name: /^MATH 1710 Calculus I/ }).click()
-  await dialog.getByRole('button', { name: 'Remove from saved' }).click()
+  await expect(dialog.getByRole('status')).toHaveText('')
+  await dialog.getByRole('button', { name: 'Remove from saved' }).press('Enter')
+  await expect(dialog.getByRole('status')).toHaveText('Removed MATH 1710.')
+  // The button turns green over a short transition.
+  await expect(dialog.getByRole('button', { name: 'Save course' })).toHaveCSS(
+    'background-color',
+    'rgb(8, 98, 71)',
+  )
+  await audit(page)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: 'Undo removing MATH 1710' })).toBeFocused()
   await page.keyboard.press('Enter')
