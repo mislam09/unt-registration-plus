@@ -359,11 +359,14 @@ test('says why there are no grades, asks once more by itself and then again on r
   )
   const lost = (route: Route) => route.abort()
   await result('Grades are unavailable right now. Try again in a few minutes.', 2, lost, lost)
-  await result(
-    'Update UNT Registration Plus to see grades: restart Chrome, then reload this page.',
-    1,
-    (route) => route.fulfill({ json: { grades: [] } }),
+  expect(await ui.links()).toEqual([])
+  await result('Update UNT Registration Plus to see grades.', 1, (route) =>
+    route.fulfill({ json: { grades: [] } }),
   )
+  // The support page has the same steps as the planner.
+  expect((await ui.links()).map((l) => [l.text, l.href])).toEqual([
+    ['How to update', expect.stringMatching(/\/support#update$/)],
+  ])
   await context.setOffline(true)
   await result('You are offline. Reconnect, then try again.', 1, lost)
   await context.setOffline(false)

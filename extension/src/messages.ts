@@ -32,8 +32,10 @@ export type Grades = {
   shares: [string, number][]
 }
 
+/** `update` marks a failure that ends with an update of the extension. */
 export type Reply =
-  { ok: true; grades?: Grades | null; saved?: string | null } | { ok: false; error: string }
+  | { ok: true; grades?: Grades | null; saved?: string | null }
+  | { ok: false; error: string; update?: boolean }
 
 // A 150-section listing whose sections meet five days a week with dates, in two rooms, with three
 // instructors each and 120 six-component options measures about 160,000 characters.

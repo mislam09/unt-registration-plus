@@ -7,7 +7,7 @@ export const problems = {
   offline: offlineMessage,
   busy: 'The grades service is busy. Try again in a minute.',
   unavailable: 'Grades are unavailable right now. Try again in a few minutes.',
-  update: 'Update UNT Registration Plus to see grades: restart Chrome, then reload this page.',
+  update: 'Update UNT Registration Plus to see grades.',
 }
 
 function problem(error: unknown) {
@@ -23,6 +23,7 @@ export async function lookUp(code: string): Promise<Reply> {
   try {
     return { ok: true, grades: gradeDetails(await api.grades(code)) }
   } catch (error) {
-    return { ok: false, error: problems[problem(error)] }
+    const reason = problem(error)
+    return { ok: false, error: problems[reason], ...(reason === 'update' && { update: true }) }
   }
 }

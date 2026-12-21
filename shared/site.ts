@@ -20,6 +20,7 @@ export const pages = {
   legal: site + '/legal',
   gradeData: site + '/legal#grade-data',
   support: site + '/support',
+  update: site + '/support#update',
 }
 
 export const repository = 'https://github.com/mislam09/unt-registration-plus'

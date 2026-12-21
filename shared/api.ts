@@ -109,7 +109,9 @@ export async function request<T>(
   if (!shape(answer))
     throw new ServiceError(
       'The planner service sent an answer this version cannot read. ' +
-        (inExtension ? 'Check for an extension update.' : 'Reload the page to update it.'),
+        (inExtension
+          ? 'On Chrome’s extensions page, turn on Developer mode and select Update.'
+          : 'Reload the page to update it.'),
       response.status,
     )
   return answer
