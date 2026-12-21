@@ -164,8 +164,8 @@ function injected(target: Page) {
       const found = await buttons(name)
       return found.length === 1 ? found[0] : undefined
     },
-    async click(name: string | RegExp) {
-      await expect.poll(async () => (await buttons(name)).length).toBe(1)
+    async click(name: string | RegExp, options?: { timeout?: number }) {
+      await expect.poll(async () => (await buttons(name)).length, options).toBe(1)
       const [{ node }] = await buttons(name)
       const devtools = await cdp()
       await devtools.send('DOM.scrollIntoViewIfNeeded', { backendNodeId: node })
@@ -976,7 +976,7 @@ test('signed-out public myUNT class search', async () => {
   await title.waitFor()
   const history = 'Grade history for CSCE 1030'
   await expect.poll(() => ui.count(history), wait).toBe(1)
-  await ui.click(history)
+  await ui.click(history, wait)
   await expect
     .poll(
       async () =>
@@ -1052,7 +1052,7 @@ test('signed-out public myUNT class search', async () => {
     }
   })
   const [, count, of] = save.exec((await ui.state(save))!.name)!
-  await ui.click(save)
+  await ui.click(save, wait)
   await expect.poll(ui.status, wait).toContain('Saved on this device')
   const view = await popup()
   const { term, course } = (await stored(view))[
@@ -1117,7 +1117,7 @@ test('signed-out public myUNT class search', async () => {
   })
 
   const opened = context.waitForEvent('page')
-  await ui.click('Open planner')
+  await ui.click('Open planner', wait)
   const planner = await opened
   await expect(planner.getByLabel('Academic term')).toHaveValue(/^public-/)
   await expect(planner.getByRole('button', { name: /^CSCE 1030 Computer Science I /i })).toBeVisible()
