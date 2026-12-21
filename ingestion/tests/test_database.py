@@ -447,7 +447,7 @@ def test_failed_coverage_copy_keeps_the_earlier_import(db, monkeypatch):
     assert (stored_grades(db), stored_coverage(db), stored_batches(db)) == expected
 
 
-def test_grade_sources_with_overlapping_periods_are_independent(db, monkeypatch):
+def test_grade_sources_with_overlapping_periods_are_replaced_separately(db, monkeypatch):
     data = grade_file(*SECTIONS)
     archive = release_for(data)
     recent = replace(archive, source=replace(grades.RECENT, id="test-recent"))
