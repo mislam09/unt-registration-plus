@@ -184,21 +184,28 @@ test('a truncated search suggests narrowing it rather than optional courses', as
   await expect(page.getByText('Mark a saved course optional', { exact: false })).toHaveCount(0)
 })
 test('a search stopped because the planner was busy suggests trying again', async ({ page }) => {
-  // The first answer is empty, the second has the full plans, and both say the planner was busy.
+  // The first answer is empty and the second has the full plans, both saying the planner was
+  // busy. The third refuses the request, as a planner that is still busy may.
   let answers = 0
   await page.route('**/api/v1/schedules/generate', async (route) => {
     answers++
     if (answers === 1)
       return route.fulfill({ json: { plans: [], reasons: [], truncated: true, busy: true } })
-    if (answers > 2) return route.fallback()
+    if (answers === 3)
+      return route.fulfill({
+        status: 429,
+        headers: { 'Retry-After': '1' },
+        json: { status: 429, detail: 'Scheduling is busy. Try again.' },
+      })
+    if (answers > 3) return route.fallback()
     const response = await route.fetch()
     await route.fulfill({ response, json: { ...(await response.json()), truncated: true, busy: true } })
   })
   await page.reload()
   const notice = page.locator('.warning')
-  await expect(page.getByRole('heading', { name: 'Try again shortly' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Try again in a minute' })).toBeVisible()
   await expect(notice).toHaveText(
-    /^The planner was busy, so the search stopped early\. Results may be incomplete\./,
+    /^The planner was busy, so the search stopped early\. Results may be incomplete\. Trying again in a minute may find more\./,
   )
   await expect(page.getByText('Search limit reached.', { exact: false })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Try a narrower search' })).toHaveCount(0)
@@ -209,11 +216,27 @@ test('a search stopped because the planner was busy suggests trying again', asyn
   await expect(page.locator('.event')).toHaveCount(11)
   await expect(heading).toBeFocused()
   await expect(notice).toContainText('The planner was busy')
+  // A refused retry keeps the plans on screen, marked out of date and kept out of registration.
+  const registration = page.getByRole('button', { name: 'Registration list' })
+  await expect(registration).toBeEnabled()
   await notice.getByRole('button', { name: 'Try again' }).press('Enter')
-  await expect(notice).toHaveCount(0)
+  const alert = page.locator('.schedule-board').getByRole('alert')
+  await expect(alert).toHaveText(
+    'Could not update schedules. Scheduling is busy. Showing the last results. Try again',
+  )
+  await expect(page.getByText('The planner was busy', { exact: false })).toHaveCount(0)
+  await expect(page.locator('.plan-view')).toHaveClass(/stale/)
   await expect(page.locator('.event')).toHaveCount(11)
+  await expect(registration).toBeDisabled()
+  // The retry failed, so the alert's Try again takes the focus.
+  await expect(alert.getByRole('button', { name: 'Try again' })).toBeFocused()
+  await alert.getByRole('button', { name: 'Try again' }).press('Enter')
+  await expect(notice).toHaveCount(0)
+  await expect(page.locator('.plan-view')).not.toHaveClass(/stale/)
+  await expect(page.locator('.event')).toHaveCount(11)
+  await expect(registration).toBeEnabled()
   await expect(heading).toBeFocused()
-  expect(answers).toBe(3)
+  expect(answers).toBe(4)
 })
 test('a saved course marked optional is left out when it cannot fit', async ({ page }) => {
   const bodies: string[] = []

@@ -238,10 +238,11 @@ node budget, and at most 202 ms on a loaded machine. A stopped search sets `trun
 returns the best plans found so far. They are provisional, and an empty result does not
 prove infeasibility. If the limit passes while an empty result is being explained, the
 result is truncated and has no reasons. When the shorter limit of a busy server, described
-below, stopped the search, the response also has `"busy": true`, and trying again shortly
-may give the full ranking. Otherwise it has no `busy` field. At most 480 eligible options
-are accepted. Leaving out an optional course does not count as one. Missing offerings
-return 422.
+below, stopped the search, the response also has `"busy": true`, and trying again when the
+server is less busy may give the full ranking. That search took a whole charge unit, so for
+a minute the address may only use the other slots, and a request that finds them all still
+busy gets 429. Otherwise the response has no `busy` field. At most 480 eligible options are
+accepted. Leaving out an optional course does not count as one. Missing offerings return 422.
 
 Each client address may send a burst of 60 scheduling requests, then one per 250 ms. The
 time its searches run is added up, and a request uses one of these, plus one more each time

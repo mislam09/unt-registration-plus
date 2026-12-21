@@ -345,7 +345,7 @@ function Planner({
             {shown?.truncated && !stale && (
               <p role="status" className="warning">
                 {shown.busy
-                  ? 'The planner was busy, so the search stopped early. Results may be incomplete. '
+                  ? 'The planner was busy, so the search stopped early. Results may be incomplete. Trying again in a minute may find more. '
                   : 'Search limit reached. Pin sections to narrow the search. Results may be incomplete.'}
                 {shown.busy && (
                   <button className="text" onClick={() => retry(result)}>
@@ -396,7 +396,7 @@ function Planner({
                 <CalendarDays />
                 <h2>
                   {shown?.busy
-                    ? 'Try again shortly'
+                    ? 'Try again in a minute'
                     : shown?.truncated
                       ? 'Try a narrower search'
                       : 'No compatible schedule'}
