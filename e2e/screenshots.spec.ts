@@ -109,15 +109,29 @@ test('planner dialogs with the sample schedule', async ({ browser }) => {
   await capture(page, 'store/3-compare.png')
   await page.keyboard.press('Escape')
 
-  await page.locator('.course-list [data-course="CSCE 1030"] .course-link').click()
-  await dialog.getByRole('button', { name: 'Grade history', exact: true }).click()
-  await expect(dialog.getByRole('heading', { name: '423 students · Fall 2025' })).toBeVisible()
-  await capture(page, 'store/4-grade-history.png')
-  await page.keyboard.press('Escape')
-
   await page.getByRole('button', { name: 'Registration list' }).click()
   await expect(dialog.getByRole('button', { name: 'Calendar' })).toBeVisible()
   await capture(page, 'store/5-registration-list.png')
+  await page.context().close()
+})
+
+test('past grades with their label and credit', async ({ browser }) => {
+  // The smaller window of the other store images cuts the credit off below the chart.
+  const page = await demo(browser, readme)
+  await page.locator('.course-list [data-course="CSCE 1030"] .course-link').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Grade history', exact: true }).click()
+  const credit = dialog.getByRole('link', { name: 'Source: UNT public records' })
+  await credit.scrollIntoViewIfNeeded()
+  for (const part of [
+    dialog.getByText('Past grades and instructors of the real CSCE 1030 at UNT.'),
+    dialog.getByRole('heading', { name: '423 students at UNT · Fall 2025' }),
+    dialog.locator('.bars'),
+    dialog.getByText('Grades from 6 sections of this course'),
+    credit,
+  ])
+    await expect(part).toBeInViewport({ ratio: 1 })
+  await capture(page, 'store/4-grade-history.png')
   await page.context().close()
 })
 
