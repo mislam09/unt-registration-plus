@@ -9,6 +9,7 @@ import {
   saveWorkspace,
   toggleCourse,
   toggleOptional,
+  undoRemoval,
 } from './state'
 import type { Term, Course } from '../../shared/model'
 
@@ -96,4 +97,30 @@ it('accepts only well-formed workspaces from another tab', () => {
   expect(parseWorkspace(term, null)).toBeUndefined()
   expect(parseWorkspace(term, JSON.stringify({ ...ws, codes: 'MATH 1' }))).toBeUndefined()
   expect(parseWorkspace(term, '{"codes":[]')).toBeUndefined()
+})
+it('undoing a removal restores the course with its place, mark, pins and exclusions', () => {
+  const third = { ...other, code: 'ART 3', sections: [{ classNumber: '7' }], options: [['7']] } as Course
+  let ws = toggleCourse(toggleCourse(toggleCourse(initial(term), course), other), third)
+  ws = toggleOptional(changeSection(ws, course, '2', 'excluded'), 'MATH 1')
+  ws = { ...changeSection(ws, course, '1', 'pinned'), option: 3 }
+  const after = toggleCourse(ws, course)
+  expect(after).toMatchObject({ codes: ['HIST 2', 'ART 3'], optional: [] })
+  expect(after.prefs).toMatchObject({ pinned: [], excluded: [] })
+  const removal = { code: 'MATH 1', before: ws, after }
+  // Undone at once, the earlier workspace returns whole, chosen option included.
+  expect(undoRemoval(after, removal)).toBe(ws)
+  // After other changes, the course returns to its place and the later changes stay.
+  const later = changeSection(toggleOptional(after, 'ART 3'), other, '9', 'excluded')
+  expect(undoRemoval(later, removal)).toMatchObject({
+    codes: ['MATH 1', 'HIST 2', 'ART 3'],
+    optional: ['MATH 1', 'ART 3'],
+    prefs: { pinned: ['1'], excluded: ['9', '2'] },
+    option: 0,
+    sample: false,
+  })
+  // A course saved again since, or a full list, is left alone.
+  const again = toggleCourse(later, course)
+  expect(undoRemoval(again, removal)).toBe(again)
+  const full = { ...later, codes: Array.from({ length: 10 }, (_, i) => 'FULL ' + i) }
+  expect(undoRemoval(full, removal)).toBe(full)
 })

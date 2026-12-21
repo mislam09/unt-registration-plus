@@ -113,6 +113,35 @@ export function toggleCourse(ws: Workspace, c: Course): Workspace {
   }
 }
 
+/** A saved course that was removed, with the workspaces just before and after. */
+export type Removal = { code: string; before: Workspace; after: Workspace }
+
+/**
+ * Saves a removed course again with its place in the list, its optional mark and the pins and
+ * exclusions the removal cleared. Nothing else changed since the removal restores the earlier
+ * workspace whole. A course saved again since, or a full list, leaves the workspace as it is.
+ */
+export function undoRemoval(ws: Workspace, { code, before, after }: Removal): Workspace {
+  if (ws === after) return before
+  if (ws.codes.includes(code) || ws.codes.length >= 10) return ws
+  const codes = [...ws.codes]
+  codes.splice(before.codes.indexOf(code), 0, code)
+  const restored = (key: 'pinned' | 'excluded') => [
+    ...ws.prefs[key],
+    ...before.prefs[key].filter((id) => !after.prefs[key].includes(id) && !ws.prefs[key].includes(id)),
+  ]
+  return {
+    ...ws,
+    codes,
+    optional: codes.filter(
+      (c) => ws.optional.includes(c) || (c === code && before.optional.includes(code)),
+    ),
+    prefs: { ...ws.prefs, pinned: restored('pinned'), excluded: restored('excluded') },
+    option: 0,
+    sample: false,
+  }
+}
+
 /** Marks a saved course optional, so schedules may leave it out, or required again. */
 export function toggleOptional(ws: Workspace, code: string): Workspace {
   if (!ws.codes.includes(code)) return ws
