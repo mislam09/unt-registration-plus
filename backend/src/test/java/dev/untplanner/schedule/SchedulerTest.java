@@ -140,7 +140,7 @@ class SchedulerTest {
                     }
                     if (meetings.isEmpty()) continue;
                     timeline.place(Scheduler.pack(meetings,ids));
-                    chosen.add(new Scheduler.Option(step,"C"+step,List.of(""+step),meetings,false,0,0,List.of()));
+                    chosen.add(new Scheduler.Option(step,"C"+step,List.of(""+step),meetings,false,0,0,List.of(),false));
                 }
                 var plan = Ranking.score(chosen,prefs);
                 assertThat(new long[]{timeline.days,timeline.transfers,timeline.excess}).as("trial %d step %d",trial,step)

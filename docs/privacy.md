@@ -126,9 +126,9 @@ or any other host.
 The API receives:
 
 - term IDs, search text, filters and course codes for catalog and grade reads;
-- for schedule generation over a catalog term, the term, up to ten course codes and the
-  preferences, including pinned and excluded class numbers, preferred instructor IDs and
-  blocked times;
+- for schedule generation over a catalog term, the term, up to ten course codes, which of
+  them are optional, and the preferences, including pinned and excluded class numbers,
+  preferred instructor IDs and blocked times;
 - the anonymous preview requests described above;
 - the connecting address and HTTP headers, like any web server.
 

@@ -360,6 +360,155 @@ class SchedulerComparisonTest {
                 .allMatch(n -> n > 0);
     }
 
+    /** Each course is optional with probability one third, every course in every ninth input, and at least one. */
+    private static Set<String> optional(List<Course> courses, int seed) {
+        var random = random(5300, seed);
+        var codes = new TreeSet<String>();
+        for (var c : courses) {
+            if (seed % 9 == 0 || random.nextInt(3) == 0) codes.add(c.code());
+        }
+        if (codes.isEmpty()) codes.add(courses.get(random.nextInt(courses.size())).code());
+        return codes;
+    }
+
+    /** The span a request without dates ranks over, so that every subset of its courses is weighted alike. */
+    private static LocalDate[] span(Dated c) {
+        if (c.starts() != null) return new LocalDate[]{c.starts(), c.ends()};
+        LocalDate starts = null, ends = null;
+        for (var m : c.courses().stream().flatMap(x -> x.sections().stream()).flatMap(x -> x.meetings().stream())
+                .toList()) {
+            if (m.starts() == null) continue;
+            if (starts == null || m.starts().isBefore(starts)) starts = m.starts();
+            if (ends == null || m.ends().isAfter(ends)) ends = m.ends();
+        }
+        if (starts == null) return new LocalDate[2];
+        return new LocalDate[]{starts, ends.isBefore(starts.plusDays(6)) ? starts.plusDays(6) : ends};
+    }
+
+    /** The preferences with only the pins that these courses list. */
+    private static Preferences pinning(Preferences p, List<Course> courses) {
+        var pinned = new HashSet<>(p.pinned());
+        pinned.retainAll(courses.stream().flatMap(x -> x.sections().stream()).map(Section::classNumber).toList());
+        return new Preferences(p.travelMinutes(), p.earliest(), p.latest(), p.openOnly(), p.minimizeGaps(),
+                p.fewerDays(), p.fewerTransfers(), p.shorterDays(), p.preferredInstructors(), pinned, p.excluded(),
+                p.blocked());
+    }
+
+    private static String lists(Scheduler.Plan plan) {
+        var all = new TreeMap<>(plan.classes());
+        for (String code : plan.omitted()) all.put(code, List.of());
+        return all.toString();
+    }
+
+    /**
+     * Solves every subset of the optional courses as required courses, lists the rest as omitted
+     * and keeps the plans that leave out the fewest, then the least penalized, then by class lists
+     * with an omitted course's empty list last. Without a plan, the reasons are those for the
+     * required courses alone, or for each course when every course is optional.
+     */
+    private static Scheduler.Result subsets(Dated c, Set<String> optional) {
+        var span = span(c);
+        var flexible = c.courses().stream().map(Course::code).filter(optional::contains).toList();
+        var plans = new ArrayList<Scheduler.Plan>();
+        var reasons = new ArrayList<String>();
+        for (int mask = 0; mask < 1 << flexible.size(); mask++) {
+            var left = new ArrayList<String>();
+            for (int k = 0; k < flexible.size(); k++) {
+                if ((mask >> k & 1) == 0) left.add(flexible.get(k));
+            }
+            var courses = c.courses().stream().filter(x -> !left.contains(x.code())).toList();
+            if (courses.isEmpty()) continue;
+            var result = Scheduler.baseline(courses, span[0], span[1], pinning(c.prefs(), courses), c.limit(),
+                    Scheduler.Limits.NONE);
+            assertThat(result.truncated()).isFalse();
+            if (mask == 0) reasons.addAll(result.reasons());
+            if (left.size() == flexible.size() - 1 && flexible.size() == c.courses().size()) {
+                reasons.addAll(result.reasons());
+            }
+            var omitted = left.stream().sorted().toList();
+            for (var plan : result.plans()) {
+                plans.add(new Scheduler.Plan(plan.classes(), plan.penalty(), plan.breakdown(), plan.days(),
+                        plan.gapMinutes(), plan.transfers(), plan.longestDay(), plan.outsideMinutes(), omitted,
+                        plan.weighted()));
+            }
+        }
+        plans.sort(Comparator.<Scheduler.Plan>comparingInt(p -> p.omitted().size())
+                .thenComparingLong(Scheduler.Plan::weighted).thenComparing(SchedulerComparisonTest::lists));
+        var best = plans.stream().limit(c.limit()).toList();
+        return new Scheduler.Result(best, best.isEmpty() ? reasons : List.of(), 0, 0, 0, false);
+    }
+
+    /**
+     * Optional courses on the seeded, varied, campus and part-term inputs above. The optimized
+     * search must return exactly the enumerated plans and reasons, and both must equal the best
+     * plans of every subset of the optional courses solved as required.
+     */
+    @Test
+    void optionalResultsAgreeWithEnumeration() {
+        var inputs = new ArrayList<Dated>();
+        for (int seed = 0; seed < 120; seed++) {
+            for (var c : List.of(seeded(seed), varied(seed))) {
+                inputs.add(new Dated(inputs.size(), c.courses(), null, null, c.prefs(), c.limit()));
+            }
+        }
+        for (int seed = 0; seed < 200; seed++) {
+            var c = campuses(seed);
+            inputs.add(new Dated(inputs.size(), c.courses(), null, null, c.prefs(), c.limit()));
+        }
+        int partTerm = inputs.size();
+        for (int seed = 0; seed < 300; seed++) {
+            var c = partTerm(seed);
+            inputs.add(new Dated(inputs.size(), c.courses(), c.starts(), c.ends(), c.prefs(), c.limit()));
+        }
+        int omitting = 0, ranked = 0, ties = 0, infeasible = 0, ineligible = 0, all = 0, dated = 0;
+        for (var c : inputs) {
+            var optional = optional(c.courses(), c.seed());
+            String label = "optional " + c.seed() + " " + optional;
+            var full = Scheduler.baseline(c.courses(), optional, c.starts(), c.ends(), c.prefs(), c.limit(),
+                    Scheduler.Limits.NONE);
+            var top = Scheduler.solve(c.courses(), optional, c.starts(), c.ends(), c.prefs(), c.limit(),
+                    Scheduler.Limits.UNTIMED);
+            assertThat(full.truncated()).as(label).isFalse();
+            assertThat(top.truncated()).as(label).isFalse();
+            assertThat(top.plans()).as(label).isEqualTo(full.plans());
+            assertThat(top.reasons()).as(label).isEqualTo(full.reasons());
+            var expected = subsets(c, optional);
+            assertThat(top.plans()).as(label).isEqualTo(expected.plans());
+            assertThat(top.reasons()).as(label).isEqualTo(expected.reasons());
+
+            var plans = top.plans();
+            if (plans.isEmpty()) {
+                infeasible++;
+            } else if (optional.size() == c.courses().size()) {
+                all++;
+            }
+            for (var code : optional) {
+                var course = c.courses().stream().filter(x -> x.code().equals(code)).toList();
+                var alone = Scheduler.baseline(course, pinning(c.prefs(), course), 1, Scheduler.Limits.NONE);
+                if (!plans.isEmpty() && alone.plans().isEmpty()) ineligible++;
+            }
+            boolean segmented = Segments.of(c.starts(), c.ends(), c.courses().stream()
+                    .flatMap(x -> x.sections().stream()).flatMap(x -> x.meetings().stream()).toList()).count() > 1;
+            for (int i = 0; i < plans.size(); i++) {
+                var plan = plans.get(i);
+                if (!plan.omitted().isEmpty()) {
+                    omitting++;
+                    if (segmented && c.seed() >= partTerm) dated++;
+                }
+                for (int j = i + 1; j < plans.size(); j++) {
+                    var later = plans.get(j);
+                    if (later.omitted().size() > plan.omitted().size() && later.weighted() < plan.weighted()) ranked++;
+                    if (later.omitted().size() == plan.omitted().size() && later.weighted() == plan.weighted()
+                            && !later.omitted().equals(plan.omitted())) {
+                        ties++;
+                    }
+                }
+            }
+        }
+        assertThat(List.of(omitting, ranked, ties, infeasible, ineligible, all, dated))
+                .allMatch(n -> n > 0);
+    }
+
     /**
      * Optimized search only, toward the 10-course and 480-option request limits. Truncated searches
      * are rerun without a budget, except the gaps-only block, which no bound prunes and which

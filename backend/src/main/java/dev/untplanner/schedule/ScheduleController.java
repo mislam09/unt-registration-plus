@@ -12,8 +12,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
@@ -74,29 +76,53 @@ class ScheduleController {
         }
     }
 
+    /** {@code optional} is null when the request leaves it out. */
     record Request(@NotBlank @Size(max=64) String term,
                    @NotNull @Size(min=1, max=10) List<@NotBlank @Size(max=32) String> courses,
+                   @Size(max=10) List<@NotBlank @Size(max=32) @Pattern(regexp="\\P{Cc}*") String> optional,
                    @NotNull @Valid Preferences preferences, @Min(1) @Max(20) int limit) {}
+
+    /** Course codes as the catalog compares them. */
+    static String canonical(String code) {
+        return code.strip().toUpperCase(Locale.ROOT);
+    }
 
     @PostMapping("/generate")
     Scheduler.Result generate(@RequestBody @Valid Request request, HttpServletRequest http) {
-        if (request.courses().stream().map(code -> code.strip().toUpperCase(Locale.ROOT)).distinct().count()
-                != request.courses().size()) {
+        var courses = request.courses().stream().map(ScheduleController::canonical).toList();
+        if (Set.copyOf(courses).size() != courses.size()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Duplicate courses");
         }
+        var optional = request.optional() == null ? List.<String>of()
+                : request.optional().stream().map(ScheduleController::canonical).toList();
+        if (Set.copyOf(optional).size() != optional.size()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Duplicate optional courses");
+        }
+        if (!courses.containsAll(optional)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Optional courses must also be listed in courses");
+        }
         return schedule(http.getRemoteAddr(), () -> offerings.load(request.term(), request.courses()),
-                request.courses().size(), request.preferences(), request.limit());
+                request.courses().size(), Set.copyOf(optional), request.preferences(), request.limit());
     }
 
     @PostMapping("/preview")
     Scheduler.Result preview(@RequestBody @Valid Preview preview, HttpServletRequest http) {
         return schedule(http.getRemoteAddr(), () -> new Offerings.Term(preview.courses(), null, null),
-                preview.groups().size(), preview.preferences(), preview.limit());
+                preview.groups().size(), preview.optional(), preview.preferences(), preview.limit());
     }
 
-    /** Behind a private-network proxy, Tomcat's RemoteIpValve takes the address from X-Forwarded-For. */
+    /** Schedules with every course required. */
     Scheduler.Result schedule(String address, Supplier<Offerings.Term> load, int count, Preferences prefs,
                               int limit) {
+        return schedule(address, load, count, Set.of(), prefs, limit);
+    }
+
+    /**
+     * Plans may leave out the loaded courses whose canonical codes are {@code optional}. Behind a
+     * private-network proxy, Tomcat's RemoteIpValve takes the address from X-Forwarded-For.
+     */
+    Scheduler.Result schedule(String address, Supplier<Offerings.Term> load, int count, Set<String> optional,
+                              Preferences prefs, int limit) {
         String client = ClientLimits.key(address);
         long deadline = System.nanoTime() + slotWait;
         long wait = clients.acquire(client, slotWait);
@@ -109,9 +135,13 @@ class ScheduleController {
                 if (term.courses().size() != count) {
                     throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Course not offered in term");
                 }
+                var codes = new HashSet<String>();
+                for (var course : term.courses()) {
+                    if (optional.contains(canonical(course.code()))) codes.add(course.code());
+                }
                 long started = System.nanoTime();
                 try {
-                    return Scheduler.solve(term.courses(), term.starts(), term.ends(), prefs, limit, limits);
+                    return Scheduler.solve(term.courses(), codes, term.starts(), term.ends(), prefs, limit, limits);
                 } finally {
                     clients.charge(client, (System.nanoTime() - started) / tokenTime);
                 }

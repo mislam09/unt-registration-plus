@@ -201,7 +201,7 @@ class PartTermTest {
                 var m = pool.get(random.nextInt(pool.size()));
                 if (meetings.stream().noneMatch(x -> Scheduler.conflict(m, x, 0))) meetings.add(m);
             }
-            var chosen = List.of(new Scheduler.Option(0, "A", List.of("1"), meetings, false, 0, 0, List.of()));
+            var chosen = List.of(new Scheduler.Option(0, "A", List.of("1"), meetings, false, 0, 0, List.of(), false));
             var own = Segments.of(MONDAY, FRIDAY, meetings);
             assertThat(own.scale()).isEqualTo(all.scale());
             var plan = Ranking.score(chosen, prefs, all);
@@ -322,7 +322,7 @@ class PartTermTest {
                     if (meetings.isEmpty()) continue;
                     timeline.place(Scheduler.pack(meetings, ids, segments));
                     chosen.add(new Scheduler.Option(step, "C" + step, List.of("" + step), meetings, false, 0, 0,
-                            List.of()));
+                            List.of(), false));
                 }
                 assertThat(new long[]{timeline.days, timeline.transfers, timeline.excess})
                         .as("trial %d step %d", trial, step)

@@ -20,17 +20,26 @@ final class Ranking {
         return score(chosen, prefs, Segments.WEEK);
     }
 
+    static Plan score(List<Option> chosen, Preferences prefs, Segments segments) {
+        return score(chosen, prefs, segments, false);
+    }
+
     /**
      * Scores each weekday of each date segment with the weight of the segment's dates on that
      * weekday. The plan keeps the weighted total for ordering and reports each measure as its
      * weekly average over the scale, rounded half up, except the longest day, which is the longest
-     * in any segment.
+     * in any segment. Omitted courses count for nothing and are listed when {@code optional}.
      */
-    static Plan score(List<Option> chosen, Preferences prefs, Segments segments) {
+    static Plan score(List<Option> chosen, Preferences prefs, Segments segments, boolean optional) {
         var classes = new TreeMap<String,List<String>>();
+        var omitted = new TreeSet<String>();
         var meetings = new ArrayList<Meeting>();
         int misses = 0;
         for (Option option : chosen) {
+            if (option.omits()) {
+                omitted.add(option.code());
+                continue;
+            }
             classes.put(option.code(), option.numbers());
             meetings.addAll(option.meetings());
             if (option.missedInstructor()) misses++;
@@ -75,7 +84,8 @@ final class Ranking {
                 average(weighted[2], scale), average(weighted[3], scale), average(weighted[4], scale),
                 average(weighted[5], scale));
         return new Plan(classes, average(total, scale), penalties, average(days, scale), average(gaps, scale),
-                average(transfers, scale), longest, average(outside, scale), total);
+                average(transfers, scale), longest, average(outside, scale),
+                optional ? List.copyOf(omitted) : null, total);
     }
 
     /** Divides a weighted total by the span's scale, rounding halves up. */

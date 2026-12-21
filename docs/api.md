@@ -4,11 +4,11 @@ The development base URL is `http://127.0.0.1:8080/api/v1`. The jar's `PORT` set
 the packaged app's `API_PORT` changes the port. Reads return JSON.
 Course codes use a space between subject and number and match regardless of case. Class
 numbers are strings scoped to a term. Times use local minutes after midnight, with Monday
-numbered 1 and Sunday 7. Surrounding spaces in text parameters and in the `term` and
-`courses` of a generate request are ignored. These values must not contain control
-characters, including tabs and line breaks. Parameter validation errors return 400 with
-`application/problem+json`. So does a query string to a course or grade endpoint with more
-than 1,000 parameters or with percent-encoding that is malformed or not UTF-8. When the
+numbered 1 and Sunday 7. Surrounding spaces in text parameters and in the `term`,
+`courses` and `optional` of a generate request are ignored. These values must not contain
+control characters, including tabs and line breaks. Parameter validation errors return 400
+with `application/problem+json`. So does a query string to a course or grade endpoint with
+more than 1,000 parameters or with percent-encoding that is malformed or not UTF-8. When the
 database is unreachable or a query times out, requests that read the catalog return 503
 with `application/problem+json`. Problem responses carry `title`, `status` and `detail`.
 
@@ -66,6 +66,7 @@ minutes return 400. Use integer minutes for all times. Validation errors return
 {
   "term": "demo-2027",
   "courses": ["CSCE 1030", "MATH 1710", "ENGL 1310"],
+  "optional": ["ENGL 1310"],
   "limit": 5,
   "preferences": {
     "earliest": 540, "latest": 1020, "travelMinutes": 20,
@@ -77,8 +78,8 @@ minutes return 400. Use integer minutes for all times. Validation errors return
 }
 ```
 
-Pin or exclude class numbers. All courses are required. A choice must contain every pin
-for that course. A pin that none of the requested courses lists returns 400 naming it, for
+Pin or exclude class numbers. A choice must contain every pin for that course. A pin that
+none of the requested courses lists returns 400 naming it, for
 example `Pinned section 999 is not listed for these courses. Unpin to continue.` Excluded
 class numbers that are no longer listed are ignored. Unknown times are ineligible.
 Asynchronous courses have no meeting blocks. Intervals can touch except where a travel
@@ -87,7 +88,20 @@ share a weekday, their times overlap with any travel buffer, and their dates sha
 that falls on that weekday. A meeting without dates runs for the whole term, so sections
 in different halves of a term can meet at the same time.
 
-Plans sort by their exact, unrounded penalty total and then by course and class numbers. A
+Every course is required unless it is listed in `optional`, up to ten codes of courses that
+a plan may leave out. Each optional code must also be in `courses`, compared as course codes
+are, ignoring case and surrounding spaces. An optional code missing from `courses` or listed
+twice returns 400. A plan may leave out optional courses, but it always schedules at least
+one course. Pins and exclusions narrow an optional course's options without requiring it.
+When the request lists optional courses, each plan has `omitted`, the codes of the optional
+courses it leaves out, in code order, or an empty array. Without optional courses, plans
+have no `omitted` field, and responses are the same as when `optional` is absent.
+
+Plans sort first by how many optional courses they leave out, fewest first. This order is
+lexicographic, not a penalty, so a plan that includes one more optional course ranks ahead
+whatever its penalty. Plans that leave out as many sort by their exact, unrounded penalty
+total and then by each course's class numbers in course code order, with a course that is
+left out after any of its sections. A plan's penalty counts only the courses it schedules. A
 minute outside the preferred window costs two points. Missing a preferred instructor costs
 90 per course, but only when one of that course's eligible options has a preferred
 instructor. Enabled penalties add one per gap minute, 75 per occupied day, 45 per campus
@@ -113,7 +127,11 @@ eligible option is named with the rules that removed its options. Otherwise the 
 reason names a small set of courses that cannot be combined. It blames the travel buffer
 only when those courses would fit without it. Each named course that also lost options to
 a rule gets another line, such as
-`ART 1300 also has options ruled out. Check unconfirmed times.`
+`ART 1300 also has options ruled out. Check unconfirmed times.` Optional courses can always
+be left out, so plans are empty only when the required courses cannot be scheduled, and
+reasons name only required courses. An optional course without an eligible option is left
+out of every plan, unless every course is optional and none has an eligible option. Then
+no plan exists, and each course is named.
 
 A search stops early after trying 1,000,000 options, after completing 200,000 plans, which
 cost far more to score, or when its time limit has passed. The limit is one second by
@@ -124,8 +142,8 @@ one does. In the [measurements](../benchmarks/README.md#schedule-search), synthe
 that are not crafted to defeat the bounds took at most 128 ms, even with the whole node
 budget, and at most 202 ms on a loaded machine. A stopped search sets `truncated` and
 returns the best plans found so far. They are provisional, and an empty result does not
-prove infeasibility. At most 480 eligible options are accepted. Missing offerings return
-422.
+prove infeasibility. At most 480 eligible options are accepted. Leaving out an optional
+course does not count as one. Missing offerings return 422.
 
 Each client address may send a burst of 60 scheduling requests, then one per 250 ms. A
 request uses one of these, plus one more for each whole 50 ms its search ran, so expensive
@@ -176,7 +194,10 @@ smallest `from` to the largest `to` in the request, or seven days from the small
 if that is shorter, entries without offsets run through that whole span, and a request
 without offsets is scored by week. Counting a slot's times once for each option that lists
 it, a request may hold at most 2,400 meeting blocks. Requests outside these limits return
-400. Use the reserved preference label `preferred` to score matching slots. The browser
-maps C0, C1 and subsequent group labels and numeric slot IDs back to the local course
-records. The service does not persist previews. Conflicts, ranking periods, reasons,
-truncation and request limits work as for generated schedules.
+400. Use the reserved preference label `preferred` to score matching slots. Responses label
+the groups C0, C1 and so on in request order, and the browser maps these labels and the
+numeric slot IDs back to the local course records. A group with `optional` set to `true`
+works like an optional course: plans may leave it out and then list its label in `omitted`.
+When `optional` is absent, null or false, the group is required. The service does not
+persist previews. Conflicts, ranking periods, reasons, truncation and request limits work
+as for generated schedules.

@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Collections;
 import java.util.StringJoiner;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -129,6 +130,86 @@ class ScheduleApiTest {
                 .andExpect(jsonPath("$.plans[0].days").value(2))
                 .andExpect(jsonPath("$.plans[0].longestDay").value(60))
                 .andExpect(jsonPath("$.plans[0].weighted").doesNotExist());
+    }
+
+    private static String optional(String body, String optional) {
+        return body.replace("\"limit\":5,", "\"optional\":" + optional + ",\"limit\":5,");
+    }
+
+    private String respond(String route, String body) throws Exception {
+        return http.perform(post("/api/v1/schedules/" + route).contentType("application/json").content(body))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+    }
+
+    @Test
+    void leavesOutOptionalCoursesAndListsThem() throws Exception {
+        String both = BODY.replace("[\"ZZ 1\"]", "[\"ZZ 1\",\"ZZ 2\"]");
+        // ZZ 2 has only closed sections, so it cannot be scheduled while open seats are required.
+        http.perform(post("/api/v1/schedules/generate").contentType("application/json")
+                        .content(optional(both, "[\" zz 2 \"]")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.plans.length()").value(1))
+                .andExpect(jsonPath("$.plans[0].classes['ZZ 1'][1]").value("201"))
+                .andExpect(jsonPath("$.plans[0].classes['ZZ 2']").doesNotExist())
+                .andExpect(jsonPath("$.plans[0].omitted.length()").value(1))
+                .andExpect(jsonPath("$.plans[0].omitted[0]").value("ZZ 2"));
+        // Allowing closed sections fits its online section, and that plan ranks before leaving it out.
+        http.perform(post("/api/v1/schedules/generate").contentType("application/json")
+                        .content(optional(both.replace("\"openOnly\":true", "\"openOnly\":false"), "[\"ZZ 2\"]")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.plans.length()").value(2))
+                .andExpect(jsonPath("$.plans[0].classes['ZZ 2'][0]").value("203"))
+                .andExpect(jsonPath("$.plans[0].omitted").isEmpty())
+                .andExpect(jsonPath("$.plans[1].omitted[0]").value("ZZ 2"));
+        http.perform(post("/api/v1/schedules/generate").contentType("application/json").content(both))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.plans").isEmpty())
+                .andExpect(jsonPath("$.reasons[0]").value("ZZ 2 has no eligible option. Check open seats."));
+    }
+
+    @Test
+    void responsesWithoutOptionalCoursesKeepTheirForm() throws Exception {
+        String plain = respond("generate", BODY);
+        assertThat(plain).contains("\"classes\"").doesNotContain("omitted");
+        for (String none : new String[]{"[]", "null"}) {
+            assertThat(respond("generate", optional(BODY, none))).isEqualTo(plain);
+        }
+        String twoGroups = preview(time(1, 600, 660, ""), time(2, 600, 660, ""));
+        String anonymous = respond("preview", twoGroups);
+        assertThat(anonymous).contains("\"classes\"").doesNotContain("omitted");
+        assertThat(respond("preview", twoGroups.replace("\"options\":[[2]]", "\"options\":[[2]],\"optional\":false")))
+                .isEqualTo(anonymous);
+    }
+
+    @Test
+    void rejectsOptionalCoursesOutsideTheRequest() throws Exception {
+        var invalid = new String[][]{{"[\"ZZ 2\"]", "Optional courses must also be listed in courses"},
+                {"[\"ZZ 1\",\"zz 1\"]", "Duplicate optional courses"}};
+        for (var entry : invalid) {
+            http.perform(post("/api/v1/schedules/generate").contentType("application/json")
+                            .content(optional(BODY, entry[0])))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail").value(entry[1]));
+        }
+        for (String malformed : new String[]{"[\"\"]", "[null]", "\"ZZ 1\"", "[\"" + "Z".repeat(33) + "\"]",
+                "[\"ZZ 1\\t\"]"}) {
+            http.perform(post("/api/v1/schedules/generate").contentType("application/json")
+                    .content(optional(BODY, malformed))).andExpect(status().isBadRequest());
+        }
+        String group = preview(time(1, 600, 660, ""));
+        http.perform(post("/api/v1/schedules/preview").contentType("application/json")
+                        .content(group.replace("\"options\":[[1]]", "\"options\":[[1]],\"optional\":\"yes\"")))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void previewLeavesOutOptionalGroups() throws Exception {
+        String clash = preview(time(1, 600, 660, ""), time(1, 630, 690, ""));
+        http.perform(post("/api/v1/schedules/preview").contentType("application/json").content(clash))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.plans").isEmpty())
+                .andExpect(jsonPath("$.reasons[0]").value("C0 and C1 overlap in every combination of eligible options."));
+        http.perform(post("/api/v1/schedules/preview").contentType("application/json")
+                        .content(clash.replace("\"options\":[[1]]", "\"options\":[[1]],\"optional\":true")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.plans.length()").value(1))
+                .andExpect(jsonPath("$.plans[0].classes.C1[0]").value("2"))
+                .andExpect(jsonPath("$.plans[0].classes.C0").doesNotExist())
+                .andExpect(jsonPath("$.plans[0].omitted[0]").value("C0"));
     }
 
     private static final String PREVIEW_TAIL = BODY.substring(BODY.indexOf("\"limit\""));

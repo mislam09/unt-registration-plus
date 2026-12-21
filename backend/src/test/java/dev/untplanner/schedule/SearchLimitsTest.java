@@ -35,7 +35,7 @@ class SearchLimitsTest {
                 slots.add(new Preview.Slot(id, true, false, "scheduled", times));
                 options.add(List.of(id++));
             }
-            groups.add(new Preview.Group(slots, options));
+            groups.add(new Preview.Group(slots, options, null));
         }
         return new Preview(groups, penalized(), 20);
     }
@@ -69,7 +69,7 @@ class SearchLimitsTest {
                 }
                 options.add(option);
             }
-            groups.add(new Preview.Group(slots, options));
+            groups.add(new Preview.Group(slots, options, null));
         }
         return new Preview(groups, penalized(), 20);
     }

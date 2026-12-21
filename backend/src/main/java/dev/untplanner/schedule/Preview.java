@@ -40,9 +40,20 @@ record Preview(@NotNull @Size(min = 1, max = 10) List<@NotNull @Valid Group> gro
         }
     }
 
+    /** A group whose {@code optional} is true may be left out of a plan. Null, as when omitted, is false. */
     record Group(@NotNull @Size(min = 1, max = 150) List<@NotNull @Valid Slot> slots,
                  @NotNull @Size(min = 1, max = 120)
-                 List<@NotNull @Size(min = 1, max = 6) List<@NotNull Integer>> options) {}
+                 List<@NotNull @Size(min = 1, max = 6) List<@NotNull Integer>> options,
+                 Boolean optional) {}
+
+    /** The labels of optional groups, as {@link #courses()} names them. */
+    Set<String> optional() {
+        var labels = new HashSet<String>();
+        for (int i = 0; i < groups.size(); i++) {
+            if (Boolean.TRUE.equals(groups.get(i).optional())) labels.add("C" + i);
+        }
+        return labels;
+    }
 
     List<Course> courses() {
         var courses = new ArrayList<Course>();

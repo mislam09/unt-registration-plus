@@ -1,6 +1,7 @@
 package dev.untplanner.schedule;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import dev.untplanner.catalog.Course;
 import dev.untplanner.catalog.Course.Meeting;
 import dev.untplanner.catalog.Course.Section;
@@ -18,23 +19,34 @@ public final class Scheduler {
 
     /**
      * Penalties and measures are weekly averages over the date span, rounded for display, and the
-     * longest day is the longest in any date segment. Plans are ordered by {@code weighted}, the
-     * exact sum over segments and weekdays of each day's penalty times its weight in
-     * {@link Segments}.
+     * longest day is the longest in any date segment. {@code weighted} is the exact sum over
+     * segments and weekdays of each day's penalty times its weight in {@link Segments}.
+     * {@code omitted} lists the optional courses the plan leaves out, in code order. It is null,
+     * and left out of responses, when the request has no optional course.
      */
     public record Plan(Map<String,List<String>> classes, int penalty, Penalties breakdown,
                        int days, int gapMinutes, int transfers, int longestDay, int outsideMinutes,
+                       @JsonInclude(JsonInclude.Include.NON_NULL) List<String> omitted,
                        @JsonIgnore long weighted) {}
 
     public record Result(List<Plan> plans, List<String> reasons, long explored,
                          long completed, long pruned, boolean truncated) {}
 
-    /** Members are interchangeable class-number bundles, sorted by their string form. */
+    /**
+     * Members are interchangeable class-number bundles, sorted by their string form. An option
+     * that {@code omits} its optional course has no class numbers, meetings or cost.
+     */
     record Option(int id, String code, List<String> numbers, List<Meeting> meetings,
-                  boolean missedInstructor, long lowerBound, int days, List<List<String>> members) {}
+                  boolean missedInstructor, long lowerBound, int days, List<List<String>> members,
+                  boolean omits) {}
 
-    private static final Comparator<Plan> ORDER = Comparator.comparingLong(Plan::weighted)
-            .thenComparing(p -> p.classes().toString());
+    /**
+     * Fewer omitted optional courses come first whatever the penalty, then the exact penalty, then
+     * each course's class list in code order, where an omitted course's empty list follows any
+     * other because digits sort before ']'.
+     */
+    private static final Comparator<Plan> ORDER = Comparator.comparingInt(Scheduler::omissions)
+            .thenComparingLong(Plan::weighted).thenComparing(p -> lists(p).toString());
     private static final Comparator<Meeting> TIME = Comparator.comparingInt(Meeting::day)
             .thenComparingInt(Meeting::start).thenComparingInt(Meeting::end)
             .thenComparing(Meeting::campus, Comparator.nullsFirst(Comparator.naturalOrder()))
@@ -68,6 +80,7 @@ public final class Scheduler {
     }
 
     private final Preferences prefs;
+    private final Set<String> optional;
     private final int limit;
     private final Limits limits;
     private final long started = System.nanoTime();
@@ -80,6 +93,10 @@ public final class Scheduler {
     private Segments segments;
     private BitSet[] conflicts;
     private long[] remainingCost;
+    /** Per level, how many courses from there on have no option but being left out. */
+    private int[] remainingOmissions;
+    private int omitted;
+    private boolean omissible;
     private int[][] packed;
     private int[] byCode;
     private String[] labels, worstLabels;
@@ -89,8 +106,9 @@ public final class Scheduler {
     private long explored, completed, pruned, work, clockAt;
     private boolean truncated;
 
-    private Scheduler(Preferences prefs, int limit, Limits limits) {
+    private Scheduler(Preferences prefs, Set<String> optional, int limit, Limits limits) {
         this.prefs = prefs;
+        this.optional = optional;
         this.limit = limit;
         this.limits = limits;
     }
@@ -118,7 +136,13 @@ public final class Scheduler {
 
     static Result solve(List<Course> courses, LocalDate starts, LocalDate ends, Preferences prefs, int limit,
                         Limits limits) {
-        return run(courses, starts, ends, prefs, limit, true, limits);
+        return solve(courses, Set.of(), starts, ends, prefs, limit, limits);
+    }
+
+    /** As above, where plans may leave out the courses whose codes are {@code optional}. */
+    static Result solve(List<Course> courses, Set<String> optional, LocalDate starts, LocalDate ends,
+                        Preferences prefs, int limit, Limits limits) {
+        return run(courses, optional, starts, ends, prefs, limit, true, limits);
     }
 
     static Result baseline(List<Course> courses, Preferences prefs, int limit, Limits limits) {
@@ -127,12 +151,17 @@ public final class Scheduler {
 
     static Result baseline(List<Course> courses, LocalDate starts, LocalDate ends, Preferences prefs, int limit,
                            Limits limits) {
-        return run(courses, starts, ends, prefs, limit, false, limits);
+        return baseline(courses, Set.of(), starts, ends, prefs, limit, limits);
     }
 
-    private static Result run(List<Course> courses, LocalDate starts, LocalDate ends, Preferences prefs,
-                              int limit, boolean optimized, Limits limits) {
-        var search = new Scheduler(prefs, limit, limits);
+    static Result baseline(List<Course> courses, Set<String> optional, LocalDate starts, LocalDate ends,
+                           Preferences prefs, int limit, Limits limits) {
+        return run(courses, optional, starts, ends, prefs, limit, false, limits);
+    }
+
+    private static Result run(List<Course> courses, Set<String> optional, LocalDate starts, LocalDate ends,
+                              Preferences prefs, int limit, boolean optimized, Limits limits) {
+        var search = new Scheduler(prefs, Set.copyOf(optional), limit, limits);
         search.prepare(courses, starts, ends);
         if (search.reasons.isEmpty()) {
             if (optimized) {
@@ -154,6 +183,7 @@ public final class Scheduler {
                 .flatMap(s -> s.meetings().stream()).toList());
         int count = 0;
         Set<String> available = new HashSet<>();
+        var unavailable = new ArrayList<String>();
         for (Course c : courses) {
             Map<String,Section> sections = c.sections().stream()
                     .collect(Collectors.toMap(Section::classNumber, Function.identity()));
@@ -191,15 +221,26 @@ public final class Scheduler {
                 if (count >= MAX_OPTIONS) {
                     throw new IllegalArgumentException("Too many options. Pin sections to narrow the search.");
                 }
-                options.add(new Option(count++, c.code(), numbers, meetings, miss, bound, days, List.of(numbers)));
+                options.add(new Option(count++, c.code(), numbers, meetings, miss, bound, days, List.of(numbers),
+                        false));
             }
             if (options.isEmpty()) {
-                reasons.add(c.code() + " has no eligible option. Check " +
-                        (rejected.isEmpty() ? "linked sections" : String.join(", ", rejected)) + ".");
+                (optional.contains(c.code()) ? unavailable : reasons).add(c.code() + " has no eligible option. Check "
+                        + (rejected.isEmpty() ? "linked sections" : String.join(", ", rejected)) + ".");
             }
             domains.add(options);
             removed.add(rejected);
         }
+        // Leaving out an optional course is one more option, numbered after the eligible ones so
+        // that only those count toward the option limit.
+        for (int i = 0; i < courses.size(); i++) {
+            String code = courses.get(i).code();
+            if (!optional.contains(code)) continue;
+            domains.get(i).add(new Option(count++, code, List.of(), List.of(), false, 0, 0, List.of(List.of()), true));
+            omissible = true;
+        }
+        // A plan schedules at least one course, so none exists when every course is optional and ineligible.
+        if (unavailable.size() == courses.size()) reasons.addAll(unavailable);
         eligible = List.copyOf(domains);
         var missing = new TreeSet<>(prefs.pinned());
         missing.removeAll(available);
@@ -264,7 +305,7 @@ public final class Scheduler {
                     times.add(new Meeting(m.day(), m.start(), m.end(), m.campus(), null, m.starts(), m.ends()));
                 }
                 times.sort(TIME);
-                groups.computeIfAbsent(List.of(o.missedInstructor, times), k -> new ArrayList<>(1)).add(o);
+                groups.computeIfAbsent(List.of(o.omits, o.missedInstructor, times), k -> new ArrayList<>(1)).add(o);
             }
             var merged = new ArrayList<Option>(groups.size());
             for (var group : groups.values()) {
@@ -272,7 +313,7 @@ public final class Scheduler {
                         .sorted(Comparator.comparing(List::toString)).toList();
                 Option o = group.getFirst();
                 merged.add(new Option(count++, o.code, members.getFirst(), o.meetings, o.missedInstructor,
-                        o.lowerBound, o.days, members));
+                        o.lowerBound, o.days, members, o.omits));
             }
             domains.set(i, merged);
         }
@@ -285,6 +326,7 @@ public final class Scheduler {
         packed = new int[count][];
         labels = new String[count];
         remainingCost = new long[domains.size() + 1];
+        remainingOmissions = new int[domains.size() + 1];
         var campusIds = new HashMap<String,Integer>();
         int capacity = 0;
         for (var options : domains) options.forEach(o -> labels[o.id] = o.numbers.toString());
@@ -294,8 +336,10 @@ public final class Scheduler {
         worstLabels = new String[domains.size()];
         for (int i = domains.size() - 1; i >= 0; i--) {
             var options = domains.get(i);
-            options.sort(Comparator.<Option>comparingLong(o -> o.lowerBound).thenComparing(o -> labels[o.id]));
+            options.sort(Comparator.<Option,Boolean>comparing(o -> o.omits).thenComparingLong(o -> o.lowerBound)
+                    .thenComparing(o -> labels[o.id]));
             remainingCost[i] = remainingCost[i + 1] + options.getFirst().lowerBound;
+            remainingOmissions[i] = remainingOmissions[i + 1] + (options.getFirst().omits ? 1 : 0);
             capacity += options.stream().mapToInt(o -> o.meetings.size()).max().orElse(0);
             for (Option option : options) {
                 BitSet blocked = new BitSet(count);
@@ -334,7 +378,7 @@ public final class Scheduler {
 
     private void visit(int level, BitSet blocked, long bound) {
         if (level == domains.size()) {
-            if (!finished()) offerMembers();
+            if (!scheduledNone() && !finished()) offerMembers();
             return;
         }
         boolean tracked = prefs.fewerDays() || prefs.fewerTransfers() || prefs.shorterDays();
@@ -352,12 +396,14 @@ public final class Scheduler {
                     + (prefs.fewerTransfers() ? TRANSFER * timeline.transfers : 0)
                     + (prefs.shorterDays() ? timeline.excess : 0);
             chosen.add(option);
+            if (option.omits) omitted++;
             var next = branch(level, blocked, option, fixed);
             if (next == null) {
                 pruned++;
             } else {
                 visit(level + 1, next, nextBound);
             }
+            if (option.omits) omitted--;
             chosen.removeLast();
             if (tracked) timeline.remove(packed[option.id]);
         }
@@ -365,18 +411,25 @@ public final class Scheduler {
 
     /**
      * Returns the options still blocked below the chosen one, or null if a later course has no
-     * compatible option or no completion can enter the current top plans. Options are sorted by
-     * lower bound, so the first unblocked option of each later course is its cheapest.
+     * compatible option or no completion can enter the current top plans. Options are sorted with
+     * omissions last and then by lower bound, so the first unblocked option of each later course is
+     * its cheapest, and is an omission only when the course must be left out. A completion either
+     * omits more courses than the bound counts, and then sorts after it, or takes every course's
+     * cheapest option the bound counts or a dearer one, so the bound never exceeds a completion.
      */
     private BitSet branch(int level, BitSet blocked, Option option, long fixed) {
         Plan worst = best.size() == limit ? best.peek() : null;
-        if (worst != null && fixed + remainingCost[level + 1] > worst.weighted()) return null;
+        if (worst != null && compare(omitted + remainingOmissions[level + 1], fixed + remainingCost[level + 1],
+                worst) > 0) {
+            return null;
+        }
         var next = blocked;
         if (level + 1 < domains.size()) {
             next = (BitSet) blocked.clone();
             next.or(conflicts[option.id]);
         }
         long minimum = fixed;
+        int least = omitted;
         for (int i = level + 1; i < domains.size(); i++) {
             Option first = null;
             for (Option o : domains.get(i)) {
@@ -387,16 +440,43 @@ public final class Scheduler {
             }
             if (first == null) return null;
             minimum += first.lowerBound;
+            if (first.omits) least++;
         }
-        if (worst == null || minimum < worst.weighted()) return next;
-        return minimum == worst.weighted() && precedes(level, next, worst) ? next : null;
+        if (worst == null) return next;
+        int order = compare(least, minimum, worst);
+        if (order < 0) return next;
+        return order == 0 && precedes(level, next, worst) ? next : null;
+    }
+
+    /** Compares a count of omitted courses and a weighted penalty with a plan's, as plans are ordered. */
+    private static int compare(int omissions, long weighted, Plan plan) {
+        int order = Integer.compare(omissions, omissions(plan));
+        return order != 0 ? order : Long.compare(weighted, plan.weighted());
+    }
+
+    private static int omissions(Plan plan) {
+        return plan.omitted() == null ? 0 : plan.omitted().size();
+    }
+
+    /** Every requested course's class list in code order, with an empty list for an omitted course. */
+    private static Map<String,List<String>> lists(Plan plan) {
+        if (omissions(plan) == 0) return plan.classes();
+        var all = new TreeMap<>(plan.classes());
+        for (String code : plan.omitted()) all.put(code, List.of());
+        return all;
+    }
+
+    /** Whether every course of a completed choice is omitted, which is no schedule. */
+    private boolean scheduledNone() {
+        return omitted > 0 && omitted == chosen.size();
     }
 
     /**
-     * Whether a completion could sort before an equally penalized plan. Plans order by class lists
-     * in course-code order. Each list is at least the smallest label of the chosen option or of
-     * the unblocked options, so that tuple bounds every completion. A completion equal to the
-     * worst plan would be that plan, which an earlier branch already offered.
+     * Whether a completion could sort before a plan that omits as many courses and is equally
+     * penalized. Plans order by class lists in course-code order. Each list is at least the
+     * smallest label of the chosen option or of the unblocked options, so that tuple bounds every
+     * completion. A completion equal to the worst plan would be that plan, which an earlier branch
+     * already offered.
      */
     private boolean precedes(int level, BitSet next, Plan worst) {
         if (byLabel == null) {
@@ -406,7 +486,7 @@ public final class Scheduler {
         if (worst != labelled) {
             labelled = worst;
             int k = 0;
-            for (var numbers : worst.classes().values()) worstLabels[k++] = numbers.toString();
+            for (var numbers : lists(worst).values()) worstLabels[k++] = numbers.toString();
         }
         for (int k = 0; k < byCode.length; k++) {
             int i = byCode[k];
@@ -458,19 +538,21 @@ public final class Scheduler {
 
     private void enumerate(int level) {
         if (level == domains.size()) {
-            if (finished()) return;
+            if (scheduledNone() || finished()) return;
             for (int i = 0; i < chosen.size(); i++) {
                 for (int j = 0; j < i; j++) {
                     if (overlap(chosen.get(i), chosen.get(j), prefs.travelMinutes())) return;
                 }
             }
-            offer(Ranking.score(chosen, prefs, segments));
+            offer(Ranking.score(chosen, prefs, segments, omissible));
             return;
         }
         for (Option option : domains.get(level)) {
             if (exhausted()) return;
             chosen.add(option);
+            if (option.omits) omitted++;
             enumerate(level + 1);
+            if (option.omits) omitted--;
             chosen.removeLast();
         }
     }
@@ -493,7 +575,7 @@ public final class Scheduler {
      * combination counts as a completed plan, so the plan cap can end the search between them.
      */
     private void offerMembers() {
-        Plan plan = Ranking.score(chosen, prefs, segments);
+        Plan plan = Ranking.score(chosen, prefs, segments, omissible);
         int[] at = new int[byCode.length];
         while (offer(plan)) {
             int k = byCode.length - 1;
@@ -506,19 +588,25 @@ public final class Scheduler {
             var classes = new TreeMap<>(plan.classes());
             for (int j = k; j < byCode.length; j++) {
                 Option o = chosen.get(byCode[j]);
-                classes.put(o.code, o.members.get(at[j]));
+                if (!o.omits) classes.put(o.code, o.members.get(at[j]));
             }
             plan = new Plan(classes, plan.penalty(), plan.breakdown(), plan.days(), plan.gapMinutes(),
-                    plan.transfers(), plan.longestDay(), plan.outsideMinutes(), plan.weighted());
+                    plan.transfers(), plan.longestDay(), plan.outsideMinutes(), plan.omitted(), plan.weighted());
         }
     }
 
-    /** Names a small set of courses that cannot fit together and what ruled out their other options. */
+    /**
+     * Names a small set of required courses that cannot fit together and what ruled out their
+     * other options. Optional courses can always be left out, so they are never named.
+     */
     private void explain() {
         var clash = clashes(prefs.travelMinutes());
         var names = new ArrayList<Integer>();
-        for (int i = 0; i < eligible.size(); i++) names.add(i);
-        for (int i = 0; i < eligible.size() && names.size() > 2; i++) {
+        for (int i = 0; i < eligible.size(); i++) {
+            if (!optional.contains(eligible.get(i).getFirst().code)) names.add(i);
+        }
+        for (int i : List.copyOf(names)) {
+            if (names.size() <= 2) break;
             var rest = new ArrayList<>(names);
             rest.remove(Integer.valueOf(i));
             if (Boolean.FALSE.equals(fits(rest, clash))) names = rest;

@@ -294,8 +294,13 @@ tests that each entry names.
   a row the schema rejects leaves the previous snapshot in place.
 - **Schedule search.** The optimized solver returns the same ordered plans, scores and
   explanations as exhaustive enumeration on 464 seeded synthetic inputs and on 300 more
-  with part-of-term meetings (`SchedulerComparisonTest`). `SchedulerTest` covers conflict
-  rules, the documented weights, bound totals, truncation and explanations, and
+  with part-of-term meetings, and on 740 of them with some courses optional, where both
+  also match the best plans of every subset of the optional courses solved as required
+  (`SchedulerComparisonTest`). `OptionalCoursesTest` covers leaving out optional courses
+  that cannot fit or have no eligible option, ranking plans with more of them first
+  whatever their penalty, and explanations that name only required courses.
+  `SchedulerTest` covers conflict rules, the documented weights, bound totals, truncation
+  and explanations, and
   `PartTermTest` covers conflicts by date, scores weighted by each weekday's dates, which
   other sections' date ranges leave unchanged, and spans taken from meeting dates.
   `SearchLimitsTest` stops crafted searches that no bound prunes within 100 ms of their
@@ -380,7 +385,7 @@ tests that each entry names.
 
 ### Planned
 
-- Optional courses, so that a schedule need not include every requested course.
+- Marking saved courses optional in the planner. The API already accepts optional courses.
 
 ## Documentation
 
