@@ -15,7 +15,7 @@ const entry = (period: string, shown: number, excluded: Exclusion[]): Coverage =
 it('explains codes outside the grading list only where UNT defines them', () => {
   expect(codeMeaning('WA')).toBe('administrative withdrawal')
   expect(codeMeaning('AU')).toBe('audit')
-  for (const code of ['WB', '***']) expect(codeMeaning(code)).toBe('not defined in the release')
+  for (const code of ['WB', '***']) expect(codeMeaning(code)).toBe("not defined in UNT's catalog")
   expect(['WA', 'WB', 'AU', '***'].filter((code) => listedCodes.has(code))).toEqual([])
   expect(['A', 'W', 'WF', 'I', 'Z'].every((code) => listedCodes.has(code))).toBe(true)
 })

@@ -339,7 +339,7 @@ test('notes other codes and the sections the grade summary leaves out', async ()
     'Other20.0%',
   ])
   expect((await ui.read('.details p')).map((p) => p.text)).toEqual([
-    'Other codes: WA 15 (administrative withdrawal), WB 5 (not defined in the release).',
+    "Other codes: WA 15 (administrative withdrawal), WB 5 (not defined in UNT's catalog).",
     '100 outcomes in Fall 2025 from Synthetic release. Past grades do not predict a future section.',
     '4 of 14 sections (1,088 students) not shown: grade totals that do not match enrollment. ' +
       '2 more sections list no grades.',

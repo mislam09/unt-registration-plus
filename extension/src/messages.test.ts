@@ -266,7 +266,7 @@ it('groups codes outside the grading list and says what UNT defines', () => {
     ['Other', 30],
   ])
   expect(grades?.others).toBe(
-    'AU 1 (audit), WA 3 (administrative withdrawal), WB 2 (not defined in the release)',
+    "AU 1 (audit), WA 3 (administrative withdrawal), WB 2 (not defined in UNT's catalog)",
   )
 })
 

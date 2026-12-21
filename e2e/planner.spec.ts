@@ -923,7 +923,7 @@ test('grade history groups codes outside the grading list and says what UNT defi
   const other = dialog.getByRole('group', { name: 'Other codes' })
   await expect(other).toContainText('10.0%')
   const meanings =
-    'Other codes: AU 1 (audit), WA 6 (administrative withdrawal), WB 3 (not defined in the release).'
+    "Other codes: AU 1 (audit), WA 6 (administrative withdrawal), WB 3 (not defined in UNT's catalog)."
   await expect(other).toHaveAccessibleDescription(meanings)
   await expect(dialog.getByText(meanings)).toBeVisible()
   await audit(page)

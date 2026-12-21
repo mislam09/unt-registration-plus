@@ -50,7 +50,7 @@ export const listedCodes = new Set([
 const meanings: Record<string, string> = { WA: 'administrative withdrawal', AU: 'audit' }
 
 /** What UNT says a code outside its grading list means, without guessing for the others. */
-export const codeMeaning = (code: string) => meanings[code] ?? 'not defined in the release'
+export const codeMeaning = (code: string) => meanings[code] ?? "not defined in UNT's catalog"
 
 /**
  * Coverage counts leave out sections under five, and UNT's files hold none under five, apart from

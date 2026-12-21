@@ -76,8 +76,8 @@ says that a [non-academic administrative withdrawal](https://catalog.unt.edu/con
 approved after the census date leaves "a grade of WA, an administrative withdrawal", and
 that students who [audit a course](https://catalog.unt.edu/content.php?catoid=40&navoid=4645#auditing)
 are assigned a grade of AU. The planner shows WA as an administrative withdrawal and AU as
-an audit. Neither the grading system page nor that catalog page defines WB or `***`, so the
-planner shows them as not defined in the release.
+an audit. Neither the grading system page nor that catalog defines WB or `***`, and the
+release defines no code, so the planner shows them as not defined in UNT's catalog.
 
 Rule versions before 4 left out every section with such a code, and large sections carry
 them more often. Of the workbook's sections that enroll 5–29 students, 0.4% list WA, WB or
