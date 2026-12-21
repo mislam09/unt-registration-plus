@@ -325,11 +325,17 @@ class RequestBodyErrorsTest {
     }
 
     private HttpResponse<String> post(String route, String body) throws Exception {
+        return post(route, body, "application/json");
+    }
+
+    /** Posts without a Content-Type header if {@code type} is null. */
+    private HttpResponse<String> post(String route, String body, String type) throws Exception {
         var uri = URI.create("http://127.0.0.1:" + port + "/api/v1/schedules/" + route);
+        var request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(5))
+                .POST(HttpRequest.BodyPublishers.ofString(body));
+        if (type != null) request.header("Content-Type", type);
         try (var client = HttpClient.newHttpClient()) {
-            return client.send(HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(5))
-                    .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body))
-                    .build(), HttpResponse.BodyHandlers.ofString());
+            return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
         }
     }
 
@@ -359,6 +365,24 @@ class RequestBodyErrorsTest {
             assertThat(post(body.startsWith("{\"groups\"") ? "preview" : "generate", body).statusCode()).isEqualTo(400);
         }
         assertThat(output).doesNotContain("private", "<b>", "539.5", "2147483648");
+    }
+
+    /** An unsupported or missing Content-Type gets a fixed detail. Spring's own repeats it. */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void unsupportedMediaTypeIsNotRepeated(CapturedOutput output) throws Exception {
+        for (var type : new String[]{"text/private-value", "application/x-private;charset=UTF-8", null}) {
+            var result = post("generate", GENERATE, type);
+            assertThat(result.statusCode()).isEqualTo(415);
+            assertThat(result.body()).isEqualTo("{\"title\":\"Unsupported Media Type\",\"status\":415,"
+                    + "\"detail\":\"Send the request body with Content-Type application/json.\"}");
+            assertThat(result.headers().allValues("Accept")).containsExactly("application/json, application/*+json");
+            assertThat(result.headers().firstValue("Content-Type")).hasValueSatisfying(
+                    value -> assertThat(value).startsWith("application/problem+json"));
+            BROWSER_HEADERS.forEach((name, value) ->
+                    assertThat(result.headers().allValues(name)).containsExactly(value));
+        }
+        assertThat(output).doesNotContain("private");
     }
 
     /**

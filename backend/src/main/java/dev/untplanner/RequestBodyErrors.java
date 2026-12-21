@@ -17,6 +17,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.ObjectError;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -66,6 +67,7 @@ class RequestBodyErrors extends ResponseEntityExceptionHandler implements JsonMa
     private static final String NOT_JSON = "The request body is not valid JSON.";
     private static final String NOT_OBJECT = "The request body must be a single JSON object.";
     private static final String PARSER_LIMIT = "The request body exceeds a JSON parser limit.";
+    private static final String MEDIA_TYPE = "Send the request body with Content-Type application/json.";
     /** Spring's details, kept for failures that none of the cases below describe. */
     private static final String UNREADABLE = "Failed to read request", INVALID = "Invalid request content.";
     private static final String DUPLICATE = "Duplicate Object property \"";
@@ -110,6 +112,14 @@ class RequestBodyErrors extends ResponseEntityExceptionHandler implements JsonMa
         String detail = ex.getBindingResult().getAllErrors().stream().map(RequestBodyErrors::describe)
                 .sorted().findFirst().orElse(INVALID);
         return handleExceptionInternal(ex, ProblemDetail.forStatusAndDetail(status, detail), headers, status, request);
+    }
+
+    /** Spring's detail repeats the request's Content-Type. Its Accept header stays. */
+    @Override
+    protected ResponseEntity<Object> handleHttpMediaTypeNotSupported(HttpMediaTypeNotSupportedException ex,
+            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        return handleExceptionInternal(ex, ProblemDetail.forStatusAndDetail(status, MEDIA_TYPE),
+                headers, status, request);
     }
 
     /** The declared type of the body that the request's handler reads, or null if unknown. */

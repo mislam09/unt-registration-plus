@@ -87,8 +87,10 @@ and the burst times the interval is under about 292 years, the most nanoseconds 
 ## Generate schedules
 
 POST `/schedules/generate` with a JSON object. Both scheduling endpoints limit request
-bodies to 256 KiB, including chunked transfers. Oversized requests return 413. A body that
-breaks the rules below returns 400 as described under [request errors](#request-errors).
+bodies to 256 KiB, including chunked transfers. Oversized requests return 413. A body whose
+Content-Type is missing or is neither `application/json` nor an `application/*+json` type
+returns 415 with the detail `Send the request body with Content-Type application/json.` A
+body that breaks the rules below returns 400 as described under [request errors](#request-errors).
 
 | Field | Required | Value |
 | --- | --- | --- |
