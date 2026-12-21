@@ -270,7 +270,8 @@ grep -q '"CloudFrontSecurityGroupId": "sg-cloudfront"' "$work/aws/stacks/unt-reg
 ok
 
 # From here the limits are deterministic: after a burst of 30, every further scheduling
-# request, or catalog read, from the same client must get 429.
+# request, or catalog read, from the same client must get 429. A planner that answers but is not
+# healthy is given up on after a minute instead of six.
 on_host sh -c 'cat >/opt/unt-registration-plus/compose.override.yaml' <<'YAML'
 services:
   app:
@@ -279,6 +280,9 @@ services:
       PLANNER_SCHEDULE_CLIENT_BURST: 30
       PLANNER_CATALOG_CLIENT_INTERVAL: 1h
       PLANNER_CATALOG_CLIENT_BURST: 30
+    healthcheck:
+      interval: 2s
+      start_period: 50s
 YAML
 # Records every statement, for the search for passwords at the end.
 on_host sh -c 'docker exec -u postgres $(docker ps -q --filter label=com.docker.compose.service=db) \
@@ -709,21 +713,47 @@ succeeds ./remote.sh ./deploy.sh --revision "$second"
 ok
 bucket=$work/aws/s3/rehearsal-bucket/backups
 schema=$(superuser -c 'select version from flyway_schema_history order by installed_rank desc limit 1')
-check "backups name their schema, to go back across an incompatible migration"
-# The same planner, which cannot read the renamed table.
-printf '%s\n' "FROM unt-planner-app:$second AS planner" "FROM unt-planner-ingest:$second AS jar" 'USER 0' \
-  'COPY --from=planner /app/planner.jar /planner.jar' \
-  "RUN [\"python\", \"-c\", \"import zipfile; zipfile.ZipFile('/planner.jar', 'a').writestr('BOOT-INF/classes/db/migration/V9999__rename.sql', 'alter table section rename to class_section;')\"]" \
-  'FROM planner' 'COPY --from=jar /planner.jar /app/planner.jar' | craft "$newer"
+check "a rollback to a planner that cannot read the newer schema fails"
+# The same planner with a migration that renames a column and with the new name in its queries.
+craft "$newer" <<DOCKERFILE
+FROM unt-planner-app:$second AS planner
+FROM unt-planner-ingest:$second AS jar
+USER 0
+COPY --from=planner /app/planner.jar /old.jar
+RUN python <<'PYTHON'
+import zipfile
+with zipfile.ZipFile("/old.jar") as old, zipfile.ZipFile("/new.jar", "w") as new:
+    for entry in old.infolist():
+        data = old.read(entry)
+        if entry.filename.endswith(("/Catalog.class", "/HealthController.class")):
+            data = data.replace(b"timing", b"timely")
+        new.writestr(entry, data)
+    new.writestr("BOOT-INF/classes/db/migration/V9999__rename.sql", "alter table section rename column timing to timely;")
+PYTHON
+FROM planner
+COPY --from=jar /new.jar /app/planner.jar
+DOCKERFILE
 succeeds ./remote.sh ./deploy.sh --revision "$newer"
-succeeds ./release.sh --rollback
-[ "$(running)" = "unt-planner-app:$second" ] || failed "$(running) is running"
+https "$base/courses?term=demo&q=MATH" | grep -q '"classNumber"' || failed "the newer planner finds no courses"
+refuses "revision $second does not become healthy, so the planner is down" ./release.sh --rollback
+grep -q 'The database check failed: .*column "timing" does not exist' "$work/last.log" || failed "$(cat "$work/last.log")"
 # What the guide tells readers to look for, and the backup it tells them to restore.
 grep -q "has a version (9999) that is newer than the latest available migration ($schema)" "$work/last.log" ||
   failed "the rollback does not mention the newer schema"
 grep -q 'stored backups/.*-schema-9999-before-rollback.tar' "$work/last.log" || failed "no backup"
 if https "$base/courses?term=demo&q=MATH" >/dev/null 2>&1; then failed "the migration was not incompatible"; fi
-succeeds ./remote.sh ./restore.sh "$(basename "$(find "$bucket" -name "*-schema-$schema-*" | sort | tail -n 1)")"
+ok
+newest_backup() { basename "$(find "$bucket" -name "*-schema-$1" | sort | tail -n 1)"; }
+check "a backup of the older schema, restored with that revision, brings it back"
+refuses 'no image of revision 0000000' ./remote.sh ./restore.sh latest 0000000
+succeeds ./remote.sh ./restore.sh "$(newest_backup "$schema-*")" "$second"
+[ "$(running)" = "unt-planner-app:$second" ] || failed "$(running) is running"
+https "$base/courses?term=demo&q=MATH" | grep -q '"classNumber"' || failed "no courses"
+ok
+check "a restore of a schema that the planner cannot read fails and can be undone"
+refuses "revision $second does not work with .*-schema-9999-before-rollback.tar" \
+  ./remote.sh ./restore.sh "$(newest_backup 9999-before-rollback.tar)"
+succeeds ./remote.sh ./restore.sh "$(newest_backup "$schema-before-restore.tar")"
 https "$base/courses?term=demo&q=MATH" | grep -q '"classNumber"' || failed "no courses"
 ok
 check "the instance keeps the images of two revisions"

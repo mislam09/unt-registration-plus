@@ -173,7 +173,7 @@ fi
 compose --profile tools run --rm -T migrate </dev/null
 if ! compose up -d --wait app; then
   # Before the log, because Systems Manager keeps only the start of the error output.
-  echo "deploy: revision $REVISION does not start, so the planner is down; ./release.sh --rollback returns to the last healthy revision. The end of its log:" >&2
+  echo "deploy: revision $REVISION does not become healthy, so the planner is down; ./release.sh --rollback returns to the last healthy revision. The end of its log:" >&2
   compose logs --no-log-prefix --tail 30 app >&2
   exit 1
 fi

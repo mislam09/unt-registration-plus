@@ -120,8 +120,9 @@ built again. On the instance, `deploy.sh`
 3. applies pending migrations as the schema owner in a one-shot container, and stops if one
    fails, with the previous planner still running,
 4. replaces the planner and the proxy, which interrupts service for some seconds, and waits
-   until the planner is healthy. If the new planner does not start, the release prints the end
-   of its log, and **the service stays down until you run `./release.sh --rollback`**.
+   until the planner is healthy, which includes reading every column that a course search uses. If
+   the new planner does not become healthy within six minutes, the release prints the end of its
+   log, and **the service stays down until you run `./release.sh --rollback`**.
 
 `./release.sh --rollback` returns to the last healthy revision after a release that failed on the
 instance, and otherwise to the one before the current. A release that failed on your own
@@ -132,21 +133,25 @@ settings in `infrastructure/aws` too, check the older commit out and run `./rele
 
 ### Going back across a migration
 
-Migrations only move forward, so after a rollback the older planner runs on the newer schema. The
-output of the rollback then contains a line such as
+Migrations only move forward, so after a rollback the older planner runs on the newer schema. If it
+cannot search that schema, the rollback fails after about six minutes, and its output contains
+lines such as
 
 ```text
 Schema "public" has a version (6) that is newer than the latest available migration (5) !
+deploy: revision 1a2b3c4 does not become healthy, so the planner is down; ...
+The database check failed: ... column "timing" does not exist
 ```
 
-If the older planner cannot use that schema, searches fail although the health check still
-passes. Then restore the newest backup whose name has the older version, here `schema-5`. The
-release that ran the migration made one just before it. Data imported since then must be imported
-again. The backup named `before-rollback` already has the newer schema.
+`./release.sh --rollback` once more then returns to the newer planner. To go on with the older one
+instead, restore the newest backup whose name has the older version, here `schema-5`, and name the
+older revision after it. The release that ran the migration made that backup just before it. Data
+imported since then must be imported again. The backup named `before-rollback` already has the
+newer schema.
 
 ```sh
 aws s3 ls "s3://$(./provision.sh show bucket)/backups/" --region us-east-2 | grep schema-5- | tail -n 1
-./remote.sh ./restore.sh 20261221T083000Z-schema-5-before-migration.tar     # the name it prints
+./remote.sh ./restore.sh 20261221T083000Z-schema-5-before-migration.tar 1a2b3c4
 ```
 
 ### Updating Caddy
@@ -228,8 +233,9 @@ aws s3 ls "s3://$(./provision.sh show bucket)/backups/" --region us-east-2
 
 `restore.sh` first restores beside the running database and compares, so a bad dump changes
 nothing. `latest` is the newest dump that holds imported data. It ignores files whose name does
-not have the form above or lies in the future. Before switching the service off for longer than
-30 days, download a dump.
+not have the form above or lies in the future. A restore also fails when the planner cannot read
+the dump's schema. The planner is then down until you restore another one, such as the newest named
+`before-restore`. Before switching the service off for longer than 30 days, download a dump.
 
 ### Rotating secrets
 
