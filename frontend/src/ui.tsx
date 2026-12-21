@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { X, RotateCcw } from 'lucide-react'
-import { ServiceError } from '../../shared/api'
+import { offlineMessage, ServiceError } from '../../shared/api'
 
 /**
  * Loads `key` and aborts superseded requests. `previous` keeps the last successful value
@@ -33,10 +33,12 @@ export function useResource<T>(
         })
         .catch((error) => {
           if (controller.signal.aborted) return
-          const message =
-            error instanceof TypeError || error?.name === 'TimeoutError'
-              ? 'Cannot reach the planner service. Check your connection.'
-              : error.message || 'Please try again.'
+          const unanswered = error instanceof TypeError || error?.name === 'TimeoutError'
+          const message = !unanswered
+            ? error.message || 'Please try again.'
+            : navigator.onLine
+              ? 'The planner service is not answering. Try again in a few minutes.'
+              : offlineMessage
           const status = error instanceof ServiceError ? error.status : undefined
           setState({ key: current, error: message, status })
         })

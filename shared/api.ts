@@ -15,6 +15,9 @@ export class ServiceError extends Error {
   }
 }
 
+/** What to say when a request fails because the browser has no connection. */
+export const offlineMessage = 'You are offline. Reconnect, then try again.'
+
 /** The longest pause, in seconds, that a student may be left waiting for a second attempt. */
 const longestPause = 5
 

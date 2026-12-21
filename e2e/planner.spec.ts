@@ -493,6 +493,19 @@ test('removing a course can be undone with its pins and exclusions', async ({ pa
   await page.getByRole('button', { name: 'Dismiss removal notice' }).press('Enter')
   await expect(page.getByRole('heading', { name: 'Weekly schedule' })).toBeFocused()
 })
+test('a request that fails while the browser is offline names the connection', async ({
+  page,
+  context,
+}) => {
+  await context.setOffline(true)
+  await page.getByLabel('Find courses').fill('MATH')
+  await expect(page.locator('.course-list').getByRole('alert')).toContainText(
+    'You are offline. Reconnect, then try again.',
+  )
+  await context.setOffline(false)
+  await page.locator('.course-list').getByRole('button', { name: 'Try again' }).click()
+  await expect(courseRow(page, 'MATH 1710', 'Calculus I')).toBeVisible()
+})
 test('a section with unconfirmed times says why it cannot be pinned', async ({ page }) => {
   await page.getByLabel('Find courses').fill('ART 1300')
   await page.getByRole('button', { name: /^ART 1300 Art Appreciation/ }).click()
@@ -861,7 +874,7 @@ test('a failed schedule update keeps the last schedules on screen', async ({ pag
   const heading = page.getByRole('heading', { name: 'Weekly schedule' })
   for (const [failure, message] of [
     [(route: Route) => route.fulfill({ status: 429, body: '' }), 'Scheduling is busy.'],
-    [(route: Route) => route.abort(), 'Cannot reach the planner service. Check your connection.'],
+    [(route: Route) => route.abort(), 'The planner service is not answering.'],
   ] as const) {
     await page.unroute('**/api/v1/schedules/generate')
     let answered = () => {}

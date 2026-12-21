@@ -658,7 +658,7 @@ test.describe('on the website', () => {
   test('keeps the banner while the demo cannot load and says so', async ({ page }) => {
     await page.route('**/api/v1/terms', (route) => route.abort())
     await page.goto('/demo')
-    await expect(page.getByRole('alert')).toContainText('Cannot reach the planner service.')
+    await expect(page.getByRole('alert')).toContainText('The planner service is not answering.')
     await expect(banner(page)).toBeVisible()
     await page.unroute('**/api/v1/terms')
     await page.route('**/api/v1/terms', (route) => route.fulfill({ json: [] }))
