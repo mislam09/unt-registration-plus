@@ -79,7 +79,7 @@ test('the production bundle runs without content security policy violations', as
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Pin section 001' }).click()
   await dialog.getByRole('button', { name: 'Grade history' }).click()
-  await expect(dialog.getByText(/recorded outcomes|No verified/)).toBeVisible()
+  await expect(dialog.getByText(/ students at UNT · |No grade history/)).toBeVisible()
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'List', exact: true }).click()
   await expect(page.locator('.agenda-row').first()).toBeVisible()
