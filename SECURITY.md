@@ -6,7 +6,8 @@ The latest release is the supported version. Fixes go into the next release.
 
 Use GitHub's
 [private vulnerability form](https://github.com/mislam09/unt-registration-plus/security/advisories/new)
-instead of a public issue. Include:
+instead of a public issue. If you cannot use the form, write to
+[mohammadislam5@my.unt.edu](mailto:mohammadislam5@my.unt.edu). Include:
 
 - the extension's version from `chrome://extensions`, or the commit you tested
 - the steps that show the problem
