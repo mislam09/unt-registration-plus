@@ -349,8 +349,9 @@ captures skipped, and the deployment rehearsal `infrastructure/aws/verify-local.
 rehearsal passed again at `6cc9b17`, from a shell that had exported `.env`. At `0d2176d`,
 `npm run test:e2e` again passed 84 tests, and the packaged demo, built and run with its
 default limits, passed all 63 planner tests. Since then the application has changed only in
-the name it shows and in its package metadata. With those changes, at `7734805`, `npm test`
-passed 196 tests and `npm run test:e2e` 86, with the same three skipped.
+the name it shows, the popup's note that it is independent of UNT and its package metadata.
+With those changes, at `5e49052`, `npm test` passed 196 tests and `npm run test:e2e` 86,
+with the same three skipped.
 
 - **Packaged demo.** The commands under [Run the demo](#run-the-demo) build and start the
   planner and import the demo term.
