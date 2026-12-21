@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { chromium, expect, test } from '@playwright/test'
 import { appendFile, cp, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import type { BrowserContext, Page } from '@playwright/test'
+import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { notice } from '../shared/consent'
 import type { Capture } from '../shared/public'
 
@@ -102,11 +102,20 @@ const listing: Capture = {
     matches: [],
   },
 }
-const seed = (page: Page) =>
-  page.evaluate((entry) => {
-    const key = 'listing:public-' + entry.term.replace(' ', '-') + ':' + entry.course.code
-    return chrome.storage.local.set({ [key]: entry })
-  }, listing)
+const keyOf = (code: string) => 'listing:public-2027-Spring:' + code
+const store = (page: Page, entries: object) =>
+  page.evaluate((values) => chrome.storage.local.set(values), entries)
+const seed = (page: Page, code = listing.course.code) =>
+  store(page, { [keyOf(code)]: { ...listing, course: { ...listing.course, code } } })
+
+/** Whether the element can be seen at its top, middle and bottom, with nothing in front of it. */
+const uncovered = (element: Locator) =>
+  element.evaluate((node) => {
+    const { left, top, bottom } = node.getBoundingClientRect()
+    return [top + 2, (top + bottom) / 2, bottom - 2].every(
+      (y) => document.elementFromPoint(left + 5, y) === node,
+    )
+  })
 
 test('a fresh install opens the notice, then the steps once the student agrees', async () => {
   const page = await welcome()
@@ -205,6 +214,37 @@ test('the popup goes from the notice to the steps to saved courses', async () =>
   expect(requests).toEqual([])
 })
 
+test('the answer buttons never cover the link that has the focus', async () => {
+  const page = await context.newPage()
+  const url = (await welcome()).url()
+  const policy = page.getByRole('link', { name: 'Privacy policy' })
+  // A new load each time, because a reload restores the scroll position.
+  const load = async (height: number) => {
+    await page.setViewportSize({ width: 1440, height })
+    await page.goto('about:blank')
+    await page.goto(url)
+    await expect(agree(page)).toBeVisible()
+  }
+  for (const height of [600, 720, 800, 830, 860, 900, 920, 940, 1080]) {
+    await load(height)
+    await page.keyboard.press('Tab')
+    await expect(policy).toBeFocused()
+    expect(await uncovered(policy), 'at a height of ' + height).toBe(true)
+
+    // A refused agreement adds a message, which makes the bar higher.
+    await load(height)
+    await page.evaluate(() => {
+      chrome.storage.local.set = () => Promise.reject(new Error('Quota exceeded'))
+    })
+    await agree(page).click()
+    await expect(page.getByRole('alert')).toBeVisible()
+    await page.evaluate(() => scrollTo(0, 0))
+    await page.keyboard.press('Shift+Tab')
+    await expect(policy).toBeFocused()
+    expect(await uncovered(policy), 'at a height of ' + height + ' with a message').toBe(true)
+  }
+})
+
 test('an agreement that storage refuses is reported and changes nothing', async () => {
   const page = await welcome()
   await page.evaluate(() => {
@@ -236,12 +276,7 @@ test('every screen fits its window and passes the accessibility checks', async (
   await view.keyboard.press('Tab')
   const policy = view.getByRole('link', { name: 'Privacy policy' })
   await expect(policy).toBeFocused()
-  expect(
-    await policy.evaluate((link) => {
-      const { left, bottom } = link.getBoundingClientRect()
-      return document.elementFromPoint(left + 5, bottom - 2) === link
-    }),
-  ).toBe(true)
+  expect(await uncovered(policy)).toBe(true)
   await agree(view).click()
   await expect(steps(page)).toHaveCount(3)
   await expect(steps(view)).toHaveCount(3)

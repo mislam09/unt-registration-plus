@@ -79,7 +79,11 @@ button:focus-visible {
   outline: 3px solid #287bba;
   outline-offset: 2px;
 }
-/* The notice can be longer than its window. Its buttons stay in view while it scrolls. */
+/* The notice can be longer than its window. Its buttons stay in view while it scrolls, and what
+   takes the focus scrolls clear of them. With an error above them they are 140px high. */
+html:has(.answer) {
+  scroll-padding-bottom: 150px;
+}
 .answer {
   position: sticky;
   bottom: 0;
