@@ -5,6 +5,7 @@ import { captures, storageKey, unreadableCaptures, unreadableMessage } from '../
 import type { Capture, Unreadable } from '../../shared/public'
 import { ClassSearch, Heading, Notice, Steps, Title, useConsent, useFocusNext } from './first-use'
 import { send } from './messages'
+import { removeListing } from './removal'
 
 /** A saved course, in full and by its code. One that cannot be read has no `onOpen`. */
 function Course(props: { name: string; code: string; onOpen?: () => void; onRemove: () => void }) {
@@ -33,7 +34,7 @@ function Popup() {
   }, [])
   async function remove(key: string) {
     try {
-      await chrome.storage.local.remove(key)
+      await removeListing(key)
       await load()
     } catch {
       setError('Could not remove this listing.')

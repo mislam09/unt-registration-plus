@@ -6,6 +6,8 @@ import { contact, issues, pages, repository } from './site'
 
 const read = (path: string) => readFileSync(path, 'utf8')
 const files = readdirSync('site/pages')
+const release = repository + '/releases/latest'
+const guide = repository + '/blob/main/docs/user-guide.md#update-or-remove-the-extension'
 const html = (name: string) => read('site/pages/' + name + '.html')
 const parse = (name: string) => new DOMParser().parseFromString(html(name), 'text/html')
 const plain = (element: Element | null) => element!.textContent!.replace(/\s+/g, ' ').trim()
@@ -91,6 +93,15 @@ it('gives the same semesters on the support page as in the credits', () => {
   expect(answer).toContain('five or more students')
 })
 
+it('gives the update steps for a copy from a GitHub release and links to the guide', () => {
+  const steps = parse('support').getElementById('update')!.nextElementSibling!
+  expect([...steps.querySelectorAll('a')].map((a) => a.href)).toEqual([release, guide])
+  expect(plain(steps)).toContain('replace the contents of the extension’s folder')
+  expect(plain(steps)).toContain('select the reload arrow on its card at chrome://extensions')
+  // GitHub makes the fragment from the heading.
+  expect(read('docs/user-guide.md')).toContain('\n## Update or remove the extension\n')
+})
+
 it.each(files)('%s has the shared frame and loads nothing but this website’s files', (file) => {
   const name = file.replace('.html', '')
   const page = parse(name)
@@ -116,7 +127,14 @@ it.each(files)('%s has the shared frame and loads nothing but this website’s f
   for (const { href } of page.querySelectorAll<HTMLAnchorElement>(
     'a[href*="mislam09"], a[href^="mailto:"]',
   ))
-    expect([repository, issues, repository + '/blob/main/LICENSE', 'mailto:' + contact]).toContain(href)
+    expect([
+      repository,
+      issues,
+      repository + '/blob/main/LICENSE',
+      release,
+      guide,
+      'mailto:' + contact,
+    ]).toContain(href)
 })
 
 it('gives each image its real size, so the page does not move while it loads', () => {

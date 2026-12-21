@@ -35,9 +35,11 @@ It does not read form fields, the student's name or ID, carts, enrollment or aca
 | Answer to the notice  | `chrome.storage.local`                                                     | Removing the extension                                 |
 | Plans and preferences | The extension's own storage, or `localStorage` for the demo on the website | Removing the extension, or clearing the website's data |
 
-**Remove** in the popup deletes the listing and leaves the term's plan as it is. The plan drops the
-course, its pinned and excluded class numbers and any preferred instructor that no other listing
-names once the planner has that term open with another saved listing.
+**Remove** in the popup deletes the listing and takes the course out of the term's plan, with its
+pinned and excluded class numbers and its preferred instructors. The plan goes with the term's last
+listing. A listing that cannot be read counts as one, and the plan keeps its course. If two cannot be
+read, removing one leaves its class numbers in the plan until the other can be. The code is in
+[`removal.ts`](../extension/src/removal.ts).
 
 The API marks its answers to the extension `no-store`, so a looked-up course does not stay in the
 browser's cache. The website's browser may [keep terms and grades](api.md#caching) for a while.

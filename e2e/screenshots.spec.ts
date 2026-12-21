@@ -2,19 +2,24 @@ import { chromium, expect, test } from '@playwright/test'
 import { extensionArgs } from './launch'
 import { mkdir, readFile, stat } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
-import type { Browser, BrowserContextOptions, Page } from '@playwright/test'
+import type { BrowserContextOptions, Locator, Page } from '@playwright/test'
 import { noticeKey, noticeVersion } from '../shared/consent'
 import type { Grades } from '../shared/model'
+import { classPage, classPages } from './class-pages'
 
 /**
  * Draws the two README images in docs/images and the five store images, 1280 by 800 pixels each, in
  * docs/images/store. `npm run screenshots` runs this file after `npm run build`, with the API and the
- * demo term available as for `npm run test:e2e`. Each capture starts from a fresh profile with a
- * fixed window, locale, time zone and color scheme and waits until the page has settled, so a rerun
- * on the same platform redraws the same pixels. Fonts outside the planner come from the platform.
+ * demo term available as for `npm run test:e2e`. Each test starts from a fresh profile with a fixed
+ * window, locale, time zone and color scheme and waits until the page has settled, so a rerun on the
+ * same platform redraws the same pixels. Fonts outside the planner come from the platform.
  *
- * The classes, seats and instructors shown are fictional and labelled so. The grades are UNT's, so
- * that the credit beside them holds, and no instructor is named with them.
+ * The store images follow one student: the panel on a class options page, then the extension's own
+ * planner with the four courses saved from such pages. The first image says that its page is a sample,
+ * because myUNT's looks different. The planner in the others is the one that students get.
+ *
+ * Sections, seats and instructors are invented. The grades are UNT's, so that the credit beside them
+ * holds, and no instructor is named with them.
  */
 test.skip(process.env.SCREENSHOTS !== '1', 'Run with SCREENSHOTS=1, as npm run screenshots does')
 
@@ -27,9 +32,7 @@ const settings = {
 } as const
 const readme = { ...settings, viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 }
 // The store shows its images at half size, so theirs draw a smaller window with larger text.
-const store = { ...settings, viewport: { width: 1152, height: 720 }, deviceScaleFactor: 10 / 9 }
-// The demo's label, the grade chart and its credit fit one above the other only in a taller window.
-const tall = { ...settings, viewport: { width: 1344, height: 840 }, deviceScaleFactor: 20 / 21 }
+const store = { ...settings, viewport: { width: 1224, height: 765 }, deviceScaleFactor: 160 / 153 }
 
 /**
  * The grades of CSCE 1030 in Fall 2025 as UNT released them, summed over its six sections with
@@ -66,79 +69,44 @@ async function capture(page: Page, name: string, fullPage = false) {
   expect((await stat(path)).size).toBeLessThan(250_000)
 }
 
+/** Expects every element of each part whole on screen, so that no image shows one cut off. */
+async function whole(...parts: Locator[]) {
+  for (const part of parts) {
+    await expect(part.first()).toBeVisible()
+    for (const element of await part.all()) await expect(element).toBeInViewport({ ratio: 1 })
+  }
+}
+
 /** The width and height a PNG file states in its header. */
 async function size(path: string) {
   const header = await readFile(path)
   return [header.readUInt32BE(16), header.readUInt32BE(20)]
 }
 
-/** The planner's demo with its sample schedule, once everything has loaded. */
-async function demo(browser: Browser, options: BrowserContextOptions) {
-  const context = await browser.newContext(options)
-  const page = await context.newPage()
-  await page.route('**/api/v1/grades*', (route) => route.fulfill({ json: grades }))
-  await page.goto('/demo')
+/** Waits until the planner shows its first schedule and nothing on it changes any more. */
+async function settled(page: Page) {
   await expect(page.locator('.option-bar b')).toHaveText(/^Option 1 of \d+$/)
   await expect(page.locator('.option-bar')).toHaveAttribute('aria-busy', 'false')
   await expect(page.locator('.plan-view')).toHaveAttribute('aria-busy', 'false')
   await expect(page.locator('.event').first()).toBeVisible()
+}
+
+test('the website’s demo, for the README', async ({ browser }) => {
+  const context = await browser.newContext(readme)
+  const page = await context.newPage()
+  await page.goto('/demo')
+  await settled(page)
   await expect(page.getByText(/fictional/i).first()).toBeVisible()
   // The course list loads apart from the plan. Wait until it lists the demo courses.
   const courses = page.locator('.course-list')
   await expect(courses.locator('[data-course="ART 1300"]')).toBeVisible()
   await expect(courses.getByRole('status')).toHaveCount(0)
-  return page
-}
-
-test('week view with the sample schedule', async ({ browser }) => {
-  for (const [name, options] of [
-    ['planner-week.png', readme],
-    ['store/2-week.png', store],
-  ] as const) {
-    const page = await demo(browser, options)
-    // The smaller window is scrolled past the empty first hour, so that every class is in view.
-    if (options === store)
-      await page.locator('.calendar-scroll').evaluate((week) => (week.scrollTop = week.scrollHeight))
-    await capture(page, name)
-    await page.context().close()
-  }
+  await capture(page, 'planner-week.png')
+  await context.close()
 })
 
-test('planner dialogs with the sample schedule', async ({ browser }) => {
-  const page = await demo(browser, store)
-  const dialog = page.getByRole('dialog')
-  await page.getByRole('button', { name: 'Compare schedules' }).click()
-  await dialog.getByRole('button', { name: 'Option 2', exact: true }).click()
-  await capture(page, 'store/3-compare.png')
-  await page.keyboard.press('Escape')
-
-  await page.getByRole('button', { name: 'Registration list' }).click()
-  await expect(dialog.getByRole('button', { name: 'Calendar' })).toBeVisible()
-  await capture(page, 'store/5-registration-list.png')
-  await page.context().close()
-})
-
-test('past grades with their label and credit', async ({ browser }) => {
-  const page = await demo(browser, tall)
-  await page.locator('.course-list [data-course="CSCE 1030"] .course-link').click()
-  const dialog = page.getByRole('dialog')
-  await dialog.getByRole('button', { name: 'Grade history', exact: true }).click()
-  const credit = dialog.getByRole('link', { name: 'Source: UNT public records' })
-  await credit.scrollIntoViewIfNeeded()
-  for (const part of [
-    dialog.getByText('Past grades and instructors of the real CSCE 1030 at UNT.'),
-    dialog.getByRole('heading', { name: '423 students at UNT · Fall 2025' }),
-    dialog.locator('.bars'),
-    dialog.getByText('Grades from 6 sections of this course'),
-    credit,
-  ])
-    await expect(part).toBeInViewport({ ratio: 1 })
-  await capture(page, 'store/4-grade-history.png')
-  await page.context().close()
-})
-
-/** The sample class options page with the extension's panel on it, its grades expanded. */
-async function panel(options: BrowserContextOptions) {
+/** A fresh profile with the extension, turned on, and the grades above for the course they are of. */
+async function install(options: BrowserContextOptions) {
   const extension = resolve('dist/extension')
   const context = await chromium.launchPersistentContext('', {
     ...options,
@@ -152,9 +120,87 @@ async function panel(options: BrowserContextOptions) {
     noticeKey,
     noticeVersion,
   ] as const)
-  await context.route('**/api/v1/grades*', (route) => route.fulfill({ json: grades }))
-  const page = await context.newPage()
+  await context.route('**/api/v1/grades?code=CSCE+1030', (route) => route.fulfill({ json: grades }))
+  return { context, worker, page: await context.newPage() }
+}
+
+/** Answers the address of myUNT's class options with this page and opens it. */
+async function openClass(page: Page, body: string) {
   const url = 'https://my.unt.edu/psc/ps/EMPLOYEE/SA/c/SSR_STUDENT_FL.SSR_MD_SP_FL.GBL'
+  await page.unroute(url)
+  await page.route(url, (route) => route.fulfill({ contentType: 'text/html', body }))
+  await page.goto(url)
+}
+
+/** Expands the grades of CSCE 1030 in the panel. */
+async function showGrades(page: Page) {
+  await press(page, /^Grade.* CSCE 1030$/)
+  await expect.poll(() => texts(page)).toContainEqual(expect.stringMatching(/^31\.4%?$/))
+}
+
+test('the extension from a class page to a registration list, for the store', async () => {
+  test.setTimeout(60_000)
+  const { context, worker, page } = await install(store)
+  // The planner lists the course saved last first, so the one in the first image comes last.
+  const [first, ...others] = classPages
+  const save = async (count: number) => {
+    await press(page, new RegExp(`^Save ${count} options$`))
+    await expect.poll(() => texts(page)).toContainEqual('Saved on this device.')
+  }
+  for (const course of others.toReversed()) {
+    await openClass(page, classPage(course))
+    await save(course.options.length)
+  }
+  await openClass(page, classPage(first))
+  await expect.poll(() => texts(page)).toContainEqual('3 credits')
+  await showGrades(page)
+  await whole(page.getByText('Sample class page'))
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(765)
+  await capture(page, 'store/1-class-options.png')
+  await save(first.options.length)
+
+  // The planner shows the day of each save, which must not change with the day of the drawing.
+  await worker.evaluate(async () => {
+    const all = await chrome.storage.local.get<Record<string, { collected: string }>>(null)
+    const listings = Object.entries(all).filter(([key]) => key.startsWith('listing:'))
+    listings.sort(([, a], [, b]) => a.collected.localeCompare(b.collected))
+    for (const [i, [, listing]] of listings.entries()) listing.collected = `2026-12-21T18:00:0${i}.000Z`
+    await chrome.storage.local.set(Object.fromEntries(listings))
+  })
+  await page.clock.setFixedTime('2026-12-21T19:00:00Z')
+  await page.goto(new URL('index.html', worker.url()).href)
+  await page.getByRole('button', { name: 'Add 4 saved courses' }).click()
+  await settled(page)
+  await whole(page.locator('.course-row'), page.locator('.event'))
+  await capture(page, 'store/2-week.png')
+
+  const dialog = page.getByRole('dialog')
+  await page.getByRole('button', { name: 'Compare schedules' }).click()
+  await dialog.getByRole('button', { name: 'Option 2', exact: true }).click()
+  await whole(dialog.locator('.ranking'))
+  await capture(page, 'store/3-compare.png')
+  await page.keyboard.press('Escape')
+
+  await page.locator('[data-course="CSCE 1030"] .course-link').click()
+  await dialog.getByRole('button', { name: 'Grade history', exact: true }).click()
+  await whole(
+    dialog.getByRole('heading', { name: '423 students · Fall 2025' }),
+    dialog.locator('.bar'),
+    dialog.getByText('Grades from 6 sections of this course'),
+    dialog.getByRole('link', { name: 'Source: UNT public records' }),
+  )
+  await capture(page, 'store/4-grade-history.png')
+  await page.keyboard.press('Escape')
+
+  await page.getByRole('button', { name: 'Registration list' }).click()
+  await whole(dialog.getByRole('button', { name: 'Calendar' }), dialog.locator('.dialog-body > p.muted'))
+  await capture(page, 'store/5-registration-list.png')
+  await context.close()
+})
+
+test('the panel on a sample class page, for the README', async () => {
+  // The image is as tall as the page.
+  const { context, page } = await install({ ...readme, viewport: { width: 1100, height: 400 } })
   // Course Information expanded, as a student expands it before saving. Without myUNT's styles a
   // collapsed group still shows its fields, while the panel would ask the student to expand it.
   const fixture = (await readFile('extension/fixtures/class-options.html', 'utf8'))
@@ -173,33 +219,18 @@ async function panel(options: BrowserContextOptions) {
     '.ps_box-label{flex:0 0 110px;color:#555}' +
     'table{margin-top:12px;border-collapse:collapse;font-size:12.5px}' +
     'td{padding:4px 10px 4px 0;border-top:1px solid #ddd;vertical-align:top;white-space:nowrap}</style>'
-  await page.route(url, (route) =>
-    route.fulfill({
-      contentType: 'text/html',
-      body:
-        '<!doctype html><html lang="en"><head>' +
-        style +
-        '</head><body><p class="note">Sample class search page with fictional sections</p><main>' +
-        fixture +
-        '</main></body></html>',
-    }),
+  await openClass(
+    page,
+    '<!doctype html><html lang="en"><head>' +
+      style +
+      '</head><body><p class="note">Sample class search page with fictional sections</p><main>' +
+      fixture +
+      '</main></body></html>',
   )
-  await page.goto(url)
   await expect.poll(() => texts(page)).toContainEqual('3 credits')
-  await press(page, /^Grade.* CSCE 1030$/)
-  await expect.poll(() => texts(page)).toContainEqual(expect.stringMatching(/^31\.4%?$/))
-  return page
-}
-
-test('extension panel on a sample class options page', async () => {
-  const page = await panel(store)
-  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(720)
-  await capture(page, 'store/1-class-options.png')
-  await page.context().close()
-  // The README image is as tall as the page.
-  const whole = await panel({ ...readme, viewport: { width: 1100, height: 400 } })
-  await capture(whole, 'extension-panel.png', true)
-  await whole.context().close()
+  await showGrades(page)
+  await capture(page, 'extension-panel.png', true)
+  await context.close()
 })
 
 /** Names of the accessibility tree's nodes with this role, closed shadow roots included. */
