@@ -196,19 +196,20 @@ test('a truncated search suggests narrowing it rather than optional courses', as
 })
 test('a search stopped because the planner was busy suggests trying again', async ({ page }) => {
   // The first answer is empty and the second has the full plans, both saying the planner was
-  // busy. The third refuses the request, as a planner that is still busy may.
+  // busy. The third refuses the request, as a planner that is still busy may, and so does the
+  // fourth, which the planner sends by itself.
   let answers = 0
   await page.route('**/api/v1/schedules/generate', async (route) => {
     answers++
     if (answers === 1)
       return route.fulfill({ json: { plans: [], reasons: [], truncated: true, busy: true } })
-    if (answers === 3)
+    if (answers === 3 || answers === 4)
       return route.fulfill({
         status: 429,
         headers: { 'Retry-After': '1' },
         json: { status: 429, detail: 'Scheduling is busy. Try again.' },
       })
-    if (answers > 3) return route.fallback()
+    if (answers > 4) return route.fallback()
     const response = await route.fetch()
     await route.fulfill({ response, json: { ...(await response.json()), truncated: true, busy: true } })
   })
@@ -247,7 +248,7 @@ test('a search stopped because the planner was busy suggests trying again', asyn
   await expect(page.locator('.event')).toHaveCount(11)
   await expect(registration).toBeEnabled()
   await expect(heading).toBeFocused()
-  expect(answers).toBe(4)
+  expect(answers).toBe(5)
 })
 test('a saved course marked optional is left out when it cannot fit', async ({ page }) => {
   const bodies: string[] = []
@@ -494,7 +495,7 @@ test('a section with unconfirmed times says why it cannot be pinned', async ({ p
   await audit(page)
 })
 test('the about dialog presents an independent tool', async ({ page }) => {
-  await page.getByRole('button', { name: 'Independent student tool · About' }).click()
+  await page.getByRole('button', { name: 'About', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'About this independent student tool' })
   await expect(
     dialog.getByRole('heading', { name: 'About this independent student tool' }),
@@ -502,10 +503,8 @@ test('the about dialog presents an independent tool', async ({ page }) => {
   await expect(dialog).toContainText('unaffiliated with the University of North Texas')
   await audit(page)
   await page.keyboard.press('Escape')
-  // The app's name opens the same dialog and is named after it.
-  await page
-    .getByRole('button', { name: 'UNT Registration Plus · About this independent student tool' })
-    .click()
+  // The app's name opens the same dialog.
+  await page.getByRole('button', { name: 'UNT Registration Plus · About' }).click()
   await expect(dialog).toBeVisible()
 })
 test('the app name stays whole beside the header controls', async ({ page }) => {
@@ -839,8 +838,9 @@ test('an update in another tab invalidates open registration and comparison dial
 
   await register.click()
   await expect(dialog.getByRole('button', { name: 'Copy numbers' })).toBeEnabled()
+  // The planner asks a busy service twice before it reports a failure.
   await page.route('**/api/v1/schedules/generate', (route) => route.fulfill({ status: 503, body: '' }), {
-    times: 1,
+    times: 2,
   })
   await other.getByRole('button', { name: /^HIST 2610 United States History/ }).click()
   const pin = other.getByRole('dialog').getByRole('button', { name: 'Pin section 001' })
@@ -875,7 +875,7 @@ for (const action of ['add', 'remove']) {
     await page.route(
       '**/api/v1/schedules/generate',
       (route) => route.fulfill({ status: 503, body: '' }),
-      { times: 1 },
+      { times: 2 },
     )
     const adding = action === 'add'
     await page.getByRole('button', { name: adding ? 'Save BIOL 1710' : 'Remove HIST 2610' }).click()
