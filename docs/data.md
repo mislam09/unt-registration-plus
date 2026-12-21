@@ -112,10 +112,10 @@ under four and 427 of exactly four, which the importer leaves out. Coverage coun
 describe sections of five or more, and the planner and the extension say so beside them.
 
 Sections that list no grades are mostly components whose students are graded in another
-section of the same course. Of the 1,481 course-semesters that have such sections, 1,439
-also have sections with grades, and in 1,192 the sections without grades enroll exactly
-as many students as those with grades. The planner counts them apart from sections with
-grades that are not shown.
+section of the same course. Of the 1,479 course-semesters that have such sections of five
+or more, 1,437 also have sections of five or more with grades, and in 1,189 the sections
+without grades enroll exactly as many students as those with grades. The planner counts
+them apart from sections with grades that are not shown.
 
 For each course and semester, the import records how many sections are shown and how many
 are left out for each reason, with the total enrollment that the release gives for the
@@ -135,22 +135,24 @@ renumbered course shows no history from its earlier code.
 
 The pinned files yield the following counts after validation. Left out with grades counts
 the sections and students left out for every reason except sections under five and
-sections that list no grades, which the last two columns count.
+sections that list no grades, which the last two columns count. Hidden under five counts
+the sections of four that the 2017–18 file lists and the importer leaves out. The other
+files list no section under five, so their 0 does not mean that no such section existed.
 
-| Term        | Shown sections | Team-taught | Recorded outcomes | Left out with grades | Their students | Under five | No grades |
-| ----------- | -------------: | ----------: | ----------------: | -------------------: | -------------: | ---------: | --------: |
-| Fall 2017   |          4,117 |          68 |           152,325 |                  124 |          1,606 |        225 |       804 |
-| Spring 2018 |          4,088 |          83 |           140,664 |                   22 |            427 |        196 |       660 |
-| Fall 2018   |          4,236 |          70 |           153,774 |                  122 |          1,066 |          0 |       797 |
-| Spring 2023 |          4,650 |          71 |           166,255 |                   43 |          1,497 |          0 |       591 |
-| Summer 2023 |          1,121 |           7 |            34,988 |                    6 |            185 |          0 |        69 |
-| Fall 2023   |          4,928 |          63 |           187,692 |                   42 |          1,440 |          0 |       640 |
-| Spring 2024 |          4,789 |          59 |           172,767 |                   71 |          2,223 |          0 |       595 |
-| Summer 2024 |          1,091 |          12 |            35,310 |                    3 |             65 |          0 |        88 |
-| Fall 2024   |          5,034 |          69 |           188,656 |                   52 |          1,288 |          0 |       688 |
-| Spring 2025 |          4,845 |          76 |           172,380 |                   58 |          1,491 |          0 |       621 |
-| Summer 2025 |          1,048 |           9 |            36,354 |                   22 |            390 |          0 |        90 |
-| Fall 2025   |          4,836 |         117 |           183,050 |                   53 |          1,245 |          0 |       673 |
+| Term        | Shown sections | Team-taught | Recorded outcomes | Left out with grades | Their students | Hidden under five | No grades |
+| ----------- | -------------: | ----------: | ----------------: | -------------------: | -------------: | ----------------: | --------: |
+| Fall 2017   |          4,117 |          68 |           152,325 |                  124 |          1,606 |               230 |       799 |
+| Spring 2018 |          4,088 |          83 |           140,664 |                   22 |            427 |               197 |       659 |
+| Fall 2018   |          4,236 |          70 |           153,774 |                  122 |          1,066 |                 0 |       797 |
+| Spring 2023 |          4,650 |          71 |           166,255 |                   43 |          1,497 |                 0 |       591 |
+| Summer 2023 |          1,121 |           7 |            34,988 |                    6 |            185 |                 0 |        69 |
+| Fall 2023   |          4,928 |          63 |           187,692 |                   42 |          1,440 |                 0 |       640 |
+| Spring 2024 |          4,789 |          59 |           172,767 |                   71 |          2,223 |                 0 |       595 |
+| Summer 2024 |          1,091 |          12 |            35,310 |                    3 |             65 |                 0 |        88 |
+| Fall 2024   |          5,034 |          69 |           188,656 |                   52 |          1,288 |                 0 |       688 |
+| Spring 2025 |          4,845 |          76 |           172,380 |                   58 |          1,491 |                 0 |       621 |
+| Summer 2025 |          1,048 |           9 |            36,354 |                   22 |            390 |                 0 |        90 |
+| Fall 2025   |          4,836 |         117 |           183,050 |                   53 |          1,245 |                 0 |       673 |
 
 All 6,702 Spring 2019 entries in the upstream combined JSON match the Fall 2018 entries
 after dropping the term. Both semester CSVs use term code 1188. Spring 2019 is excluded
