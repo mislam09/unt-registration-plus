@@ -101,8 +101,6 @@ if ! docker image inspect "$app_image" "$ingest_image" >/dev/null 2>&1; then
   docker image inspect "$app_image" "$ingest_image" >/dev/null 2>&1 ||
     fail "the release does not contain $app_image and $ingest_image"
 fi
-# Left behind by a deployment that fails from here on, for --rollback.
-printf '%s\n' "$REVISION" >"$state/deploying"
 # An image without the command would ignore it and start a web server with the owner's password.
 [ "$(docker image inspect --format '{{index .Config.Labels "dev.untplanner.migrate-command"}}' "$app_image")" = 1 ] ||
   fail "$app_image has no migrate command"
