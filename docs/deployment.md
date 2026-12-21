@@ -49,8 +49,8 @@ us-east-2 whatever the CLI's default is. Another region needs `PLANNER_REGION` s
 command.
 
 ```sh
-git clone https://github.com/mislam09/unt-course-planner.git
-cd unt-course-planner/infrastructure/aws
+git clone https://github.com/mislam09/unt-registration-plus.git
+cd unt-registration-plus/infrastructure/aws
 ```
 
 1. **Guardrails** (free). A budget of $20 a month, counted before credits, that sends email at
@@ -349,9 +349,10 @@ A backup that was overwritten by mistake comes back in the same way, with steps 
 ## When the free plan ends
 
 An AWS Free plan account closes six months after it was opened, or when its credits run out:
-$100 lasts less than six months at $17.56. The Billing console shows the date and the balance. AWS keeps the content for 90 days, but the
-planner and its address stop, and with them every installed extension. So upgrade before you
-publish the extension, and at the latest before that date:
+$100 lasts less than six months at $17.56. The Billing console shows the date and the balance.
+AWS keeps the content for 90 days, but the planner and its address stop, and with them every
+installed extension. So upgrade before you publish the extension, and at the latest before that
+date:
 
 1. Download a backup.
 2. Upgrade to the Paid plan in Billing. This cannot be undone. Remaining credits still apply
