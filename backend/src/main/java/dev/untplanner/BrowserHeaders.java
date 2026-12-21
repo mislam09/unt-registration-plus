@@ -40,14 +40,20 @@ class BrowserHeaders implements WebServerFactoryCustomizer<TomcatServletWebServe
         @Override
         public void invoke(Request request, Response response) throws IOException, ServletException {
             HEADERS.forEach(response::setHeader);
-            // Spring maps the decoded path, with percent-encoding and path parameters removed. The
-            // raw path covers requests that Tomcat rejects before decoding completes.
-            boolean api = api(request.getDecodedRequestURI()) || api(request.getRequestURI());
+            boolean api = api(request);
             if (api) response.setHeader("Cache-Control", "no-store");
             // Search engines see this only where robots.txt lets them fetch the path.
             if (api || "/demo".equals(request.getDecodedRequestURI())) response.setHeader("X-Robots-Tag", "noindex");
             getNext().invoke(request, response);
         }
+    }
+
+    /**
+     * Spring maps the decoded path, with percent-encoding and path parameters removed. The raw path
+     * covers requests that Tomcat rejects before decoding completes.
+     */
+    static boolean api(Request request) {
+        return api(request.getDecodedRequestURI()) || api(request.getRequestURI());
     }
 
     static boolean api(String path) {

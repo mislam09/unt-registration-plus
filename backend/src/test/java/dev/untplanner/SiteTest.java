@@ -15,10 +15,12 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -87,6 +89,17 @@ class SiteTest {
         if (headers.length > 0) request.headers(headers);
         try (var client = HttpClient.newHttpClient()) {
             return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        }
+    }
+
+    /** Sends a request that Java's client would refuse to send, and returns the whole response. */
+    private String sendUnchecked(String requestLine, String... headers) throws IOException {
+        var request = requestLine + " HTTP/1.1\r\nConnection: close\r\nAccept: " + BROWSER + "\r\n"
+                + String.join("\r\n", headers) + (headers.length > 0 ? "\r\n" : "") + "\r\n";
+        try (var socket = new Socket("127.0.0.1", port)) {
+            socket.setSoTimeout(5000);
+            socket.getOutputStream().write(request.getBytes(StandardCharsets.UTF_8));
+            return new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         }
     }
 
@@ -178,6 +191,35 @@ class SiteTest {
         isErrorPage(result, 405, "This page could not be opened");
         assertThat(header(result, "Allow")).isEqualTo("GET");
         isErrorPage(send("TRACE", "/private-page", "Accept", BROWSER), 405, "This page could not be opened");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GET /private-|", "GET /private-%zz", "GET /private-%00", "GET /%5C%5Cprivate-host/",
+            "GET /private%2Fpath", "GET /support?private-\"", "PRIVATE(METHOD /support"})
+    void aRequestThatTomcatRefusesGetsAPage(String requestLine) throws Exception {
+        assertThat(sendUnchecked(requestLine, "Host: 127.0.0.1")).startsWith("HTTP/1.1 400")
+                .containsIgnoringCase("\r\nContent-Type: text/html;charset=UTF-8\r\n")
+                .contains("\r\nCache-Control: no-cache\r\n", "\r\nContent-Security-Policy: default-src 'self'",
+                        "<h1>This page could not be opened</h1>", "href=\"/support\"")
+                .doesNotContainIgnoringCase("private");
+    }
+
+    /** Browsers send these characters in a query unescaped, for example from a link with tracking parameters. */
+    @Test
+    void aQueryMayHoldWhatBrowsersLeaveUnescaped() throws Exception {
+        assertThat(sendUnchecked("GET /support?utm=a|b{c}[d]^e`f\\g", "Host: 127.0.0.1")).startsWith("HTTP/1.1 200")
+                .contains("<h1>Support</h1>");
+    }
+
+    @Test
+    void anApiRequestThatTomcatRefusesGetsAProblem() throws Exception {
+        for (var path : List.of("/api/v1/courses/CSCE%2F1030", "/api/v1/%zz")) {
+            assertThat(sendUnchecked("GET " + path, "Host: 127.0.0.1")).as(path).startsWith("HTTP/1.1 400")
+                    .contains("\r\nContent-Type: application/problem+json", "\r\nCache-Control: no-store\r\n")
+                    .endsWith("""
+                            {"title":"Bad Request","status":400,"detail":"The address or a header of the \
+                            request is malformed."}""");
+        }
     }
 
     @Test

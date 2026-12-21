@@ -51,8 +51,7 @@ class SiteErrors implements HandlerExceptionResolver, ErrorViewResolver, Ordered
 
     /** The page for a status, or null in a jar that was built without the website. */
     private ModelAndView page(HttpStatus status) {
-        String name = status == HttpStatus.NOT_FOUND ? "404" : status.is4xxClientError() ? "4xx" : "5xx";
-        return pages.read(name).map(html -> new ModelAndView((model, request, response) -> {
+        return pages.error(status).map(html -> new ModelAndView((model, request, response) -> {
             response.setStatus(status.value());
             response.setContentType(SitePages.HTML.toString());
             response.setHeader("Cache-Control", "no-cache");

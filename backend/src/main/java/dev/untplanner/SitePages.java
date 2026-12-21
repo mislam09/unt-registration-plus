@@ -2,6 +2,7 @@ package dev.untplanner;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ResourceLoader;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 
@@ -57,5 +58,10 @@ class SitePages {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    /** The page for an error status, or nothing in a jar that was built without the website. */
+    Optional<byte[]> error(HttpStatus status) {
+        return read(status == HttpStatus.NOT_FOUND ? "404" : status.is4xxClientError() ? "4xx" : "5xx");
     }
 }
