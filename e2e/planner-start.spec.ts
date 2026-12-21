@@ -50,6 +50,8 @@ test.describe('in the extension', () => {
   const store = (values: Record<string, unknown>) =>
     worker.evaluate((values) => chrome.storage.local.set(values), values)
   const stored = () => worker.evaluate(() => chrome.storage.local.get<Record<string, unknown>>(null))
+  const plan = async () => (await stored())['planner:v1:public-2027-Spring']
+  const remove = (key: string) => worker.evaluate((key) => chrome.storage.local.remove(key), key)
   const agree = () => store({ 'data-notice': { version: 1 } })
   const open = (query = '') => planner.goto(new URL('index.html' + query, worker.url()).href)
 
@@ -128,7 +130,7 @@ test.describe('in the extension', () => {
     await agree()
     await expect(heading(planner, 'Save your first course')).toBeVisible()
     // Without the agreement, everything stops again.
-    await worker.evaluate(() => chrome.storage.local.remove('data-notice'))
+    await remove('data-notice')
     await expect(heading(planner, 'Before you start')).toBeVisible()
   })
 
@@ -271,7 +273,7 @@ test.describe('in the extension', () => {
     await expect(planner.locator('.event').first()).toHaveAccessibleName(/^CSCE 1030 .* Monday/)
     await store(listing('CSCE 1030', 5, 13))
     await expect(planner.getByRole('button', { name: /^CSCE 1030 · .* · Friday · 1:00/ })).toBeVisible()
-    await worker.evaluate(() => chrome.storage.local.remove('listing:public-2027-Spring:HIST 2610'))
+    await remove('listing:public-2027-Spring:HIST 2610')
     await expect(planner.locator('.event')).toHaveCount(1)
     await expect(planner.getByRole('button', { name: 'My courses 1' })).toBeVisible()
     // Undo brings back a course only while its listing is saved.
@@ -281,10 +283,10 @@ test.describe('in the extension', () => {
     await store(listing('HIST 2610', 2, 9))
     await expect(planner.locator('.course-row')).toHaveCount(2)
     await expect(undo).toBeVisible()
-    await worker.evaluate(() => chrome.storage.local.remove('listing:public-2027-Spring:CSCE 1030'))
+    await remove('listing:public-2027-Spring:CSCE 1030')
     await expect(planner.locator('.course-row')).toHaveCount(1)
     await expect(undo).toHaveCount(0)
-    await worker.evaluate(() => chrome.storage.local.remove('listing:public-2027-Spring:HIST 2610'))
+    await remove('listing:public-2027-Spring:HIST 2610')
     await expect(heading(planner, 'Save your first course')).toBeVisible()
   })
 
@@ -334,8 +336,14 @@ test.describe('in the extension', () => {
     await expect(heading(other, 'Build your week')).toBeVisible()
     await planner.getByRole('button', { name: 'Add 2 saved courses' }).click()
     await expect(other.locator('.event')).toHaveCount(2)
+    // Undo brings back the plan that came from the first tab, which has to be stored once more.
     await other.getByRole('button', { name: 'Remove HIST 2610' }).click()
+    await expect(planner.locator('.event')).toHaveCount(1)
     await other.getByRole('button', { name: 'Undo removing HIST 2610' }).click()
+    await expect(planner.locator('.event')).toHaveCount(2)
+    expect(await plan()).toMatchObject({ codes: ['CSCE 1030', 'HIST 2610'] })
+    await other.reload()
+    await expect(other.locator('.event')).toHaveCount(2)
     await other.getByRole('button', { name: 'Remove CSCE 1030' }).click()
     await expect(planner.locator('.event')).toHaveCount(1)
     await expect(planner.locator('.event')).toHaveAccessibleName(/^HIST 2610 /)

@@ -80,8 +80,9 @@ export function usePlannerWorkspace(term: Term, store: Store, local?: Listings) 
   useEffect(() => {
     if (local) dropUnlisted(local)
   }, [local])
-  // Keep planner tabs for the same term in step instead of letting the last write win. What another
-  // tab wrote is stored already, so it is not written back over what that tab may do next.
+  // Keep planner tabs for the same term in step instead of letting the last write win. `stored` is
+  // the workspace last written here or in another tab, which is not written back over what that tab
+  // may do next. An undo can bring back an earlier one, which is written again.
   const stored = useRef<Workspace>(undefined)
   const adopt = useEffectEvent((key: string, value: unknown) => {
     const next = key === storageKey(term) && parseWorkspace(term, value)
@@ -91,7 +92,9 @@ export function usePlannerWorkspace(term: Term, store: Store, local?: Listings) 
   })
   useEffect(() => store.subscribe((key, value) => adopt(key, value)), [store])
   useEffect(() => {
-    if (ws !== stored.current) void store.write(storageKey(term), ws).then(setPersisted)
+    if (ws === stored.current) return
+    stored.current = ws
+    void store.write(storageKey(term), ws).then(setPersisted)
   }, [term, store, ws])
   useEffect(() => {
     if (local && location.search) history.replaceState(null, '', location.pathname)
