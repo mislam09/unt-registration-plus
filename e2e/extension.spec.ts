@@ -930,6 +930,11 @@ test('goes by one name in Chrome and in its popup', async () => {
     }
   })
   expect(fit).toEqual({ lines: 1, inside: true })
+  // The name begins with the university's, so the popup says that the extension is not UNT's.
+  await expect(view.getByText('Independent of UNT.')).toBeVisible()
+  // Chrome's window for the popup is as wide as its body.
+  await view.setViewportSize({ width: 315, height: 600 })
+  expect(await view.evaluate(() => document.documentElement.scrollWidth)).toBe(315)
 })
 
 test('opens the demo catalog term when nothing is saved and loads it from the API', async () => {

@@ -56,7 +56,7 @@ function Popup() {
         Public class search <span aria-hidden="true">↗</span>
       </a>
       <small>
-        Independent tool. Saved options stay in this browser. Verify seats before registering.
+        Independent of UNT. Saved options stay in this browser. Verify seats before registering.
       </small>
     </>
   )
