@@ -14,8 +14,9 @@ This project is unaffiliated with the University of North Texas.
 - **Search a term** by course code, title, class number or instructor, filtered by subject,
   meeting day and time, campus, instruction mode, credits and availability.
 - **Generate ranked schedules** from saved courses: up to five conflict-free plans that keep
-  linked lectures and labs together, respect pinned and excluded classes, optional courses
-  and blocked times, and weigh gaps, class days, campus changes and long days.
+  linked lectures and labs together, respect pinned and excluded classes, optional courses,
+  blocked times, travel time between campuses and, unless turned off, open seats, and weigh
+  preferred hours and instructors, gaps, class days, campus changes and long days.
 - **Plan part-of-term and variable-credit courses**: eight-week sessions conflict only on
   dates they share, and variable credits appear as ranges.
 - **See grade history**, when imported, from University of North Texas grade records released
@@ -374,8 +375,8 @@ captures skipped, and the deployment rehearsal `infrastructure/aws/verify-local.
   that cannot fit or have no eligible option, the reasons reported for the latter, ranking
   plans with more of them first whatever their penalty, and explanations that name only
   required courses.
-  `SchedulerTest` covers conflict rules, the documented weights, bound totals, truncation
-  and explanations, and
+  `SchedulerTest` covers conflict rules, the documented weights, including those for
+  preferred hours and instructors, bound totals, truncation and explanations, and
   `PartTermTest` covers conflicts by date, scores weighted by each weekday's dates, which
   other sections' date ranges leave unchanged, and spans taken from meeting dates.
   `SearchLimitsTest` stops crafted searches that no bound prunes within 100 ms of their
@@ -401,10 +402,11 @@ captures skipped, and the deployment rehearsal `infrastructure/aws/verify-local.
   [data.md](docs/data.md), apart from sections under five, which its report counts per file.
 - **Planner.** Search, course details with grade history by semester or across semesters,
   other codes and the sections each view leaves out, pins and exclusions, optional
-  courses, ranked comparisons, calendar and list views, part-of-term dates, variable
-  credits, registration lists, calendar exports, persistence across reloads and tabs,
-  recovery from failed requests, searches stopped by their limits or by a busy server, and
-  basic axe accessibility checks: `e2e/planner.spec.ts` in
+  courses, unavailable times set in the preferences, undoing the removal of a saved course
+  with its pins and exclusions, ranked comparisons, calendar and list views, part-of-term
+  dates, variable credits, registration lists, calendar exports, persistence across reloads
+  and tabs, recovery from failed requests, searches stopped by their limits or by a busy
+  server, and basic axe accessibility checks: `e2e/planner.spec.ts` in
   `npm run test:e2e`, with unit tests in `npm test`. The production bundle runs under the
   API's content security policy without violations: `e2e/policy.spec.ts`.
 - **Extension.** Capturing visible options from sanitized copies of public myUNT pages,
@@ -412,8 +414,9 @@ captures skipped, and the deployment rehearsal `infrastructure/aws/verify-local.
   rows, storage validation, the grade summary with other codes, left-out sections and newer
   semesters that show no grades, opening the planner in the right term, schedules for saved
   listings through the anonymous preview endpoint (including sections in different halves of
-  a term at the same time and optional courses), the catalog requests for the demo term when
-  nothing is saved and staying off unsupported pages: `e2e/extension.spec.ts` in
+  a term at the same time and optional courses), a preferred instructor that stays with the
+  same section and name when a listing is saved again, the catalog requests for the demo
+  term when nothing is saved and staying off unsupported pages: `e2e/extension.spec.ts` in
   `npm run test:e2e` after `npm run build`. Unit tests in `npm test` cover the parser, the
   building directory, messages and the preview payload.
 - **Deployment configuration.** TLS-only PostgreSQL, least-privilege database roles
