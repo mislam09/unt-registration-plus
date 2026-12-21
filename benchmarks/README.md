@@ -174,7 +174,8 @@ Every search of the `crafted` inputs was truncated. The bundled input has only 3
 bounds it. Each of its nodes cost about 0.8 ms, against about 16 µs per completed plan on the
 200 × 12 input and 0.04–0.2 µs per node, completed plans included, for the gaps-only inputs
 above. The search reads the clock after a fixed amount of work rather than a fixed number of
-nodes, so every timed median was within 2.1 ms of the limit, setup included. The default
+nodes, so every timed median that the time limit stopped was within 2.1 ms of it, setup
+included. The weekly 480 × 5 search reached the plan cap first, after 429.2 ms. The default
 limit assumes a production core about half as fast as this one. There the slowest searches
 in the scaling table would take at most about 0.4 s, well inside the limit, while the
 bundled search, which would run for about two and a half minutes within both budgets, stops
