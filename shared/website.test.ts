@@ -70,6 +70,18 @@ it('credits the grade records and the building data where the grade credit links
   expect(plain(page.querySelector('main'))).toContain('copyright © ' + copyright)
 })
 
+it('gives the same semesters on the support page as in the credits', () => {
+  const answer = plain(
+    [...parse('support').querySelectorAll('h2')].find(
+      (h2) => plain(h2) === 'A course has no grade history',
+    )!.nextElementSibling,
+  )
+  const covered = [...parse('legal').querySelectorAll('dt')].flatMap((dt) => plain(dt).split(/, | and /))
+  expect(covered).toEqual(['Spring 2023 to Fall 2025', 'Fall 2017', 'Spring 2018', 'Fall 2018'])
+  expect(answer.match(/(Spring|Fall) \d{4}( to (Spring|Fall) \d{4})?/g)!.sort()).toEqual(covered.sort())
+  expect(answer).toContain('five or more students')
+})
+
 it.each(files)('%s has the shared frame and loads nothing but this website’s files', (file) => {
   const name = file.replace('.html', '')
   const page = parse(name)
