@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { noticeKey, noticeVersion } from '../shared/consent'
 import type { Capture } from '../shared/public'
+import { extensionArgs } from './launch'
 
 /** What the planner's dialogs say about courses saved with the extension in `dist/extension`. */
 
@@ -55,7 +56,7 @@ test('each course saved from myUNT keeps the day the student saved it', async ()
     headless: true,
     timezoneId: 'America/Chicago',
     viewport: { width: 1366, height: 844 },
-    args: ['--disable-extensions-except=' + extension, '--load-extension=' + extension],
+    args: extensionArgs(extension),
   })
   try {
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))

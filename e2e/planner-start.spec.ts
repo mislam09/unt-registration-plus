@@ -3,6 +3,7 @@ import type { BrowserContext, Page, Worker } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { resolve } from 'node:path'
 import { notice } from '../shared/consent'
+import { extensionArgs } from './launch'
 import { spaceText } from './spacing'
 import type { Capture } from '../shared/public'
 
@@ -32,7 +33,7 @@ test.describe('in the extension', () => {
       channel: 'chromium',
       headless: true,
       viewport: { width: 1366, height: 844 },
-      args: ['--disable-extensions-except=' + extension, '--load-extension=' + extension],
+      args: extensionArgs(extension),
     })
     worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))
     requests = []

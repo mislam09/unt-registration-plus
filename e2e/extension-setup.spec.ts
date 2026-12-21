@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { notice } from '../shared/consent'
 import type { Capture } from '../shared/public'
+import { extensionArgs } from './launch'
 
 // Needs `npm run build` first. No test here calls the planner service.
 const extension = resolve('dist/extension')
@@ -25,9 +26,7 @@ async function launch(...args: string[]) {
     if (/^http/.test(request.url())) requests.push(request.url())
   })
 }
-test.beforeEach(() =>
-  launch('--disable-extensions-except=' + extension, '--load-extension=' + extension),
-)
+test.beforeEach(() => launch(...extensionArgs(extension)))
 test.afterEach(async () => {
   await context?.close()
 })
