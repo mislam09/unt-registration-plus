@@ -1,3 +1,5 @@
+import re
+from collections import Counter
 from dataclasses import replace
 from hashlib import sha256
 from io import BytesIO
@@ -6,7 +8,17 @@ from pathlib import Path
 import pytest
 from openpyxl import Workbook
 
-from planner_etl.grades import ARCHIVE, RECENT, RELEASES, WORKBOOK, parse
+from planner_etl.grades import (
+    ARCHIVE,
+    REASONS,
+    RECENT,
+    RELEASES,
+    WITHHELD,
+    WORKBOOK,
+    Excluded,
+    coverage,
+    parse,
+)
 
 MIGRATIONS = Path(__file__).parents[2] / "backend/src/main/resources/db/migration"
 
@@ -15,6 +27,10 @@ def sample(rows, total=10):
     header = "Term,Session,Subject,Catalog,Section,Name,Tot Enrl,Grade,Actual Count\n"
     lines = [f'2017 Fall,1,ACCT,2010,001,"{name}",{total},{grade},{n}\n' for name, grade, n in rows]
     return (header + "".join(lines)).encode("mac_roman")
+
+
+def reasons(excluded):
+    return Counter(e.reason for e in excluded)
 
 
 def test_grade_codes_preserved():
@@ -29,6 +45,8 @@ def test_grade_codes_preserved():
     ("rows", "reason"),
     [
         ([("A", "A", 9)], "enrollment_mismatch"),
+        ([("A", "", 10)], "no_grades"),
+        ([("A", "", 4), ("A", "", 6)], "no_grades"),
         ([("A", "A", 9), ("A", "", 1)], "blank_grade"),
         ([("A", "A", 9), ("A", "WA", 2)], "enrollment_mismatch"),
         ([("A", "A", 9), ("B", "B", 1)], "ambiguous_instructor"),
@@ -42,9 +60,9 @@ def test_grade_codes_preserved():
     ],
 )
 def test_excludes_whole_section(rows, reason):
-    records, errors = parse(RELEASES[0], sample(rows))
+    records, excluded = parse(RELEASES[0], sample(rows))
     assert not records
-    assert errors == {reason: 1}
+    assert excluded == [Excluded("2017 Fall", "ACCT 2010", reason, 10)]
 
 
 @pytest.mark.parametrize("code", ["WA", "WB", "AU", "***"])
@@ -65,10 +83,60 @@ def test_rejects_grade_codes_that_cannot_be_stored_as_released(code):
 def test_excludes_small_groups():
     records, errors = parse(RELEASES[0], sample([("A", "A", 2), ("A", "B", 2)], total=4))
     assert not records
-    assert errors == {"small_group": 1}
+    assert reasons(errors) == {"small_group": 1}
     records, errors = parse(RELEASES[0], sample([("A", "A", 3), ("A", "B", 2)], total=5))
     assert records[0].counts == {"A": 3, "B": 2}
     assert not errors
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [("", "A", 4)],
+        [("Staff", "A", 4)],
+        [("A", "A", 2), ("B", "B", 2)],
+        [("A", "A", 2), ("A", "", 2)],
+        [("A", "A", 2), ("A", "A", 2)],
+        [("A", "A", 12)],
+    ],
+)
+def test_any_other_fault_in_a_section_under_five_counts_as_a_small_group(rows):
+    # Other reasons report enrollment, so a small section never counts under one of them.
+    records, excluded = parse(RELEASES[0], sample(rows, total=4))
+    assert not records
+    assert reasons(excluded) == {"small_group": 1}
+
+
+def test_a_section_without_grades_is_not_counted_as_a_small_group():
+    _, excluded = parse(RELEASES[0], sample([("", "", 3)], total=3))
+    assert reasons(excluded) == {"no_grades": 1}
+
+
+def test_coverage_counts_sections_and_withholds_enrollment_where_private():
+    rows = [
+        Excluded("2025 Fall", "HIST 2610", "enrollment_mismatch", 40),
+        Excluded("2025 Fall", "HIST 2610", "enrollment_mismatch", 25),
+        Excluded("2025 Fall", "HIST 2610", "small_group", 3),
+        Excluded("2025 Fall", "HIST 2610", "no_grades", 30),
+        Excluded("2025 Spring", "HIST 2610", "missing_instructor", 50),
+    ]
+    data = sample([("Reed, Avery", "A", 6), ("Reed, Avery", "WA", 4)])
+    records, _ = parse(RELEASES[0], data)
+    assert coverage(records, rows) == [
+        ("2017 Fall", "ACCT 2010", "shown", 1, 10),
+        ("2025 Fall", "HIST 2610", "enrollment_mismatch", 2, 65),
+        ("2025 Fall", "HIST 2610", "no_grades", 1, None),
+        ("2025 Fall", "HIST 2610", "small_group", 1, None),
+        ("2025 Spring", "HIST 2610", "missing_instructor", 1, 50),
+    ]
+
+
+def test_coverage_statuses_match_the_migration():
+    sql = (MIGRATIONS / "V5__grade_coverage.sql").read_text()
+    listed = re.search(r"status IN \(([^)]*)\)", sql)[1]
+    assert re.findall(r"'(\w+)'", listed) == ["shown", *REASONS]
+    withheld = re.search(r"\(students IS NULL\) = \(status IN \(([^)]*)\)\)", sql)[1]
+    assert set(re.findall(r"'(\w+)'", withheld)) == WITHHELD
 
 
 def test_team_taught_listing_is_kept_once():
@@ -176,7 +244,7 @@ def test_blank_workbook_cell_excludes_the_section(index, reason):
     partial[index] = None
     records, rejected = parse(*workbook(ROW[:-1] + [5], partial))
     assert not records
-    assert rejected == {reason: 1}
+    assert reasons(rejected) == {reason: 1}
 
 
 @pytest.mark.parametrize(

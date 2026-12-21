@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.request import urlopen
 
 from openpyxl import load_workbook
-from psycopg import Connection
+from psycopg import Connection, sql
 
 from .catalog import PLACEHOLDERS, display_name
 from .database import batch, copy_rows, ensure_courses
@@ -27,6 +27,22 @@ REPOSITORY = "jeffw16/unt-grade-distributions"
 GRADES = {"A", "B", "C", "D", "F", "I", "W", "WF", "P", "NP", "PR", "NPR", "Z"}
 # Any code is stored as released. A blank grade cell is not a code.
 CODE = re.compile(r"[!-~]{1,5}")
+# Reasons for leaving a section out, in the order they are checked. Sections that list no grade
+# and sections under five students come first, so that a small section is never counted under a
+# reason whose enrollment the planner shows.
+REASONS = (
+    "no_grades",
+    "small_group",
+    "missing_instructor",
+    "ambiguous_instructor",
+    "blank_grade",
+    "zero_count",
+    "duplicate_grade",
+    "enrollment_mismatch",
+)
+# Reasons whose enrollment is never stored: the size of a group under five is private, and a
+# section without grades mostly repeats students graded in another section of the course.
+WITHHELD = {"no_grades", "small_group"}
 
 
 @dataclass(frozen=True)
@@ -118,6 +134,15 @@ class Distribution:
     listed: int
 
 
+@dataclass(frozen=True)
+class Excluded:
+    period: str
+    course: str
+    reason: str
+    # The section's total enrollment as released.
+    students: int
+
+
 def workbook_rows(data: bytes):
     book = load_workbook(io.BytesIO(data), read_only=True, keep_links=False)
     try:
@@ -179,7 +204,7 @@ def grade_rows(release: Release, data: bytes):
         yield reader.line_num, row
 
 
-def parse(release: Release, data: bytes) -> tuple[list[Distribution], Counter]:
+def parse(release: Release, data: bytes) -> tuple[list[Distribution], list[Excluded]]:
     # Each section's grade listings by instructor, and the first spelling of each name in
     # the file so that case variants share one label.
     groups, labels = defaultdict(lambda: defaultdict(list)), {}
@@ -197,38 +222,73 @@ def parse(release: Release, data: bytes) -> tuple[list[Distribution], Counter]:
         groups[key][name.casefold()].append(
             (grade, int(row[release.count_column]), int(row["Tot Enrl"]))
         )
-    results = []
-    rejected = Counter()
+    results, excluded = [], []
     for key, listings in groups.items():
         # Team-taught sections repeat the full grade listing under each instructor.
         unique = {tuple(sorted(listing)) for listing in listings.values()}
         listing = next(iter(unique))
         counts = {grade: n for grade, n, _ in listing}
-        if "" in listings or listings.keys() & PLACEHOLDERS:
-            rejected["missing_instructor"] += 1
+        totals = {total for rows in listings.values() for *_, total in rows}
+        if not any(grade for rows in listings.values() for grade, *_ in rows):
+            reason = "no_grades"
+        elif min(totals) < 5:
+            reason = "small_group"
+        elif "" in listings or listings.keys() & PLACEHOLDERS:
+            reason = "missing_instructor"
         elif len(unique) != 1:
-            rejected["ambiguous_instructor"] += 1
+            reason = "ambiguous_instructor"
         elif "" in counts:
-            rejected["blank_grade"] += 1
+            reason = "blank_grade"
         elif min(counts.values()) < 1:
-            rejected["zero_count"] += 1
+            reason = "zero_count"
         elif len(counts) != len(listing):
-            rejected["duplicate_grade"] += 1
-        elif {total for *_, total in listing} != {sum(counts.values())}:
-            rejected["enrollment_mismatch"] += 1
-        elif sum(counts.values()) < 5:
-            rejected["small_group"] += 1
+            reason = "duplicate_grade"
+        elif totals != {sum(counts.values())}:
+            reason = "enrollment_mismatch"
         else:
             label = "; ".join(sorted((labels[n] for n in listings), key=str.casefold))
             results.append(Distribution(*key, label, counts, len(listings)))
-    return results, rejected
+            continue
+        excluded.append(Excluded(key[0], key[1], reason, max(totals)))
+    return results, excluded
+
+
+def coverage(records: list[Distribution], excluded: list[Excluded]) -> list[tuple]:
+    """Sections and students per semester, course and status: shown or the reason excluded."""
+    tally = defaultdict(lambda: [0, 0])
+    for d in records:
+        entry = tally[(d.period, d.course, "shown")]
+        entry[0] += 1
+        entry[1] += sum(d.counts.values())
+    for e in excluded:
+        entry = tally[(e.period, e.course, e.reason)]
+        entry[0] += 1
+        entry[1] += e.students
+    return [
+        (*key, sections, None if key[2] in WITHHELD else students)
+        for key, (sections, students) in sorted(tally.items())
+    ]
+
+
+def stored(db: Connection, table: str, batch_id: int, source: str, semesters: list[str]):
+    """Rows of a grade table in these semesters of the source, from this batch and from others."""
+    return db.execute(
+        sql.SQL(
+            """SELECT count(*) FILTER (WHERE t.batch_id=%s), count(*) FILTER (WHERE t.batch_id<>%s)
+            FROM {} t JOIN import_batch b ON b.id=t.batch_id
+            WHERE b.source_id=%s AND t.period=ANY(%s)"""
+        ).format(sql.Identifier(table)),
+        (batch_id, batch_id, source, semesters),
+    ).fetchone()
 
 
 def import_release(db: Connection, release: Release, data: bytes) -> dict:
     source = release.source
-    records, rejected = parse(release, data)
+    records, excluded = parse(release, data)
     if not records:
         raise ValueError("no validated grade distributions")
+    tallies = coverage(records, excluded)
+    reasons = Counter(e.reason for e in excluded)
     periods = defaultdict(lambda: {"sections": 0, "outcomes": 0})
     other = Counter()
     for d in records:
@@ -241,13 +301,11 @@ def import_release(db: Connection, release: Release, data: bytes) -> dict:
         "url": source.url,
         "validated": len(records),
         "multiple_instructors": sum(d.listed > 1 for d in records),
-        "excluded": dict(rejected),
+        "excluded": {reason: reasons[reason] for reason in REASONS if reasons[reason]},
         "other_codes": dict(sorted(other.items())),
         "periods": dict(periods),
     }
-    log.info(
-        "%s: %d sections accepted, %d excluded", release.filename, len(records), rejected.total()
-    )
+    log.info("%s: %d sections accepted, %d excluded", release.filename, len(records), len(excluded))
     semesters = sorted(set(release.terms.values()))
     with db.transaction():
         batch_id, _ = batch(
@@ -262,13 +320,11 @@ def import_release(db: Connection, release: Release, data: bytes) -> dict:
         )
         # A batch from earlier rules may exist without rows after another batch replaced
         # it, so only stored rows that all came from this batch make the run a replay.
-        own, other = db.execute(
-            """SELECT count(*) FILTER (WHERE d.batch_id=%s), count(*) FILTER (WHERE d.batch_id<>%s)
-            FROM distribution d JOIN import_batch b ON b.id=d.batch_id
-            WHERE b.source_id=%s AND d.period=ANY(%s)""",
-            (batch_id, batch_id, source.id, semesters),
-        ).fetchone()
-        if own == len(records) and not other:
+        current = [
+            stored(db, table, batch_id, source.id, semesters)
+            for table in ("distribution", "grade_coverage")
+        ]
+        if current == [(len(records), 0), (len(tallies), 0)]:
             log.info("%s: already imported under the current rules", release.filename)
             return {**report, "imported": 0, "replaced": 0}
         replaced = db.execute(
@@ -276,7 +332,12 @@ def import_release(db: Connection, release: Release, data: bytes) -> dict:
             WHERE b.id=d.batch_id AND b.source_id=%s AND d.period=ANY(%s)""",
             (source.id, semesters),
         ).rowcount
-        ensure_courses(db, [d.course for d in records])
+        db.execute(
+            """DELETE FROM grade_coverage c USING import_batch b
+            WHERE b.id=c.batch_id AND b.source_id=%s AND c.period=ANY(%s)""",
+            (source.id, semesters),
+        )
+        ensure_courses(db, [d.course for d in records] + [e.course for e in excluded])
         copy_rows(
             db,
             """COPY distribution
@@ -310,6 +371,15 @@ def import_release(db: Connection, release: Release, data: bytes) -> dict:
                 (ids[(r.period, r.course, r.session, r.section)], grade, count)
                 for r in records
                 for grade, count in r.counts.items()
+            ),
+        )
+        copy_rows(
+            db,
+            """COPY grade_coverage
+          (batch_id,period,course_code,convention,status,sections,students) FROM STDIN""",
+            (
+                (batch_id, period, course, source.convention, *rest)
+                for period, course, *rest in tallies
             ),
         )
     log.info("%s: imported %d sections, replaced %d", release.filename, len(records), replaced)

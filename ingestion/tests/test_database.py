@@ -272,6 +272,68 @@ def test_codes_outside_the_grading_list_are_stored_as_released(db):
     ]
 
 
+def stored_coverage(db, code=CODE):
+    return db.execute(
+        """select c.period, c.convention, c.status, c.sections, c.students, c.batch_id=d.batch_id
+        from grade_coverage c join (select distinct batch_id from distribution
+        where course_code=%s) d on true where c.course_code=%s order by 1, 3""",
+        (CODE, code),
+    ).fetchall()
+
+
+# Two sections shown, then one whose counts exceed its enrollment, one under five students,
+# one that lists no grades and, in another course, only a section under five.
+EXCLUDED = (
+    '2017 Fall,1,ZZGRADE,1010,003,"Lee, Jordan",7,A,9',
+    '2017 Fall,1,ZZGRADE,1010,004,"Lee, Jordan",3,A,3',
+    '2017 Fall,1,ZZGRADE,1010,301,"Lee, Jordan",40,,40',
+    '2017 Fall,1,ZZGRADE,1011,001,"Park, Sam",4,B,4',
+)
+
+
+def test_coverage_counts_shown_and_excluded_sections_per_course(db):
+    data = to_csv(*grade_lines("2017 Fall", SECTIONS), *EXCLUDED)
+    report = import_release(db, release_for(data), data)
+    assert report["excluded"] == {"no_grades": 1, "small_group": 2, "enrollment_mismatch": 1}
+    convention = grades.ARCHIVE.convention
+    assert stored_coverage(db) == [
+        ("2017 Fall", convention, "enrollment_mismatch", 1, 7, True),
+        ("2017 Fall", convention, "no_grades", 1, None, True),
+        ("2017 Fall", convention, "shown", 2, 16, True),
+        ("2017 Fall", convention, "small_group", 1, None, True),
+    ]
+    # A course with no section shown still records why.
+    assert stored_coverage(db, "ZZGRADE 1011") == [
+        ("2017 Fall", convention, "small_group", 1, None, True)
+    ]
+
+
+def test_missing_coverage_makes_a_rerun_import_again(db):
+    data = to_csv(*grade_lines("2017 Fall", SECTIONS), *EXCLUDED)
+    release = release_for(data)
+    import_release(db, release, data)
+    expected = stored_coverage(db)
+    db.execute("delete from grade_coverage where course_code=%s and status='no_grades'", (CODE,))
+    again = import_release(db, release, data)
+    assert (again["imported"], again["replaced"]) == (2, 2)
+    assert stored_coverage(db) == expected
+    assert import_release(db, release, data)["imported"] == 0
+
+
+def test_rule_change_replaces_coverage(db, monkeypatch):
+    data = to_csv(*grade_lines("2017 Fall", SECTIONS), *EXCLUDED)
+    release = release_for(data)
+    import_release(db, release, data)
+    expected = stored_coverage(db)
+    monkeypatch.setattr(grades, "RULES", "test")
+    import_release(db, release, data)
+    assert stored_coverage(db) == expected
+    assert (
+        count(db, "select count(distinct batch_id) from grade_coverage where course_code=%s", CODE)
+        == 1
+    )
+
+
 def test_team_taught_section_is_stored_once(db):
     team = (("003", "Lee, Jordan", {"A": 3, "B": 2}), ("003", "Park, Sam", {"A": 3, "B": 2}))
     data = grade_file(*SECTIONS, *team)
