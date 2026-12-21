@@ -489,22 +489,29 @@ def test_replacement_covers_every_semester_a_file_declares(db):
     assert stored_periods(db) == {"2017 Fall": 2}
 
 
-def test_rerun_keeps_semesters_of_other_files(db, monkeypatch):
+def test_rerun_keeps_semesters_of_other_files(db, monkeypatch, caplog):
+    caplog.set_level(logging.INFO)
     fall = grade_file(*SECTIONS)
     spring = grade_file(*LATER, term="2018 Spring")
     files = [(release_for(fall), fall), (release_for(spring, SPRING), spring)]
     assert [r["imported"] for r in import_releases(db, files)] == [2, 1]
+    assert caplog.messages[-2:] == [
+        "synthetic.csv: imported 2 sections, replaced 0",
+        "synthetic.csv: imported 1 sections, replaced 0",
+    ]
     monkeypatch.setattr(grades, "RULES", "test")
     again = import_release(db, *files[1])
     assert (again["imported"], again["replaced"]) == (1, 1)
     assert stored_periods(db) == {"2017 Fall": 2, "2018 Spring": 1}
 
 
-def test_failed_release_rolls_back_the_run(db):
+def test_failed_release_rolls_back_the_run(db, caplog):
+    caplog.set_level(logging.INFO)
     data = to_csv(*grade_lines("2017 Fall", SECTIONS), *EXCLUDED)
     tiny = grade_file(("003", "Lee, Jordan", {"A": 2}))
     with pytest.raises(ValueError, match="no validated"):
         import_releases(db, [(release_for(data), data), (release_for(tiny), tiny)])
+    assert not any("imported" in message for message in caplog.messages)
     assert stored_grades(db) == []
     assert count(db, "select count(*) from grade_coverage where course_code like 'ZZGRADE %%'") == 0
     assert count(db, "select count(*) from course where code=%s", CODE) == 0
