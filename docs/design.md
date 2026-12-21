@@ -148,7 +148,8 @@ would prune the best plan. [Benchmarks](../benchmarks/README.md) report how much
 The API is public and has no accounts, and one search can use a processor for up to a second. The
 limits below let students behind one campus address work normally, while a client that sends
 costly searches mainly slows itself. The [API reference](api.md#request-limits) gives the numbers
-and settings.
+and settings, and the [benchmarks](../benchmarks/README.md#sharing-the-server) what they leave for
+ordinary clients during an attack.
 
 - **Requests are counted per address.** An address may send a burst, then a steady rate. IPv6
   addresses in one /64 network count as one client, because one home or phone holds a whole /64.
