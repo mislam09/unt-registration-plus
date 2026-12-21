@@ -395,12 +395,13 @@ generated schedules.
 
 A preview response has the [fields](#response) of a generate response. Responses label the
 groups C0, C1 and so on in request order and use these labels where a generate response uses
-course codes: as the keys of a plan's `classes` and `unavailable`, in `omitted` and in the
-text of `reasons`. The values in `classes` are the IDs of the slots in the chosen option, as
-strings in ascending order. The service never learns which sections the slots stand for, so
-the client keeps that mapping: the planner numbers the sections of the courses it sends from
-1 and maps each label back to the course at that position and each ID to its section. For
-example, this preview of one group whose only slot meets on Wednesdays from 10:40 to 13:30
+course codes: as the keys of a plan's `classes` and of `unavailable`, in `omitted`, and in
+the sentences of `reasons` and `unavailable`. The values in `classes` are the IDs of the
+slots in the chosen option, as strings in ascending order. The service never learns which
+sections the slots stand for, so the client keeps that mapping: the planner numbers the
+sections of the courses it sends from 1 and maps each label back to the course at that
+position and each ID to its section. For example, this preview of one group whose only slot
+meets on Wednesdays from 10:40 to 13:30
 
 ```json
 {
