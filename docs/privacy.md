@@ -152,10 +152,10 @@ The API writes no access log. It does not log client addresses, query strings or
 bodies. Its log records startup, database migrations and connection pool events, a warning
 that names the database error when the catalog is unavailable, a fixed warning that does
 not name the method when a route does not support a request's method, and unexpected server
-errors with their exception. Error responses repeat no query string or request body. Responses to unknown
-paths and unexpected server errors name the request path, and a schedule request pinning a
-class number that its courses do not list gets a 400 naming that number, so the student can
-unpin it.
+errors with their exception. Error responses repeat no query string or request body.
+Responses to unknown paths, the web server's own 405 refusal of `TRACE` and unexpected
+server errors name the request path, and a schedule request pinning a class number that its
+courses do not list gets a 400 naming that number, so the student can unpin it.
 [HttpContractTest](../backend/src/test/java/dev/untplanner/HttpContractTest.java) checks
 the log and responses for rejected requests. In the AWS layout Caddy's access logging is
 off and container logs rotate at five files of 10 MB.

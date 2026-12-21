@@ -130,6 +130,17 @@ class HttpContractTest {
 
     @Test
     @ExtendWith(OutputCaptureExtension.class)
+    void traceRefusalNamesThePathWithoutItsQuery(CapturedOutput output) throws Exception {
+        var result = send("TRACE", "/api/v1/private-path?private-query=3");
+        assertThat(result.statusCode()).isEqualTo(405);
+        assertThat(result.headers().firstValue("Content-Type")).hasValueSatisfying(
+                value -> assertThat(value).startsWith("application/json"));
+        assertThat(result.body()).contains("\"path\":\"/api/v1/private-path\"").doesNotContain("private-query");
+        assertThat(output).doesNotContain("private-path", "private-query");
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
     void rejectsUndecodableOrExcessParametersWithoutRepeatingThem(CapturedOutput output) throws Exception {
         for (var path : List.of("/api/v1/courses?term=fixture&q=private-value%E9",
                 "/api/v1/grades?code=private-grade%FF", "/api/v1/courses/batch?term=fixture&codes=ZZ%201&private-name%E9=1",

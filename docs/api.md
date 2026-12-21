@@ -374,4 +374,6 @@ this `application/problem+json` body, which does not repeat the method:
 {"title":"Method Not Allowed","status":405,"detail":"The request method is not supported for this path."}
 ```
 
-The web server refuses `TRACE` on every path before routing, with a 405 of its own.
+The web server refuses `TRACE` on every path before routing, with a 405 of its own in
+Spring Boot's `application/json` error format, whose `path` field names the request path
+without its query string.
