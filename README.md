@@ -340,11 +340,12 @@ captures skipped.
   against that production bundle.
 - **Catalog API.** Search filters, course details and batches, grade history and coverage,
   health checks and problem details for invalid input and database outages: `CatalogTest`
-  and `DatabaseTest` in `./mvnw verify`. `HealthControllerTest` checks that health checks ask
-  the database at most once a second. `HttpContractTest` covers request size limits,
-  malformed and excess query parameters, 405 responses that do not repeat the method,
-  response headers and the absence of client addresses, query strings, bodies and methods
-  from the log for rejected requests.
+  and `DatabaseTest` in `./mvnw verify`. `GradeSnapshotTest` checks that a grade response
+  reads its records and coverage from one snapshot while an import commits between them.
+  `HealthControllerTest` checks that health checks ask the database at most once a second.
+  `HttpContractTest` covers request size limits, malformed and excess query parameters,
+  405 responses that do not repeat the method, response headers and the absence of client
+  addresses, query strings, bodies and methods from the log for rejected requests.
   `CatalogLimitsTest`, `DefaultCatalogLimitsTest` and `ForwardedCatalogClientTest` cover
   the per-address limit on every read endpoint, separate from the scheduling limits, with
   forwarded and IPv6 clients, unlimited health checks, the 429 response and its headers,

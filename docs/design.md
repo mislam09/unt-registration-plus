@@ -47,9 +47,11 @@ reason. The API and both interfaces group results by source, grading convention 
 semester, and say what each view leaves out. [data.md](data.md) describes the exclusions
 and instructor labels.
 
-**API.** The service only reads the database. Course searches and offering loads run in
-read-only transactions. Invalid parameters return `application/problem+json`, and an
-unreachable database returns 503. The two schedule endpoints share one solver.
+**API.** The service only reads the database. Course searches, offering loads and grade
+history run in read-only transactions, so a grade response never pairs the records of one
+import with the coverage of another. Invalid parameters return
+`application/problem+json`, and an unreachable database returns 503. The two schedule
+endpoints share one solver.
 `/schedules/generate` loads the requested offerings from the database.
 `/schedules/preview` builds anonymous courses from the request itself and reads no table.
 Request bodies are capped at 256 KiB. Per-client rate limits that charge for search time,
