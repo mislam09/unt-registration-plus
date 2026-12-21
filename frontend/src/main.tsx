@@ -110,6 +110,9 @@ function Planner({
   const credits = creditTotal(courses.filter((c) => !omitted.includes(c.code)))
   const pending = (saved.loading || result.loading) && !shown
   const problem = failed?.error
+  // A failure shows beside its own Try again button, so a message's closing advice to try again,
+  // as in "Scheduling is busy. Try again shortly.", would repeat it.
+  const message = problem?.replace(/ ?Try again[^.]*\.$/, '') || problem
   const current = !problem || stale
   const close = () => setDialog(null)
   function setIndex(option: number) {
@@ -320,7 +323,7 @@ function Planner({
             </div>
             {stale && (
               <p role="alert" className="warning">
-                Could not update schedules. {problem} Showing the last results.{' '}
+                Could not update schedules. {message} Showing the last results.{' '}
                 <button className="text" onClick={() => retry(failed)}>
                   Try again
                 </button>
@@ -364,7 +367,7 @@ function Planner({
               </div>
             ) : problem && !stale ? (
               <div className="empty">
-                <Failure message={problem} retry={() => retry(failed!)} />
+                <Failure message={message!} retry={() => retry(failed!)} />
                 {rejected && (
                   <button className="text" onClick={() => setDialog('reset')}>
                     Clear saved selections

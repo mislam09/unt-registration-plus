@@ -612,11 +612,9 @@ test('a failed schedule update keeps the last schedules on screen', async ({ pag
   await audit(page)
   await page.keyboard.press('Escape')
 
+  // A message's own advice to try again is left to the button.
   for (const [failure, message] of [
-    [
-      (route: Route) => route.fulfill({ status: 429, body: '' }),
-      'Scheduling is busy. Try again shortly.',
-    ],
+    [(route: Route) => route.fulfill({ status: 429, body: '' }), 'Scheduling is busy.'],
     [(route: Route) => route.abort(), 'Cannot reach the planner service. Check your connection.'],
   ] as const) {
     await page.unroute('**/api/v1/schedules/generate')
@@ -624,7 +622,9 @@ test('a failed schedule update keeps the last schedules on screen', async ({ pag
     // The notice goes while the planner tries again, so the focus moves to the heading.
     await notice.getByRole('button', { name: 'Try again' }).press('Enter')
     await expect(page.getByRole('heading', { name: 'Weekly schedule' })).toBeFocused()
-    await expect(notice).toContainText(message)
+    await expect(notice).toHaveText(
+      'Could not update schedules. ' + message + ' Showing the last results. Try again',
+    )
     await expect(page.locator('.event')).toHaveCount(11)
     await expect(page.getByRole('button', { name: 'Clear saved selections' })).toHaveCount(0)
   }
@@ -646,11 +646,12 @@ test('a failed update after an empty result shows the failure alone', async ({ p
   await page.getByRole('button', { name: 'Add', exact: true }).click()
   await page.getByRole('button', { name: 'Apply preferences' }).click()
   await expect(page.getByText('No compatible schedule')).toBeVisible()
-  await page.route('**/api/v1/schedules/generate', (route) => route.fulfill({ status: 503, body: '' }))
+  await page.route('**/api/v1/schedules/generate', (route) => route.fulfill({ status: 429, body: '' }))
   await page.getByRole('button', { name: /^Saved/ }).click()
   await page.getByRole('checkbox', { name: 'Optional CSCE 1030' }).check()
   const board = page.locator('.schedule-board')
-  await expect(board.getByRole('alert')).toHaveText('The planner service is unavailable. Try again')
+  // The busy message leaves its advice to try again to the button.
+  await expect(board.getByRole('alert')).toHaveText('Scheduling is busy. Try again')
   // The earlier result's reasons and advice no longer apply to the optional course.
   await expect(board).not.toContainText('No compatible schedule')
   await expect(board).not.toContainText('CSCE 1030 has no eligible option')
