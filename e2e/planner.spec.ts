@@ -804,6 +804,74 @@ test('grade history says which sections each view leaves out and why', async ({ 
   expect(box.x + box.width).toBeLessThanOrEqual(390)
   expect(await dialog.locator('.dialog-body').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
 })
+test('grade history counts the sections of the chosen source only', async ({ page }) => {
+  // Synthetic grades from two sources that both cover Fall 2025.
+  const first = {
+    source: 'Test fixture grades',
+    url: 'https://example.com/grades',
+    convention: 'letter',
+  }
+  const second = { source: 'Other release', url: 'https://example.org/', convention: 'letter' }
+  const record = (series: typeof first, period: string, counts: Record<string, number>) => ({
+    ...series,
+    period,
+    instructor: 'Avery Reed',
+    counts,
+    sample: Object.values(counts).reduce((a, b) => a + b, 0),
+  })
+  await page.route('**/api/v1/grades?*', (route) =>
+    route.fulfill({
+      json: {
+        records: [
+          record(first, '2025 Fall', { A: 20, B: 10 }),
+          record(second, '2025 Fall', { A: 8, C: 2 }),
+          record(second, '2024 Fall', { B: 6 }),
+        ],
+        coverage: [
+          {
+            ...first,
+            period: '2025 Fall',
+            shown: 1,
+            excluded: [{ reason: 'enrollment_mismatch', sections: 1, students: 40 }],
+          },
+          { ...second, period: '2025 Fall', shown: 2, excluded: [] },
+          {
+            ...second,
+            period: '2024 Fall',
+            shown: 1,
+            excluded: [{ reason: 'missing_instructor', sections: 1, students: 9 }],
+          },
+        ],
+      },
+    }),
+  )
+  await courseRow(page, 'CSCE 1030', 'Computer Science I').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Grade history' }).click()
+  const source = dialog.getByLabel('Grade source')
+  const note = (name: string) =>
+    dialog
+      .getByRole('region', { name: 'Course sections ' + name })
+      .locator('p')
+      .first()
+  await expect(dialog.getByRole('heading', { name: '30 recorded outcomes' })).toBeVisible()
+  await expect(note('in Fall 2025')).toHaveText(
+    '1 of 2 sections (40 students) not shown: grade totals that do not match enrollment.',
+  )
+  await source.selectOption({ label: 'Other release · letter' })
+  await expect(dialog.getByRole('heading', { name: '10 recorded outcomes' })).toBeVisible()
+  await expect(note('in Fall 2025')).toHaveText('All 2 sections with grades are shown.')
+  await dialog.getByLabel('Semester').selectOption('All semesters')
+  await expect(dialog.getByRole('heading', { name: '16 recorded outcomes' })).toBeVisible()
+  await expect(note('from Fall 2024 to Fall 2025')).toHaveText(
+    '1 of 4 sections (9 students) not shown: no instructor named.',
+  )
+  await source.selectOption({ label: 'Test fixture grades · letter' })
+  await expect(dialog.getByRole('heading', { name: '30 recorded outcomes' })).toBeVisible()
+  await expect(note('in Fall 2025')).toHaveText(
+    '1 of 2 sections (40 students) not shown: grade totals that do not match enrollment.',
+  )
+})
 test('grade history explains a course whose every section was left out', async ({ page }) => {
   // Synthetic coverage with no section shown.
   await page.route('**/api/v1/grades?*', (route) =>
