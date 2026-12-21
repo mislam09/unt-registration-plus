@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useEffectEvent, useState } from 'react'
+import { StrictMode, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowLeftRight,
@@ -27,8 +27,9 @@ import {
   storageKey,
   toggleCourse,
   toggleOptional,
+  undoRemoval,
 } from './state'
-import type { Workspace } from './state'
+import type { Removal, Workspace } from './state'
 import { Discovery } from './Discovery'
 import { Agenda, Week } from './Week'
 import { Failure, Modal, useResource } from './ui'
@@ -47,6 +48,21 @@ function Brand({ about }: { about?: () => void }) {
         UNT <b>Course Planner</b>
       </span>
     </button>
+  )
+}
+
+/** "Removed CSCE 1030, clearing its pinned and excluded sections." */
+function removalText({ code, before, after }: Removal) {
+  const cleared = (['pinned', 'excluded'] as const).map(
+    (key) => before.prefs[key].length - after.prefs[key].length,
+  )
+  const kinds = ['pinned', 'excluded'].filter((_, i) => cleared[i] > 0)
+  const count = cleared[0] + cleared[1]
+  return (
+    'Removed ' +
+    code +
+    (count ? ', clearing its ' + kinds.join(' and ') + (count === 1 ? ' section' : ' sections') : '') +
+    '.'
   )
 }
 
@@ -91,6 +107,9 @@ function Planner({
   const [selected, setSelected] = useState(false)
   const [mobileBrowse, browse] = useState(false)
   const [notice, setNotice] = useState('')
+  const [removed, setRemoved] = useState<Removal>()
+  const undoButton = useRef<HTMLButtonElement>(null)
+  const restoredRow = useRef<string>(undefined)
   const { codes, prefs } = ws
   const optional = codes.filter((code) => ws.optional.includes(code))
   const key = JSON.stringify([term.id, codes])
@@ -171,7 +190,39 @@ function Planner({
   function setIndex(option: number) {
     update({ ...ws, option })
   }
+  // Removing a course also clears its pins and exclusions, so the removal offers an undo.
+  function toggleSaved(c: Course) {
+    const next = toggleCourse(ws, c)
+    update(next)
+    setRemoved(ws.codes.includes(c.code) ? { code: c.code, before: ws, after: next } : undefined)
+  }
+  const undoable = removed && !codes.includes(removed.code) && codes.length < 10 ? removed : undefined
+  function undo(removal: Removal) {
+    update(undoRemoval(ws, removal))
+    setRemoved(undefined)
+    restoredRow.current = removal.code
+  }
+  useEffect(() => {
+    // A row removed from the Saved list takes the focus with it, so the focus moves to Undo.
+    if (removed && document.activeElement === document.body) undoButton.current?.focus()
+  }, [removed])
+  useEffect(() => {
+    // Undo takes its button away, so the focus moves to the restored row once it is listed.
+    const code = restoredRow.current
+    if (!code) return
+    if (document.activeElement !== document.body) {
+      restoredRow.current = undefined
+      return
+    }
+    const row = document.querySelector<HTMLElement>(
+      '.course-row[data-course="' + CSS.escape(code) + '"] .add',
+    )
+    if (!row && saved.loading) return
+    restoredRow.current = undefined
+    ;(row ?? document.querySelector<HTMLElement>('.discovery .tabs button:last-child'))?.focus()
+  }, [ws, courses, saved.loading])
   function reset() {
+    setRemoved(undefined)
     update(initial(term, false))
     setSelected(false)
     browse(true)
@@ -230,6 +281,21 @@ function Planner({
           </button>
         </div>
       )}
+      <div role="status">
+        {undoable && (
+          <div className="notice">
+            <span>{removalText(undoable)}</span>
+            <span className="notice-actions">
+              <button ref={undoButton} className="text" onClick={() => undo(undoable)}>
+                Undo<span className="visually-hidden"> removing {undoable.code}</span>
+              </button>
+              <button className="icon" aria-label="Dismiss" onClick={() => setRemoved(undefined)}>
+                <X />
+              </button>
+            </span>
+          </div>
+        )}
+      </div>
       <nav aria-label="Mobile navigation" className="mobile-nav">
         <button aria-pressed={mobileBrowse} onClick={() => browse(true)}>
           <BookOpen />
@@ -257,7 +323,7 @@ function Planner({
           sample={ws.sample}
           selected={selected}
           setSelected={setSelected}
-          toggle={(c) => update(toggleCourse(ws, c))}
+          toggle={toggleSaved}
           reset={() => (ws.sample ? reset() : setDialog('reset'))}
         />
         <section className="schedule" aria-label="Schedule planner">
@@ -461,6 +527,7 @@ function Planner({
           close={() => setDetail(undefined)}
           workspace={ws}
           update={update}
+          toggle={toggleSaved}
           plan={plan}
           term={term}
           returnFocus={() =>

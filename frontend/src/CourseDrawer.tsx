@@ -3,7 +3,7 @@ import { Check, ExternalLink, MapPin, Pin, Plus, UsersRound, X } from 'lucide-re
 import type { Course, Coverage, Grades as GradeHistory, History, Plan, Term } from '../../shared/model'
 import { api } from '../../shared/api'
 import type { Workspace } from './state'
-import { changeSection, toggleCourse } from './state'
+import { changeSection } from './state'
 import { creditText } from '../../shared/credits'
 import {
   codeMeaning,
@@ -265,6 +265,7 @@ export function CourseDrawer({
   close,
   workspace: ws,
   update,
+  toggle,
   plan,
   term,
   returnFocus,
@@ -273,6 +274,8 @@ export function CourseDrawer({
   close: () => void
   workspace: Workspace
   update: (ws: Workspace) => void
+  /** Saves the course, or removes it with an undo. */
+  toggle: (c: Course) => void
   plan?: Plan
   term: Term
   returnFocus?: () => HTMLElement | null
@@ -294,11 +297,7 @@ export function CourseDrawer({
           {creditText(c)} · {c.options.length} {c.options.length === 1 ? 'option' : 'options'}
           {synthetic ? ' · Synthetic catalog' : ''}
         </p>
-        <button
-          className={saved ? 'secondary' : 'primary'}
-          disabled={full}
-          onClick={() => update(toggleCourse(ws, c))}
-        >
+        <button className={saved ? 'secondary' : 'primary'} disabled={full} onClick={() => toggle(c)}>
           {saved ? (
             <>
               <Check />

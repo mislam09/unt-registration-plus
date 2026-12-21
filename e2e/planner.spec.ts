@@ -346,6 +346,51 @@ test('basic WCAG checks, keyboard focus and course drawer', async ({ page }) => 
   await page.getByRole('button', { name: 'Filters' }).click()
   await audit(page)
 })
+test('removing a saved course can be undone with its pins and exclusions', async ({ page }) => {
+  const stored = () =>
+    page.evaluate(() => JSON.parse(localStorage.getItem('planner:v1:demo-2027') ?? 'null'))
+  const dialog = page.getByRole('dialog')
+  await page.getByRole('button', { name: /^CSCE 1030 Computer Science I/ }).click()
+  await dialog.getByRole('button', { name: 'Exclude section 001' }).click()
+  await page.keyboard.press('Escape')
+  await expect.poll(async () => (await stored())?.prefs.excluded).toEqual(['11001'])
+  const before = await stored()
+  await page.getByRole('button', { name: /^Saved/ }).click()
+  const rows = page.locator('.discovery .course-row strong')
+  await expect(rows).toHaveText(['CSCE 1030', 'MATH 1710', 'ENGL 1310', 'HIST 2610'])
+
+  // The keyboard removes the row, so the focus moves to Undo.
+  await page.getByRole('button', { name: 'Remove CSCE 1030' }).press('Enter')
+  const status = page.getByRole('status').filter({ hasText: 'Removed CSCE 1030' })
+  await expect(status).toHaveText(
+    'Removed CSCE 1030, clearing its pinned and excluded sections.Undo removing CSCE 1030',
+  )
+  await expect(page.getByRole('button', { name: 'Saved 3' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Undo removing CSCE 1030' })).toBeFocused()
+  await expect.poll(async () => (await stored())?.prefs.pinned).toEqual(['13002'])
+  await expect(page.locator('.plan-view')).toHaveCSS('opacity', '1')
+  await audit(page)
+  await page.keyboard.press('Enter')
+  await expect(status).toHaveCount(0)
+  await expect(rows).toHaveText(['CSCE 1030', 'MATH 1710', 'ENGL 1310', 'HIST 2610'])
+  await expect(page.getByRole('button', { name: 'Remove CSCE 1030' })).toBeFocused()
+  await expect.poll(stored).toEqual(before)
+  await expect(page.locator('.event')).toHaveCount(11)
+
+  // Removing from the course details offers the same undo once the details close.
+  await page.getByRole('button', { name: /^MATH 1710 Calculus I/ }).click()
+  await dialog.getByRole('button', { name: 'Remove from saved' }).click()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Undo removing MATH 1710' }).click()
+  await expect(rows).toHaveText(['CSCE 1030', 'MATH 1710', 'ENGL 1310', 'HIST 2610'])
+  await page.getByRole('button', { name: 'Remove ENGL 1310' }).click()
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Removed ENGL 1310, clearing its pinned section.' }),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Dismiss', exact: true }).click()
+  await expect(page.getByRole('button', { name: /^Undo/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Saved 3' })).toBeVisible()
+})
 test('a section with unconfirmed times says why it cannot be pinned', async ({ page }) => {
   await page.getByLabel('Find courses').fill('ART 1300')
   await page.getByRole('button', { name: /^ART 1300 Art Appreciation/ }).click()
