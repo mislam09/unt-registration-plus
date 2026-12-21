@@ -1,4 +1,5 @@
 import { chromium, expect, test } from '@playwright/test'
+import { extensionArgs } from './launch'
 import { mkdir, readFile, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import type { Page } from '@playwright/test'
@@ -58,7 +59,7 @@ test('extension panel on a sanitized myUNT fixture', async () => {
     viewport: { width: 1100, height: 400 },
     channel: 'chromium',
     headless: true,
-    args: ['--disable-extensions-except=' + extension, '--load-extension=' + extension],
+    args: extensionArgs(extension),
   })
   // A synthetic grade series with its coverage, so the image does not depend on imported data.
   const series = { source: 'Synthetic grade release', url: '', convention: 'Synthetic codes' }

@@ -139,10 +139,6 @@ jobs:
           curl -fsS --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:8080/api/v1/health
           cd ingestion
           python -m planner_etl demo
-      # The tests answer every myUNT page from a fixture, but Chromium still opens a connection to
-      # the host of each address it visits.
-      - name: Keep the browser off myUNT
-        run: echo '127.0.0.1 my.unt.edu' | sudo tee -a /etc/hosts
       # Stopping after five failures leaves time to keep the report when a fault breaks every test.
       - name: Run browser tests
         run: npm run test:e2e -- --forbid-only --retries=1 --max-failures=5 --reporter=list,html

@@ -1,4 +1,5 @@
 import { chromium, expect, test } from '@playwright/test'
+import { extensionArgs } from './launch'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import type { BrowserContext, CDPSession, Page } from '@playwright/test'
@@ -19,7 +20,7 @@ async function launch(options: { locale?: string; timezoneId?: string } = {}) {
     channel: 'chromium',
     headless: true,
     ...options,
-    args: ['--disable-extensions-except=' + extension, '--load-extension=' + extension],
+    args: extensionArgs(extension),
   })
   page = await context.newPage()
   page.setDefaultTimeout(8000)
