@@ -406,12 +406,12 @@ captures skipped.
 - **Extension.** Capturing visible options from sanitized copies of public myUNT pages,
   expanded course details, section requirements, multi-line fields, seat states, skipped
   rows, storage validation, the grade summary with other codes, left-out sections and newer
-  semesters that show no grades,
-  opening the planner in the right term, schedules for saved listings through the anonymous preview endpoint
-  (including sections in different halves of a term at the same time and optional
-  courses), the catalog requests for the demo term when nothing is saved and staying off
-  unsupported pages: `e2e/extension.spec.ts` in `npm run test:e2e` after `npm run build`. Unit tests in
-  `npm test` cover the parser, the building directory, messages and the preview payload.
+  semesters that show no grades, opening the planner in the right term, schedules for saved
+  listings through the anonymous preview endpoint (including sections in different halves of
+  a term at the same time and optional courses), the catalog requests for the demo term when
+  nothing is saved and staying off unsupported pages: `e2e/extension.spec.ts` in
+  `npm run test:e2e` after `npm run build`. Unit tests in `npm test` cover the parser, the
+  building directory, messages and the preview payload.
 - **Deployment configuration.** TLS-only PostgreSQL, least-privilege database roles
   created and rotated without sending their passwords to the server, HTTPS through Caddy,
   imports with the deployed settings, refusing to deploy while containers can reach an
