@@ -134,6 +134,10 @@ python -m pytest
 python -m planner_etl demo
 ```
 
+Install from the requirement files, which pin every package with the hashes of its published
+files. `ingestion/pyproject.toml` repeats the runtime pins without hashes for tools that read
+project metadata, and a test keeps the two lists equal.
+
 The tests replace the database name with `PLANNER_TEST_DB`, which defaults to
 `planner_test`. Another database must be created and migrated before pytest uses it. With
 the Compose database running, run these commands from the repository root, replacing `NAME`.

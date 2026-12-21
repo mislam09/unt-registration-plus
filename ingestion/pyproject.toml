@@ -1,3 +1,23 @@
+# Project metadata for tools that read it. Install with the hashed pins in
+# requirements-runtime.txt or requirements.txt, as the README and the ingestion image do. The
+# dependencies repeat the runtime pins without hashes, and tests/test_project.py keeps them equal.
+[project]
+name = "planner-etl"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = [
+    "annotated-types==0.8.0",
+    "et_xmlfile==2.0.0",
+    "openpyxl==3.1.5",
+    "psycopg==3.3.10",
+    "psycopg-binary==3.3.10",
+    "pydantic==2.14.4",
+    "pydantic_core==2.50.5",
+    "typing-inspection==0.4.5",
+    "typing_extensions==4.16.0",
+    'tzdata==2026.6 ; sys_platform == "win32"',
+]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]

@@ -6,15 +6,15 @@ Libraries, build tools, container base images and the Caddy proxy image are pinn
 versions, most of them with checksums. The PostgreSQL service image follows a release tag
 instead.
 
-| Dependency            | Where it is pinned                                                                                                                                   |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Java libraries        | The Spring Boot parent in [backend/pom.xml](../backend/pom.xml) manages the versions. A version property in the same file overrides one when needed. |
-| Maven                 | Version and SHA-256 in [maven-wrapper.properties](../backend/.mvn/wrapper/maven-wrapper.properties).                                                 |
-| npm packages          | Exact versions in `package.json`, and resolved versions with integrity hashes in `package-lock.json`. Install with `npm ci`.                         |
-| Python packages       | Exact versions with the SHA-256 of every file PyPI publishes for them in `ingestion/requirements-runtime.txt` and `ingestion/requirements.txt`.      |
-| Container base images | Tag and digest in [Dockerfile](../Dockerfile), including its syntax image, and in [ingestion/Dockerfile](../ingestion/Dockerfile).                   |
-| Caddy                 | Tag and digest of `caddy:2.11-alpine` in [infrastructure/aws/compose.yaml](../infrastructure/aws/compose.yaml).                                      |
-| PostgreSQL            | Tag only: `postgres:17-alpine` in [compose.yaml](../compose.yaml) and [verify-local.sh](../infrastructure/aws/verify-local.sh).                      |
+| Dependency            | Where it is pinned                                                                                                                                                                                                                       |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Java libraries        | The Spring Boot parent in [backend/pom.xml](../backend/pom.xml) manages the versions. A version property in the same file overrides one when needed.                                                                                     |
+| Maven                 | Version and SHA-256 in [maven-wrapper.properties](../backend/.mvn/wrapper/maven-wrapper.properties).                                                                                                                                     |
+| npm packages          | Exact versions in `package.json`, and resolved versions with integrity hashes in `package-lock.json`. Install with `npm ci`.                                                                                                             |
+| Python packages       | Exact versions with the SHA-256 of every file PyPI publishes for them in `ingestion/requirements-runtime.txt` and `ingestion/requirements.txt`. The `dependencies` of `ingestion/pyproject.toml` repeat the runtime pins without hashes. |
+| Container base images | Tag and digest in [Dockerfile](../Dockerfile), including its syntax image, and in [ingestion/Dockerfile](../ingestion/Dockerfile).                                                                                                       |
+| Caddy                 | Tag and digest of `caddy:2.11-alpine` in [infrastructure/aws/compose.yaml](../infrastructure/aws/compose.yaml).                                                                                                                          |
+| PostgreSQL            | Tag only: `postgres:17-alpine` in [compose.yaml](../compose.yaml) and [verify-local.sh](../infrastructure/aws/verify-local.sh).                                                                                                          |
 
 Take security fixes as patch releases of the line already in use. Move the Spring Boot parent
 to its newest patch release first. When the parent manages a library version with a published
@@ -133,6 +133,10 @@ for path in sys.argv[1:]:
     open(path, "w").write("\n".join(out) + "\n")
 EOF
 ```
+
+Then copy the new runtime pins, without their hashes, to the `dependencies` of
+`ingestion/pyproject.toml`. `tests/test_project.py` fails while the two lists differ. Installs
+always use the hashed files.
 
 Once any requirement has a hash, pip requires hashes for all of them. A new transitive
 dependency therefore needs its own hashed pin before `pip install -r` succeeds, including one
