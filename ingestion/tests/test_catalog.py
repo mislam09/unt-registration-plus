@@ -54,7 +54,7 @@ def test_term_roundtrip():
         ("SMITH III, JOHN", "John Smith III"),
         ("o'neil, mary-kate", "Mary-Kate O'Neil"),
         ("McDonald, Ian", "Ian McDonald"),
-        ("Islam, Md", "Md Islam"),
+        ("Marlowe, Md", "Md Marlowe"),
     ],
 )
 def test_names(raw, expected):
@@ -62,7 +62,7 @@ def test_names(raw, expected):
 
 
 def test_names_dont_determine_identity():
-    assert Instructor(id="1", name="Smith, Lee") != Instructor(id="2", name="Lee Smith")
+    assert Instructor(id="1", name="Marlowe, Lee") != Instructor(id="2", name="Lee Marlowe")
 
 
 def test_placeholder_instructors_are_dropped():
