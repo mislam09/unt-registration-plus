@@ -3,6 +3,10 @@ package dev.untplanner;
 import org.apache.catalina.connector.Request;
 import org.apache.catalina.connector.Response;
 import org.apache.catalina.valves.ErrorReportValve;
+import org.apache.coyote.http11.Http11Processor;
+import org.apache.tomcat.util.http.parser.Cookie;
+import org.springframework.boot.logging.LogLevel;
+import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory;
 import org.springframework.boot.web.server.WebServerFactoryCustomizer;
 import org.springframework.http.HttpStatus;
@@ -15,14 +19,18 @@ import java.nio.charset.StandardCharsets;
 /**
  * Answers the requests that Tomcat refuses before Spring sees them, such as one with a malformed
  * address. Browsers get the website's error page and API clients a problem body, in place of
- * Tomcat's own page.
+ * Tomcat's own page, and nothing that was sent reaches the log.
  */
 @Component
 class RefusedRequests implements WebServerFactoryCustomizer<TomcatServletWebServerFactory> {
     private final SitePages pages;
 
-    RefusedRequests(SitePages pages) {
+    RefusedRequests(SitePages pages, LoggingSystem logging) {
         this.pages = pages;
+        // At INFO these quote the first malformed address, host or cookie after each start. The
+        // privacy policy says that no log holds a request.
+        logging.setLogLevel(Http11Processor.class.getName(), LogLevel.WARN);
+        logging.setLogLevel(Cookie.class.getName(), LogLevel.WARN);
     }
 
     @Override

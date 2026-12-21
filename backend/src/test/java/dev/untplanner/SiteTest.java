@@ -1,12 +1,15 @@
 package dev.untplanner;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -196,12 +199,25 @@ class SiteTest {
     @ParameterizedTest
     @ValueSource(strings = {"GET /private-|", "GET /private-%zz", "GET /private-%00", "GET /%5C%5Cprivate-host/",
             "GET /private%2Fpath", "GET /support?private-\"", "PRIVATE(METHOD /support"})
-    void aRequestThatTomcatRefusesGetsAPage(String requestLine) throws Exception {
+    @ExtendWith(OutputCaptureExtension.class)
+    void aRequestThatTomcatRefusesGetsAPageAndIsNotLogged(String requestLine, CapturedOutput output) throws Exception {
         assertThat(sendUnchecked(requestLine, "Host: 127.0.0.1")).startsWith("HTTP/1.1 400")
                 .containsIgnoringCase("\r\nContent-Type: text/html;charset=UTF-8\r\n")
                 .contains("\r\nCache-Control: no-cache\r\n", "\r\nContent-Security-Policy: default-src 'self'",
                         "<h1>This page could not be opened</h1>", "href=\"/support\"")
                 .doesNotContainIgnoringCase("private");
+        assertThat(output).doesNotContainIgnoringCase("private");
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void aMalformedHeaderIsNotLogged(CapturedOutput output) throws Exception {
+        assertThat(sendUnchecked("GET /support", "Host: private host")).startsWith("HTTP/1.1 400")
+                .contains("<h1>This page could not be opened</h1>");
+        assertThat(sendUnchecked("GET /support", "Host: 127.0.0.1", "Private(name: 1")).startsWith("HTTP/1.1 400");
+        assertThat(sendUnchecked("GET /support", "Host: 127.0.0.1", "Cookie: private-cookie=a\"b c"))
+                .startsWith("HTTP/1.1 200");
+        assertThat(output).doesNotContainIgnoringCase("private");
     }
 
     /** Browsers send these characters in a query unescaped, for example from a link with tracking parameters. */
