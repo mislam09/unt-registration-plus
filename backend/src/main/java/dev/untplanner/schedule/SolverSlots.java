@@ -24,11 +24,11 @@ import java.util.regex.Pattern;
  * {@link #ALLOWANCE} units every {@link #DRAIN_NANOS} and charges the client whenever it
  * reaches that many units. With the default limits, that drain is about as much search time
  * as a client's tokens allow for searches below a unit, so such searches charge it only in a
- * burst. An IPv6 /56 or /48 counts as charged while {@link #NEIGHBOURS} of its /64 clients have been
- * charged within that time, so a subscriber cannot escape a charge by moving to another /64,
- * while one /64, or any number of /64s that are not charged, cannot charge the others. Only the
- * most recently used sums, loads and charges are remembered. Waits run on the system clock; the
- * supplied clock times charges.
+ * burst. An IPv6 /56 or /48 counts as charged while {@link #NEIGHBOURS} of its /64 clients
+ * have been charged within that time, so a subscriber cannot escape a charge by moving to
+ * another /64, while one /64, or any number of /64s that are not charged, cannot charge the
+ * others. Only the most recently used sums, loads and charges are remembered. Waits run on the
+ * system clock; the supplied clock times charges.
  */
 final class SolverSlots {
     enum Slot { SHARED, RESERVED }
