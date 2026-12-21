@@ -1,4 +1,4 @@
-# UNT Course Planner
+# UNT Registration Plus
 
 An independent course planner for University of North Texas students. The planner helps
 students compare meeting times, linked sections and campus travel before registering

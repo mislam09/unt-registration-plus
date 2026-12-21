@@ -1,7 +1,7 @@
 # Privacy
 
-The planner has no accounts and no sign-in. Plans stay in the student's browser, and the
-service answers catalog, grade and schedule requests without storing them. This page
+UNT Registration Plus has no accounts and no sign-in. Plans stay in the student's browser,
+and the service answers catalog, grade and schedule requests without storing them. This page
 describes the code in this repository. Whoever runs a server or proxy in front of it
 controls that infrastructure's own logs.
 

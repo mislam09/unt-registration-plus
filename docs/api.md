@@ -1,4 +1,4 @@
-# Planner API
+# UNT Registration Plus API
 
 The development base URL is `http://127.0.0.1:8080/api/v1`. The jar's `PORT` setting or
 the packaged app's `API_PORT` changes the port. Reads return JSON.

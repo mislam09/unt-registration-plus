@@ -1,6 +1,6 @@
 # Design
 
-This page explains how the parts of the planner fit together, how the database is
+This page explains how the parts of UNT Registration Plus fit together, how the database is
 organized, how schedules are found and where the data comes from. The
 [API reference](api.md), [course and grade data](data.md), [extension guide](extension.md),
 [deployment guide](deployment.md) and [benchmarks](../benchmarks/README.md) give the
