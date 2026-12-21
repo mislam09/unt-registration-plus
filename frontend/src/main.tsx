@@ -80,7 +80,9 @@ function Planner({
   const { ws, update, persisted, notice, setNotice, optional, saved, courses, result } =
     usePlannerWorkspace(term, store, local)
   const [dialog, setDialog] = useState<Dialog>(null)
-  const [detail, setDetail] = useState<Course>()
+  const [opened, setOpened] = useState<Course>()
+  // Details of a saved course follow its listing, which can be saved again or removed meanwhile.
+  const detail = local ? local.courses.find((c) => c.code === opened?.code) : opened
   const [view, setView] = useState<'week' | 'list'>(() => (window.innerWidth < 680 ? 'list' : 'week'))
   const [selected, setSelected] = useState(false)
   const [mobileBrowse, browse] = useState(false)
@@ -116,6 +118,13 @@ function Planner({
   const canRegister = !!items.length && !updating && !failed
   const canCompare = !!plan && !updating
   const close = () => setDialog(null)
+  // Details whose listing is gone stay closed when the course is saved again. The row that opened
+  // them goes with the listing.
+  useEffect(() => {
+    if (!opened || detail) return
+    setOpened(undefined)
+    if (document.activeElement === document.body) focusFirstShown('#schedule-title', savedTab)
+  }, [opened, detail])
   // Another tab can change the workspace while a dialog is open.
   useEffect(() => {
     if ((dialog === 'registration' && !canRegister) || (dialog === 'compare' && !canCompare)) {
@@ -283,7 +292,7 @@ function Planner({
             error: saved.error,
             retry: saved.retry,
           }}
-          open={setDetail}
+          open={setOpened}
           optional={optional}
           toggleOptional={(code) => update(toggleOptional(ws, code))}
           sample={ws.sample}
@@ -465,10 +474,10 @@ function Planner({
                     items={items}
                     term={term}
                     blocked={shown?.blocked ?? prefs.blocked}
-                    open={setDetail}
+                    open={setOpened}
                   />
                 ) : (
-                  <Agenda items={items} term={term} open={setDetail} />
+                  <Agenda items={items} term={term} open={setOpened} />
                 )}
               </div>
             )}
@@ -490,7 +499,7 @@ function Planner({
           course={detail}
           close={() => {
             undoAfterDetails.current = undoable?.code === detail.code
-            setDetail(undefined)
+            setOpened(undefined)
           }}
           workspace={ws}
           update={update}

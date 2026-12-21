@@ -26,9 +26,11 @@ function startingWorkspace(term: Term, store: Store, local?: Listings): Workspac
  * the term no longer lists are dropped with a notice.
  */
 export function usePlannerWorkspace(term: Term, store: Store, local?: Listings) {
-  const [ws, update] = useState<Workspace>(() => startingWorkspace(term, store, local))
+  const [ws, setWs] = useState<Workspace>(() => startingWorkspace(term, store, local))
   const [persisted, setPersisted] = useState(true)
   const [notice, setNotice] = useState('')
+  // A change can start from a listing that was saved again or removed since, as an undo does.
+  const update = (next: Workspace) => setWs(local ? keepListed(next, local.courses) : next)
   const { codes, prefs } = ws
   const optional = codes.filter((code) => ws.optional.includes(code))
   // A listing saved again keeps its code, so the time it was saved tells the versions apart.
@@ -76,9 +78,9 @@ export function usePlannerWorkspace(term: Term, store: Store, local?: Listings) 
   useEffect(() => {
     if (!local && saved.data) reconcileSaved(saved.data)
   }, [local, saved.data])
-  const dropUnlisted = useEffectEvent((listings: Listings) => update(keepListed(ws, listings.courses)))
+  const dropUnlisted = useEffectEvent(() => update(ws))
   useEffect(() => {
-    if (local) dropUnlisted(local)
+    if (local) dropUnlisted()
   }, [local])
   // Keep planner tabs for the same term in step instead of letting the last write win. `stored` is
   // the workspace last written here or in another tab, which is not written back over what that tab
@@ -88,7 +90,7 @@ export function usePlannerWorkspace(term: Term, store: Store, local?: Listings) 
     const next = key === storageKey(term) && parseWorkspace(term, value)
     if (!next || JSON.stringify(next) === JSON.stringify(ws)) return
     stored.current = next
-    update(next)
+    setWs(next)
   })
   useEffect(() => store.subscribe((key, value) => adopt(key, value)), [store])
   useEffect(() => {

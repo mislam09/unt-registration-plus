@@ -290,6 +290,51 @@ test.describe('in the extension', () => {
     await expect(heading(planner, 'Save your first course')).toBeVisible()
   })
 
+  test('pins and restores only sections that the listing on screen has', async () => {
+    await agree()
+    await store({ ...listing('CSCE 1030', 1, 9), ...listing('HIST 2610', 2, 9) })
+    await open()
+    await planner.getByRole('button', { name: 'Add 2 saved courses' }).click()
+    await expect(planner.locator('.event')).toHaveCount(2)
+    const course = planner.locator('[data-course="CSCE 1030"] .course-link')
+    const details = planner.getByRole('dialog', { name: 'CSCE 1030' })
+
+    // Open details follow a listing saved again.
+    await course.click()
+    await expect(details.getByText('90091')).toBeVisible()
+    await store(listing('CSCE 1030', 5, 13))
+    await expect(details.getByText('90135')).toBeVisible()
+    await details.getByRole('button', { name: 'Pin section 001' }).click()
+    await expect.poll(plan).toMatchObject({ prefs: { pinned: ['90135'] } })
+    await planner.keyboard.press('Escape')
+    await expect(planner.locator('.event')).toHaveCount(2)
+
+    // Undoing a removal leaves out a pin that the listing no longer has.
+    await planner.getByRole('button', { name: 'Remove CSCE 1030' }).click()
+    await expect(planner.locator('.event')).toHaveCount(1)
+    await store(listing('CSCE 1030', 3, 9))
+    await expect(course).toContainText('CSCE 1030')
+    await planner.getByRole('button', { name: 'Undo removing CSCE 1030' }).click()
+    await expect(planner.getByRole('button', { name: /^CSCE 1030 · .* · Wednesday/ })).toBeVisible()
+    await expect.poll(plan).toMatchObject({
+      codes: ['CSCE 1030', 'HIST 2610'],
+      prefs: { pinned: [] },
+    })
+
+    // Details close with the listing they show, and stay closed when the course is saved again.
+    await course.click()
+    await expect(details).toBeVisible()
+    await remove('listing:public-2027-Spring:CSCE 1030')
+    await expect(details).toHaveCount(0)
+    await expect(heading(planner, 'Weekly schedule')).toBeFocused()
+    await expect(planner.locator('.schedule-head p')).toHaveText(/^1 course · /)
+    await store(listing('CSCE 1030', 1, 9))
+    await expect(course).toBeVisible()
+    await expect(details).toHaveCount(0)
+    await expect.poll(plan).toMatchObject({ codes: ['HIST 2610'] })
+    await expect(planner.getByRole('alert')).toHaveCount(0)
+  })
+
   test('moves plans out of the browsing data and keeps them', async () => {
     await agree()
     await store({ ...listing('CSCE 1030', 1, 9), ...listing('HIST 2610', 2, 9) })
