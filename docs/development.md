@@ -69,9 +69,9 @@ java -jar target/planner-*.jar
 
 `test-db.sh` starts PostgreSQL and creates the `planner_test` database that the tests use. The jar
 applies migrations to `planner` when it starts and serves the API on port 8080. Stop the packaged
-app first, or choose another port with `PORT=8081`. `GET /api/v1/health` shows whether it can
-reach the database. The planner is bundled only into the Docker image, so use the development
-server below with the jar.
+app first, or choose another port with `PORT=8081`. `GET /api/v1/health` shows whether it can read
+the catalog. The planner is bundled only into the Docker image, so use the development server
+below with the jar.
 
 ## Importer
 
@@ -127,7 +127,20 @@ VITE_API_BASE=https://your-host.example/api/v1 npm run build
 ```
 
 The value is an HTTPS origin, or `http://127.0.0.1` with a port, followed by exactly `/api/v1`.
-The version comes from `package.json`.
+
+### Package a release
+
+Set the version in `package.json`, then build with the public address of the API in place of
+`HOST`:
+
+```sh
+VITE_API_BASE=https://HOST/api/v1 npm run release
+```
+
+This writes `dist/unt-registration-plus-VERSION.zip`, the file for the Chrome Web Store and the
+GitHub release, and the same files in a folder for **Load unpacked**. It refuses an address
+without a public host name. The zip depends only on file names and contents, so building the same
+commit again gives the SHA-256 that the command prints.
 
 ## Browser tests
 
@@ -164,7 +177,8 @@ depends on that course being offered.
 | Page reader        | `parser.test.ts`, `buildings.test.ts`                      | Options, dates, details, unreadable rows and campus codes                                               |
 | Saved listings     | `public.test.ts`, `messages.test.ts`                       | Storage checks, and preview requests that hold no course names                                          |
 | Planner            | `frontend/src`, `e2e/planner.spec.ts`                      | Search, pins, preferences, comparisons, exports, storage, recovery from errors and accessibility checks |
-| Extension          | `e2e/extension.spec.ts`, `e2e/policy.spec.ts`              | The panel, popup and planner in Chromium, and the content security policy                               |
+| Extension          | `e2e/extension*.spec.ts`, `e2e/policy.spec.ts`             | The data notice, panel, popup and planner in Chromium, and the content security policy                  |
+| Store package      | `extension/*.test.ts`, `e2e/release-build.spec.ts`         | Contents of the zip, repeatable builds and use without a host permission for the API                    |
 
 ## Dependencies
 

@@ -16,8 +16,8 @@ what it sends, and [development.md](development.md#chrome-extension) covers buil
 
 The manifest requests the `storage` permission and runs the content script on two pages of
 `https://my.unt.edu/psc/ps*/EMPLOYEE/SA/c/`: course search results and class options. The API
-allows requests from extension pages through [CORS](api.md#requests-from-the-extension), so the
-release build needs no host permission for it.
+allows requests from extension pages through [CORS](api.md#requests-from-the-extension), so no
+build asks for a host permission for it, and the install prompt names only `my.unt.edu`.
 
 ## Reading a page
 
@@ -52,7 +52,8 @@ Navigating away clears details that were not saved.
 `listing:public-YEAR-SEASON:COURSE`. Saving the same course and term again replaces it. A listing
 holds at most 120 options, 150 sections and 200,000 characters of JSON. The worker checks every
 field for type and range before storing it, and the planner checks again when reading. A listing
-with an unknown field is refused, and a malformed stored entry is skipped.
+with an unknown field is refused. A stored entry that cannot be read, such as one a later release
+wrote, is left out, and the student is told which course to save again.
 
 Text is stored without control characters (U+0000 to U+001F and U+007F to U+009F). The adapter
 reads them as spaces, except for line breaks that separate the entries of a field.
