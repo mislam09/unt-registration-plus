@@ -53,6 +53,9 @@ fi
 ./remote.sh - <<SCRIPT
 set -eu
 export PATH=\$PATH:/snap/bin HOME=\${HOME:-/root} AWS_REGION=$AWS_REGION
+# A failure before deploy.sh starts counts as a failed deployment for --rollback too.
+state=/var/lib/unt-registration-plus
+[ ! -d \$state ] || echo $revision >\$state/deploying
 # The first boot installs packages of its own. The aws-cli snap's default channel is version 1.
 cloud-init status --wait >/dev/null 2>&1 || true
 if ! command -v aws >/dev/null; then
