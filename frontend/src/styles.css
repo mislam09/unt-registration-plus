@@ -1639,13 +1639,16 @@ dialog .ranking {
   .comparison {
     font-size: 12px;
   }
+  .comparison button {
+    gap: 4px;
+  }
   .comparison th {
     white-space: normal;
     font-size: 11px;
   }
   .comparison th,
   .comparison td {
-    padding: 5px 4px;
+    padding: 5px 3px;
   }
   .sample-note {
     padding: 13px 18px;

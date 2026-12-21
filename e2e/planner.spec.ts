@@ -630,6 +630,73 @@ test('narrow screens support both panels without document overflow', async ({ pa
   ).toBe(true)
   await audit(page)
 })
+for (const width of [360, 768, 1024, 1440])
+  test(`every dialog fits a window ${width} pixels wide`, async ({ page }) => {
+    // Synthetic grades that fill the view, with codes outside the grading list and left-out sections.
+    const series = {
+      source: 'Test fixture grades',
+      url: 'https://example.com/grades',
+      convention: 'letter',
+    }
+    const counts = { A: 1200, B: 400, C: 200, D: 50, F: 100, I: 1, P: 1, W: 40, WA: 5, WB: 3 }
+    await page.route('**/api/v1/grades?*', (route) =>
+      route.fulfill({
+        json: {
+          records: ['2024 Fall', '2025 Fall'].map((period) => ({
+            ...series,
+            period,
+            instructor: 'Instructor With a Longer Name; Another Instructor With a Longer Name',
+            counts,
+            sample: 2000,
+          })),
+          coverage: ['2024 Fall', '2025 Fall'].map((period) => ({
+            ...series,
+            period,
+            shown: 40,
+            excluded: [
+              { reason: 'duplicate_grade', sections: 1, students: 6 },
+              { reason: 'ambiguous_instructor', sections: 2, students: 1088 },
+            ],
+          })),
+        },
+      }),
+    )
+    await page.setViewportSize({ width, height: 800 })
+    const dialog = page.getByRole('dialog')
+    const fits = async (name: string) => {
+      const [box, overflow] = await dialog.evaluate((e) => {
+        const { left, right, top, bottom } = e.getBoundingClientRect()
+        const scrolling = [
+          document.documentElement,
+          ...e.querySelectorAll('.dialog-body, .table-scroll'),
+        ]
+        return [
+          { left, right, top, bottom },
+          scrolling.some((part) => part.scrollWidth > part.clientWidth),
+        ] as const
+      })
+      expect(overflow, name + ' scrolls sideways').toBe(false)
+      expect(
+        Math.min(box.left, box.top, width - box.right, 800 - box.bottom),
+        name,
+      ).toBeGreaterThanOrEqual(0)
+      await audit(page)
+    }
+    for (const name of [/^UNT Registration Plus/, 'Registration list', /^Compare/, 'Preferences']) {
+      await page.getByRole('button', { name }).click()
+      await fits(String(name))
+      await page.keyboard.press('Escape')
+      await expect(dialog).toHaveCount(0)
+    }
+    await page.getByRole('button', { name: 'List', exact: true }).click()
+    await page.locator('.agenda-row').first().click()
+    await fits('Sections')
+    await dialog.getByRole('button', { name: 'Grade history', exact: true }).click()
+    await dialog.getByLabel('Semester').selectOption('All semesters')
+    await dialog.getByText('left out').click()
+    await expect(dialog.getByRole('heading', { name: '4,000 students · ' })).toBeVisible()
+    await fits('Grade history')
+  })
 test('keeps the current schedule visible while new options load', async ({ page }) => {
   await expect(page.locator('.event')).toHaveCount(11)
   let release = () => {}
