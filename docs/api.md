@@ -330,10 +330,10 @@ Errors are `application/problem+json` with `title`, `status` and `detail`.
 | 404    | The course or path does not exist                                            |
 | 405    | The path does not support the method. The `Allow` header lists those it does |
 | 413    | A schedule request is larger than 256 KiB, or 255 KiB behind the proxy       |
-| 502    | Only from the proxy, while the service restarts. The body is empty           |
 | 415    | A schedule request's `Content-Type` is not JSON                              |
 | 422    | A requested course is not offered in the term                                |
 | 429    | The client is over a [limit](#request-limits)                                |
+| 502    | Only from the proxy, while the service restarts. The body is empty           |
 | 503    | The catalog database cannot be read                                          |
 
 For a schedule request, `detail` names the field by its path, with array positions counted from 0,
