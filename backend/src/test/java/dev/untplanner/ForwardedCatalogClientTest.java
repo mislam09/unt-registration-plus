@@ -64,6 +64,8 @@ class ForwardedCatalogClientTest {
                     .isEqualTo(refused.headers().firstValue("Content-Type"));
             assertThat(preflight.headers().firstValue("Retry-After")).contains("1");
             assertThat(preflight.body()).isEqualTo(refused.body());
+            // Tomcat rejects an encoded slash itself, before the limit applies.
+            assertThat(send(client, "/api/v1/courses%2Fx", "198.51.100.57").statusCode()).isEqualTo(400);
             assertThat(send(client, "/api/v1/terms", "198.51.100.58").statusCode()).isEqualTo(200);
             // Health checks and scheduling do not draw on the catalog budget.
             assertThat(send(client, "/api/v1/health", "198.51.100.57").statusCode()).isEqualTo(200);

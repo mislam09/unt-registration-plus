@@ -38,6 +38,12 @@ class CatalogLimitsTest {
             "minimizeGaps":true,"fewerDays":false,"fewerTransfers":false,"shorterDays":false,
             "preferredInstructors":[],"pinned":[],"excluded":[],"blocked":[]}}
             """;
+    private static final String GENERATE = """
+            {"term":"fixture","courses":["ZZ 1"],"limit":5,
+             "preferences":{"travelMinutes":20,"earliest":540,"latest":1020,"openOnly":true,
+             "minimizeGaps":true,"fewerDays":false,"fewerTransfers":false,"shorterDays":false,
+             "preferredInstructors":[],"pinned":[],"excluded":[],"blocked":[]}}
+            """;
     private static final String REFUSED = """
             {"title":"Too Many Requests","status":429,"detail":"Too many catalog requests from this \
             address. Try again shortly."}""";
@@ -50,6 +56,11 @@ class CatalogLimitsTest {
     private ResultActions preview(String client) throws Exception {
         return http.perform(from(client, post("/api/v1/schedules/preview")
                 .contentType(MediaType.APPLICATION_JSON).content(PREVIEW)));
+    }
+
+    private ResultActions generate(String client) throws Exception {
+        return http.perform(from(client, post("/api/v1/schedules/generate")
+                .contentType(MediaType.APPLICATION_JSON).content(GENERATE)));
     }
 
     private ResultActions preflight(String client) throws Exception {
@@ -82,6 +93,7 @@ class CatalogLimitsTest {
             198.51.100.6 | 198.51.100.16 | /api/v1/courses/ZZ%209?term=fixture                  | 404
             198.51.100.7 | 198.51.100.17 | /api/v1/courses?term=fixture&day=9                   | 400
             198.51.100.8 | 198.51.100.18 | /api/v1/missing                                      | 404
+            198.51.100.9 | 198.51.100.19 | /api/v1/schedules/missing                            | 404
             """)
     void eachReadEndpointRefusesAClientOverItsBurst(String client, String other, String path, int status)
             throws Exception {
@@ -110,6 +122,12 @@ class CatalogLimitsTest {
         preview("198.51.100.31").andExpect(status().isTooManyRequests());
         for (int i = 0; i < 2; i++) read("198.51.100.31", "/api/v1/terms").andExpect(status().isOk());
         refused(read("198.51.100.31", "/api/v1/terms"), 3600);
+
+        for (int i = 0; i < 2; i++) read("198.51.100.32", "/api/v1/terms").andExpect(status().isOk());
+        refused(read("198.51.100.32", "/api/v1/terms"), 3600);
+        for (int i = 0; i < 2; i++) generate("198.51.100.32").andExpect(status().isOk());
+        generate("198.51.100.32").andExpect(status().isTooManyRequests()).andExpect(
+                jsonPath("$.detail").value("Too many schedule requests from this address. Try again shortly."));
     }
 
     // Spring answers a CORS preflight with its own handler, which exception handlers do not cover.
@@ -122,6 +140,19 @@ class CatalogLimitsTest {
         refused(read("198.51.100.50", "/api/v1/terms"), 3600);
         refused(preflight("198.51.100.50"), 3600);
         assertThat(output).doesNotContain("TOO_MANY_REQUESTS", "HandlerExceptionResolver");
+    }
+
+    // Spring refuses an unsupported method while it looks up the handler, before the limit applies.
+    @Test
+    void unsupportedMethodsAreNotCounted() throws Exception {
+        for (int i = 0; i < 3; i++) {
+            http.perform(from("198.51.100.60", post("/api/v1/terms"))).andExpect(status().isMethodNotAllowed());
+            http.perform(from("198.51.100.60", get("/api/v1/schedules/generate")))
+                    .andExpect(status().isMethodNotAllowed());
+        }
+        for (int i = 0; i < 2; i++) read("198.51.100.60", "/api/v1/terms").andExpect(status().isOk());
+        refused(read("198.51.100.60", "/api/v1/terms"), 3600);
+        http.perform(from("198.51.100.60", post("/api/v1/terms"))).andExpect(status().isMethodNotAllowed());
     }
 
     @Test

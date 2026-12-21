@@ -16,10 +16,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
 /**
- * Per-client rate limit for every API request except the health check and the scheduling
- * endpoints, which have their own limits, so heavy browsing and scheduling never use up each
- * other's budget. Clients are identified as for scheduling: IPv6 addresses by /64, and behind
- * a private-network proxy by Tomcat's RemoteIpValve. The check runs before a request's
+ * Per-client rate limit for every routed API request except the health check and the two
+ * scheduling endpoints, which have their own limits, so heavy browsing and scheduling never use
+ * up each other's budget. Clients are identified as for scheduling: IPv6 addresses by /64, and
+ * behind a private-network proxy by Tomcat's RemoteIpValve. The check runs before a request's
  * parameters are read, so rejected and unknown requests cost a token too.
  */
 @Component
@@ -51,8 +51,8 @@ class CatalogLimits implements HandlerInterceptor, WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(this).addPathPatterns("/api/v1/**")
-                .excludePathPatterns("/api/v1/health", "/api/v1/schedules/**");
+        registry.addInterceptor(this).addPathPatterns("/api/v1/**").excludePathPatterns(
+                "/api/v1/health", "/api/v1/schedules/generate", "/api/v1/schedules/preview");
     }
 
     /**
