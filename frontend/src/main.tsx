@@ -1,11 +1,8 @@
 import { StrictMode, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  ArrowLeftRight,
   CalendarDays,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   ClipboardList,
   List,
   Settings2,
@@ -16,7 +13,7 @@ import {
 import { api } from '../../shared/api'
 import { captures, collections } from '../../shared/public'
 import type { Course, Term } from '../../shared/model'
-import { choices, classDays, duration, partTerm } from './calendar'
+import { choices, classDays } from './calendar'
 import { creditTotal } from '../../shared/credits'
 import { initial, toggleCourse, toggleOptional, undoRemoval } from './state'
 import type { Removal } from './state'
@@ -26,6 +23,7 @@ import { Agenda, Week } from './Week'
 import { Failure, Modal, useResource } from './ui'
 import { PreferencesDialog } from './PreferencesDialog'
 import { Compare, Registration } from './PlanDialogs'
+import { OptionBar } from './OptionBar'
 import { CourseDrawer } from './CourseDrawer'
 import './styles.css'
 
@@ -262,46 +260,16 @@ function Planner({
           </div>
           <div className="schedule-board">
             {!!codes.length && !pending && current && plan && (
-              <div className="option-bar" aria-busy={updating}>
-                <div className="arrows">
-                  <button
-                    className="icon"
-                    aria-label="Previous schedule"
-                    disabled={index === 0}
-                    onClick={() => setIndex(index - 1)}
-                  >
-                    <ChevronLeft />
-                  </button>
-                  <b aria-live="polite">
-                    Option {index + 1} <span>of {plans.length}</span>
-                  </b>
-                  <button
-                    className="icon"
-                    aria-label="Next schedule"
-                    disabled={index === plans.length - 1}
-                    onClick={() => setIndex(index + 1)}
-                  >
-                    <ChevronRight />
-                  </button>
-                </div>
-                <div className="summary">
-                  {updating ? (
-                    <span className="updating">Updating…</span>
-                  ) : (
-                    <>
-                      <span>{duration(plan.gapMinutes)} in gaps</span>
-                      <span>
-                        {plan.transfers} campus {plan.transfers === 1 ? 'change' : 'changes'}
-                      </span>
-                      {partTerm(items, term) && <small>(averaged over the term’s weeks)</small>}
-                    </>
-                  )}
-                </div>
-                <button className="text compare" onClick={() => setDialog('compare')}>
-                  <ArrowLeftRight />
-                  Compare<span> schedules</span>
-                </button>
-              </div>
+              <OptionBar
+                plan={plan}
+                index={index}
+                count={plans.length}
+                items={items}
+                term={term}
+                updating={updating}
+                select={setIndex}
+                compare={() => setDialog('compare')}
+              />
             )}
             <div role="status" className="omitted-status">
               {!!codes.length && !pending && current && omitted.length > 0 && (
