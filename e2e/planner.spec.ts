@@ -674,6 +674,152 @@ test('grade history groups codes outside the grading list and says what UNT defi
   const track = (await other.locator(':scope > div').boundingBox())!
   expect(label.x + label.width).toBeLessThanOrEqual(track.x)
 })
+test('grade history says which sections each view leaves out and why', async ({ page }) => {
+  // Synthetic grades and coverage. Summer 2025 lost its only section, and Fall 2024 was
+  // imported before coverage was recorded.
+  const series = {
+    source: 'Test fixture grades',
+    url: 'https://example.com/grades',
+    convention: 'letter',
+  }
+  const record = (period: string, instructor: string, counts: Record<string, number>) => ({
+    ...series,
+    period,
+    instructor,
+    counts,
+    sample: Object.values(counts).reduce((a, b) => a + b, 0),
+  })
+  await page.route('**/api/v1/grades?*', (route) =>
+    route.fulfill({
+      json: {
+        records: [
+          record('2025 Fall', 'Avery Reed', { A: 120, B: 40, C: 20, D: 5, F: 10, W: 4, WA: 1 }),
+          record('2025 Fall', 'Mina Chen', { A: 60, B: 20, C: 10, F: 5, W: 5 }),
+          record('2025 Spring', 'Avery Reed', { A: 50, B: 30, C: 10, F: 5, W: 5 }),
+          record('2024 Fall', 'Kai Nguyen', { A: 30, B: 10 }),
+        ],
+        coverage: [
+          {
+            ...series,
+            period: '2025 Fall',
+            shown: 12,
+            excluded: [
+              { reason: 'no_grades', sections: 3, students: null },
+              { reason: 'small_group', sections: 1, students: null },
+              { reason: 'enrollment_mismatch', sections: 2, students: 310 },
+            ],
+          },
+          {
+            ...series,
+            period: '2025 Summer',
+            shown: 0,
+            excluded: [{ reason: 'missing_instructor', sections: 1, students: 25 }],
+          },
+          { ...series, period: '2025 Spring', shown: 4, excluded: [] },
+        ],
+      },
+    }),
+  )
+  await courseRow(page, 'CSCE 1030', 'Computer Science I').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Grade history' }).click()
+  const semester = dialog.getByLabel('Semester')
+  const sections = (name: string) => dialog.getByRole('region', { name: 'Course sections ' + name })
+  await expect(semester).toHaveValue('2025 Fall')
+  await expect(dialog.getByRole('heading', { name: '300 recorded outcomes' })).toBeVisible()
+  const fall = sections('in Fall 2025')
+  await expect(fall.locator('p, li')).toHaveText([
+    '3 of 15 sections not shown:',
+    '1 section: fewer than five students, hidden for privacy',
+    '2 sections (310 students): grade totals that do not match enrollment',
+    '3 more sections list no grades.',
+  ])
+  await audit(page)
+  // The counts describe the course's sections, whichever instructor is chosen.
+  await dialog.getByLabel('Historical instructor').selectOption('Mina Chen')
+  await expect(dialog.getByRole('heading', { name: '100 recorded outcomes' })).toBeVisible()
+  await expect(fall.locator('p').first()).toHaveText('3 of 15 sections not shown:')
+  await dialog.getByLabel('Historical instructor').selectOption('')
+
+  await semester.selectOption('2025 Spring')
+  await expect(sections('in Spring 2025').locator('p')).toHaveText([
+    'All 4 sections with grades are shown.',
+  ])
+  await semester.selectOption('2025 Summer')
+  await expect(dialog.getByRole('heading', { name: 'No recorded outcomes shown' })).toBeVisible()
+  await expect(dialog.locator('.bar')).toHaveCount(0)
+  await expect(sections('in Summer 2025').locator('p')).toHaveText([
+    '1 of 1 section (25 students) not shown: no instructor named.',
+  ])
+  await semester.selectOption('2024 Fall')
+  await expect(sections('in Fall 2024').locator('p')).toHaveText([
+    'No count of left-out sections was recorded for Fall 2024.',
+  ])
+
+  await semester.selectOption('All semesters')
+  await expect(
+    dialog.getByText('Historical outcomes for Fall 2024 to Fall 2025 combined.'),
+  ).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: '440 recorded outcomes' })).toBeVisible()
+  await expect(dialog.getByLabel('Historical instructor').locator('option')).toHaveText([
+    'All listed instructors',
+    'Avery Reed',
+    'Mina Chen',
+    'Kai Nguyen',
+  ])
+  const all = sections('from Fall 2024 to Fall 2025')
+  await expect(all.locator('p, li')).toHaveText([
+    '4 of 20 sections not shown:',
+    '1 section: fewer than five students, hidden for privacy',
+    '1 section (25 students): no instructor named',
+    '2 sections (310 students): grade totals that do not match enrollment',
+    '3 more sections list no grades.',
+    'No count of left-out sections was recorded for Fall 2024.',
+  ])
+  await dialog.getByLabel('Historical instructor').selectOption('Avery Reed')
+  await expect(dialog.getByRole('heading', { name: '300 recorded outcomes' })).toBeVisible()
+  await audit(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const box = (await all.boundingBox())!
+  expect(box.x + box.width).toBeLessThanOrEqual(390)
+  expect(await dialog.locator('.dialog-body').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
+})
+test('grade history explains a course whose every section was left out', async ({ page }) => {
+  // Synthetic coverage with no section shown.
+  await page.route('**/api/v1/grades?*', (route) =>
+    route.fulfill({
+      json: {
+        records: [],
+        coverage: [
+          {
+            period: '2018 Fall',
+            source: 'Test fixture grades',
+            url: 'https://example.com/grades',
+            convention: 'letter',
+            shown: 0,
+            excluded: [
+              { reason: 'no_grades', sections: 2, students: null },
+              { reason: 'small_group', sections: 1, students: null },
+            ],
+          },
+        ],
+      },
+    }),
+  )
+  await courseRow(page, 'CSCE 1030', 'Computer Science I').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Grade history' }).click()
+  await expect(dialog.getByRole('heading', { name: 'No recorded outcomes shown' })).toBeVisible()
+  await expect(
+    dialog.getByRole('region', { name: 'Course sections in Fall 2018' }).locator('p'),
+  ).toHaveText([
+    '1 of 1 section not shown: fewer than five students, hidden for privacy.',
+    '2 more sections list no grades.',
+  ])
+  await expect(dialog.getByRole('link', { name: 'Test fixture grades' })).toBeVisible()
+  await audit(page)
+})
+
 test('closing the drawer after pinning from the calendar keeps keyboard focus', async ({ page }) => {
   const event = page.getByRole('button', { name: /^HIST 2610 · Lecture/ }).first()
   const before = await event.getAttribute('title')

@@ -1,5 +1,16 @@
 import { expect, it } from 'vitest'
-import { codeMeaning, listedCodes } from './grades'
+import { codeMeaning, coverageNote, listedCodes, newestFirst } from './grades'
+import type { Coverage, Exclusion } from './model'
+
+// Synthetic coverage of one course in one release.
+const entry = (period: string, shown: number, excluded: Exclusion[]): Coverage => ({
+  period,
+  source: 'Synthetic release',
+  url: 'https://example.org/',
+  convention: 'Synthetic codes',
+  shown,
+  excluded,
+})
 
 it('explains codes outside the grading list only where UNT defines them', () => {
   expect(codeMeaning('WA')).toBe('administrative withdrawal')
@@ -7,4 +18,68 @@ it('explains codes outside the grading list only where UNT defines them', () => 
   for (const code of ['WB', '***']) expect(codeMeaning(code)).toBe('not defined in the release')
   expect(['WA', 'WB', 'AU', '***'].filter((code) => listedCodes.has(code))).toEqual([])
   expect(['A', 'W', 'WF', 'I', 'Z'].every((code) => listedCodes.has(code))).toBe(true)
+})
+
+it('states how many graded sections and students one reason leaves out', () => {
+  expect(
+    coverageNote([
+      entry('2025 Fall', 12, [{ reason: 'enrollment_mismatch', sections: 2, students: 1310 }]),
+    ]),
+  ).toEqual({
+    text: '2 of 14 sections (1,310 students) not shown: grade totals that do not match enrollment.',
+    items: [],
+    ungraded: '',
+  })
+})
+
+it('lists several reasons and never gives the size of a small group', () => {
+  const note = coverageNote([
+    entry('2018 Fall', 10, [
+      { reason: 'no_grades', sections: 3, students: null },
+      { reason: 'small_group', sections: 1, students: null },
+      { reason: 'enrollment_mismatch', sections: 1, students: 40 },
+    ]),
+    entry('2018 Spring', 8, [
+      { reason: 'enrollment_mismatch', sections: 2, students: 65 },
+      { reason: 'small_group', sections: 2, students: null },
+      { reason: 'missing_instructor', sections: 1, students: 22 },
+    ]),
+  ])
+  expect(note).toEqual({
+    text: '7 of 25 sections not shown:',
+    items: [
+      '3 sections: fewer than five students, hidden for privacy',
+      '1 section (22 students): no instructor named',
+      '3 sections (105 students): grade totals that do not match enrollment',
+    ],
+    ungraded: '3 more sections list no grades.',
+  })
+})
+
+it('says when every section with grades is shown, or when none lists grades', () => {
+  expect(coverageNote([entry('2025 Fall', 14, [])])?.text).toBe('All 14 sections with grades are shown.')
+  expect(coverageNote([entry('2025 Fall', 1, [])])?.text).toBe('The one section with grades is shown.')
+  expect(
+    coverageNote([entry('2025 Fall', 1, [{ reason: 'no_grades', sections: 1, students: null }])])
+      ?.ungraded,
+  ).toBe('1 more section lists no grades.')
+  expect(
+    coverageNote([entry('2025 Fall', 0, [{ reason: 'no_grades', sections: 4, students: null }])]),
+  ).toEqual({ text: '', items: [], ungraded: '4 sections list no grades.' })
+  expect(
+    coverageNote([entry('2025 Fall', 0, [{ reason: 'small_group', sections: 1, students: null }])])
+      ?.text,
+  ).toBe('1 of 1 section not shown: fewer than five students, hidden for privacy.')
+  expect(coverageNote([])).toBeNull()
+})
+
+it('orders grade periods newest first', () => {
+  const periods = ['2024 Fall', '2025 Spring', '2025 Fall', '2017 Fall', '2025 Summer']
+  expect(periods.sort(newestFirst)).toEqual([
+    '2025 Fall',
+    '2025 Summer',
+    '2025 Spring',
+    '2024 Fall',
+    '2017 Fall',
+  ])
 })

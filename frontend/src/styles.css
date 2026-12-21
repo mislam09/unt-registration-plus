@@ -1193,6 +1193,23 @@ dialog.drawer {
 .bar small {
   text-align: right;
 }
+.coverage {
+  background: #f4f7f5;
+  border-radius: 6px;
+  padding: 10px 14px;
+  margin: 0 0 14px;
+}
+.coverage h4 {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+.coverage p,
+.coverage ul {
+  margin: 4px 0 0;
+}
+.coverage ul {
+  padding-left: 18px;
+}
 .form-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

@@ -1,11 +1,18 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Check, ExternalLink, MapPin, Pin, Plus, UsersRound, X } from 'lucide-react'
-import type { Course, Grades as GradeHistory, History, Plan, Term } from '../../shared/model'
+import type { Course, Coverage, Grades as GradeHistory, History, Plan, Term } from '../../shared/model'
 import { api } from '../../shared/api'
 import type { Workspace } from './state'
 import { changeSection, toggleCourse } from './state'
 import { creditText } from '../../shared/credits'
-import { codeMeaning, listedCodes, sameSeries, sourceLink } from '../../shared/grades'
+import {
+  codeMeaning,
+  coverageNote,
+  listedCodes,
+  newestFirst,
+  sameSeries,
+  sourceLink,
+} from '../../shared/grades'
 import { instructorLabel, labelsFor, listed, periodLabel } from './grades'
 import { Failure, Modal, useResource } from './ui'
 import { times, instructorNames, knownMode, locations, seatSummary } from './Week'
@@ -37,20 +44,31 @@ function Bar({
   )
 }
 
+type Slot = Pick<History, 'period' | 'source' | 'url' | 'convention'>
 const ALL = 'all'
 
 /**
- * Grade outcomes by semester, or all semesters of one source, and recorded instructor. `focus`
- * opens the records of one name, which grade files may spell differently, and takes keyboard
- * focus to say what is shown.
+ * Grade outcomes by semester, or all semesters of one source, and recorded instructor, with the
+ * sections the import left out. `focus` opens the records of one name, which grade files may
+ * spell differently, and takes keyboard focus to say what is shown.
  */
-function Distribution({ records, focus = [] }: { records: History[]; focus?: string[] }) {
-  const periods = [...new Set(records.map((r) => r.period))]
+function Distribution({
+  records,
+  coverage,
+  focus = [],
+}: {
+  records: History[]
+  coverage: Coverage[]
+  focus?: string[]
+}) {
+  // A semester can have coverage and no records when every section was left out.
+  const slots: Slot[] = [...records, ...coverage]
+  const periods = [...new Set(slots.map((r) => r.period))].sort(newestFirst)
   const recorded = (label: string, p: string) =>
     records.some((r) => r.period === p && r.instructor === label)
   const spelling = (p: string) => focus.find((label) => recorded(label, p))
-  const seriesFor = (p: string, label?: string) =>
-    records.find((r) => r.period === p && r.instructor === label) ?? records.find((r) => r.period === p)!
+  const seriesFor = (p: string, label?: string): Slot =>
+    records.find((r) => r.period === p && r.instructor === label) ?? slots.find((r) => r.period === p)!
   const [series, setSeries] = useState(() => {
     const initial = periods.find(spelling) ?? periods[0]
     return seriesFor(initial, spelling(initial))
@@ -65,11 +83,11 @@ function Distribution({ records, focus = [] }: { records: History[]; focus?: str
   )
   const note = useRef<HTMLParagraphElement>(null)
   useEffect(() => note.current?.focus(), [])
-  const shown = (r: History) => all || r.period === period
-  const sources = records.filter(shown).filter((r, i, a) => a.findIndex((s) => sameSeries(s, r)) === i)
+  const shown = (r: Slot) => all || r.period === period
+  const sources = slots.filter(shown).filter((r, i, a) => a.findIndex((s) => sameSeries(s, r)) === i)
   const cohort = records.filter((r) => shown(r) && sameSeries(r, series))
   const labels = [...new Set(cohort.map((r) => r.instructor))]
-  const inSeries = periods.filter((p) => records.some((r) => r.period === p && sameSeries(r, series)))
+  const inSeries = periods.filter((p) => slots.some((r) => r.period === p && sameSeries(r, series)))
   const [newest, oldest] = [inSeries[0], inSeries.at(-1)!]
   const range = all && newest !== oldest
   const span = range
@@ -87,6 +105,13 @@ function Distribution({ records, focus = [] }: { records: History[]; focus?: str
   // Codes outside UNT's grading list share one bar, and the note below it names each.
   const others = codes.filter((g) => !listedCodes.has(g)).sort()
   const otherCodes = useId()
+  // Coverage counts the course's sections, whichever instructor is chosen.
+  const covered = coverage.filter((c) => shown(c) && sameSeries(c, series))
+  const left = coverageNote(covered)
+  const unrecorded = (all ? inSeries : [period]).filter(
+    (p) => cohort.some((r) => r.period === p) && !covered.some((c) => c.period === p),
+  )
+  const coverageTitle = useId()
   return (
     <section className="history">
       {following && (
@@ -158,29 +183,54 @@ function Distribution({ records, focus = [] }: { records: History[]; focus?: str
           </select>
         </label>
       </div>
-      <h3>{sample.toLocaleString()} recorded outcomes</h3>
-      <div className="bars" aria-label="Distribution of recorded grades">
-        {grades.map((g) => (
-          <Bar key={g} label={g} count={totals.get(g) || 0} sample={sample} />
-        ))}
-        {others.length > 0 && (
-          <Bar
-            label="Other"
-            count={others.reduce((n, g) => n + totals.get(g)!, 0)}
-            sample={sample}
-            group="Other codes"
-            details={otherCodes}
-          />
-        )}
-      </div>
-      {others.length > 0 && (
-        <p className="muted" id={otherCodes}>
-          Other codes: {others.map((g) => `${g} ${totals.get(g)} (${codeMeaning(g)})`).join(', ')}.
-        </p>
+      {sample ? (
+        <>
+          <h3>{sample.toLocaleString()} recorded outcomes</h3>
+          <div className="bars" aria-label="Distribution of recorded grades">
+            {grades.map((g) => (
+              <Bar key={g} label={g} count={totals.get(g) || 0} sample={sample} />
+            ))}
+            {others.length > 0 && (
+              <Bar
+                label="Other"
+                count={others.reduce((n, g) => n + totals.get(g)!, 0)}
+                sample={sample}
+                group="Other codes"
+                details={otherCodes}
+              />
+            )}
+          </div>
+          {others.length > 0 && (
+            <p className="muted" id={otherCodes}>
+              Other codes: {others.map((g) => `${g} ${totals.get(g)} (${codeMeaning(g)})`).join(', ')}.
+            </p>
+          )}
+        </>
+      ) : (
+        <h3>No recorded outcomes shown</h3>
+      )}
+      {(left || unrecorded.length > 0) && (
+        <section className="coverage" aria-labelledby={coverageTitle}>
+          <h4 id={coverageTitle}>
+            Course sections {range ? 'from' : 'in'} {span}
+          </h4>
+          {left?.text && <p>{left.text}</p>}
+          {left && left.items.length > 0 && (
+            <ul>
+              {left.items.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          )}
+          {left?.ungraded && <p>{left.ungraded}</p>}
+          {unrecorded.length > 0 && (
+            <p>No count of left-out sections was recorded for {listed(unrecorded.map(periodLabel))}.</p>
+          )}
+        </section>
       )}
       <p className="muted">
-        Includes withdrawals, incomplete grades and other codes as released. Coverage varies by semester.
-        Names are shown as recorded and may be shared by different instructors.
+        Includes withdrawals, incomplete grades and other codes as released. Names are shown as recorded
+        and may be shared by different instructors.
       </p>
       {link ? (
         <a href={link} target="_blank" rel="noreferrer">
@@ -199,8 +249,10 @@ type Records = { data?: GradeHistory; error?: string; retry: () => void }
 function Grades({ code, history, focus }: { code: string; history: Records; focus?: string[] }) {
   if (history.error) return <Failure message={history.error} retry={history.retry} />
   if (!history.data) return <p role="status">Loading grade history…</p>
-  if (!history.data.records.length) return <p>No verified historical grades are available for {code}.</p>
-  return <Distribution key={focus?.join('\n')} records={history.data.records} focus={focus} />
+  const { records, coverage } = history.data
+  if (!records.length && !coverage.length)
+    return <p>No verified historical grades are available for {code}.</p>
+  return <Distribution key={focus?.join('\n')} records={records} coverage={coverage} focus={focus} />
 }
 
 export function CourseDrawer({
