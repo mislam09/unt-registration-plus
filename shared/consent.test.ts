@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { api } from './api'
 import { acceptNotice, notice, noticeKey, noticeVersion, readConsent, subscribeConsent } from './consent'
 import { listings, preview } from './public'
 import type { Course, Term } from './model'
@@ -73,7 +74,35 @@ it('reports agreement and its removal until the listener stops', async () => {
   expect(seen).toEqual([true, false])
 })
 
-it('describes everything that a schedule request sends', async () => {
+/** Records the body of each request and answers it with no schedules. */
+function requests() {
+  const fetch = vi.fn(async (_url: string, _init: { body: string }) =>
+    Response.json({ reasons: [], plans: [], truncated: false }),
+  )
+  vi.stubGlobal('fetch', fetch)
+  return () => fetch.mock.calls.map(([, { body }]) => JSON.parse(body) as unknown)
+}
+
+/** The name of every field in a request, apart from those inside a field in `whole`. */
+function fields(value: unknown, whole: string[] = []): string[] {
+  if (!value || typeof value !== 'object') return []
+  const inner = Array.isArray(value)
+    ? value.flatMap((item) => fields(item, whole))
+    : Object.entries(value).flatMap(([key, item]) => [
+        key,
+        ...(whole.includes(key) ? [] : fields(item, whole)),
+      ])
+  return [...new Set(inner)].sort()
+}
+
+/** Expects a point of the notice to have the words that stand for each field of a request. */
+function expectDescribed(heading: string, sent: string[], words: Record<string, string>) {
+  expect(sent).toEqual(Object.keys(words).sort())
+  const { text } = notice.points.find((point) => point.heading === heading)!
+  for (const [field, phrase] of Object.entries(words)) expect(text, field).toContain(phrase)
+}
+
+it('describes everything that a schedule request sends for saved options', async () => {
   // The words that stand for each field. A new field fails here until the notice describes it.
   const words: Record<string, string> = {
     groups: 'which sections go together',
@@ -130,21 +159,41 @@ it('describes everything that a schedule request sends', async () => {
     options: [['90001']],
     matches: [],
   }
-  const fetch = vi.fn().mockResolvedValue(Response.json({ reasons: [], plans: [], truncated: false }))
-  vi.stubGlobal('fetch', fetch)
+  const sent = requests()
   await preview([course], initial({ kind: 'public' } as Term).prefs, new AbortController().signal)
-  const sent = new Set<string>()
-  const collect = (value: unknown): void => {
-    if (Array.isArray(value)) value.forEach(collect)
-    else if (value && typeof value === 'object')
-      for (const [key, inner] of Object.entries(value)) {
-        sent.add(key)
-        // The student's own settings, which the notice names together.
-        if (key !== 'preferences') collect(inner)
-      }
+  // The notice names the student's own settings together.
+  expectDescribed('What a schedule sends', fields(sent(), ['preferences']), words)
+})
+
+it('describes everything that a schedule request sends in a term from the server’s catalog', async () => {
+  const chosen = 'the courses, classes and instructors you choose'
+  const settings = 'your schedule preferences'
+  const words: Record<string, string> = {
+    term: 'In a term from the server’s own catalog',
+    courses: chosen,
+    pinned: chosen,
+    excluded: chosen,
+    preferredInstructors: chosen,
+    optional: 'which courses you marked optional',
+    preferences: settings,
+    earliest: settings,
+    latest: settings,
+    travelMinutes: settings,
+    openOnly: settings,
+    minimizeGaps: settings,
+    fewerDays: settings,
+    fewerTransfers: settings,
+    shorterDays: settings,
+    blocked: settings,
+    day: settings,
+    start: settings,
+    end: settings,
+    // The number of schedules to return, which is the same for every student.
+    limit: '',
   }
-  collect(JSON.parse(fetch.mock.calls[0][1].body))
-  expect([...sent].sort()).toEqual(Object.keys(words).sort())
-  const { text } = notice.points.find((point) => point.heading === 'What a schedule sends')!
-  for (const [field, phrase] of Object.entries(words)) expect(text, field).toContain(phrase)
+  const { codes, prefs } = initial({ kind: 'synthetic' } as Term)
+  const blocked = [{ day: 1, start: 720, end: 780 }]
+  const sent = requests()
+  await api.solve('demo', codes, [codes[0]], { ...prefs, blocked }, new AbortController().signal)
+  expectDescribed('What it sends', fields(sent()), words)
 })

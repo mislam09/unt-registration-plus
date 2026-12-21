@@ -46,12 +46,12 @@ comparison.
 
 Requests carry no cookies (`credentials: 'omit'`).
 
-| When                                             | Request                               | Contents                                                                                                                    |
-| ------------------------------------------------ | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| The planner opens                                | `GET /terms`, `GET /meta`             | Nothing about the student or their courses                                                                                  |
-| **Grades** is selected, or a saved course opened | `GET /grades`                         | The course code                                                                                                             |
-| Schedules are built from saved listings          | `POST /schedules/preview`             | Numbered groups and sections, as described below                                                                            |
-| The open term is the API's own, such as the demo | The catalog and `/schedules/generate` | Search text, filters, course codes, pinned and excluded class numbers, preferred instructors and other schedule preferences |
+| When                                             | Request                               | Contents                                                                                                                                                |
+| ------------------------------------------------ | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The planner opens                                | `GET /terms`, `GET /meta`             | Nothing about the student or their courses                                                                                                              |
+| **Grades** is selected, or a saved course opened | `GET /grades`                         | The course code                                                                                                                                         |
+| Schedules are built from saved listings          | `POST /schedules/preview`             | Numbered groups and sections, as described below                                                                                                        |
+| The open term is the API's own, such as the demo | The catalog and `/schedules/generate` | Search text, filters, course codes, which courses are optional, pinned and excluded class numbers, preferred instructors and other schedule preferences |
 
 A preview request replaces each course with an unnamed group and each section with a number that
 exists only in that request. A section carries its meeting days and times, whether it is open,
@@ -68,7 +68,9 @@ The request holds no course codes, titles, class or section numbers, instructor 
 names, calendar dates or terms. The browser maps the answer back to its own records. Two tests in
 [shared/public.test.ts](../shared/public.test.ts) check this:
 `sends only ordinal references, meeting constraints and preferences` and
-`sends meeting dates only as day offsets from the Monday on or before the earliest one`.
+`sends meeting dates only as day offsets from the Monday on or before the earliest one`. The tests in
+[shared/consent.test.ts](../shared/consent.test.ts) compare every field of both schedule requests
+with the data notice.
 
 Links to other sites open only when selected. An instructor link searches Rate My Professors for
 the name and "University of North Texas". Links use `rel="noreferrer"`, so the other site does not
