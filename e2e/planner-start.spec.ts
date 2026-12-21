@@ -424,15 +424,14 @@ test.describe('in the extension', () => {
     await planner.goto(new URL('mark.svg', worker.url()).href)
     await planner.evaluate(() => {
       localStorage.setItem('planner:term', 'demo-2027')
-      localStorage.setItem(
-        'planner:v1:public-2027-Spring',
-        JSON.stringify({
-          codes: ['HIST 2610'],
-          option: 0,
-          sample: false,
-          prefs: { pinned: ['90092'], excluded: [], blocked: [], preferredInstructors: [], latest: 900 },
-        }),
-      )
+      const plan = {
+        codes: ['HIST 2610'],
+        option: 0,
+        sample: false,
+        prefs: { pinned: ['90092'], excluded: [], blocked: [], preferredInstructors: [], latest: 900 },
+      }
+      for (const [id, sample] of Object.entries({ 'public-2027-Spring': false, 'demo-2027': true }))
+        localStorage.setItem('planner:v1:' + id, JSON.stringify({ ...plan, sample }))
     })
     await open()
     await expect(planner.locator('.event')).toHaveCount(1)
@@ -444,7 +443,9 @@ test.describe('in the extension', () => {
         codes: ['HIST 2610'],
         prefs: { pinned: ['90092'], latest: 900 },
       })
-    expect(await planner.evaluate((key) => localStorage.getItem(key), key)).toBeNull()
+    // The demo's plan and the old form of the chosen term go, as the extension opens neither.
+    expect(await planner.evaluate(() => Object.keys(localStorage))).toEqual([])
+    expect(JSON.stringify(await stored())).not.toContain('demo')
 
     // Clearing the browsing data takes localStorage with it and leaves the plan.
     await planner.getByRole('button', { name: 'Add CSCE 1030' }).click()

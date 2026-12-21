@@ -33,27 +33,37 @@ it('moves plans from an earlier version into extension storage', async () => {
 })
 
 it('keeps the plan already in extension storage over an older one', async () => {
-  localStorage.setItem('planner:v1:a', JSON.stringify({ codes: [] }))
-  const { data, local } = extensionStorage({ 'planner:v1:a': plan })
-  expect((await openExtensionStore()).read('planner:v1:a')).toEqual(plan)
+  localStorage.setItem('planner:v1:public-a', JSON.stringify({ codes: [] }))
+  const { data, local } = extensionStorage({ 'planner:v1:public-a': plan })
+  expect((await openExtensionStore()).read('planner:v1:public-a')).toEqual(plan)
   expect(local.set).not.toHaveBeenCalled()
-  expect(data).toEqual({ 'planner:v1:a': plan })
+  expect(data).toEqual({ 'planner:v1:public-a': plan })
+})
+
+it('leaves the demo’s plan and the old chosen term out of extension storage', async () => {
+  localStorage.setItem('planner:v1:demo-2027', JSON.stringify(plan))
+  localStorage.setItem('planner:term', 'demo-2027')
+  localStorage.setItem('planner:v1:another', JSON.stringify(plan))
+  const { data } = extensionStorage()
+  expect((await openExtensionStore()).read('planner:v1:demo-2027')).toBeUndefined()
+  expect(data).toEqual({})
+  expect(Object.keys(localStorage)).toEqual(['planner:v1:another'])
 })
 
 it('leaves old plans where they are until extension storage takes them', async () => {
   const text = JSON.stringify(plan)
-  localStorage.setItem('planner:v1:a', text)
-  localStorage.setItem('planner:v1:b', '{"codes":[')
+  localStorage.setItem('planner:v1:public-a', text)
+  localStorage.setItem('planner:v1:public-b', '{"codes":[')
   const { local } = extensionStorage()
   local.set.mockRejectedValue(new Error('QUOTA_BYTES quota exceeded'))
   const store = await openExtensionStore()
   // The plan still opens, and the refusal is reported with the next change.
-  expect(store.read('planner:v1:a')).toEqual(plan)
-  expect(localStorage.getItem('planner:v1:a')).toBe(text)
-  expect(await store.write('planner:v1:a', { codes: [] })).toBe(false)
+  expect(store.read('planner:v1:public-a')).toEqual(plan)
+  expect(localStorage.getItem('planner:v1:public-a')).toBe(text)
+  expect(await store.write('planner:v1:public-a', { codes: [] })).toBe(false)
   // A plan cut short is no plan, and is left alone.
-  expect(store.read('planner:v1:b')).toBeUndefined()
-  expect(localStorage.getItem('planner:v1:b')).toBe('{"codes":[')
+  expect(store.read('planner:v1:public-b')).toBeUndefined()
+  expect(localStorage.getItem('planner:v1:public-b')).toBe('{"codes":[')
 })
 
 it('tells other planner tabs about a change and never the tab that made it', async () => {

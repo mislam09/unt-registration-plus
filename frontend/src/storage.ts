@@ -46,13 +46,16 @@ export const webStore: Store = {
 }
 
 /**
- * Moves plans that earlier versions kept in localStorage. Each stays there until its copy is stored,
- * and a plan already in extension storage is newer than the one left behind.
+ * Moves plans for saved listings that earlier versions kept in localStorage. Each stays there until
+ * its copy is stored, and a plan already in extension storage is newer than the one left behind. The
+ * demo is now only on the website, so its plan goes, as does the old form of the last chosen term.
  */
 async function adoptOldPlans(kept: Record<string, unknown>) {
   const old: Record<string, unknown> = {}
   for (const key of Object.keys(localStorage)) {
-    const plan = key.startsWith('planner:v1:') && !(key in kept) && parse(localStorage.getItem(key))
+    if (key === 'planner:term' || key.startsWith('planner:v1:demo')) localStorage.removeItem(key)
+    if (!key.startsWith('planner:v1:public-') || key in kept) continue
+    const plan = parse(localStorage.getItem(key))
     if (plan) old[key] = plan
   }
   if (!Object.keys(old).length) return
