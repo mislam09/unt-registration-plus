@@ -206,8 +206,7 @@ export function ServiceMessages() {
           {outdated && (
             <>
               <b>Update the extension.</b> The planner service needs version {meta.minExtensionVersion}{' '}
-              or later, and this is {version}. On Chrome’s extensions page, turn on <b>Developer mode</b>{' '}
-              and select <b>Update</b>.{' '}
+              or later, and this is {version}.{' '}
               <a href={pages.update} target="_blank" rel="noreferrer">
                 How to update
               </a>
