@@ -17,8 +17,9 @@
   "content_scripts": [
     {
       "matches": [
+        "https://my.unt.edu/psc/ps*/EMPLOYEE/SA/c/SSR_STUDENT_FL.SSR_CLSRCH_ES_FL.GBL*",
         "https://my.unt.edu/psc/ps*/EMPLOYEE/SA/c/SSR_STUDENT_FL.SSR_MD_SP_FL.GBL*",
-        "https://my.unt.edu/psc/ps*/EMPLOYEE/SA/c/SSR_STUDENT_FL.SSR_CLSRCH_ES_FL.GBL*"
+        "https://my.unt.edu/psc/ps*/EMPLOYEE/SA/c/SSR_STUDENT_FL.SSR_MD_CRSEINFO_FL.GBL*"
       ],
       "js": ["content.js"],
       "run_at": "document_idle"

@@ -41,12 +41,13 @@ export type Reply =
 // instructors each and 120 six-component options measures about 160,000 characters.
 export const listingLimit = 200000
 
+/** Course results, and class options at the addresses myUNT uses signed out and signed in. */
 export function supported(url: string) {
   try {
     const target = new URL(url)
     return (
       target.origin === 'https://my.unt.edu' &&
-      /^\/psc\/ps(?:_\d+)?\/EMPLOYEE\/SA\/c\/SSR_STUDENT_FL\.SSR_(MD_SP|CLSRCH_ES)_FL\.GBL$/.test(
+      /^\/psc\/ps(?:_\d+)?\/EMPLOYEE\/SA\/c\/SSR_STUDENT_FL\.SSR_(CLSRCH_ES|MD_SP|MD_CRSEINFO)_FL\.GBL$/.test(
         target.pathname,
       )
     )

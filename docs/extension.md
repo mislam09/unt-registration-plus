@@ -15,10 +15,22 @@ what it sends, and [development.md](development.md#chrome-extension) covers buil
 | Planner page                     | The planner from `frontend/`, built into the extension. It lists the terms of saved listings, then any other term of the API except the demo. |
 | Data notice, `shared/consent.ts` | Holds the notice and the student's answer. Until they agree, the extension reads no page and calls no API.                                    |
 
-The manifest requests the `storage` permission and runs the content script on two pages of
-`https://my.unt.edu/psc/ps*/EMPLOYEE/SA/c/`: course search results and class options. The API
-allows requests from extension pages through [CORS](api.md#requests-from-the-extension), so no
-build asks for a host permission for it, and the install prompt names only `my.unt.edu`.
+The manifest requests the `storage` permission and runs the content script at three addresses under
+`https://my.unt.edu/psc/ps*/EMPLOYEE/SA/c/`:
+
+| Component                               | Page                      |
+| --------------------------------------- | ------------------------- |
+| `SSR_STUDENT_FL.SSR_CLSRCH_ES_FL.GBL`   | Course search results     |
+| `SSR_STUDENT_FL.SSR_MD_SP_FL.GBL`       | Class options, signed out |
+| `SSR_STUDENT_FL.SSR_MD_CRSEINFO_FL.GBL` | Class options, signed in  |
+
+Signed in, myUNT's side menu shows other pages, such as the student's schedule and cart, without
+changing the address. They have no class options grid, so the script removes its panel and reads
+nothing there. The same check in `messages.ts` decides which pages may send commands to the worker,
+and a test keeps it equal to the manifest.
+
+The API allows requests from extension pages through [CORS](api.md#requests-from-the-extension), so
+no build asks for a host permission for it, and the install prompt names only `my.unt.edu`.
 
 ## Reading a page
 
