@@ -52,6 +52,7 @@ class RequestBodyErrorsTest {
             "Cache-Control", "no-store");
     private static final String NOT_JSON = "The request body is not valid JSON.";
     private static final String NOT_OBJECT = "The request body must be a single JSON object.";
+    private static final String PARSER_LIMIT = "The request body exceeds a JSON parser limit.";
     private static final String PREFERENCE_FIELDS = "travelMinutes, earliest, latest, openOnly, minimizeGaps, "
             + "fewerDays, fewerTransfers, shorterDays, preferredInstructors, pinned, excluded, blocked";
     @LocalServerPort int port;
@@ -70,6 +71,11 @@ class RequestBodyErrorsTest {
 
     private static String list(int count, String format) {
         return IntStream.range(0, count).mapToObj(format::formatted).collect(joining(",", "[", "]"));
+    }
+
+    /** Arrays nested {@code depth} deep. */
+    private static String nested(int depth) {
+        return "[".repeat(depth) + "]".repeat(depth);
     }
 
     /** Body edits that both endpoints reject alike: their preferences, limit and framing. */
@@ -140,6 +146,15 @@ class RequestBodyErrorsTest {
                         "preferences.openOnly is repeated"},
                 new String[]{"repeated block field", blocked, "\"blocked\":[{\"day\":1,\"day\":2,\"start\":1,\"end\":2}]",
                         "preferences.blocked[0].day is repeated"},
+                new String[]{"limit of 1,000 digits", "\"limit\":5", "\"limit\":" + "9".repeat(1000),
+                        "limit must be between 1 and 20"},
+                new String[]{"limit of 1,001 digits", "\"limit\":5", "\"limit\":" + "9".repeat(1001), PARSER_LIMIT},
+                new String[]{"fraction of 1,001 digits", "\"limit\":5",
+                        "\"limit\":" + "9".repeat(500) + "." + "9".repeat(501), PARSER_LIMIT},
+                new String[]{"long preference number", "\"travelMinutes\":20", "\"travelMinutes\":" + "9".repeat(2000),
+                        PARSER_LIMIT},
+                new String[]{"deep unknown preference", "\"openOnly\":true",
+                        "\"openOnly\":true,\"privateField\":" + nested(600), PARSER_LIMIT},
                 new String[]{"syntax error", "\"limit\":5", "\"limit\":", NOT_JSON},
                 new String[]{"unquoted text", "\"limit\":5", "\"limit\":private", NOT_JSON});
     }
@@ -154,11 +169,14 @@ class RequestBodyErrorsTest {
             String knownRoot = route.equals("generate") ? "term, courses, optional, preferences, limit"
                     : "groups, preferences, limit";
             String unknownName = "private" + "\\u0000".repeat(20) + "x".repeat(300);
+            String unknownRoot = "The request body has an unknown field. Known fields: " + knownRoot + ".";
             for (var c : new String[][]{
-                    {"unknown field", first(body, "\"privateName\":\"private-value\""),
-                            "The request body has an unknown field. Known fields: " + knownRoot + "."},
-                    {"long unknown field name", first(body, "\"" + unknownName + "\":1"),
-                            "The request body has an unknown field. Known fields: " + knownRoot + "."},
+                    {"unknown field", first(body, "\"privateName\":\"private-value\""), unknownRoot},
+                    {"long unknown field name", first(body, "\"" + unknownName + "\":1"), unknownRoot},
+                    {"name of 50,000 bytes", first(body, "\"private" + "x".repeat(49_993) + "\":1"), unknownRoot},
+                    {"name of 50,001 bytes", first(body, "\"private" + "x".repeat(49_994) + "\":1"), PARSER_LIMIT},
+                    {"nested 500 deep", first(body, "\"privateField\":" + nested(499)), unknownRoot},
+                    {"nested 501 deep", first(body, "\"privateField\":" + nested(500)), PARSER_LIMIT},
                     {"trailing object", body + "{}", NOT_OBJECT},
                     {"trailing number", body + " 7", NOT_OBJECT},
                     {"trailing text", body + " private", NOT_JSON},
@@ -220,6 +238,7 @@ class RequestBodyErrorsTest {
                 {"option entry null", "[[1]]", "[[1,null]]", "groups[0].options[0][1] must not be null"},
                 {"option entry fractional", "[[1]]", "[[1.5]]", "groups[0].options[0][0] must be an integer"},
                 {"option entry beyond int", "[[1]]", "[[99999999999]]", "groups[0].options[0][0] is out of range"},
+                {"option entry of 2,000 digits", "[[1]]", "[[" + "9".repeat(2000) + "]]", PARSER_LIMIT},
                 {"slot id missing", "\"id\":1,", "", "groups[0].slots[0].id is required"},
                 {"slot id out of range", "\"id\":1,", "\"id\":1501,", "groups[0].slots[0].id must be between 1 and 1500"},
                 {"slot flag null", "\"open\":true", "\"open\":null", "groups[0].slots[0].open is required"},

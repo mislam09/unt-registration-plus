@@ -25,6 +25,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.exc.InputCoercionException;
+import tools.jackson.core.exc.StreamConstraintsException;
 import tools.jackson.core.exc.StreamReadException;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.ValueDeserializer;
@@ -52,6 +53,7 @@ import java.util.stream.Collectors;
 class RequestBodyErrors extends ResponseEntityExceptionHandler implements JsonMapperBuilderCustomizer {
     private static final String NOT_JSON = "The request body is not valid JSON.";
     private static final String NOT_OBJECT = "The request body must be a single JSON object.";
+    private static final String PARSER_LIMIT = "The request body exceeds a JSON parser limit.";
     /** Spring's details, kept for failures that none of the cases below describe. */
     private static final String UNREADABLE = "Failed to read request", INVALID = "Invalid request content.";
     private static final String DUPLICATE = "Duplicate Object property \"";
@@ -95,6 +97,8 @@ class RequestBodyErrors extends ResponseEntityExceptionHandler implements JsonMa
         // Spring reports a missing body, or JSON null, without a cause.
         if (ex.getCause() == null) return NOT_OBJECT;
         if (!(ex.getCause() instanceof JacksonException error)) return UNREADABLE;
+        // Raised for a long number or name, or deep nesting, with a path that may stop short of it.
+        if (error instanceof StreamConstraintsException) return PARSER_LIMIT;
         var refs = error.getPath();
         if (error instanceof UnrecognizedPropertyException unknown) {
             String parent = path(refs, Math.max(0, refs.size() - 1));
