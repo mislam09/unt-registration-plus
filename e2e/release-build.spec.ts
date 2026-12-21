@@ -247,3 +247,15 @@ test('the planner page builds a schedule from a saved listing', async () => {
   expect(problems).toEqual([])
   await page.close()
 })
+
+test('a saved listing carries the version of its form', async () => {
+  const popup = await context.newPage()
+  await popup.goto(new URL('popup.html', worker.url()).href)
+  expect(
+    await popup.evaluate((capture) => chrome.runtime.sendMessage({ type: 'save', capture }), capture),
+  ).toEqual({ ok: true })
+  const key = 'listing:public-2027-Spring:CSCE 1030'
+  const stored = await worker.evaluate(async (key) => (await chrome.storage.local.get(key))[key], key)
+  expect(stored).toEqual({ ...capture, version: 1 })
+  await popup.close()
+})

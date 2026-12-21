@@ -1,5 +1,5 @@
 import { readConsent } from '../../shared/consent'
-import { listingKey, storageKey, termId, validCapture } from '../../shared/public'
+import { listingKey, storageKey, termId, validCapture, versioned } from '../../shared/public'
 import { lookUp } from './lookup'
 import { accepts, listingLimit, savedListing, validMessage } from './messages'
 import type { Command, Consent, Message, Reply } from './messages'
@@ -32,7 +32,7 @@ async function handle(message: Command): Promise<Reply> {
       const key = storageKey(message.capture)
       const listing = savedListing(message.capture, (await chrome.storage.local.get(key))[key])
       if (JSON.stringify(listing).length > listingLimit) return failed(unsaved)
-      await chrome.storage.local.set({ [key]: listing })
+      await chrome.storage.local.set({ [key]: versioned(listing) })
       return { ok: true }
     }
     case 'open':
