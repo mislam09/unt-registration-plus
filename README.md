@@ -9,6 +9,32 @@ student login. [Privacy](docs/privacy.md) lists what it stores and sends, and
 
 This project is unaffiliated with the University of North Texas.
 
+## Overview
+
+- **Search a term** by course code, title, class number or instructor, filtered by subject,
+  meeting day and time, campus, instruction mode, credits and availability.
+- **Generate ranked schedules** from saved courses: up to five conflict-free plans that keep
+  linked lectures and labs together, respect pinned and excluded classes, optional courses
+  and blocked times, and weigh gaps, class days, campus changes and long days.
+- **Plan part-of-term and variable-credit courses**: eight-week sessions conflict only on
+  dates they share, and variable credits appear as ranges.
+- **See grade history**, when imported, from University of North Texas grade records released
+  under the Texas Public Information Act for terms in 2017–18 and 2023–25, with each record's
+  source.
+- **Save listings from myUNT** with a Chrome extension that copies the visible public class
+  options on request and opens them in the planner. Schedules for them send the API
+  anonymous meeting times instead of course codes, class numbers or instructor names.
+- **Export** the registration list of class numbers, or the chosen schedule as a calendar
+  file.
+
+Built with a React 19 and TypeScript planner, a Manifest V3 Chrome extension, a Java 21 and
+Spring Boot 4 API, PostgreSQL with Flyway migrations, a Python 3.13 importer, Docker Compose
+and Caddy, with deployment files for AWS EC2 and RDS ([components](docs/design.md#components)).
+
+![The planner's weekly calendar with a generated schedule for the synthetic Spring 2027 demo term. The term menu reads Spring 2027 · Demo, and the course list is marked as a demo catalog of fictional classes and seats.](docs/images/planner-week.png)
+
+![The extension's panel on a test fixture of the public myUNT class options page, under a note that names the page as a test fixture with synthetic sections. The panel offers Save 3 options, Grade history and Open planner and shows a synthetic grade summary.](docs/images/extension-panel.png)
+
 ## Prerequisites
 
 - Docker with Compose v2 or later for PostgreSQL and the packaged demo. The demo needs
@@ -257,7 +283,7 @@ test the production bundle in the packaged app, run
 `PLANNER_TEST_PORT=${API_PORT:-8080} npm run test:e2e -- e2e/planner.spec.ts`. See
 [benchmarks](benchmarks/README.md) for the solver comparison, import and HTTP workloads.
 
-`npm run screenshots` redraws the README images in `docs/images` from the demo term and an
+`npm run screenshots` redraws the images above in `docs/images` from the demo term and an
 extension test fixture with synthetic grades. Run it like `npm run test:e2e`, after
 `npm run build` and with the original demo data. `e2e/screenshots.spec.ts` skips its tests
 unless `SCREENSHOTS=1`, which the script sets, so the suite lists them as skipped.
