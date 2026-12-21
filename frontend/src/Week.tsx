@@ -515,15 +515,17 @@ export function Week({
     const next = { ...measureLanes(area, fit.lanes), codes: codeWidths(area) }
     if (JSON.stringify(next) !== JSON.stringify(fit)) setFit(next)
     edges(area)
+    const head = area.querySelector('.week-head')!.getBoundingClientRect().height
+    area.style.setProperty('--head', head + 'px')
   })
   const [resized] = useState(() => new ResizeObserver(() => measure()))
   useEffect(() => () => resized.disconnect(), [resized])
   useLayoutEffect(() => {
     measure()
-    // Fonts and text spacing change the lines of each event without a render.
+    // Fonts and text spacing change the lines of each event and the day headings without a render.
     resized.disconnect()
     resized.observe(scroll.current!)
-    for (const part of scroll.current!.querySelectorAll('button.event .event-box > *'))
+    for (const part of scroll.current!.querySelectorAll('.week-head, button.event .event-box > *'))
       resized.observe(part)
   })
   const widths = dayWidths(columns, term, fit, space)

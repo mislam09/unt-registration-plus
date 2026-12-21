@@ -625,6 +625,8 @@ footer,
   min-height: 0;
   scrollbar-width: thin;
   scrollbar-color: #c7d5ce transparent;
+  /* Focus scrolls an event in below the sticky day headings, whose height Week measures. */
+  scroll-padding-top: var(--head);
 }
 /* Above phone widths, where the week usually fits, a fade marks each side with days out of view.
    Keyboard focus scrolls an event clear of the sticky time axis and of both fades. */

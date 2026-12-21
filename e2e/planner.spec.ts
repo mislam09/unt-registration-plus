@@ -2007,6 +2007,40 @@ test('keyboard focus on a phone brings each lane with its day beside the time ax
       .toBe(true)
   }
 })
+test('keyboard focus in a week scrolled down keeps events clear of the day headings', async ({
+  page,
+}) => {
+  await lanes(page)
+  const area = page.getByRole('region', { name: 'Weekly schedule' })
+  const events = page.locator('button.event')
+  // How far the sticky day headings reach over the top of a focused event.
+  const covered = (event: Locator) =>
+    event.evaluate((e) => {
+      const head = e.closest('.week')!.querySelector('.week-head')!.getBoundingClientRect()
+      return Math.max(0, head.bottom - e.getBoundingClientRect().top)
+    })
+  for (const [width, height] of [
+    [1366, 768],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height })
+    if (width < 680) {
+      await page.reload()
+      await page.getByRole('button', { name: 'Week', exact: true }).click()
+    }
+    await expect.poll(() => area.evaluate((a) => a.scrollHeight - a.clientHeight)).toBeGreaterThan(0)
+    const count = await events.count()
+    await events.last().focus()
+    // Moving back to each event from the bottom of the week scrolls it in below the headings.
+    for (let i = count - 2; i >= 0; i--) {
+      await area.evaluate((a) => a.scrollTo({ top: a.scrollHeight }))
+      await page.keyboard.press('Shift+Tab')
+      await expect(events.nth(i)).toBeFocused()
+      const name = width + ' ' + (await events.nth(i).getAttribute('title'))
+      await expect.poll(() => covered(events.nth(i)), name).toBeLessThan(1)
+    }
+  }
+})
 test.describe('on a touch screen', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
   test('a tap on an event cut by the edge of the week opens its course details where it is', async ({
