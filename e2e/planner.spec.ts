@@ -429,7 +429,10 @@ test('the about dialog presents an independent tool', async ({ page }) => {
   await expect(dialog).toContainText('unaffiliated with the University of North Texas')
   await audit(page)
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'About UNT Course Planner' }).click()
+  // The app's name opens the same dialog and is named after it.
+  await page
+    .getByRole('button', { name: 'UNT Course Planner · About this independent student tool' })
+    .click()
   await expect(dialog).toBeVisible()
 })
 test('text fields and selects have borders of at least 3:1 contrast', async ({ page }) => {

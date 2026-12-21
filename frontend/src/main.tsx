@@ -30,9 +30,14 @@ import './styles.css'
 
 type Dialog = 'settings' | 'compare' | 'registration' | 'reset' | 'about' | null
 
+/** The app's name, which opens the about dialog under its title once the planner is open. */
 function Brand({ about }: { about?: () => void }) {
   return (
-    <button className="brand" onClick={about} aria-label="About UNT Course Planner">
+    <button
+      className="brand"
+      onClick={about}
+      aria-label={about && 'UNT Course Planner · About this independent student tool'}
+    >
       <img src="./mark.svg" width="33" height="33" alt="" />{' '}
       <span>
         UNT <b>Course Planner</b>
