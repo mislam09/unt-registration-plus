@@ -1,9 +1,10 @@
 # Design
 
-This page explains how the parts of the planner fit together, how schedules are found and
-where the data comes from. The [API reference](api.md), [course and grade data](data.md),
-[extension guide](extension.md), [deployment guide](deployment.md) and
-[benchmarks](../benchmarks/README.md) give the details.
+This page explains how the parts of the planner fit together, how the database is
+organized, how schedules are found and where the data comes from. The
+[API reference](api.md), [course and grade data](data.md), [extension guide](extension.md),
+[deployment guide](deployment.md) and [benchmarks](../benchmarks/README.md) give the
+details.
 
 ## Components
 
@@ -68,6 +69,47 @@ that exists only in that request. Preview requests carry no course codes, class 
 names, rooms or calendar dates. The same planner also lists the API's catalog terms, and
 for those it sends the same search, batch and generate requests as the web planner.
 [Privacy](privacy.md) lists exactly what is sent.
+
+## Database schema
+
+Flyway migrations in
+[backend/src/main/resources/db/migration](../backend/src/main/resources/db/migration)
+define the schema. Apart from migrations, `planner_etl` writes the rows and the API only
+reads them.
+
+| Table                | Primary key                                               | Contents                                                                                                                                                                                                                     |
+| -------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `source`             | `id`                                                      | Label, kind (`official`, `external`, `synthetic` or `benchmark`) and optional URL of a data source.                                                                                                                          |
+| `import_batch`       | generated `id`                                            | One import from a source: SHA-256 checksum, collection date, import time and a positive record count. A source cannot repeat a checksum.                                                                                     |
+| `term`               | `id`                                                      | Label, start and end dates in order, and the batch that imported the term.                                                                                                                                                   |
+| `course`             | `code`                                                    | Subject and number, unique together. `code` is the subject, a space and the number. Terms and grade history share these rows.                                                                                                |
+| `offering`           | `term_id`, `course_code`                                  | A course in one term: title, credits from 0 to 30 with one decimal place, `credits_max`, description, prerequisites and corequisites.                                                                                        |
+| `section`            | `term_id`, `class_number`                                 | A class of an offering: course, section number, component, mode, status (`Open`, `Waitlist`, `Closed` or `Unknown`), seats, capacity and timing (`scheduled`, `async` or `unknown`). Class numbers have one to eight digits. |
+| `meeting`            | `term_id`, `class_number`, `day`, `start_min`             | ISO weekday, start and end in minutes from midnight with the start first, campus, room, and `starts` and `ends` dates.                                                                                                       |
+| `instructor`         | `id`                                                      | Name.                                                                                                                                                                                                                        |
+| `section_instructor` | `term_id`, `class_number`, `instructor_id`                | The instructors of each section.                                                                                                                                                                                             |
+| `option_member`      | `term_id`, `course_code`, `option_number`, `class_number` | The class numbers that make up each option of a course.                                                                                                                                                                      |
+| `distribution`       | generated `id`                                            | One grade cohort from a batch: semester, course, section, session, instructor label and grading convention, unique within the batch and indexed by course and semester.                                                      |
+| `grade_count`        | `distribution_id`, `grade`                                | A positive count for one grade code of one to five capital letters.                                                                                                                                                          |
+
+Seats and capacity may be unknown. Known values are not negative, and seats never exceed a
+known capacity. A section's course and term must name an offering, and meetings, instructor
+links and option members belong to their section. Option members reference the section
+through its course as well, so one option cannot combine classes of different courses.
+Deleting a term removes its offerings and, through them, its sections, meetings,
+instructor links and options; a catalog import replaces a term this way. Courses,
+instructors, sources and batches remain. Deleting a grade cohort removes its counts.
+
+Pending migrations run in one transaction, so a failure applies none of them.
+
+- **V1** creates the tables above without the columns that later migrations add.
+- **V2** adds the meeting dates `starts` and `ends`. Both are set or both are null, null
+  means the whole term, and `starts` may not follow `ends`.
+- **V3** adds `credits_max` for variable credits. Null means fixed credits; otherwise it is
+  above `credits` and at most 30.
+- **V4** changes no structure. It updates the label of one grade source and the URL of the
+  other in databases imported before it, because the importer refuses a source whose stored
+  label or URL differs from its own.
 
 ## Scheduling
 

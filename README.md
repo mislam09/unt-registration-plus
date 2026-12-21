@@ -278,6 +278,16 @@ catalog, historical grades and listings that students save from public myUNT pag
   `DatabaseTest` in `./mvnw verify`. `HttpContractTest` covers request size limits,
   malformed and excess query parameters, response headers and the absence of client
   addresses, query strings and bodies from the log for rejected requests.
+- **Database schema.** Flyway migrations V1–V4 create the normalized schema described in
+  [design](docs/design.md#database-schema), and `./mvnw verify` applies them to
+  `planner_test` before its database tests run. `DatabaseTest` checks that an option cannot
+  pair sections of different courses, that meeting dates are both set or both null and in
+  order, that a section keeps one meeting per weekday and start time across date ranges,
+  and the limits on credit ranges. `SchemaMigrationTest` applies the migrations to an empty
+  schema through the `migrate` command and checks that validate mode refuses a partly
+  migrated one, and `GradeSourceMigrationTest` checks V4 on rows stored under V3.
+  `test_database.py` in `python -m pytest` imports into the migrated schema and checks that
+  a row the schema rejects leaves the previous snapshot in place.
 - **Schedule search.** The optimized solver returns the same ordered plans, scores and
   explanations as exhaustive enumeration on 464 seeded synthetic inputs and on 300 more
   with part-of-term meetings (`SchedulerComparisonTest`). `SchedulerTest` covers conflict
@@ -362,7 +372,8 @@ catalog, historical grades and listings that students save from public myUNT pag
 
 ## Documentation
 
-- [Design](docs/design.md): components, data flow, scheduling and data provenance.
+- [Design](docs/design.md): components, data flow, database schema, scheduling and data
+  provenance.
 - [Privacy](docs/privacy.md): what the planner, extension and API store, send and log.
 - [API reference](docs/api.md), [course and grade data](docs/data.md),
   [extension guide](docs/extension.md) and [deployment](docs/deployment.md).
