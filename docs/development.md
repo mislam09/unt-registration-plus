@@ -11,8 +11,7 @@ current. [Design](design.md) explains how the parts fit together, and
   in a folder the machine shares, or mounted folders arrive empty. Colima shares your home folder
   by default.
 - **Java 21** for the backend. The Maven wrapper downloads Maven. On macOS,
-  `brew install openjdk@21 libpq` installs it with the PostgreSQL client, and `. scripts/env.sh`
-  adds both to the current shell.
+  `brew install openjdk@21` installs it, and `. scripts/env.sh` adds it to the current shell.
 - **Node.js 22.12** or later with npm, for the planner, the extension and the browser tests.
 - **Python 3.13** for the importer.
 - **Chrome 120** or later to load the extension. The browser tests use Playwright's Chromium.
