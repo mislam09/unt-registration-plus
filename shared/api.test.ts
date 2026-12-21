@@ -102,10 +102,10 @@ describe('error responses', () => {
 
   it('explains each client error family when the service gives no detail', async () => {
     await fails(new Response('', { status: 400 })).toThrow(
-      new ServiceError('Check your filters, times and saved sections.', 400),
+      new ServiceError('Check your filters, times and sections.', 400),
     )
     await fails(new Response('not json', { status: 422 })).toThrow(
-      new ServiceError('A course is unavailable this term. Review your saved courses.', 422),
+      new ServiceError('A course is unavailable this term. Review your courses.', 422),
     )
     await fails(busy(429, '0')).toThrow(new ServiceError('Scheduling is busy. Try again shortly.', 429))
     await fails(new Response('', { status: 404 })).toThrow(
@@ -120,7 +120,7 @@ describe('error responses', () => {
   })
   it('ignores details that are not text', async () => {
     await fails(problem(400, { field: 'term' })).toThrow(
-      new ServiceError('Check your filters, times and saved sections.', 400),
+      new ServiceError('Check your filters, times and sections.', 400),
     )
   })
   it('never shows server error details', async () => {

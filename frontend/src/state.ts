@@ -5,7 +5,7 @@ export const courseLimit = 10
 
 export type Workspace = {
   codes: string[]
-  /** Saved courses that schedules may leave out. */
+  /** Courses that schedules may leave out. */
   optional: string[]
   prefs: Preferences
   option: number
@@ -100,7 +100,7 @@ export function toggleCourse(ws: Workspace, c: Course): Workspace {
   }
 }
 
-/** A saved course that was removed, with the workspaces just before and after. */
+/** A course that was removed, with the workspaces just before and after. */
 export type Removal = { code: string; before: Workspace; after: Workspace }
 
 /**
@@ -129,7 +129,7 @@ export function undoRemoval(ws: Workspace, { code, before, after }: Removal): Wo
   }
 }
 
-/** Marks a saved course optional, so schedules may leave it out, or required again. */
+/** Marks a course optional, so schedules may leave it out, or required again. */
 export function toggleOptional(ws: Workspace, code: string): Workspace {
   if (!ws.codes.includes(code)) return ws
   return { ...ws, optional: toggle(ws.optional, code), option: 0, sample: false }
@@ -197,7 +197,7 @@ export function addCourses(ws: Workspace, added: string[]): Workspace {
 export type Reconciled = { ws: Workspace; missing: string[]; stale: number }
 
 /**
- * Drops saved courses the term no longer offers and pins or exclusions for class numbers
+ * Drops courses the term no longer offers and pins or exclusions for class numbers
  * that no longer exist, so one catalog change cannot block every schedule.
  */
 export function reconcile(ws: Workspace, offered: Course[]): Reconciled {

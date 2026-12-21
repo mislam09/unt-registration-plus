@@ -307,7 +307,7 @@ export function CourseDrawer({
   close: () => void
   workspace: Workspace
   update: (ws: Workspace) => void
-  /** Saves the course, or removes it with an undo. */
+  /** Adds the course to the schedule, or removes it with an undo. */
   toggle: (c: Course) => void
   plan?: Plan
   term: Term
@@ -318,12 +318,10 @@ export function CourseDrawer({
   const [grades, setGrades] = useState(false)
   const [focus, setFocus] = useState<string[]>()
   const synthetic = term.kind === 'synthetic'
-  // A course saved from myUNT is already saved and has to be added. A catalog calls that step saving.
-  const captured = term.kind === 'public'
   // Real terms load grade labels with the sections to offer exact instructor name matches.
   const history = useResource(c.code, (signal) => api.grades(c.code, signal), 0, grades || !synthetic)
-  const saved = ws.codes.includes(c.code)
-  const full = !saved && ws.codes.length >= 10
+  const added = ws.codes.includes(c.code)
+  const full = !added && ws.codes.length >= 10
   const selected = plan?.classes[c.code] || []
   const filtered = c.matches.length > 0 && c.matches.length < c.sections.length
   return (
@@ -334,16 +332,16 @@ export function CourseDrawer({
           {creditText(c)} · {c.options.length} {c.options.length === 1 ? 'option' : 'options'}
           {synthetic ? ' · Fictional classes' : ''}
         </p>
-        <button className={saved ? 'secondary' : 'primary'} disabled={full} onClick={() => toggle(c)}>
-          {saved ? (
+        <button className={added ? 'secondary' : 'primary'} disabled={full} onClick={() => toggle(c)}>
+          {added ? (
             <>
               <Check />
-              {captured ? 'Remove from schedule' : 'Remove from saved'}
+              Remove from schedule
             </>
           ) : (
             <>
               <Plus />
-              {captured ? 'Add to schedule' : 'Save course'}
+              Add to schedule
             </>
           )}
         </button>
@@ -392,11 +390,9 @@ export function CourseDrawer({
               {c.sections.length} {c.sections.length === 1 ? 'section' : 'sections'}
             </h4>
             <p className="muted">
-              {saved
+              {added
                 ? 'Pin a section to require it, or exclude it. Pinning an incompatible section replaces the previous pin.'
-                : captured
-                  ? 'Pin a section to add the course with that section. Add the course to exclude sections.'
-                  : 'Pin a section to save the course with that section. Save the course to exclude sections.'}
+                : 'Pin a section to add the course with that section. Add the course to exclude sections.'}
             </p>
             {c.sections.map((s) => {
               const id = s.classNumber,
@@ -515,7 +511,7 @@ export function CourseDrawer({
                     </button>
                     <button
                       aria-pressed={excluded}
-                      disabled={!saved}
+                      disabled={!added}
                       aria-label={'Exclude section ' + s.number}
                       onClick={() => update(changeSection(ws, c, id, 'excluded'))}
                     >

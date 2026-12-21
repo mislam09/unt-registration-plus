@@ -190,8 +190,6 @@ export function Discovery({
     setOffset(0)
     list.current?.scrollTo(0, 0)
   }
-  // Courses are saved from myUNT first and added to a schedule here. A catalog has only the second
-  // step, which it calls saving.
   return (
     <aside className="discovery" aria-label="Course catalog">
       <nav className="tabs" aria-label="Course panels">
@@ -199,7 +197,7 @@ export function Discovery({
           {local ? 'From myUNT' : 'Explore'}
         </button>
         <button aria-pressed={selected} onClick={() => setSelected(true)}>
-          {local ? 'My courses' : 'Saved'} <span>{codes.length}</span>
+          My courses <span>{codes.length}</span>
         </button>
       </nav>
       {selected ? (
@@ -273,15 +271,13 @@ export function Discovery({
         {!selected && query.error && <Failure message={query.error} retry={query.retry} />}
         {selected && savedState.loading && codes.length > 0 && (
           <div className="hint" role="status">
-            Loading saved courses…
+            Loading your courses…
           </div>
         )}
         {selected && savedState.error && <Failure message={savedState.error} retry={savedState.retry} />}
         {!courses.length && (selected ? !codes.length : query.data) && (
           <div className="hint">
-            <strong>
-              {!selected ? 'No courses found' : local ? 'No courses added' : 'No saved courses'}
-            </strong>
+            <strong>{selected ? 'No courses added' : 'No courses found'}</strong>
             <p>
               {!selected
                 ? 'Try a different course code or clear your filters.'
@@ -339,7 +335,7 @@ export function Discovery({
               )}
               <button
                 className={'add icon' + (index >= 0 ? ' included' : '')}
-                aria-label={(index >= 0 ? 'Remove ' : local ? 'Add ' : 'Save ') + c.code}
+                aria-label={(index >= 0 ? 'Remove ' : 'Add ') + c.code}
                 disabled={index < 0 && room <= 0}
                 onClick={() => toggle(c)}
               >

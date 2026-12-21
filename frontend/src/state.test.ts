@@ -23,7 +23,7 @@ const course = {
   ],
 } as Course
 
-it('keeps pins only for compatible sections of a saved course', () => {
+it('keeps pins only for compatible sections of a course', () => {
   const ws = changeSection(initial(term), course, '1', 'pinned')
   const withLab = changeSection(ws, course, '2', 'pinned')
   const replaced = changeSection(withLab, course, '3', 'pinned')
@@ -44,7 +44,7 @@ it('starts the demo with a sample and every other term empty', () => {
 it('keeps a plan for each term', () => {
   expect(storageKey(term)).not.toBe(storageKey({ ...term, id: 'b' }))
 })
-it('saves a course when pinning but never when excluding an unsaved section', () => {
+it('adds a course when pinning but never when excluding a section of another course', () => {
   const empty = initial(term)
   expect(changeSection(empty, course, '2', 'excluded')).toBe(empty)
   const pinned = changeSection(empty, course, '2', 'pinned')
@@ -67,7 +67,7 @@ it('drops courses and section constraints the catalog no longer lists', () => {
   expect(settled.ws).toBe(result.ws)
 })
 const other = { ...course, code: 'HIST 2', sections: [{ classNumber: '9' }], options: [['9']] } as Course
-it('marks saved courses optional and reads the marks back', () => {
+it('marks courses optional and reads the marks back', () => {
   const ws = toggleCourse(toggleCourse(initial(term), course), other)
   expect(toggleOptional(ws, 'ART 9')).toBe(ws)
   const marked = toggleOptional({ ...ws, option: 2, sample: true }, 'HIST 2')
@@ -81,7 +81,7 @@ it('marks saved courses optional and reads the marks back', () => {
   expect(dropped.missing).toEqual(['HIST 2'])
   expect(dropped.ws.optional).toEqual([])
 })
-it('reads workspaces saved without optional courses and drops marks for unsaved courses', () => {
+it('reads workspaces saved without optional courses and drops marks for other courses', () => {
   const ws = toggleCourse(initial(term), course)
   const { optional, ...older } = ws
   expect(optional).toEqual([])
