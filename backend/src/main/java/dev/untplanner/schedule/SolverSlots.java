@@ -14,9 +14,8 @@ import java.util.regex.Pattern;
  * shared. The last is reserved for clients whose networks were not charged within the last
  * minute, and a search that only finds it free runs for at most one charge unit, so it soon
  * frees again whoever holds it. Requests waiting for a slot take one in the order they arrived.
- * At most {@code waiting} of them may wait at once, at most one less than the slots of them
- * from charged networks, and at most {@code pooled} from uncharged clients in one {@link #pool}.
- * Further ones are refused at once.
+ * At most one less than the slots of them may come from charged networks, and at most
+ * {@code pooled} from uncharged clients in one {@link #pool}. Further ones are refused at once.
  *
  * <p>Search time is summed per client, and each whole unit the sum passes costs the client a
  * token. A search of a whole unit charges its client for {@link #CHARGED_NANOS}. Each search
@@ -39,7 +38,7 @@ final class SolverSlots {
     /** How many charged /64 clients charge their /56 and their /48. */
     static final List<Integer> NEIGHBOURS = List.of(2, 4);
     private static final Pattern IPV4 = Pattern.compile("\\d{1,3}(\\.\\d{1,3}){3}");
-    private final int shared, pooled, waiting;
+    private final int shared, pooled;
     private final long unit;
     private final LongSupplier clock;
     /** Per client, search time below a whole unit and the time of its last charge. */
@@ -65,10 +64,9 @@ final class SolverSlots {
         }
     }
 
-    SolverSlots(int slots, int pooled, int waiting, long unitNanos, int tracked, LongSupplier clock) {
+    SolverSlots(int slots, int pooled, long unitNanos, int tracked, LongSupplier clock) {
         shared = slots - 1;
         this.pooled = pooled;
-        this.waiting = waiting;
         unit = unitNanos;
         this.clock = clock;
         unspent = recent(tracked);
@@ -164,7 +162,6 @@ final class SolverSlots {
     }
 
     private boolean mayWait(boolean limited, String pool) {
-        if (queue.size() >= waiting) return false;
         return limited ? chargedWaiting < shared : pools.getOrDefault(pool, 0) < pooled;
     }
 
