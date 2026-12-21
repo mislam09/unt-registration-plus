@@ -299,7 +299,13 @@ the grade history says for each semester that no count of left-out sections was 
 `/api/v1/grades` now returns an object with `records` and `coverage` instead of the records
 array, which earlier extension builds cannot read, so rebuild the extension as in step 7
 and reload it, and reload any planner tab left open across the deployment. Rolling back
-past this revision needs the matching earlier extension build.
+past this revision needs the matching earlier extension build. A grade import run with the
+earlier ingest image while such a rollback is deployed replaces the grade records under its
+own rules and leaves the coverage counts in place, so after rolling forward again the grade
+history pairs those records with counts that describe the newer rules, such as sections with
+WA counted as shown. Run the grade import again after rolling forward past such a rollback.
+It finds the stored records under another import batch, so it does not treat the run as a
+replay, and it replaces both the records and the coverage counts of the semesters it covers.
 
 To apply an image's migrations without deploying it, name the image:
 `PLANNER_IMAGE=unt-planner-app:SHA ./deploy.sh compose --profile tools run --rm migrate`.

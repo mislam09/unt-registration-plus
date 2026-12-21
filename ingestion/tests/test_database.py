@@ -323,6 +323,26 @@ def test_missing_coverage_makes_a_rerun_import_again(db):
     assert import_release(db, release, data)["imported"] == 0
 
 
+def test_records_from_another_batch_make_a_rerun_import_again(db):
+    # An earlier importer, run while an earlier revision is deployed, replaces the records under
+    # its own batch and leaves this batch's coverage in place.
+    data = to_csv(*grade_lines("2017 Fall", SECTIONS), *EXCLUDED)
+    release = release_for(data)
+    import_release(db, release, data)
+    expected = stored_coverage(db)
+    earlier = db.execute(
+        """insert into import_batch (source_id,checksum,collected_on,record_count)
+        values (%s,%s,current_date,2) returning id""",
+        (release.source.id, "e" * 64),
+    ).fetchone()[0]
+    db.execute("update distribution set batch_id=%s where course_code=%s", (earlier, CODE))
+    assert {row[-1] for row in stored_coverage(db)} == {False}
+    again = import_release(db, release, data)
+    assert (again["imported"], again["replaced"]) == (2, 2)
+    assert stored_coverage(db) == expected
+    assert import_release(db, release, data)["imported"] == 0
+
+
 def test_rule_change_replaces_coverage(db, monkeypatch):
     data = to_csv(*grade_lines("2017 Fall", SECTIONS), *EXCLUDED)
     release = release_for(data)
