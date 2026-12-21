@@ -41,9 +41,9 @@ export const notice = {
       heading: 'What a schedule sends',
       text:
         'Building a schedule from saved options sends their meeting times and relative dates, which ' +
-        'sections go together, are open or have an instructor you prefer, numbers in place of ' +
-        'campuses, and your schedule preferences. It sends no course codes, class numbers or ' +
-        'instructor names.',
+        'sections go together, are open or have an instructor you prefer, which courses you marked ' +
+        'optional, numbers in place of campuses, and your schedule preferences. It sends no course ' +
+        'codes, class numbers or instructor names.',
     },
     {
       heading: 'What the server keeps',
