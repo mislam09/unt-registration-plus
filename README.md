@@ -351,7 +351,8 @@ tests that each entry names.
   instance metadata service or cannot check it, and redeploying through `--revision`, the
   rollback command, without rebuilding, both the revision just built and an image without
   the `migrate` command, which runs Flyway's migrate at startup as the read-only role and
-  which `deploy.sh compose` refuses to run as the `migrate` service.
+  which `deploy.sh compose` refuses to run as the `migrate` service, and health checks that
+  still answer while many clients send request bodies slowly.
   `infrastructure/aws/verify-local.sh` rehearses these on one machine. None of them has run
   on AWS, and [deployment](docs/deployment.md#local-rehearsal) lists the parts that the
   rehearsal does not cover. A failed migration run applies none of its pending migrations,

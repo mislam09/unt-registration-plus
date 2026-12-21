@@ -23,7 +23,11 @@
 	request_body {
 		max_size 512KB
 	}
-	reverse_proxy app:8080
+	# Reads the whole body before passing a request on, so a client that sends it slowly
+	# holds no request thread of the planner.
+	reverse_proxy app:8080 {
+		request_buffers 512KB
+	}
 	handle_errors {
 		import browser_headers
 	}

@@ -346,6 +346,16 @@ planner restarts, get strict defaults for the other headers, including a policy 
 nothing. Requests too malformed for Caddy's HTTP server to parse receive a bare 400 without
 these headers.
 
+### Slow request bodies
+
+Caddy reads each request body, up to the 512 KB limit, before it passes the request on
+(`request_buffers` in the `Caddyfile`). A client that sends a body slowly then holds a
+connection to Caddy but none of the planner's 64 request threads. When Caddy streams bodies
+instead, its default, enough slow connections hold every thread, and even health checks
+wait. The [local rehearsal](#local-rehearsal) checks that the health check answers within
+5 s while 100 connections each send one byte of a 200,000-byte body every 2 s. With Caddy
+streaming bodies, the rehearsal's health check got no answer within those 5 s.
+
 ### Client addresses and IPv6
 
 Caddy has no trusted proxies, so it replaces any `X-Forwarded-For` header from a client
@@ -429,8 +439,10 @@ each on 200, 404, Tomcat's own 400, 429 and Caddy's own 413 responses, that a cl
 scheduling burst is used up still gets 200 for a course search, that the same client
 rotating `X-Forwarded-For` gets 429 for searches once it has had 30 catalog reads and
 spoofed values do not reset that limit, that its health check still succeeds, that the
-browser headers appear once each on the 429 for a search, and that the planner page keeps
-the planner's policy. It removes the project, its volumes and the copied images on exit.
+health check answers within 5 s while 100 connections each send a request body one byte
+every 2 s, that the browser headers appear once each on the 429 for a search, and that the
+planner page keeps the planner's policy. It removes the project, its volumes and the copied
+images on exit.
 
 Nothing has run against AWS yet. The rehearsal does not cover `bootstrap-ubuntu.sh` on a
 real instance, Let's Encrypt certificate issuance, the RDS CA bundle and `verify-full`
