@@ -209,14 +209,16 @@ default and counts from the start of the search. Finding which options conflict,
 itself and explaining an empty result read the clock whenever they have done a fixed amount
 of work, counted in meetings compared, placed and scored in each ranking period, so a search
 whose options are costly stops within a few milliseconds of the limit, as a cheap one does.
-Building the options from the courses comes first and counts toward the limit, but does not
-stop early. Its median time was under 2 ms in a local test, for 480 options of five meetings
-or 30 options of 72 meetings. Reading, parsing and validating the request, turning a
-preview's groups into courses and, for `generate`, loading the offerings happen before the
-search starts and are not counted. In the
-[measurements](../benchmarks/README.md#schedule-search), synthetic searches that are not
-crafted to defeat the bounds took at most 128 ms, even with the whole node budget, and at
-most 202 ms on a loaded machine. A stopped search sets `truncated` and returns the best plans
+Building the options from the courses, merging those of a course that meet at the same
+times and setting up the conflict table come first and count toward the limit, but do not
+stop early, and neither does merging the eligible options again before an empty result is
+explained. In a local test, everything before the first clock reading took a median of under
+0.5 ms, and merging under 0.1 ms, for 480 options of five meetings or 30 options of 72
+meetings. Reading, parsing and validating the request, turning a preview's groups into
+courses and, for `generate`, loading the offerings happen before the search starts and are
+not counted. In the [measurements](../benchmarks/README.md#schedule-search), synthetic
+searches that are not crafted to defeat the bounds took at most 128 ms, even with the whole
+node budget, and at most 202 ms on a loaded machine. A stopped search sets `truncated` and returns the best plans
 found so far. They are provisional, and an empty result does not prove infeasibility. If the
 limit passes while an empty result is being explained, the result is truncated and has no
 reasons. When the shorter limit of a busy server, described below, stopped the search, the
@@ -310,9 +312,11 @@ as for generated schedules.
 ## Request errors
 
 A scheduling request whose body breaks the rules above returns 400 with
-`application/problem+json`. For the problems below, the `detail` names the field by its
-path, with array positions counted from 0, and the rule it breaks, without repeating a
-submitted value or the name of an unknown field. When a body has several problems, the
+`application/problem+json`, unless it is refused first: a request that the
+[limits](#generate-schedules) would refuse at once, such as one over its address's rate,
+returns 429 before its body is read. For the problems below, the `detail` names the field
+by its path, with array positions counted from 0, and the rule it breaks, without repeating
+a submitted value or the name of an unknown field. When a body has several problems, the
 detail names one of them.
 
 | Problem | Detail |
