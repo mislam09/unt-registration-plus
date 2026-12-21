@@ -438,10 +438,10 @@ test('removing a saved course can be undone with its pins and exclusions', async
   await expect(dialog.getByRole('status')).toHaveText('')
   await dialog.getByRole('button', { name: 'Remove from saved' }).press('Enter')
   await expect(dialog.getByRole('status')).toHaveText('Removed MATH 1710.')
-  // The button turns green over a short transition.
+  // The button takes the accent colour over a short transition.
   await expect(dialog.getByRole('button', { name: 'Save course' })).toHaveCSS(
     'background-color',
-    'rgb(8, 98, 71)',
+    'rgb(61, 77, 183)',
   )
   await audit(page)
   await page.keyboard.press('Escape')
@@ -559,7 +559,7 @@ test('text fields and selects have borders of at least 3:1 contrast', async ({ p
       const border = luminance(getComputedStyle(field).borderTopColor)
       // Fields sit on white dialogs and panels; the page background is the darkest neighbour.
       return Math.min(
-        ...['rgb(255, 255, 255)', 'rgb(245, 248, 247)'].map((bg) => {
+        ...['rgb(255, 255, 255)', 'rgb(246, 247, 249)'].map((bg) => {
           const other = luminance(bg)
           return (Math.max(border, other) + 0.05) / (Math.min(border, other) + 0.05)
         }),

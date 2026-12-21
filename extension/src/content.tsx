@@ -6,6 +6,7 @@ import type { Grades } from './messages'
 import { detailFrames, noFacts, readFacts, readOptions, searchRows, withFacts } from './parser'
 import type { Facts } from './parser'
 import type { Capture } from '../../shared/public'
+import colors from '../../shared/colors.css?inline'
 import { creditText } from '../../shared/credits'
 import { periodLabel, underFive } from '../../shared/grades'
 
@@ -14,25 +15,25 @@ import { periodLabel, underFive } from '../../shared/grades'
 // matches displayed text, so the saved state is drawn as generated content, which it does not search.
 // The page can measure the host, so that line always reserves the space of a saved date, drawn
 // hidden in the same grid cell.
-const css = `
+const css = `${colors}
 :host {display:block;position:relative;z-index:1}
-.bar {display:flex;align-items:center;flex-wrap:wrap;gap:6px;font:13px/1.4 system-ui,sans-serif;color:#183b30;padding:5px 0;-webkit-user-select:none;user-select:none}
-.full {border:1px solid #c8dbd2;border-radius:6px;background:#f5fbf8;padding:10px 12px;margin:8px 0}
-button {display:inline-flex;gap:4px;align-items:center;border-radius:5px;background:white;color:#07583f;border:1px solid #9dbfb0;font:600 12px/1.3 system-ui,sans-serif;padding:6px 10px;cursor:pointer}
-button:hover {background:#ebf5f0}
+.bar {display:flex;align-items:center;flex-wrap:wrap;gap:6px;font:13px/1.4 system-ui,sans-serif;color:var(--text);padding:5px 0;-webkit-user-select:none;user-select:none}
+.full {border:1px solid var(--line);border-radius:6px;background:var(--soft);padding:10px 12px;margin:8px 0}
+button {display:inline-flex;gap:4px;align-items:center;border-radius:5px;background:white;color:var(--brand);border:1px solid var(--brand-line);font:600 12px/1.3 system-ui,sans-serif;padding:6px 10px;cursor:pointer}
+button:hover {background:var(--brand-tint)}
 button:focus-visible, a:focus-visible {outline:3px solid #2769ac;outline-offset:2px}
 button[aria-disabled=true] {opacity:.6;cursor:default}
-button.primary {color:white;background:#07583f;border-color:#07583f}
-button.primary:hover {background:#134537}
+button.primary {color:white;background:var(--brand);border-color:var(--brand)}
+button.primary:hover {background:var(--brand-dark)}
 b {margin-right:6px}
 .warn,.hint {flex-basis:100%}
 .warn {color:#7a3e00}
-.hint {color:#36564b;font-size:12px}
+.hint {color:var(--muted);font-size:12px}
 .details {flex-basis:100%}
 .details ul {display:flex;flex-wrap:wrap;gap:2px 12px;list-style:none;margin:2px 0;padding:0}
 .details b {margin-right:3px}
-.details a {color:#075d48;text-decoration:underline}
-.details p {margin:4px 0 0;color:#36564b}
+.details a {color:var(--brand);text-decoration:underline}
+.details p {margin:4px 0 0;color:var(--muted)}
 .drawn {display:grid;font-variant-numeric:tabular-nums}
 .drawn::before,.drawn::after {grid-area:1/1}
 .drawn::before {content:attr(data-size);visibility:hidden}

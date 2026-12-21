@@ -1,0 +1,22 @@
+/*
+ * Colours shared by the planner, the website, the popup and the panel on myUNT. The accent is an
+ * indigo, so that nothing here looks like a university product. shared/colors.test.ts holds the pairs
+ * used for text to WCAG AA contrast.
+ */
+:root,
+:host {
+  --brand: #3d4db7;
+  /* Pressed and hovered buttons that are filled with the accent. */
+  --brand-dark: #2c3893;
+  /* Chosen and hovered items, whose text keeps the accent. */
+  --brand-tint: #eef1fe;
+  --brand-line: #b0bce5;
+  --text: #23262e;
+  --muted: #62656e;
+  --line: #dfe1e6;
+  /* The page behind white panels. */
+  --soft: #f6f7f9;
+  --hover: #f1f3f8;
+  /* Text field and select borders, at least 3:1 against white and the page background. */
+  --field: #878a96;
+}

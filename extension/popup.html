@@ -3,11 +3,12 @@
   <head>
     <meta charset="utf-8" />
     <title>UNT Registration Plus</title>
+    <link rel="stylesheet" href="colors.css" />
     <style>
       body {
         width: 315px;
         margin: 0;
-        color: #1c3029;
+        color: var(--text);
         font:
           14px/1.5 system-ui,
           sans-serif;
@@ -28,7 +29,7 @@
       }
       a,
       button {
-        color: #096247;
+        color: var(--brand);
         font:
           600 13px system-ui,
           sans-serif;
@@ -40,7 +41,7 @@
         padding: 7px 0;
       }
       .primary {
-        background: #096247;
+        background: var(--brand);
         color: white;
         border-radius: 7px;
         padding: 10px;
@@ -50,7 +51,7 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        border-bottom: 1px solid #e1e9e5;
+        border-bottom: 1px solid var(--line);
       }
       a,
       small {
@@ -59,7 +60,7 @@
       }
       small,
       p {
-        color: #52645e;
+        color: var(--muted);
       }
       p {
         margin: 6px 0;

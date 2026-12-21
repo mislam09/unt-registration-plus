@@ -13,6 +13,7 @@ await mkdir(out, { recursive: true })
 await cp('extension/icons', out + '/icons', { recursive: true })
 await cp('dist/web', out, { recursive: true })
 await cp('extension/popup.html', out + '/popup.html')
+await cp('shared/colors.css', out + '/colors.css')
 await writeFile(out + '/manifest.json', JSON.stringify(manifest, null, 2))
 await build({
   entryPoints: ['extension/src/background.ts', 'extension/src/content.tsx', 'extension/src/popup.tsx'],
@@ -22,6 +23,8 @@ await build({
   format: 'iife',
   target: 'chrome120',
   jsx: 'automatic',
+  // The panel on myUNT puts its stylesheet in a shadow root, so the bundle holds it as text.
+  loader: { '.css': 'text' },
   define: {
     __VERSION__: JSON.stringify(packageJson.version),
     'import.meta.env.VITE_API_BASE': JSON.stringify(url.href),
