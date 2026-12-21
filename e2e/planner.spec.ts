@@ -1217,6 +1217,58 @@ test('a room too long for its column ends in an ellipsis', async ({ page }) => {
     expect(await eventText(event)).toContainEqual({ text: hall.room, state: 'ellipsis' })
   }
 })
+test('sessions at one time in different halves show whole course codes in narrow lanes', async ({
+  page,
+}) => {
+  const room = { campus: 'Discovery Park', room: 'NTDP B185' }
+  const tuesday = (dates: Dates) => [
+    meeting(2, 600, 710, dates, room),
+    meeting(4, 600, 710, dates, room),
+  ]
+  await testCatalog(page, [
+    course('CSCE 1030', '081', tuesday(firstHalf)),
+    course('CSCE 2100', '082', tuesday(secondHalf)),
+    course('MATH 1710', '083', [meeting(1, 540, 590, firstHalf), meeting(3, 540, 590, firstHalf)]),
+    course('ENGL 1310', '084', [meeting(1, 540, 590, secondHalf), meeting(3, 540, 590, secondHalf)], {
+      component: 'Recitation',
+      status: 'Waitlist',
+    }),
+  ])
+  const long = page.getByRole('button', { name: /^CSCE (1030|2100) · Lecture/ })
+  for (const [width, height] of [
+    [1440, 900],
+    [1024, 768],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height })
+    if (width < 680) {
+      await page.reload()
+      await page.getByRole('button', { name: 'Week', exact: true }).click()
+    }
+    await expect(long).toHaveCount(4)
+    for (const event of await page.locator('button.event').all()) {
+      const label = width + ' · ' + (await event.getAttribute('title'))
+      const shown = await eventText(event)
+      expect(
+        shown.filter((t) => t.state === 'cut'),
+        label,
+      ).toEqual([])
+      const code = (await event.getAttribute('title'))!.slice(0, 9)
+      expect(shown.find((t) => t.text === code)?.state, label).toBe('whole')
+      await expect(event).toHaveAccessibleName((await event.getAttribute('title'))!)
+    }
+    // Long sessions show which half of the term they meet in.
+    for (const event of await long.all()) {
+      const dates = (await event.getAttribute('title'))!.match(/(Jan 11|Mar 8) – (Mar 5|May 7)/)![0]
+      const shown = await eventText(event)
+      expect(
+        shown.filter((t) => t.state === 'whole').map((t) => t.text.replace(/\s/g, ' ')),
+        width + ' · ' + dates,
+      ).toContain(dates)
+    }
+  }
+  await audit(page)
+})
 test('comparisons, registration lists and exports carry part-of-term dates', async ({ page }) => {
   await partialTerm(page)
   const dialog = page.getByRole('dialog')

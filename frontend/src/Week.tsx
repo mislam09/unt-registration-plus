@@ -120,6 +120,9 @@ function Event({
   // From 45 minutes the time has a line, as a single line below 70 and free to wrap once
   // every other line fits.
   const layout = length < 70 ? ' single' : length >= 125 + extra ? ' wraps' : ''
+  // Meetings in different parts of the term can share a time in side-by-side lanes. There a time
+  // may wrap only after its dash and a date never between its month and day.
+  const lane = e.columns > 1
   const abbreviation = ['Lecture', 'Section'].includes(s.component)
     ? ''
     : s.component === 'Recitation'
@@ -147,7 +150,7 @@ function Event({
     <button className={'event c' + color} style={style} title={detail} onClick={() => open(course)}>
       <span className={'event-box ' + s.status.toLowerCase()}>
         <strong>
-          {course.code}
+          <span>{course.code}</span>
           {abbreviation && <small> {abbreviation}</small>}
         </strong>
         {hidden(' · ' + s.component + ' ' + s.number + ' · ' + day)}
@@ -156,13 +159,13 @@ function Event({
           'event-when' + layout,
           <>
             {/* Wrapped times break after the dash, never inside "10:40 AM". */}
-            <span>{layout === ' wraps' ? range(e).replaceAll(' ', '\u00a0') : range(e)}</span>
+            <span>{layout === ' wraps' || lane ? range(e).replaceAll(' ', '\u00a0') : range(e)}</span>
             {when && (
               <>
                 {hidden(' · ')}
                 <span className="event-dates">
                   <CalendarRange />
-                  <span>{when}</span>
+                  <span>{lane ? when.replace(/ (?=\d)/g, '\u00a0') : when}</span>
                 </span>
               </>
             )}
@@ -177,7 +180,7 @@ function Event({
               <span>{place}</span>
             </>,
           )}
-        {part(length >= 100 + extra, '', instructorNames(s))}
+        {part(length >= 100 + extra, 'event-people', instructorNames(s))}
         {flagged && (
           <>
             {hidden(' · ')}
@@ -201,19 +204,23 @@ export function Week({
   open: (c: Course) => void
 }) {
   const { start, end, columns } = layout(items, blocked)
+  // A day with side-by-side lanes stays wide enough for each lane to show a course code whole.
+  const widths = columns.map(({ events }) => Math.max(113, ...events.map((e) => e.columns * 62)))
   const hours = Array.from({ length: (end - start) / 60 }, (_, i) => start + i * 60)
   const untimed = items.filter((c) => !c.section.meetings.length)
   const percent = (minutes: number) => (100 * minutes) / (end - start) + '%'
   return (
     <>
       <div className="calendar-scroll" tabIndex={0} role="region" aria-label="Weekly schedule">
-        <div className="week" style={{ minWidth: columns.length * 113 + 70 }}>
+        <div className="week" style={{ minWidth: widths.reduce((a, b) => a + b, 70) }}>
           <div className="week-head">
             <span>
               <Clock3 aria-label="Central Time" />
             </span>
-            {columns.map((c) => (
-              <span key={c.label}>{c.label}</span>
+            {columns.map((c, i) => (
+              <span key={c.label} style={{ minWidth: widths[i] }}>
+                {c.label}
+              </span>
             ))}
           </div>
           <div className="week-body" style={{ minHeight: hours.length * 50 }}>
@@ -224,8 +231,8 @@ export function Week({
                 </span>
               ))}
             </div>
-            {columns.map(({ label, events }) => (
-              <div key={label} className="day">
+            {columns.map(({ label, events }, i) => (
+              <div key={label} className="day" style={{ minWidth: widths[i] }}>
                 {hours.map((h) => (
                   <div
                     className="grid-hour"
