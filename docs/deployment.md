@@ -289,7 +289,13 @@ not empty, `deploy.sh` prints a warning that names it to standard error.
 3. Copy `infrastructure/aws/.env.example` to `infrastructure/aws/.env`, set the hostname and
    RDS endpoint, and run `chmod 600 infrastructure/aws/.env` (in the archive layout,
    `chmod 600 .env`). `deploy.sh` refuses a settings file that its group or other users can
-   access. Leave the passwords blank to read them from the parameters named there.
+   access. Leave the passwords blank to read them from the parameters named there. `.env` is
+   the source of truth for the settings it names. Docker Compose prefers variables exported
+   in the shell to the file, so `deploy.sh` stops when the environment gives one of those
+   settings, or `PLANNER_DOMAIN`, `HTTPS_PORT`, `PGSSLMODE` or `DB_CA_FILE`, another value,
+   such as a `DB_PORT` exported from the repository root's `.env` for local development. Only
+   the passwords, the image names and `COMPOSE_PROFILES`, which `deploy.sh` resolves itself,
+   are exempt.
 
 4. Create the least-privilege roles once, as the RDS master user, with `psql` 15 or later
    (Ubuntu 24.04 installs 16). `planner_owner` owns the schema and is used only by the

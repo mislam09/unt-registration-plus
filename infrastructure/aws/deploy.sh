@@ -11,7 +11,8 @@
 # one-shot migration as the schema owner (unless the image predates it), start the app with
 # only the read-only role's credentials, and wait for HTTPS health. compose refuses the
 # commands that creates_migrate matches while the planner image predates the migrate command.
-# PLANNER_ENV_FILE selects another settings file.
+# PLANNER_ENV_FILE selects another settings file. Every mode stops if the environment sets one
+# of the file's settings to another value.
 set -eu
 cd "$(dirname "$0")"
 env_file=${PLANNER_ENV_FILE:-.env}
@@ -29,6 +30,22 @@ case $(ls -ld "$env_file") in
 -???------*) ;;
 *) fail "$env_file must not be accessible to group or others; run chmod 600 $env_file" ;;
 esac
+# The settings file is the only source of the settings it names, and of those that the steps
+# below read and Compose fills in with the same defaults. Compose prefers exported variables
+# to the file, while those steps read only the file, so an exported value that differs would
+# run containers that neither the file nor the steps describe. The passwords, images and
+# profiles are exempt: this script resolves them itself and, as Compose does, lets the
+# environment take precedence.
+keys=$(sed -n 's/^[[:space:]]*\(export[[:space:]]\{1,\}\)\{0,1\}\([A-Za-z_][A-Za-z0-9_]*\)=.*/\2/p' "$env_file")
+for name in $keys PLANNER_DOMAIN HTTPS_PORT PGSSLMODE DB_CA_FILE; do
+  case $name in
+  MIGRATION_DB_PASSWORD | APP_DB_PASSWORD | INGEST_DB_PASSWORD | PLANNER_IMAGE | INGEST_IMAGE | COMPOSE_PROFILES)
+    continue ;;
+  esac
+  eval "exported=\${$name-}"
+  [ -z "$exported" ] || [ "$exported" = "$(setting "$name")" ] ||
+    fail "the environment sets $name, but $env_file gives it another value or none; Compose would use the environment's, so unset $name or change $env_file"
+done
 docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is required"
 # Docker 27 enables ip6tables and allocates IPv6 subnets for the Compose network by default.
 engine=$(docker version --format '{{.Server.Version}}' 2>/dev/null) || fail "cannot reach the Docker daemon"
