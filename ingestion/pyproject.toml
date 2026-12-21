@@ -5,6 +5,7 @@
 name = "planner-etl"
 version = "0.1.0"
 requires-python = ">=3.13"
+license = "MIT"
 dependencies = [
     "annotated-types==0.8.0",
     "et_xmlfile==2.0.0",

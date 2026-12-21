@@ -11,6 +11,12 @@
   <groupId>dev.untplanner</groupId>
   <artifactId>planner</artifactId>
   <version>0.1.0</version>
+  <licenses>
+    <license>
+      <name>MIT</name>
+      <url>https://opensource.org/license/mit</url>
+    </license>
+  </licenses>
   <properties>
     <java.version>21</java.version>
   </properties>

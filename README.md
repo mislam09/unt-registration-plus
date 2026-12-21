@@ -500,7 +500,6 @@ Intended work that is not done yet.
 
 - **Continuous integration.** None is set up. The checks under [Verified](#verified) run
   only on a developer's machine.
-- **License.** No license has been chosen, so the repository includes none.
 - **Public release review.** The repository stays private until its code, data sources and
   documentation have been reviewed for release.
 - **Idle-machine solver timings.** The solver comparison and scaling tables are to be
@@ -515,3 +514,10 @@ Intended work that is not done yet.
   [extension guide](docs/extension.md) and [deployment](docs/deployment.md).
 - [Dependency maintenance](docs/maintenance.md): pinned versions, advisory checks and updates.
 - [Benchmarks](benchmarks/README.md): reproducible measurements.
+
+## License
+
+The project's original code is available under the [MIT License](LICENSE). Its dependencies
+and any material it incorporates from others keep their own terms. The
+[third-party notices](frontend/public/THIRD-PARTY-NOTICES.txt) cover the libraries and the
+font bundled into the planner and the extension.
