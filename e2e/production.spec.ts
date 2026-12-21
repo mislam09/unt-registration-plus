@@ -191,6 +191,11 @@ test.describe('public website', () => {
       expect(response.headers()['content-type']).toMatch(/^text\/html\b/)
       expect(response.headers()['cache-control']).toMatch(/\bno-cache\b/)
       await guarded(response)
+      // Search engines may list the page. Either a header or a tag could forbid it.
+      const tags = page.locator('meta[name="robots" i], meta[name="googlebot" i]')
+      const rules = await tags.evaluateAll((all) => all.map((tag) => tag.getAttribute('content')))
+      for (const rule of [response.headers()['x-robots-tag'] ?? '', ...rules])
+        expect(rule).not.toMatch(/\b(noindex|none)\b/i)
       await expect(page).toHaveTitle(/UNT Registration Plus/)
       await expect(page.locator('h1')).toBeVisible()
       for (const words of text) await expect(page.locator('body')).toContainText(words)
