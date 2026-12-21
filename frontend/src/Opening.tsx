@@ -97,12 +97,12 @@ export function NoticeGate({ children }: { children: ReactNode }) {
       <a href={pages.privacy} target="_blank" rel="noreferrer">
         Privacy policy <ArrowUpRight />
       </a>
-      {error && (
-        <p role="alert" className="warning">
-          {error}
-        </p>
-      )}
-      <div className="opening-actions">
+      <div className="opening-actions answer">
+        {error && (
+          <p role="alert" className="warning">
+            {error}
+          </p>
+        )}
         <button
           className="primary"
           onClick={() =>
@@ -111,7 +111,7 @@ export function NoticeGate({ children }: { children: ReactNode }) {
         >
           {notice.agree}
         </button>
-        <button className="secondary" onClick={() => setDeclined(true)}>
+        <button className="text" onClick={() => setDeclined(true)}>
           {notice.decline}
         </button>
       </div>
