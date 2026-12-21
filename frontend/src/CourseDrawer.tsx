@@ -10,11 +10,11 @@ import {
   coverageNote,
   listedCodes,
   newestFirst,
+  periodLabel,
   sameSeries,
-  sourceLink,
-  underFive,
 } from '../../shared/grades'
-import { instructorLabel, labelsFor, listed, periodLabel } from './grades'
+import { gradeCredit, pages } from '../../shared/site'
+import { instructorLabel, labelsFor, listed, semesterRange } from './grades'
 import { Failure, Modal, useResource } from './ui'
 import { times, instructorNames, knownMode, locations, seatSummary } from './Week'
 
@@ -45,13 +45,51 @@ function Bar({
   )
 }
 
+/**
+ * How many of the course's sections the chart is of, and why others are left out. Without a chart
+ * the reasons show at once.
+ */
+function SectionCount({
+  note: { graded, left, text, items, ungraded },
+  charted,
+}: {
+  note: NonNullable<ReturnType<typeof coverageNote>>
+  charted: boolean
+}) {
+  const included = graded - left
+  const from = `Grades from ${included} ${included === 1 ? 'section' : 'sections'} of this course`
+  if (charted && !left) return <p className="coverage">{from}</p>
+  const reasons = (
+    <>
+      {text && <p>{text}</p>}
+      {items.length > 0 && (
+        <ul>
+          {items.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      )}
+      {ungraded && <p>{ungraded}</p>}
+    </>
+  )
+  if (!charted) return <div className="coverage">{reasons}</div>
+  return (
+    <details className="coverage">
+      <summary>
+        {from} · {left} left out
+      </summary>
+      {reasons}
+    </details>
+  )
+}
+
 type Slot = Pick<History, 'period' | 'source' | 'url' | 'convention'>
 const ALL = 'all'
 
 /**
- * Grade outcomes by semester, or all semesters of one source, and recorded instructor, with the
- * sections the import left out. `focus` opens the records of one name, which grade files may
- * spell differently, and takes keyboard focus to say what is shown.
+ * Grade outcomes by semester, or all semesters of one source, and recorded instructor. `focus`
+ * opens the records of one name, which grade files may spell differently, and takes keyboard focus
+ * to say what is shown.
  */
 function Distribution({
   records,
@@ -80,21 +118,21 @@ function Distribution({
   const following = focus.includes(name)
   const where = focus.map(
     (label) =>
-      '“' + label + '” for ' + listed(periods.filter((p) => recorded(label, p)).map(periodLabel)),
+      '“' + label + '” in ' + listed(periods.filter((p) => recorded(label, p)).map(periodLabel)),
   )
   const note = useRef<HTMLParagraphElement>(null)
   useEffect(() => note.current?.focus(), [])
-  const shown = (r: Slot) => all || r.period === period
-  const sources = slots.filter(shown).filter((r, i, a) => a.findIndex((s) => sameSeries(s, r)) === i)
-  const cohort = records.filter((r) => shown(r) && sameSeries(r, series))
+  const shown = slots.filter((r) => all || r.period === period)
+  const sources = shown.filter((r, i) => shown.findIndex((s) => sameSeries(s, r)) === i)
+  const semesters = (source: Slot) =>
+    semesterRange(shown.filter((r) => sameSeries(r, source)).map((r) => r.period))
+  // Releases cover different years, so their semesters tell them apart unless two share them.
+  const sourceLabel = (source: Slot) =>
+    sources.filter((s) => semesters(s) === semesters(source)).length > 1
+      ? [semesters(source), source.source, source.convention].join(' · ')
+      : semesters(source)
+  const cohort = records.filter((r) => (all || r.period === period) && sameSeries(r, series))
   const labels = [...new Set(cohort.map((r) => r.instructor))]
-  const inSeries = periods.filter((p) => slots.some((r) => r.period === p && sameSeries(r, series)))
-  const [newest, oldest] = [inSeries[0], inSeries.at(-1)!]
-  const range = all && newest !== oldest
-  const span = range
-    ? periodLabel(oldest) + ' to ' + periodLabel(newest)
-    : periodLabel(all ? newest : period)
-  const link = sourceLink(series.url)
   const rows = cohort.filter((r) => !name || r.instructor === name)
   const totals = new Map<string, number>()
   for (const row of rows)
@@ -106,26 +144,18 @@ function Distribution({
   // Codes outside UNT's grading list share one bar, and the note below it names each.
   const others = codes.filter((g) => !listedCodes.has(g)).sort()
   const otherCodes = useId()
-  // Coverage counts the course's sections, whichever instructor is chosen.
-  const covered = coverage.filter((c) => shown(c) && sameSeries(c, series))
-  const left = coverageNote(covered)
-  const unrecorded = (all ? inSeries : [period]).filter(
-    (p) => cohort.some((r) => r.period === p) && !covered.some((c) => c.period === p),
-  )
-  const coverageTitle = useId()
+  // Coverage counts the sections of a whole course, so it does not describe one instructor's grades.
+  // Semesters imported before coverage was recorded have none, so a count would leave them out.
+  const covered = coverage.filter((c) => (all || c.period === period) && sameSeries(c, series))
+  const counted = !name && cohort.every((r) => covered.some((c) => c.period === r.period))
+  const sections = counted && coverageNote(covered)
   return (
     <section className="history">
       {following && (
-        <p className="name-note" role="note" tabIndex={-1} ref={note}>
-          Grades are recorded under {where.join(' and under ')}. The counts below cover the chosen
-          {all ? ' semesters' : ' semester'}. The match is by name only, so these records may belong to a
-          different person.
+        <p className="note" role="note" tabIndex={-1} ref={note}>
+          Grades recorded under the name {where.join(' and ')}.
         </p>
       )}
-      <p className="muted">
-        Historical outcomes for {span}
-        {range ? ' combined' : ''}. Current sections and instructors may differ.
-      </p>
       <div className="form-grid">
         <label className="span">
           Semester
@@ -156,7 +186,7 @@ function Distribution({
         </label>
         {sources.length > 1 && (
           <label className="span">
-            Grade source
+            Years
             <select
               value={sources.findIndex((r) => sameSeries(r, series))}
               onChange={(e) => {
@@ -166,16 +196,16 @@ function Distribution({
             >
               {sources.map((r, i) => (
                 <option key={i} value={i}>
-                  {r.source} · {r.convention}
+                  {sourceLabel(r)}
                 </option>
               ))}
             </select>
           </label>
         )}
         <label className="span">
-          Historical instructor
+          Instructor
           <select value={name} onChange={(e) => setName(e.target.value)}>
-            <option value="">All listed instructors</option>
+            <option value="">All instructors</option>
             {labels.map((label) => (
               <option key={label} value={label}>
                 {instructorLabel(label)}
@@ -186,7 +216,9 @@ function Distribution({
       </div>
       {sample ? (
         <>
-          <h3>{sample.toLocaleString()} recorded outcomes</h3>
+          <h3>
+            {sample.toLocaleString()} students · {semesterRange(rows.map((r) => r.period))}
+          </h3>
           <div className="bars" aria-label="Distribution of recorded grades">
             {grades.map((g) => (
               <Bar key={g} label={g} count={totals.get(g) || 0} sample={sample} />
@@ -208,61 +240,46 @@ function Distribution({
           )}
         </>
       ) : (
-        <h3>No recorded outcomes shown</h3>
+        <h3>No grades shown for {semesters(series)}</h3>
       )}
-      {(left || unrecorded.length > 0) && (
-        <section className="coverage" aria-labelledby={coverageTitle}>
-          <h4 id={coverageTitle}>
-            Course sections {range ? 'from' : 'in'} {span}
-          </h4>
-          {left?.text && <p>{left.text}</p>}
-          {left && left.items.length > 0 && (
-            <ul>
-              {left.items.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-          )}
-          {left?.ungraded && <p>{left.ungraded}</p>}
-          {unrecorded.length > 0 && (
-            <p>
-              No count of left-out sections was recorded for {listed(unrecorded.map(periodLabel))}
-              {left && `, so the counts above do not cover ${unrecorded.length === 1 ? 'it' : 'them'}`}.
-            </p>
-          )}
-          <p>{underFive}</p>
-        </section>
-      )}
-      <p className="muted">
-        Includes withdrawals, incomplete grades and other codes as released. Names are shown as recorded
-        and may be shared by different instructors.
-      </p>
-      {link ? (
-        <a href={link} target="_blank" rel="noreferrer">
-          {series.source}
-          <ExternalLink />
-        </a>
-      ) : (
-        series.source
-      )}
+      {sections && <SectionCount note={sections} charted={sample > 0} />}
+      <a href={pages.gradeData} target="_blank" rel="noreferrer">
+        {gradeCredit}
+        <ExternalLink />
+      </a>
     </section>
   )
 }
 
 type Records = { data?: GradeHistory; error?: string; retry: () => void }
 
-function Grades({ code, history, focus }: { code: string; history: Records; focus?: string[] }) {
+function Grades({
+  code,
+  history,
+  focus,
+  fictional,
+}: {
+  code: string
+  history: Records
+  focus?: string[]
+  /** The term is a sample whose courses borrow the codes of real ones, which the records are of. */
+  fictional: boolean
+}) {
   if (history.error) return <Failure message={history.error} retry={history.retry} />
   if (!history.data) return <p role="status">Loading grade history…</p>
   const { records, coverage } = history.data
-  if (!records.length && !coverage.length)
-    return (
-      <>
-        <p>No verified historical grades are available for {code}.</p>
-        <p>{underFive}</p>
-      </>
-    )
-  return <Distribution key={focus?.join('\n')} records={records} coverage={coverage} focus={focus} />
+  if (!records.length && !coverage.length) return <p>No grade history for {code}.</p>
+  return (
+    <>
+      {fictional && (
+        <p className="note">
+          Past grades of the real {code} at UNT. The sections and instructors in this sample term are
+          fictional.
+        </p>
+      )}
+      <Distribution key={focus?.join('\n')} records={records} coverage={coverage} focus={focus} />
+    </>
+  )
 }
 
 export function CourseDrawer({
@@ -303,7 +320,7 @@ export function CourseDrawer({
         <h3>{c.title}</h3>
         <p>
           {creditText(c)} · {c.options.length} {c.options.length === 1 ? 'option' : 'options'}
-          {synthetic ? ' · Synthetic catalog' : ''}
+          {synthetic ? ' · Fictional course' : ''}
         </p>
         <button className={saved ? 'secondary' : 'primary'} disabled={full} onClick={() => toggle(c)}>
           {saved ? (
@@ -340,7 +357,7 @@ export function CourseDrawer({
       </nav>
       <div className="dialog-body">
         {grades ? (
-          <Grades code={c.code} history={history} focus={focus} />
+          <Grades code={c.code} history={history} focus={focus} fictional={synthetic} />
         ) : (
           <>
             {(c.description || c.prerequisites || c.corequisites) && (

@@ -1222,9 +1222,8 @@ dialog.drawer {
   font-size: 12px;
   padding: 2px 6px;
 }
-.name-note {
-  background: #e8f3ff;
-  color: #1d4778;
+.note {
+  background: var(--brand-tint);
   border-radius: 6px;
   padding: 10px 14px;
 }
@@ -1270,17 +1269,12 @@ dialog.drawer {
   text-align: right;
 }
 .coverage {
-  background: #f5f6f9;
+  background: var(--soft);
   border-radius: 6px;
   padding: 10px 14px;
   margin: 0 0 14px;
 }
-.coverage h4 {
-  margin: 0 0 4px;
-  font-size: 13px;
-}
-.coverage p,
-.coverage ul {
+.coverage :is(p, ul) {
   margin: 4px 0 0;
 }
 .coverage ul {
