@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -411,6 +412,25 @@ class RequestBodyErrorsTest {
         assertThat(result.statusCode()).isEqualTo(400);
         assertThat(result.body()).isEqualTo("{\"title\":\"Bad Request\",\"status\":400,\"detail\":\"" + NOT_JSON + "\"}");
         assertProblemHeaders(result);
+    }
+
+    /**
+     * The field name limit counts bytes in UTF-8 and UTF-16 code units in other charsets, so a
+     * character outside the Basic Multilingual Plane counts twice, as the API reference states.
+     */
+    @ParameterizedTest
+    @CsvSource({"UTF-8, \u00e9, 25000", "UTF-16, \u00e9, 50000", "UTF-32, \u00e9, 50000",
+            "UTF-32, \uD83D\uDE00, 25000", "ISO-8859-1, \u00e9, 50000"})
+    void limitsFieldNamesPerCharset(String charset, String character, int most) throws Exception {
+        String unknown = "The request body has an unknown field. Known fields: groups, preferences, limit.";
+        for (int count : new int[]{most, most + 1}) {
+            byte[] bytes = first(PREVIEW, "\"" + character.repeat(count) + "\":1").getBytes(Charset.forName(charset));
+            var result = post("preview", HttpRequest.BodyPublishers.ofByteArray(bytes),
+                    "application/json;charset=" + charset);
+            assertThat(result.statusCode()).isEqualTo(400);
+            assertThat(result.body()).isEqualTo("{\"title\":\"Bad Request\",\"status\":400,\"detail\":\""
+                    + (count == most ? unknown : PARSER_LIMIT) + "\"}");
+        }
     }
 
     /**
