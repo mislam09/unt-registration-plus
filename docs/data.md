@@ -2,11 +2,11 @@
 
 After the API has applied migrations, choose a release in the activated ingestion environment.
 
-| Command | Coverage | Files |
-| --- | --- | --- |
-| `python -m planner_etl grades` | Fall 2017, Spring and Fall 2018 | Two archive CSVs |
-| `python -m planner_etl grades --release recent` | Spring, Summer and Fall 2023–25 | One workbook |
-| `python -m planner_etl grades --release all` | Both releases | All three files |
+| Command                                         | Coverage                        | Files            |
+| ----------------------------------------------- | ------------------------------- | ---------------- |
+| `python -m planner_etl grades`                  | Fall 2017, Spring and Fall 2018 | Two archive CSVs |
+| `python -m planner_etl grades --release recent` | Spring, Summer and Fall 2023–25 | One workbook     |
+| `python -m planner_etl grades --release all`    | Both releases                   | All three files  |
 
 The same options work with `docker compose run --rm ingest grades`. To reuse local
 downloads, put the selected files in `raw/` and add `--directory PATH`. For example
@@ -67,8 +67,7 @@ rows. The importer uses the latter. The Fall 2018 file uses Count. Both are deco
 ## Grade codes
 
 Codes are stored as released. [UNT's grading system](https://registrar.unt.edu/grades/understand-your-grade-report.html)
-lists A, B, C, D, F, P, NP, I, PR, NPR, W and Z and notes that WF was discontinued in Fall
-2018. The planner shows each of these codes with its own bar and groups every other code
+lists A, B, C, D, F, P, NP, I, PR, NPR, W and Z and notes that WF was discontinued in Fall 2018. The planner shows each of these codes with its own bar and groups every other code
 under Other, listing each with its count. In accepted sections, the 2023–25 workbook
 records 228 WA, 108 WB and 8 AU outcomes, and the 2017–18 CSV records one outcome as
 `***`. The Registration and Schedule Adjustment page of UNT's
@@ -91,16 +90,16 @@ WA, and one instructor's only section is among them.
 Course, semester, session and section define a cohort within a source. A section is left
 out for the first of these reasons that applies.
 
-| Reason | The section |
-| --- | --- |
-| `small_group` | enrolls fewer than five students |
-| `no_grades` | lists no grade: every grade cell is blank |
-| `missing_instructor` | has a copy with a blank or placeholder instructor, such as Staff or TBA, even if another copy names one |
-| `ambiguous_instructor` | repeats a different grade listing under each instructor |
-| `blank_grade` | lists some grades and leaves other grade cells blank |
-| `zero_count` | gives a grade a count below one |
-| `duplicate_grade` | lists one grade twice |
-| `enrollment_mismatch` | has counts that do not sum to its total enrollment |
+| Reason                 | The section                                                                                             |
+| ---------------------- | ------------------------------------------------------------------------------------------------------- |
+| `small_group`          | enrolls fewer than five students                                                                        |
+| `no_grades`            | lists no grade: every grade cell is blank                                                               |
+| `missing_instructor`   | has a copy with a blank or placeholder instructor, such as Staff or TBA, even if another copy names one |
+| `ambiguous_instructor` | repeats a different grade listing under each instructor                                                 |
+| `blank_grade`          | lists some grades and leaves other grade cells blank                                                    |
+| `zero_count`           | gives a grade a count below one                                                                         |
+| `duplicate_grade`      | lists one grade twice                                                                                   |
+| `enrollment_mismatch`  | has counts that do not sum to its total enrollment                                                      |
 
 Sections under five are checked first, so no other reason counts them. Left-out sections
 are missing from course totals. Withdrawals, incomplete grades and codes outside the grading

@@ -12,14 +12,14 @@ more than 1,000 parameters or with percent-encoding that is malformed or not UTF
 database is unreachable or a query times out, requests that read the catalog return 503
 with `application/problem+json`. Problem responses carry `title`, `status` and `detail`.
 
-| Method and path | Parameters and response |
-| --- | --- |
-| GET /health | Database readiness: `{"status":"up"}`, or 503 with `{"status":"unavailable"}`. The database is asked at most once a second, and checks in between repeat its last answer. |
-| GET /terms | Term dates, source, data kind and collection date. |
-| GET /courses | Required `term`. Returns `items` and `hasMore`. |
-| GET /courses/{code} | Full offering for `term`, or 404. |
-| GET /courses/batch | Required `term` and up to 16 comma-separated `codes`. Missing courses are omitted. |
-| GET /grades | Required `code`. Returns `records`, counts grouped by period, source, grading convention and historical instructor label, and `coverage`, the sections shown and left out per period, source and convention. Periods run newest first, with Fall before Summer and Spring. Both are empty arrays if unavailable. |
+| Method and path     | Parameters and response                                                                                                                                                                                                                                                                                          |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET /health         | Database readiness: `{"status":"up"}`, or 503 with `{"status":"unavailable"}`. The database is asked at most once a second, and checks in between repeat its last answer.                                                                                                                                        |
+| GET /terms          | Term dates, source, data kind and collection date.                                                                                                                                                                                                                                                               |
+| GET /courses        | Required `term`. Returns `items` and `hasMore`.                                                                                                                                                                                                                                                                  |
+| GET /courses/{code} | Full offering for `term`, or 404.                                                                                                                                                                                                                                                                                |
+| GET /courses/batch  | Required `term` and up to 16 comma-separated `codes`. Missing courses are omitted.                                                                                                                                                                                                                               |
+| GET /grades         | Required `code`. Returns `records`, counts grouped by period, source, grading convention and historical instructor label, and `coverage`, the sections shown and left out per period, source and convention. Periods run newest first, with Fall before Summer and Spring. Both are empty arrays if unavailable. |
 
 Search by code, title, class number or instructor using `q`. Optional filters include
 `subject`, `instructor`, `status` (Open, Closed, Waitlist, Unknown), `campus`, `mode`,
@@ -110,13 +110,13 @@ Content-Type that cannot be parsed, such as one naming an unknown charset, retur
 detail `The Content-Type header could not be parsed. Send application/json, optionally with charset=UTF-8.`
 A body that breaks the rules below returns 400 as described under [request errors](#request-errors).
 
-| Field | Required | Value |
-| --- | --- | --- |
-| `term` | Yes | Term ID, a non-blank string of at most 64 characters |
-| `courses` | Yes | Array of 1–10 course codes, each a non-blank string of at most 32 characters, no two the same course |
-| `optional` | No | Array of at most 10 codes that are also in `courses`, each a non-blank string of at most 32 characters, no two the same course. Absent or `null` means that every course is required |
-| `preferences` | Yes | Object described under [preferences](#preferences) |
-| `limit` | Yes | Integer from 1 to 20, the most plans to return |
+| Field         | Required | Value                                                                                                                                                                                |
+| ------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `term`        | Yes      | Term ID, a non-blank string of at most 64 characters                                                                                                                                 |
+| `courses`     | Yes      | Array of 1–10 course codes, each a non-blank string of at most 32 characters, no two the same course                                                                                 |
+| `optional`    | No       | Array of at most 10 codes that are also in `courses`, each a non-blank string of at most 32 characters, no two the same course. Absent or `null` means that every course is required |
+| `preferences` | Yes      | Object described under [preferences](#preferences)                                                                                                                                   |
+| `limit`       | Yes      | Integer from 1 to 20, the most plans to return                                                                                                                                       |
 
 ```json
 {
@@ -139,16 +139,16 @@ A body that breaks the rules below returns 400 as described under [request error
 Both scheduling endpoints take the same `preferences` object. Every field is required and
 none has a default. Times are integer minutes after midnight.
 
-| Field | Value |
-| --- | --- |
-| `travelMinutes` | Integer from 0 to 180, the buffer needed between meetings at different known campuses |
-| `earliest`, `latest` | Integers from 0 to 1439 and from 1 to 1440, with `earliest` before `latest`, bounding the preferred window |
-| `openOnly` | `true` or `false`. When `true`, an option is eligible only if all its sections are open |
-| `minimizeGaps`, `fewerDays`, `fewerTransfers`, `shorterDays` | `true` or `false` each, enabling the penalty for gap minutes, occupied days, campus changes or daily span beyond eight hours |
-| `preferredInstructors` | Array of at most 40 instructor `id` values from course sections, each a non-blank string of at most 129 characters |
-| `pinned` | Array of at most 48 class numbers, each a string of 1 to 8 digits |
-| `excluded` | Array of at most 200 class numbers, each a string of 1 to 8 digits |
-| `blocked` | Array of at most 30 times to keep free, each an object with required integers `day` from 1 to 7, `start` from 0 to 1439 and `end` from 1 to 1440, with `start` before `end`. An option with a meeting that overlaps a blocked time on its day is ineligible |
+| Field                                                        | Value                                                                                                                                                                                                                                                       |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `travelMinutes`                                              | Integer from 0 to 180, the buffer needed between meetings at different known campuses                                                                                                                                                                       |
+| `earliest`, `latest`                                         | Integers from 0 to 1439 and from 1 to 1440, with `earliest` before `latest`, bounding the preferred window                                                                                                                                                  |
+| `openOnly`                                                   | `true` or `false`. When `true`, an option is eligible only if all its sections are open                                                                                                                                                                     |
+| `minimizeGaps`, `fewerDays`, `fewerTransfers`, `shorterDays` | `true` or `false` each, enabling the penalty for gap minutes, occupied days, campus changes or daily span beyond eight hours                                                                                                                                |
+| `preferredInstructors`                                       | Array of at most 40 instructor `id` values from course sections, each a non-blank string of at most 129 characters                                                                                                                                          |
+| `pinned`                                                     | Array of at most 48 class numbers, each a string of 1 to 8 digits                                                                                                                                                                                           |
+| `excluded`                                                   | Array of at most 200 class numbers, each a string of 1 to 8 digits                                                                                                                                                                                          |
+| `blocked`                                                    | Array of at most 30 times to keep free, each an object with required integers `day` from 1 to 7, `start` from 0 to 1439 and `end` from 1 to 1440, with `start` before `end`. An option with a meeting that overlaps a blocked time on its day is ineligible |
 
 Repeated entries in `preferredInstructors`, `pinned` and `excluded` count once. These
 preferences rule out no option and add no penalty:
@@ -309,19 +309,19 @@ POST `/schedules/preview` with a JSON object of three required fields: `groups`,
 request. The groups hold slots, which stand for sections, and their times. Every field
 below is required unless the table says otherwise.
 
-| Object | Field | Value |
-| --- | --- | --- |
-| Group | `slots` | Array of 1–150 slots |
-| Group | `options` | Array of 1–120 allowed options, each an array of one to six distinct IDs of that group's slots |
-| Group | `optional` | Optional, `true` or `false`. Absent or `null` means `false` |
-| Slot | `id` | Integer from 1 to 1500, unique across groups |
-| Slot | `open`, `preferred` | `true` or `false` each |
-| Slot | `timing` | `scheduled`, `async` or `unknown` |
-| Slot | `times` | Array of at most 12 times, non-empty exactly when `timing` is `scheduled` |
-| Time | `day` | Integer from 1 (Monday) to 7 |
-| Time | `start`, `end` | Integers from 0 to 1439 and from 1 to 1440, with `start` before `end` |
-| Time | `zone` | Integer campus zone from 0 to 100, where 0 denotes an unknown location |
-| Time | `from`, `to` | Optional integer day offsets from 0 to 400, inclusive, given together with `from` no greater than `to`. Both absent or `null` for a time held throughout |
+| Object | Field               | Value                                                                                                                                                    |
+| ------ | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Group  | `slots`             | Array of 1–150 slots                                                                                                                                     |
+| Group  | `options`           | Array of 1–120 allowed options, each an array of one to six distinct IDs of that group's slots                                                           |
+| Group  | `optional`          | Optional, `true` or `false`. Absent or `null` means `false`                                                                                              |
+| Slot   | `id`                | Integer from 1 to 1500, unique across groups                                                                                                             |
+| Slot   | `open`, `preferred` | `true` or `false` each                                                                                                                                   |
+| Slot   | `timing`            | `scheduled`, `async` or `unknown`                                                                                                                        |
+| Slot   | `times`             | Array of at most 12 times, non-empty exactly when `timing` is `scheduled`                                                                                |
+| Time   | `day`               | Integer from 1 (Monday) to 7                                                                                                                             |
+| Time   | `start`, `end`      | Integers from 0 to 1439 and from 1 to 1440, with `start` before `end`                                                                                    |
+| Time   | `zone`              | Integer campus zone from 0 to 100, where 0 denotes an unknown location                                                                                   |
+| Time   | `from`, `to`        | Optional integer day offsets from 0 to 400, inclusive, given together with `from` no greater than `to`. Both absent or `null` for a time held throughout |
 
 Offsets count days from a Monday that the browser chooses, so offset 0
 and every multiple of seven fall on a Monday, and no calendar dates are sent. The offsets
@@ -348,22 +348,22 @@ by its path, with array positions counted from 0, and the rule it breaks, withou
 a submitted value or the name of an unknown field. When a body has several problems, the
 detail names one of them.
 
-| Problem | Detail |
-| --- | --- |
-| Not JSON, such as truncated input, characters after the object that are not a JSON value, or bytes that the request's charset cannot decode | `The request body is not valid JSON.` |
-| Empty, `null`, not an object, or followed by another JSON value | `The request body must be a single JSON object.` |
-| Beyond a limit of the JSON parser, such as a number of more than 1,000 digits, a field name longer than 50,000 bytes in UTF-8 or 50,000 UTF-16 code units in other charsets, or arrays and objects nested more than 500 deep | `The request body exceeds a JSON parser limit.` |
-| Required field missing or `null` | `preferences.openOnly is required` |
-| Array entry `null` | `preferences.blocked[0] must not be null` |
-| Value of another type, including a fractional number for an integer and an empty or blank string for an integer or boolean | `preferences.earliest must be an integer`, or `must be true or false`, `must be a string`, `must be an array` or `must be an object` |
-| Unknown field, also when it is repeated or its value repeats a field | `preferences.blocked[0] has an unknown field. Known fields: day, start, end.` |
-| Known field repeated in one object | `limit is repeated` |
-| Integer out of range | `limit must be between 1 and 20`, or `groups[0].options[0][0] is out of range` for a slot ID too large for an integer |
-| Text or array size | `term must be at most 64 characters`, `courses must have 1 to 10 entries` |
-| Blank text | `courses[0] must not be blank` |
-| Text pattern | `optional[0] must not contain control characters`, `groups[0].slots[0].timing must be scheduled, unknown or async` |
-| Entry of `preferredInstructors`, `pinned` or `excluded`, named without a position since repeated entries count once | `An entry in preferences.pinned must be a string`, `An entry in preferences.pinned must be a class number of 1 to 8 digits` |
-| Order of two fields | `preferences.earliest must be before latest`, `preferences.blocked[0].start must be before end` |
+| Problem                                                                                                                                                                                                                      | Detail                                                                                                                               |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Not JSON, such as truncated input, characters after the object that are not a JSON value, or bytes that the request's charset cannot decode                                                                                  | `The request body is not valid JSON.`                                                                                                |
+| Empty, `null`, not an object, or followed by another JSON value                                                                                                                                                              | `The request body must be a single JSON object.`                                                                                     |
+| Beyond a limit of the JSON parser, such as a number of more than 1,000 digits, a field name longer than 50,000 bytes in UTF-8 or 50,000 UTF-16 code units in other charsets, or arrays and objects nested more than 500 deep | `The request body exceeds a JSON parser limit.`                                                                                      |
+| Required field missing or `null`                                                                                                                                                                                             | `preferences.openOnly is required`                                                                                                   |
+| Array entry `null`                                                                                                                                                                                                           | `preferences.blocked[0] must not be null`                                                                                            |
+| Value of another type, including a fractional number for an integer and an empty or blank string for an integer or boolean                                                                                                   | `preferences.earliest must be an integer`, or `must be true or false`, `must be a string`, `must be an array` or `must be an object` |
+| Unknown field, also when it is repeated or its value repeats a field                                                                                                                                                         | `preferences.blocked[0] has an unknown field. Known fields: day, start, end.`                                                        |
+| Known field repeated in one object                                                                                                                                                                                           | `limit is repeated`                                                                                                                  |
+| Integer out of range                                                                                                                                                                                                         | `limit must be between 1 and 20`, or `groups[0].options[0][0] is out of range` for a slot ID too large for an integer                |
+| Text or array size                                                                                                                                                                                                           | `term must be at most 64 characters`, `courses must have 1 to 10 entries`                                                            |
+| Blank text                                                                                                                                                                                                                   | `courses[0] must not be blank`                                                                                                       |
+| Text pattern                                                                                                                                                                                                                 | `optional[0] must not contain control characters`, `groups[0].slots[0].timing must be scheduled, unknown or async`                   |
+| Entry of `preferredInstructors`, `pinned` or `excluded`, named without a position since repeated entries count once                                                                                                          | `An entry in preferences.pinned must be a string`, `An entry in preferences.pinned must be a class number of 1 to 8 digits`          |
+| Order of two fields                                                                                                                                                                                                          | `preferences.earliest must be before latest`, `preferences.blocked[0].start must be before end`                                      |
 
 ```sh
 curl -sS http://127.0.0.1:8080/api/v1/schedules/generate -H 'Content-Type: application/json' \

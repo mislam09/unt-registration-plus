@@ -7,11 +7,11 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-planner-local}
       POSTGRES_DB: planner
     ports:
-      - "127.0.0.1:${DB_PORT:-5437}:5432"
+      - '127.0.0.1:${DB_PORT:-5437}:5432'
     volumes:
       - planner-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U planner -d planner"]
+      test: ['CMD-SHELL', 'pg_isready -U planner -d planner']
       interval: 3s
       timeout: 3s
       retries: 20
@@ -22,7 +22,7 @@ services:
       db:
         condition: service_healthy
     ports:
-      - "127.0.0.1:${API_PORT:-8080}:8080"
+      - '127.0.0.1:${API_PORT:-8080}:8080'
     environment:
       JDBC_URL: jdbc:postgresql://db:5432/planner
       DB_USER: planner

@@ -74,17 +74,17 @@ inputs, three for the larger tiers, after two warmups, alternating which solver 
 Table node counts are totals and times are medians across inputs. Other work ran on the
 machine, with a load average between 2.2 and 2.6.
 
-| Tier | Inputs | No schedule | Enumeration nodes | Optimized nodes | Pruned | Enumeration µs | Optimized µs |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Seeded, 3 courses | 30 | 0 | 2,780 | 1,979 | 775 | 24.2 | 28.4 |
-| Seeded, 4 courses | 30 | 0 | 12,400 | 6,220 | 2,924 | 59.8 | 46.4 |
-| Seeded, 5 courses | 30 | 0 | 56,320 | 18,395 | 9,449 | 165.9 | 101.1 |
-| Seeded, 6 courses | 30 | 0 | 260,820 | 41,017 | 24,625 | 348.1 | 152.3 |
-| Varied | 120 | 34 | 13,853 | 1,740 | 694 | 27.6 | 28.7 |
-| Campuses | 200 | 2 | 215,279 | 17,462 | 13,446 | 29.2 | 17.9 |
-| 5 × 20 | 12 | 0 | 19,973,744 | 16,280 | 12,703 | 90,197.7 | 208.7 |
-| 6 × 15 | 12 | 2 | 55,428,340 | 16,987 | 12,417 | 192,635.5 | 246.5 |
-| All | 464 | 38 | 75,963,536 | 120,080 | 77,033 | 38.3 | 24.8 |
+| Tier              | Inputs | No schedule | Enumeration nodes | Optimized nodes | Pruned | Enumeration µs | Optimized µs |
+| ----------------- | -----: | ----------: | ----------------: | --------------: | -----: | -------------: | -----------: |
+| Seeded, 3 courses |     30 |           0 |             2,780 |           1,979 |    775 |           24.2 |         28.4 |
+| Seeded, 4 courses |     30 |           0 |            12,400 |           6,220 |  2,924 |           59.8 |         46.4 |
+| Seeded, 5 courses |     30 |           0 |            56,320 |          18,395 |  9,449 |          165.9 |        101.1 |
+| Seeded, 6 courses |     30 |           0 |           260,820 |          41,017 | 24,625 |          348.1 |        152.3 |
+| Varied            |    120 |          34 |            13,853 |           1,740 |    694 |           27.6 |         28.7 |
+| Campuses          |    200 |           2 |           215,279 |          17,462 | 13,446 |           29.2 |         17.9 |
+| 5 × 20            |     12 |           0 |        19,973,744 |          16,280 | 12,703 |       90,197.7 |        208.7 |
+| 6 × 15            |     12 |           2 |        55,428,340 |          16,987 | 12,417 |      192,635.5 |        246.5 |
+| All               |    464 |          38 |        75,963,536 |         120,080 | 77,033 |           38.3 |         24.8 |
 
 The seeded tier needs 67,611 optimized nodes, down from 88,546 in the CSV committed at
 `0d2b9cb`. Setup for merging and indexing makes three-course inputs slower than
@@ -98,27 +98,27 @@ without a budget to find the best penalty. Times are medians of five runs. With 
 per row, a median falls between two inputs and is their mean.
 
 | Courses × options | Inputs | No schedule | Median nodes | Max nodes | Truncated | Median ms | Max ms |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 3 × 5 | 20 | 12 | 0 | 51 | 0 | 0.00 | 0.03 |
-| 3 × 10 | 20 | 0 | 51.5 | 114 | 0 | 0.04 | 0.05 |
-| 3 × 20 | 20 | 0 | 210 | 852 | 0 | 0.05 | 0.10 |
-| 3 × 40 | 20 | 0 | 120 | 1,156 | 0 | 0.07 | 0.17 |
-| 4 × 5 | 20 | 0 | 86 | 190 | 0 | 0.03 | 0.05 |
-| 4 × 10 | 20 | 0 | 125 | 431 | 0 | 0.04 | 0.07 |
-| 4 × 20 | 20 | 0 | 261.5 | 1,466 | 0 | 0.06 | 0.25 |
-| 4 × 40 | 20 | 0 | 390 | 6,178 | 0 | 0.11 | 0.59 |
-| 6 × 5 | 20 | 14 | 20 | 266 | 0 | 0.02 | 0.06 |
-| 6 × 10 | 20 | 0 | 678 | 4,815 | 0 | 0.10 | 0.78 |
-| 6 × 20 | 20 | 0 | 2,606 | 16,344 | 0 | 0.26 | 0.87 |
-| 6 × 40 | 20 | 0 | 9,442.5 | 78,692 | 0 | 0.56 | 3.42 |
-| 8 × 5 | 20 | 17 | 27.5 | 248 | 0 | 0.05 | 0.14 |
-| 8 × 10 | 20 | 6 | 278.5 | 13,360 | 0 | 0.11 | 1.27 |
-| 8 × 20 | 20 | 0 | 3,471 | 126,038 | 0 | 0.37 | 4.17 |
-| 8 × 40 | 20 | 0 | 8,232 | 661,372 | 0 | 0.76 | 34.48 |
-| 10 × 5 | 20 | 19 | 0 | 157 | 0 | 0.01 | 0.08 |
-| 10 × 10 | 20 | 6 | 1,688 | 22,782 | 0 | 0.18 | 2.09 |
-| 10 × 20 | 20 | 0 | 48,862.5 | 660,190 | 0 | 1.97 | 30.71 |
-| 10 × 40 | 20 | 3 | 32,993 | 1,000,000 | 1 | 5.33 | 21.43 |
+| ----------------- | -----: | ----------: | -----------: | --------: | --------: | --------: | -----: |
+| 3 × 5             |     20 |          12 |            0 |        51 |         0 |      0.00 |   0.03 |
+| 3 × 10            |     20 |           0 |         51.5 |       114 |         0 |      0.04 |   0.05 |
+| 3 × 20            |     20 |           0 |          210 |       852 |         0 |      0.05 |   0.10 |
+| 3 × 40            |     20 |           0 |          120 |     1,156 |         0 |      0.07 |   0.17 |
+| 4 × 5             |     20 |           0 |           86 |       190 |         0 |      0.03 |   0.05 |
+| 4 × 10            |     20 |           0 |          125 |       431 |         0 |      0.04 |   0.07 |
+| 4 × 20            |     20 |           0 |        261.5 |     1,466 |         0 |      0.06 |   0.25 |
+| 4 × 40            |     20 |           0 |          390 |     6,178 |         0 |      0.11 |   0.59 |
+| 6 × 5             |     20 |          14 |           20 |       266 |         0 |      0.02 |   0.06 |
+| 6 × 10            |     20 |           0 |          678 |     4,815 |         0 |      0.10 |   0.78 |
+| 6 × 20            |     20 |           0 |        2,606 |    16,344 |         0 |      0.26 |   0.87 |
+| 6 × 40            |     20 |           0 |      9,442.5 |    78,692 |         0 |      0.56 |   3.42 |
+| 8 × 5             |     20 |          17 |         27.5 |       248 |         0 |      0.05 |   0.14 |
+| 8 × 10            |     20 |           6 |        278.5 |    13,360 |         0 |      0.11 |   1.27 |
+| 8 × 20            |     20 |           0 |        3,471 |   126,038 |         0 |      0.37 |   4.17 |
+| 8 × 40            |     20 |           0 |        8,232 |   661,372 |         0 |      0.76 |  34.48 |
+| 10 × 5            |     20 |          19 |            0 |       157 |         0 |      0.01 |   0.08 |
+| 10 × 10           |     20 |           6 |        1,688 |    22,782 |         0 |      0.18 |   2.09 |
+| 10 × 20           |     20 |           0 |     48,862.5 |   660,190 |         0 |      1.97 |  30.71 |
+| 10 × 40           |     20 |           3 |       32,993 | 1,000,000 |         1 |      5.33 |  21.43 |
 
 The one truncated input has ten courses with preferred instructors. It needs 2,010,450
 nodes, and within the budget its best plan scores 1,610 against an optimum of 865. A
@@ -154,20 +154,20 @@ its nodes cost the most. Rows without a time limit are single runs. The others a
 of three after two warmups, with the one-second default limit. The run had a load average
 between 2.9 and 3.8.
 
-| Options × meetings | Periods | Limits | Nodes | Completed plans | Median ms |
-| --- | ---: | --- | ---: | ---: | ---: |
-| 480 × 5 | 1 | Nodes | 1,000,000 | 979,160 | 2,089.0 |
-| 480 × 5 | 1 | Nodes and plans | 204,263 | 200,000 | 429.5 |
-| 480 × 5 | 1 | Nodes, plans and time | 204,263 | 200,000 | 429.2 |
-| 480 × 5 | 32 | Nodes | 1,000,000 | 979,160 | 5,263.3 |
-| 480 × 5 | 32 | Nodes and plans | 204,263 | 200,000 | 1,079.7 |
-| 480 × 5 | 32 | Nodes, plans and time | 175,342 | 171,681 | 1,000.1 |
-| 200 × 12 | 32 | Nodes | 1,000,000 | 949,995 | 14,731.5 |
-| 200 × 12 | 32 | Nodes and plans | 210,536 | 200,000 | 3,105.4 |
-| 200 × 12 | 32 | Nodes, plans and time | 63,696 | 60,503 | 1,000.1 |
-| 30 × 72 | 32 | Nodes | 88,572 | 59,049 | 77,640.3 |
-| 30 × 72 | 32 | Nodes and plans | 88,572 | 59,049 | 74,536.1 |
-| 30 × 72 | 32 | Nodes, plans and time | 1,255 | 832 | 1,002.1 |
+| Options × meetings | Periods | Limits                |     Nodes | Completed plans | Median ms |
+| ------------------ | ------: | --------------------- | --------: | --------------: | --------: |
+| 480 × 5            |       1 | Nodes                 | 1,000,000 |         979,160 |   2,089.0 |
+| 480 × 5            |       1 | Nodes and plans       |   204,263 |         200,000 |     429.5 |
+| 480 × 5            |       1 | Nodes, plans and time |   204,263 |         200,000 |     429.2 |
+| 480 × 5            |      32 | Nodes                 | 1,000,000 |         979,160 |   5,263.3 |
+| 480 × 5            |      32 | Nodes and plans       |   204,263 |         200,000 |   1,079.7 |
+| 480 × 5            |      32 | Nodes, plans and time |   175,342 |         171,681 |   1,000.1 |
+| 200 × 12           |      32 | Nodes                 | 1,000,000 |         949,995 |  14,731.5 |
+| 200 × 12           |      32 | Nodes and plans       |   210,536 |         200,000 |   3,105.4 |
+| 200 × 12           |      32 | Nodes, plans and time |    63,696 |          60,503 |   1,000.1 |
+| 30 × 72            |      32 | Nodes                 |    88,572 |          59,049 |  77,640.3 |
+| 30 × 72            |      32 | Nodes and plans       |    88,572 |          59,049 |  74,536.1 |
+| 30 × 72            |      32 | Nodes, plans and time |     1,255 |             832 |   1,002.1 |
 
 Every search of the `crafted` inputs was truncated. The bundled input has only 3^10 =
 59,049 plans, so it finished within both budgets, after about 75 s, and only the time limit
@@ -207,11 +207,11 @@ PostgreSQL 17.12 and Java 21 running in arm64 containers, validation through com
 normalized names matched the fixture. A replay inserted zero sections. Negative capacity,
 absent meetings on a scheduled section and duplicate class numbers each failed validation.
 
-| Operation | Samples | Median ms | p95 ms |
-| --- | ---: | ---: | ---: |
-| Four consecutive course detail requests | 30 | 5.322 | 10.434 |
-| Same four courses in one batch | 30 | 2.126 | 4.090 |
-| Search with 50 concurrent clients | 5,000 | 40.087 | 83.954 |
+| Operation                               | Samples | Median ms | p95 ms |
+| --------------------------------------- | ------: | --------: | -----: |
+| Four consecutive course detail requests |      30 |     5.322 | 10.434 |
+| Same four courses in one batch          |      30 |     2.126 |  4.090 |
+| Search with 50 concurrent clients       |   5,000 |    40.087 | 83.954 |
 
 Each detail pair alternates execution order on a persistent connection after five warmups.
 The benchmark checks response equality. Search uses 50 Python threads making 100 requests
