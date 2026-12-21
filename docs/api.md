@@ -209,22 +209,23 @@ default and counts from the start of the search. Finding which options conflict,
 itself and explaining an empty result read the clock whenever they have done a fixed amount
 of work, counted in meetings compared, placed and scored in each ranking period, so a search
 whose options are costly stops within a few milliseconds of the limit, as a cheap one does.
-Building the options from the courses, merging those of a course that meet at the same
-times and setting up the conflict table come first and count toward the limit, but do not
-stop early, and neither does merging the eligible options again before an empty result is
+Building the options from the courses, merging those of a course that meet at the same times
+and setting up the conflict table come first and count toward the limit, but do not stop
+early, and neither does merging the eligible options again before an empty result is
 explained. In a local test, everything before the first clock reading took a median of under
 0.5 ms, and merging under 0.1 ms, for 480 options of five meetings or 30 options of 72
 meetings. Reading, parsing and validating the request, turning a preview's groups into
 courses and, for `generate`, loading the offerings happen before the search starts and are
 not counted. In the [measurements](../benchmarks/README.md#schedule-search), synthetic
 searches that are not crafted to defeat the bounds took at most 128 ms, even with the whole
-node budget, and at most 202 ms on a loaded machine. A stopped search sets `truncated` and returns the best plans
-found so far. They are provisional, and an empty result does not prove infeasibility. If the
-limit passes while an empty result is being explained, the result is truncated and has no
-reasons. When the shorter limit of a busy server, described below, stopped the search, the
-response also has `"busy": true`, and trying again shortly may give the full ranking.
-Otherwise it has no `busy` field. At most 480 eligible options are accepted. Leaving out an
-optional course does not count as one. Missing offerings return 422.
+node budget, and at most 202 ms on a loaded machine. A stopped search sets `truncated` and
+returns the best plans found so far. They are provisional, and an empty result does not
+prove infeasibility. If the limit passes while an empty result is being explained, the
+result is truncated and has no reasons. When the shorter limit of a busy server, described
+below, stopped the search, the response also has `"busy": true`, and trying again shortly
+may give the full ranking. Otherwise it has no `busy` field. At most 480 eligible options
+are accepted. Leaving out an optional course does not count as one. Missing offerings return
+422.
 
 Each client address may send a burst of 60 scheduling requests, then one per 250 ms. The
 time its searches run is added up, and a request uses one of these, plus one more each time
@@ -242,8 +243,8 @@ address may wait as may run. Requests waiting for a slot take one in the order t
 
 Each search also adds its time to a load kept for its address. The load drains by 25 ms each
 second, and whenever it reaches 50 ms, the address counts as charged for a minute. One
-search of 50 ms or more therefore charges its address, while an address whose searches
-never add up to 25 ms within a second is never charged. An IPv6 address's searches also add to
+search of 50 ms or more therefore charges its address, while an address whose searches never
+add up to 25 ms within a second is never charged. An IPv6 address's searches also add to
 loads kept for its /56 and /48 networks, which drain by 50 and 100 ms a second. When one of
 them reaches 100 or 200 ms, every address in the network counts as charged for a minute, so
 a subscriber cannot avoid the charge by moving to another /64, while light use elsewhere in
@@ -260,8 +261,8 @@ A request over its address's rate, refused, or still waiting after 200 ms return
 `Retry-After` header in seconds. A request that would be refused at once gets the same
 response before its body is read. The API keeps request rates for the 4,096 most recently
 seen clients, and search time, loads and charges for the 4,096 most recently seen addresses
-and networks, where each IPv6 client takes three entries, for its /64, /56 and /48. A load or
-charge pushed out by newer ones is forgotten. The API counts every request in flight or
+and networks, where each IPv6 client takes three entries, for its /64, /56 and /48. A load
+or charge pushed out by newer ones is forgotten. The API counts every request in flight or
 waiting, in memory only, and does not log addresses. Behind a proxy on a loopback or private
 address, the client address comes from `X-Forwarded-For`. The header is ignored from other
 peers.
