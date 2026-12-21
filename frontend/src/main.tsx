@@ -37,10 +37,7 @@ type Dialog = 'settings' | 'compare' | 'registration' | 'reset' | 'about' | null
 function Brand({ about }: { about?: () => void }) {
   const name = (
     <>
-      <img src="./mark.svg" width="33" height="33" alt="" />{' '}
-      <span>
-        UNT <b>Registration Plus</b>
-      </span>
+      <img src="./mark.svg" width="33" height="33" alt="" /> <span>UNT Registration Plus</span>
     </>
   )
   if (!about) return <div className="brand">{name}</div>

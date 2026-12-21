@@ -212,16 +212,11 @@ b {
   border: 1px solid transparent;
   line-height: 1.4;
   font-size: 18px;
-  font-weight: 700;
+  font-weight: 650;
   letter-spacing: -0.62px;
-  color: var(--green);
   padding: 0;
   gap: 10px;
   text-align: left;
-}
-.brand b {
-  color: #1c2926;
-  font-weight: 650;
 }
 button.brand:hover:not(:disabled) {
   background: transparent;
