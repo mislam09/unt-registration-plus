@@ -432,6 +432,22 @@ test('asks for a reload after the extension was updated under an open page', asy
   await expect.poll(ui.status).toBe('Saved on this device.')
 })
 
+test('says how many of the class options it cannot read', async () => {
+  // One row shows its classes as plain text, as a changed page might.
+  await fixture(detail, 'class-options')
+  await page.evaluate(() => {
+    for (const link of document.querySelectorAll('tr:nth-child(2) a[id*="CMPNT_DESCR"]'))
+      link.replaceWith(link.textContent!)
+  })
+  const ui = injected(page)
+  await expect
+    .poll(async () => (await ui.state('Save 2 of 3 options'))?.description)
+    .toBe('1 option could not be read and will not be saved.')
+  expect((await ui.links()).map((l) => [l.text, l.href])).toEqual([
+    ['Report this problem', 'https://github.com/mislam09/unt-registration-plus/issues'],
+  ])
+})
+
 test('says so when it can read none of the class options', async () => {
   await fixture(detail, 'class-options', (body) => body.replaceAll('Section ', 'Class '))
   const ui = injected(page)
@@ -1326,7 +1342,7 @@ test('signed-out public myUNT class search', async () => {
       term,
       course.code,
       course.sections.length + ' sections',
-      course.options.length + ' options',
+      course.options.length + (of ? ' of ' + of : '') + ' options',
       dated.length + ' of ' + timed.length + ' meetings dated',
       requirementLines.length + ' requirement rows',
       'grid ranges ' + ([...new Set(shown.ranges)].join(', ') || 'none'),
