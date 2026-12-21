@@ -35,9 +35,11 @@ esac
 # The settings file is the only source of the settings it names, and of those that the steps
 # below read and Compose fills in with the same defaults. Compose prefers exported variables,
 # even empty ones, to the file, while those steps read only the file, so an exported value
-# that differs would run containers that neither the file nor the steps describe. The
-# passwords, images and profiles are exempt: this script resolves them itself and, as
-# Compose does, lets the environment take precedence.
+# that differs would run containers that neither the file nor the steps describe. Passwords,
+# images and profiles are exempt because this script resolves them itself: a non-empty
+# exported password replaces the file's value or SSM parameter, an exported COMPOSE_PROFILES
+# applies as in Compose, and exported images win in compose mode, while the other modes take
+# them from the file or the revision.
 keys=$(sed -n 's/^[[:space:]]*\(export[[:space:]]\{1,\}\)\{0,1\}\([A-Za-z_][A-Za-z0-9_]*\)=.*/\2/p' "$env_file")
 for name in $keys PLANNER_DOMAIN HTTPS_PORT PGSSLMODE DB_CA_FILE; do
   case $name in
@@ -46,7 +48,7 @@ for name in $keys PLANNER_DOMAIN HTTPS_PORT PGSSLMODE DB_CA_FILE; do
   esac
   eval "isset=\${$name+1} exported=\${$name-}"
   [ -z "$isset" ] || [ "${exported-}" = "$(setting "$name")" ] ||
-    fail "the environment sets $name, but $env_file gives it another value or none; Compose would use the environment's, so unset $name or change $env_file"
+    fail "the environment sets $name, but $env_file gives it another value or none; unset $name or change $env_file"
 done
 docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is required"
 # Docker 27 enables ip6tables and allocates IPv6 subnets for the Compose network by default.
