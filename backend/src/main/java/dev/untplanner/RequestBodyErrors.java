@@ -20,7 +20,10 @@ import org.springframework.validation.ObjectError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonParser;
@@ -39,12 +42,17 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.type.LogicalType;
 
 import java.lang.annotation.Annotation;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.RecordComponent;
+import java.lang.reflect.Type;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Explains why a JSON request body was rejected. Details name the field by its path, such as
@@ -88,7 +96,7 @@ class RequestBodyErrors extends ResponseEntityExceptionHandler implements JsonMa
     @Override
     protected ResponseEntity<Object> handleHttpMessageNotReadable(HttpMessageNotReadableException ex,
             HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-        return handleExceptionInternal(ex, ProblemDetail.forStatusAndDetail(status, describe(ex)),
+        return handleExceptionInternal(ex, ProblemDetail.forStatusAndDetail(status, describe(ex, bodyType(request))),
                 headers, status, request);
     }
 
@@ -104,30 +112,37 @@ class RequestBodyErrors extends ResponseEntityExceptionHandler implements JsonMa
         return handleExceptionInternal(ex, ProblemDetail.forStatusAndDetail(status, detail), headers, status, request);
     }
 
-    static String describe(HttpMessageNotReadableException ex) {
+    /** The declared type of the body that the request's handler reads, or null if unknown. */
+    private static Type bodyType(WebRequest request) {
+        if (request.getAttribute(HandlerMapping.BEST_MATCHING_HANDLER_ATTRIBUTE, RequestAttributes.SCOPE_REQUEST)
+                instanceof HandlerMethod handler) {
+            for (var parameter : handler.getMethodParameters()) {
+                if (parameter.hasParameterAnnotation(RequestBody.class)) return parameter.getGenericParameterType();
+            }
+        }
+        return null;
+    }
+
+    static String describe(HttpMessageNotReadableException ex, Type body) {
         // Spring reports a missing body, or JSON null, without a cause.
         if (ex.getCause() == null) return NOT_OBJECT;
         if (!(ex.getCause() instanceof JacksonException error)) return UNREADABLE;
         // Raised for a long number or name, or deep nesting, with a path that may stop short of it.
         if (error instanceof StreamConstraintsException) return PARSER_LIMIT;
+        if (error instanceof StreamReadException read && !(error instanceof InputCoercionException)) {
+            // Jackson reports a repeated member as a plain parse error, distinguished only by its message.
+            String message = error.getOriginalMessage();
+            if (message == null || !message.startsWith(DUPLICATE)) return NOT_JSON;
+            return repeated(body, read.processor());
+        }
         var refs = error.getPath();
         if (error instanceof UnrecognizedPropertyException unknown) {
             String parent = path(refs, Math.max(0, refs.size() - 1));
             if (parent == null) return UNREADABLE;
-            String known = unknown.getKnownPropertyIds().stream().map(String::valueOf)
-                    .filter(name -> NAME.matcher(name).matches()).collect(Collectors.joining(", "));
-            return subject(parent) + " has an unknown field. Known fields: " + known + ".";
+            return unknown(parent, unknown.getKnownPropertyIds().stream().map(String::valueOf));
         }
         String path = path(refs, refs.size());
         if (path == null) return UNREADABLE;
-        if (error instanceof StreamReadException && !(error instanceof InputCoercionException)) {
-            // Jackson reports a repeated member as a plain parse error, distinguished only by its message.
-            String message = error.getOriginalMessage();
-            if (message == null || !message.startsWith(DUPLICATE) || !message.endsWith("\"")) return NOT_JSON;
-            String name = message.substring(DUPLICATE.length(), message.length() - 1);
-            if (!NAME.matcher(name).matches()) return subject(path) + " has a repeated field";
-            return (path.isEmpty() ? name : path + "." + name) + " is repeated";
-        }
         if (path.isEmpty()) return NOT_OBJECT;
         var last = refs.getLast();
         // Set entries have no index.
@@ -142,6 +157,63 @@ class RequestBodyErrors extends ResponseEntityExceptionHandler implements JsonMa
             case MismatchedInputException e -> subject + " must be " + kind(e.getTargetType());
             default -> UNREADABLE;
         };
+    }
+
+    /**
+     * Describes a member repeated in one object, located by the parser. The bound path can stop
+     * short: Jackson reads the value of an unknown member, where the repeat may be, before it
+     * reports the unknown member. A member is named only if it is a component of the request
+     * record at that location. Otherwise the object has an unknown field.
+     */
+    private static String repeated(Type body, JsonParser parser) {
+        if (body == null || parser == null) return subject("") + " has a repeated field";
+        var steps = new ArrayList<Object>();
+        for (var context = parser.streamReadContext(); context != null && !context.inRoot();
+             context = context.getParent()) {
+            steps.addFirst(context.inObject() ? context.currentName() : (Object) context.getCurrentIndex());
+        }
+        var path = new StringBuilder();
+        Type type = body;
+        for (int i = 0; i < steps.size(); i++) {
+            if (steps.get(i) instanceof String name) {
+                if (!(raw(type) instanceof Class<?> record) || !record.isRecord()) break;
+                var component = Arrays.stream(record.getRecordComponents())
+                        .filter(c -> c.getName().equals(name)).findFirst();
+                if (component.isEmpty()) {
+                    return unknown(path.toString(), Arrays.stream(record.getRecordComponents())
+                            .map(RecordComponent::getName));
+                }
+                if (!path.isEmpty()) path.append('.');
+                path.append(name);
+                if (i == steps.size() - 1) return path + " is repeated";
+                type = component.get().getGenericType();
+            } else {
+                type = element(type);
+                if (type == null) break;
+                path.append('[').append(steps.get(i)).append(']');
+            }
+        }
+        return subject(path.toString()) + " has a repeated field";
+    }
+
+    private static String unknown(String parent, Stream<String> known) {
+        return subject(parent) + " has an unknown field. Known fields: "
+                + known.filter(NAME.asMatchPredicate()).collect(Collectors.joining(", ")) + ".";
+    }
+
+    private static Class<?> raw(Type type) {
+        if (type instanceof ParameterizedType parameterized) return raw(parameterized.getRawType());
+        return type instanceof Class<?> c ? c : null;
+    }
+
+    /** The entry type of a collection or array type, or null for other types. */
+    private static Type element(Type type) {
+        if (type instanceof Class<?> c) return c.getComponentType();
+        if (type instanceof ParameterizedType parameterized && raw(type) instanceof Class<?> c
+                && Collection.class.isAssignableFrom(c)) {
+            return parameterized.getActualTypeArguments()[0];
+        }
+        return null;
     }
 
     /** Describes a failed constraint of a request body. */

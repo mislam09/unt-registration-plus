@@ -78,6 +78,11 @@ class RequestBodyErrorsTest {
         return "[".repeat(depth) + "]".repeat(depth);
     }
 
+    /** A member twice, as {@code "name":1,"name":2}. */
+    private static String twice(String name) {
+        return "\"" + name + "\":1,\"" + name + "\":2";
+    }
+
     /** Body edits that both endpoints reject alike: their preferences, limit and framing. */
     private static List<String[]> sharedCases() {
         String blocked = "\"blocked\":[]";
@@ -146,6 +151,18 @@ class RequestBodyErrorsTest {
                         "preferences.openOnly is repeated"},
                 new String[]{"repeated block field", blocked, "\"blocked\":[{\"day\":1,\"day\":2,\"start\":1,\"end\":2}]",
                         "preferences.blocked[0].day is repeated"},
+                new String[]{"repeated unknown preference", "\"openOnly\":true",
+                        "\"openOnly\":true," + twice("privateName"),
+                        "preferences has an unknown field. Known fields: " + PREFERENCE_FIELDS + "."},
+                new String[]{"repeated unknown preference after the last", blocked,
+                        blocked + "," + twice("privateName"),
+                        "preferences has an unknown field. Known fields: " + PREFERENCE_FIELDS + "."},
+                new String[]{"repeated markup in preferences", "\"openOnly\":true",
+                        "\"openOnly\":true," + twice("<b>private</b>"),
+                        "preferences has an unknown field. Known fields: " + PREFERENCE_FIELDS + "."},
+                new String[]{"repeated preference in an unknown one", "\"openOnly\":true",
+                        "\"openOnly\":true,\"privateField\":{" + twice("openOnly") + "}",
+                        "preferences has an unknown field. Known fields: " + PREFERENCE_FIELDS + "."},
                 new String[]{"class number after repeats", "\"pinned\":[]", "\"pinned\":[\"1\",\"1\",\"1\",[]]",
                         "An entry in preferences.pinned must be a string"},
                 new String[]{"excluded number after repeats", "\"excluded\":[]", "\"excluded\":[\"1\",\"1\",{}]",
@@ -191,6 +208,14 @@ class RequestBodyErrorsTest {
             for (var c : new String[][]{
                     {"unknown field", first(body, "\"privateName\":\"private-value\""), unknownRoot},
                     {"long unknown field name", first(body, "\"" + unknownName + "\":1"), unknownRoot},
+                    {"repeated unknown field", first(body, twice("privateName")), unknownRoot},
+                    {"repeated markup name", first(body, twice("<b>private</b>")), unknownRoot},
+                    {"repeated control character name", first(body, twice("private\\u0001")), unknownRoot},
+                    {"repeated long name", first(body, twice("private" + "x".repeat(40))), unknownRoot},
+                    {"repeated field in an unknown one", first(body, "\"privateField\":{" + twice("privateKey") + "}"),
+                            unknownRoot},
+                    {"repeated known name in an unknown field",
+                            first(body, "\"privateField\":{" + twice("limit") + "}"), unknownRoot},
                     {"name of 50,000 bytes", first(body, "\"private" + "x".repeat(49_993) + "\":1"), unknownRoot},
                     {"name of 50,001 bytes", first(body, "\"private" + "x".repeat(49_994) + "\":1"), PARSER_LIMIT},
                     {"nested 500 deep", first(body, "\"privateField\":" + nested(499)), unknownRoot},
@@ -241,6 +266,8 @@ class RequestBodyErrorsTest {
         String slot = group.substring(group.indexOf("{\"id\""), group.indexOf("],\"options\""));
         String time = "{\"day\":1,\"start\":600,\"end\":660,\"zone\":1}";
         String slots = "\"slots\":[" + slot + "],";
+        String unknownTime = "groups[0].slots[0].times[0] has an unknown field. "
+                + "Known fields: day, start, end, zone, from, to.";
         for (var c : new String[][]{
                 {"groups missing", "\"groups\":[" + group + "],", "", "groups is required"},
                 {"groups empty", "[" + group + "]", "[]", "groups must have 1 to 10 entries"},
@@ -290,8 +317,8 @@ class RequestBodyErrorsTest {
                 {"offset blank text", "\"zone\":1", "\"zone\":1,\"from\":0,\"to\":\" \"",
                         "groups[0].slots[0].times[0].to must be an integer"},
                 {"repeated time field", "\"zone\":1", "\"zone\":1,\"zone\":2", "groups[0].slots[0].times[0].zone is repeated"},
-                {"unknown time field", "\"zone\":1", "\"zone\":1,\"privateName\":1",
-                        "groups[0].slots[0].times[0] has an unknown field. Known fields: day, start, end, zone, from, to."}}) {
+                {"unknown time field", "\"zone\":1", "\"zone\":1,\"privateName\":1", unknownTime},
+                {"repeated unknown time field", "\"zone\":1", "\"zone\":1," + twice("privateName"), unknownTime}}) {
             cases.add(argumentSet("preview: " + c[0], "preview", with(PREVIEW, c[1], c[2]), c[3]));
         }
         return cases.stream();
@@ -312,7 +339,7 @@ class RequestBodyErrorsTest {
         var result = post(route, body);
         assertThat(result.statusCode()).isEqualTo(400);
         assertThat(result.body()).isEqualTo("{\"title\":\"Bad Request\",\"status\":400,\"detail\":\"" + detail + "\"}")
-                .doesNotContain("private", "Exception", "5.25", "539.5", "5.4e2", "2147483648", "99999999999");
+                .doesNotContain("private", "<b>", "Exception", "5.25", "539.5", "5.4e2", "2147483648", "99999999999");
         assertThat(result.headers().firstValue("Content-Type")).hasValueSatisfying(
                 value -> assertThat(value).startsWith("application/problem+json"));
         BROWSER_HEADERS.forEach((name, value) -> assertThat(result.headers().allValues(name)).containsExactly(value));
@@ -324,10 +351,14 @@ class RequestBodyErrorsTest {
         for (var body : new String[]{first(PREVIEW, "\"privateName\":\"private-value\""),
                 with(PREVIEW, "540", "539.5"), with(PREVIEW, "\"limit\":5", "\"limit\":\"private-limit\""),
                 with(GENERATE, "\"fixture\"", "\"private" + "t".repeat(64) + "\""),
-                with(PREVIEW, "\"limit\":5", "\"limit\":5,\"limit\":2147483648")}) {
+                with(PREVIEW, "\"limit\":5", "\"limit\":5,\"limit\":2147483648"),
+                first(GENERATE, twice("privateName")), first(PREVIEW, twice("<b>private</b>")),
+                first(GENERATE, "\"privateField\":{" + twice("privateKey") + "}"),
+                with(GENERATE, "\"openOnly\":true", "\"openOnly\":true," + twice("privateName")),
+                with(PREVIEW, "\"zone\":1", "\"zone\":1," + twice("private\\u0001"))}) {
             assertThat(post(body.startsWith("{\"groups\"") ? "preview" : "generate", body).statusCode()).isEqualTo(400);
         }
-        assertThat(output).doesNotContain("private", "539.5", "2147483648");
+        assertThat(output).doesNotContain("private", "<b>", "539.5", "2147483648");
     }
 
     /**

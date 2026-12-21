@@ -295,8 +295,8 @@ detail names one of them.
 | Required field missing or `null` | `preferences.openOnly is required` |
 | Array entry `null` | `preferences.blocked[0] must not be null` |
 | Value of another type, including a fractional number for an integer and an empty or blank string for an integer or boolean | `preferences.earliest must be an integer`, or `must be true or false`, `must be a string`, `must be an array` or `must be an object` |
-| Unknown field | `preferences.blocked[0] has an unknown field. Known fields: day, start, end.` |
-| Field repeated in one object | `limit is repeated` |
+| Unknown field, also when it is repeated or its value repeats a field | `preferences.blocked[0] has an unknown field. Known fields: day, start, end.` |
+| Known field repeated in one object | `limit is repeated` |
 | Integer out of range | `limit must be between 1 and 20`, or `groups[0].options[0][0] is out of range` for a slot ID too large for an integer |
 | Text or array size | `term must be at most 64 characters`, `courses must have 1 to 10 entries` |
 | Blank text | `courses[0] must not be blank` |
