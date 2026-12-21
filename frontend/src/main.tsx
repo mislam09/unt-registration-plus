@@ -618,6 +618,11 @@ function Extension() {
   const [refreshed, setRefreshed] = useState<Awaited<ReturnType<typeof readListings>>>()
   const listings = refreshed ?? opened.data?.listings
   const unread = unreadableMessage(listings?.unread ?? [])
+  // The offer goes with the listings, so the focus moves to the page they leave.
+  function removeUnread() {
+    void chrome.storage.local.remove(listings!.unread.map((item) => item.key))
+    document.querySelector('h1')?.focus()
+  }
   const [dismissed, dismiss] = useState('')
   useEffect(() => {
     // A course saved or removed on another page appears here without a reload.
@@ -631,7 +636,11 @@ function Extension() {
   return (
     <div className="page">
       <ServiceMessages />
-      <Message text={unread !== dismissed && unread} dismiss={() => dismiss(unread)} />
+      <Message text={unread !== dismissed && unread} dismiss={() => dismiss(unread)}>
+        <button className="text" onClick={removeUnread}>
+          Remove them
+        </button>
+      </Message>
       {opened.data && listings ? (
         <SavedTerms store={opened.data.store} saved={listings.saved} />
       ) : (

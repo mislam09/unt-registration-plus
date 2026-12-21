@@ -386,6 +386,13 @@ test.describe('in the extension', () => {
     await planner.getByRole('button', { name: 'Dismiss message' }).click()
     await expect(message).toHaveCount(0)
     expect(await plan()).toMatchObject({ codes: ['CSCE 1030'], prefs: { pinned: ['90091'] } })
+
+    // A course of a past term cannot be saved again, so its options can also be removed for good.
+    await planner.reload()
+    await planner.getByRole('button', { name: 'Remove them' }).click()
+    await expect(message).toHaveCount(0)
+    await expect(heading(planner, 'Save your first course')).toBeFocused()
+    expect(await stored()).not.toHaveProperty([key])
   })
 
   test('says when a course is saved for another term and opens it', async () => {
