@@ -3,7 +3,9 @@
 The production layout is one EC2 instance running the planner container behind Caddy,
 with PostgreSQL on RDS. Files live in [infrastructure/aws](../infrastructure/aws). The
 configuration is rehearsed locally by `verify-local.sh` (below). Creating the AWS
-resources incurs charges and is a separate, manual step.
+resources incurs charges and is a separate, manual step. None has been created yet, so
+nothing below has run on AWS, and the [local rehearsal](#local-rehearsal) lists what the
+rehearsal leaves untested.
 
 ```text
 browser / extension ──HTTPS──▶ EC2: Caddy :443 ──▶ planner :8080 ──TLS (verify-full)──▶ RDS PostgreSQL
@@ -362,6 +364,9 @@ of 30, that spoofed public and private `X-Forwarded-For` values do not reset the
 a client in another container on the Compose network, connecting to Caddy over IPv4, still
 gets 200 and so has its own limit, that the browser headers appear once each on 200, 404,
 Tomcat's own 400, 429 and Caddy's own 413 responses, and that the planner page keeps the
-planner's policy. It removes the project, its volumes and the copied images on exit. ECR
-login, real SSM access, the real instance metadata service and IPv6 client addresses are not
-covered.
+planner's policy. It removes the project, its volumes and the copied images on exit.
+
+Nothing has run against AWS yet. The rehearsal does not cover `bootstrap-ubuntu.sh` on a
+real instance, Let's Encrypt certificate issuance, the RDS CA bundle and `verify-full`
+connections to real RDS, SSM Parameter Store and the instance role, ECR login, the real
+instance metadata service or IPv6 client addresses.

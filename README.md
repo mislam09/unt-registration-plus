@@ -258,7 +258,9 @@ rehearses that deployment on one machine. It needs Docker Engine 27 or later, `p
 `VERIFY_HTTPS_PORT` and `VERIFY_HTTP_PORT` choose others, and names its disposable Compose
 project after `VERIFY_PROJECT`, `planner-deploy-verify` by default, plus a random suffix.
 The [local rehearsal](docs/deployment.md#local-rehearsal) describes what it checks. No AWS
-resources have been created.
+resources have been created, so the parts that the rehearsal stands in for or skips, such
+as Let's Encrypt certificates, RDS, SSM Parameter Store and the instance role, have never
+run.
 
 ## Project status
 
@@ -312,10 +314,11 @@ catalog, historical grades and listings that students save from public myUNT pag
   rollback command, without rebuilding, both the revision just built and an image without
   the `migrate` command, which runs Flyway's migrate at startup as the read-only role and
   which `deploy.sh compose` refuses to run as the `migrate` service.
-  `infrastructure/aws/verify-local.sh` rehearses these on one machine. A failed migration
-  run applies none of its pending migrations, leaves Flyway's history writable only by its
-  owner and reports its own error even when a revocation fails: `SchemaMigrationTest` in
-  `./mvnw verify`.
+  `infrastructure/aws/verify-local.sh` rehearses these on one machine. None of them has run
+  on AWS, and [deployment](docs/deployment.md#local-rehearsal) lists the parts that the
+  rehearsal does not cover. A failed migration run applies none of its pending migrations,
+  leaves Flyway's history writable only by its owner and reports its own error even when a
+  revocation fails: `SchemaMigrationTest` in `./mvnw verify`.
 - **Performance.** The solver, import and HTTP measurements in
   [benchmarks](benchmarks/README.md) come from `SchedulerComparisonTest` with a report path
   and `./benchmarks/run.sh`.
