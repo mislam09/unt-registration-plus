@@ -4,8 +4,16 @@ import type { Plan, Term, Course } from '../../shared/model'
 import { choices, duration, partTerm } from './calendar'
 import type { Choice } from './calendar'
 import { listedCredits } from '../../shared/credits'
-import { calendarFile, calendarReady, classList, registrationNote, saveFile } from './export'
-import { Modal } from './ui'
+import {
+  calendarFile,
+  calendarReady,
+  classList,
+  listedDates,
+  registrationNote,
+  savedTimes,
+  saveFile,
+} from './export'
+import { Modal, useResource } from './ui'
 import { SessionDates, StatusFlag } from './Week'
 
 export function Compare({
@@ -142,6 +150,8 @@ export function Registration({
   const [message, setMessage] = useState('')
   const numbers = items.map((c) => c.section.classNumber).join(', ')
   const credits = listedCredits(items)
+  const saved = useResource(term.id, () => savedTimes(term)).data
+  const dates = listedDates(items, saved)
   const calendar = calendarReady(items, term)
   const synthetic = term.kind === 'synthetic'
   async function copy() {
@@ -163,6 +173,7 @@ export function Registration({
               {credits[i] && ' · ' + credits[i]} · {s.component} {s.number}{' '}
               <SessionDates section={s} term={term} />
               <StatusFlag section={s} />
+              {dates[i] && <small>{dates[i]}</small>}
             </span>
             <b>#{s.classNumber}</b>
           </div>
@@ -174,7 +185,7 @@ export function Registration({
           </button>
           <button
             className="secondary"
-            onClick={() => saveFile('courses.txt', 'text/plain', classList(items, term))}
+            onClick={() => saveFile('courses.txt', 'text/plain', classList(items, term, saved))}
           >
             <Download />
             Course list

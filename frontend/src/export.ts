@@ -1,4 +1,5 @@
 import type { Term } from '../../shared/model'
+import { captures, termId } from '../../shared/public'
 import { days } from './calendar'
 import type { Choice } from './calendar'
 import { listedCredits } from '../../shared/credits'
@@ -91,25 +92,46 @@ export function calendarFile(items: Choice[], term: Term) {
   return [...lines, 'END:VCALENDAR', ''].map(fold).join('\r\n')
 }
 
-/** The day the term's class details were last updated, such as "December 21, 2026". */
-export function detailsDate(term: Term) {
-  return new Date(term.collected).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' })
+/** The day of a time, such as "December 21, 2026", by the student's own clock unless a zone is given. */
+export const longDate = (time: string, timeZone?: string) =>
+  new Date(time).toLocaleDateString('en-US', { dateStyle: 'long', timeZone })
+
+/** The day a catalog term's class details were last updated, the same day in every time zone. */
+export const updatedDate = (term: Term) => longDate(term.collected, 'UTC')
+
+/** When each course of a term was saved from myUNT, by course code, newest first. A catalog has none. */
+export async function savedTimes(term: Term): Promise<Record<string, string>> {
+  const saved = (await captures()).filter((capture) => termId(capture.term) === term.id)
+  return Object.fromEntries(saved.map((capture) => [capture.course.code, capture.collected]))
 }
 
-/** What the class numbers of a schedule are for, in the registration list and the course list file. */
+/** Each item's "Saved December 21, 2026", given only for the course's first listed section. */
+export function listedDates(items: Choice[], saved: Record<string, string> = {}) {
+  return items.map(({ course: { code } }, i) =>
+    saved[code] && items.findIndex((item) => item.course.code === code) === i
+      ? 'Saved ' + longDate(saved[code])
+      : '',
+  )
+}
+
+/**
+ * What the class numbers of a schedule are for, in the registration list and the course list file.
+ * Courses saved from myUNT have a date each instead of the catalog's one.
+ */
 export function registrationNote(term: Term) {
-  return term.kind === 'synthetic'
-    ? 'This sample schedule uses fictional classes and class numbers.'
-    : `Register in myUNT with these class numbers. Class details last updated ${detailsDate(term)}.`
+  if (term.kind === 'synthetic') return 'This sample schedule uses fictional classes and class numbers.'
+  const note = 'Register in myUNT with these class numbers.'
+  return term.kind === 'public' ? note : `${note} Class details last updated ${updatedDate(term)}.`
 }
 
-export function classList(items: Choice[], term: Term) {
+export function classList(items: Choice[], term: Term, saved?: Record<string, string>) {
   const credits = listedCredits(items)
+  const dates = listedDates(items, saved)
   return [
     term.label + ' · ' + term.source,
     registrationNote(term),
     ...items.map(({ course: c, section: s }, i) =>
-      [c.code, credits[i], s.component, s.number, '#' + s.classNumber, times(s, term)]
+      [c.code, credits[i], s.component, s.number, '#' + s.classNumber, times(s, term), dates[i]]
         .filter(Boolean)
         .join(' · '),
     ),

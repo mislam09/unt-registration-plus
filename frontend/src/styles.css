@@ -1330,6 +1330,9 @@ summary {
   padding: 9px 0;
   border-bottom: 1px solid #e7e9ee;
 }
+.compare-line small {
+  display: block;
+}
 .block-input {
   margin: 14px 0 0;
   padding: 0;
