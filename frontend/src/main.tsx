@@ -146,8 +146,15 @@ function Planner({
     window.addEventListener('storage', listener)
     return () => window.removeEventListener('storage', listener)
   }, [term])
-  const shown = result.data ?? (result.loading && !result.error ? result.previous : undefined)
-  const updating = result.loading && !!shown
+  const failed = saved.error ? saved : result.error ? result : undefined
+  // 400 and 422 mean the service refused the saved courses or sections themselves. Any other
+  // failure, such as a busy or unreachable service, leaves the last schedules on screen.
+  const rejected = failed?.status === 400 || failed?.status === 422
+  const shown = rejected
+    ? undefined
+    : (result.data ?? (result.loading || failed ? result.previous : undefined))
+  const stale = !!failed && !!shown
+  const updating = result.loading && !!shown && !failed
   const plans = shown?.plans || []
   const index = Math.min(ws.option, Math.max(0, plans.length - 1))
   const plan = plans[index]
@@ -158,7 +165,8 @@ function Planner({
   const days = classDays(items)
   const credits = creditTotal(courses.filter((c) => !omitted.includes(c.code)))
   const pending = (saved.loading || result.loading) && !shown
-  const problem = saved.error || result.error
+  const problem = failed?.error
+  const current = !problem || stale
   const close = () => setDialog(null)
   function setIndex(option: number) {
     update({ ...ws, option })
@@ -277,7 +285,7 @@ function Planner({
             </div>
           </div>
           <div className="schedule-board">
-            {!!codes.length && !pending && !problem && plan && (
+            {!!codes.length && !pending && current && plan && (
               <div className="option-bar" aria-busy={updating}>
                 <div className="arrows">
                   <button
@@ -320,7 +328,7 @@ function Planner({
               </div>
             )}
             <div role="status" className="omitted-status">
-              {!!codes.length && !pending && !problem && omitted.length > 0 && (
+              {!!codes.length && !pending && current && omitted.length > 0 && (
                 <div className="omitted">
                   <p>
                     <b>
@@ -336,7 +344,15 @@ function Planner({
                 </div>
               )}
             </div>
-            {shown?.truncated && (
+            {stale && (
+              <p role="alert" className="warning">
+                Could not update schedules. {problem} Showing the last results.{' '}
+                <button className="text" onClick={failed.retry}>
+                  Try again
+                </button>
+              </p>
+            )}
+            {shown?.truncated && !stale && (
               <p role="status" className="warning">
                 {shown.busy
                   ? 'The planner was busy, so the search stopped early. Results may be incomplete. '
@@ -372,18 +388,14 @@ function Planner({
                   </button>
                 )}
               </div>
-            ) : problem ? (
+            ) : problem && !stale ? (
               <div className="empty">
-                <Failure
-                  message={problem}
-                  retry={() => {
-                    saved.retry()
-                    result.retry()
-                  }}
-                />
-                <button className="text" onClick={() => setDialog('reset')}>
-                  Clear saved selections
-                </button>
+                <Failure message={problem} retry={failed!.retry} />
+                {rejected && (
+                  <button className="text" onClick={() => setDialog('reset')}>
+                    Clear saved selections
+                  </button>
+                )}
               </div>
             ) : pending ? (
               <div className="empty" role="status">
@@ -424,7 +436,10 @@ function Planner({
                 </button>
               </div>
             ) : (
-              <div className={'plan-view' + (updating ? ' updating' : '')} aria-busy={updating}>
+              <div
+                className={'plan-view' + (updating ? ' updating' : stale ? ' stale' : '')}
+                aria-busy={updating}
+              >
                 {view === 'week' ? (
                   <Week items={items} term={term} blocked={prefs.blocked} open={setDetail} />
                 ) : (

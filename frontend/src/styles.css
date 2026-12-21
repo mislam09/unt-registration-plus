@@ -748,6 +748,10 @@ footer,
 .plan-view.updating {
   opacity: 0.62;
 }
+/* Schedules kept after a failed update lose their colours but keep the contrast of their text. */
+.plan-view.stale {
+  filter: grayscale(1);
+}
 .updating {
   color: var(--muted);
   font-style: italic;

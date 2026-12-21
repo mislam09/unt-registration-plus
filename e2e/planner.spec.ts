@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import type { Locator, Page } from '@playwright/test'
+import type { Locator, Page, Route } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { readFile } from 'node:fs/promises'
 
@@ -465,6 +465,8 @@ test('schedule generation failures can be retried or cleared', async ({ page }) 
   await expect(page.locator('.plan-view').or(page.locator('.empty')).getByRole('alert')).toContainText(
     'The planner service is unavailable.',
   )
+  // Clearing is offered only when the service refuses the saved selections themselves.
+  await expect(page.getByRole('button', { name: 'Clear saved selections' })).toHaveCount(0)
   await page.unroute('**/api/v1/schedules/generate')
   await page.getByRole('button', { name: 'Try again' }).click()
   await expect(page.locator('.event')).toHaveCount(11)
@@ -481,6 +483,48 @@ test('schedule generation failures can be retried or cleared', async ({ page }) 
   await page.getByRole('button', { name: 'Clear saved selections' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Clear this term' }).click()
   await expect(page.getByRole('heading', { name: 'Build your week' })).toBeVisible()
+})
+test('a failed schedule update keeps the last schedules on screen', async ({ page }) => {
+  await expect(page.locator('.event')).toHaveCount(11)
+  const view = page.locator('.plan-view')
+  const notice = page.locator('.schedule-board').getByRole('alert')
+  const answer = (failure: (route: Route) => Promise<void>) =>
+    page.route('**/api/v1/schedules/generate', failure)
+  await answer((route) => route.fulfill({ status: 503, body: '' }))
+  await page.getByRole('button', { name: /^HIST 2610 United States History/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Pin section 001' }).click()
+  await page.keyboard.press('Escape')
+  await expect(notice).toHaveText(
+    'Could not update schedules. The planner service is unavailable. Showing the last results. Try again',
+  )
+  await expect(view).toHaveClass(/stale/)
+  // Kept schedules fade back in from the updating state and must stay legible.
+  await expect(view).toHaveCSS('opacity', '1')
+  await expect(page.locator('.event')).toHaveCount(11)
+  await expect(page.getByText('Option 1 of 5')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Clear saved selections' })).toHaveCount(0)
+  await audit(page)
+
+  for (const [failure, message] of [
+    [
+      (route: Route) => route.fulfill({ status: 429, body: '' }),
+      'Scheduling is busy. Try again shortly.',
+    ],
+    [(route: Route) => route.abort(), 'Cannot reach the planner service. Check your connection.'],
+  ] as const) {
+    await page.unroute('**/api/v1/schedules/generate')
+    await answer(failure)
+    await notice.getByRole('button', { name: 'Try again' }).click()
+    await expect(notice).toContainText(message)
+    await expect(page.locator('.event')).toHaveCount(11)
+    await expect(page.getByRole('button', { name: 'Clear saved selections' })).toHaveCount(0)
+  }
+
+  await page.unroute('**/api/v1/schedules/generate')
+  await notice.getByRole('button', { name: 'Try again' }).click()
+  await expect(notice).toHaveCount(0)
+  await expect(view).not.toHaveClass(/stale/)
+  await expect(page.locator('.event', { hasText: 'HIST 2610' }).first()).toContainText('Lecture 001')
 })
 test('a failed term list at startup can be retried', async ({ page }) => {
   await page.route('**/api/v1/terms', (route) => route.fulfill({ status: 503, body: '' }))
