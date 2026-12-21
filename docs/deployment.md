@@ -41,10 +41,14 @@ charge the whole network, so moving to another /64 does not escape the charge (s
 keeps the other for addresses that were not charged. A campus address sending ordinary
 searches shorter than 50 ms, such as a 12 ms search four times a second or a 19 ms one three
 times a second, is not charged, nor are IPv6 students in a /48 whose own /64 networks are
-not, however many there are. A search of 50 ms or more, which ordinary searches of many
-courses can take, still charges its address. A search that only finds the free slot stops
-after 50 ms, so the slot soon frees again whoever holds it, and requests waiting for a slot
-take one in the order they arrived.
+not, however many there are. Its tokens still limit such an address over time, after its
+burst of 60, to about 3.2 of those 12 ms searches a second or 2.9 of the 19 ms ones. A
+search of 50 ms or more, which ordinary searches of many courses can take, still charges its
+address. One /64 network that sends such searches, such as a hostile neighbour's, charges
+only itself, but four that do so within a minute charge their whole /48, a campus network
+included, and its students then share the charged slot until a minute has passed. A search
+that only finds the free slot stops after 50 ms, so the slot soon frees again whoever holds
+it, and requests waiting for a slot take one in the order they arrived.
 
 In one-minute tests of a two-slot planner, attackers sent requests whenever allowed, most of
 them searches crafted to run until the one-second time limit. Meanwhile ordinary clients

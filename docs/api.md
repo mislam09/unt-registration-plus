@@ -248,9 +248,13 @@ accepted. Leaving out an optional course does not count as one. Missing offering
 Each client address may send a burst of 60 scheduling requests, then one per 250 ms. The
 time its searches run is added up, and a request uses one of these, plus one more each time
 that sum passes another whole 50 ms, so expensive searches delay an address's later
-requests. The burst leaves room for students behind one campus address. IPv6 addresses in
-the same /64 network count as one client, and a 6to4 address, in `2002::/16`, counts as the
-IPv4 address it is derived from. Both scheduling endpoints share these limits.
+requests. The burst leaves room for students behind one campus address. Over time an address
+can keep up about 3.2 requests a second whose searches take 12 ms, 2.9 whose searches take
+19 ms and 2 whose searches take 49 ms. Faster requests use up the burst, so an address
+sending a 12 ms search four times a second has about a minute before about one request in
+five is refused. IPv6 addresses in the same /64 network count as one client, and a 6to4
+address, in `2002::/16`, counts as the IPv4 address it is derived from. Both scheduling
+endpoints share these limits.
 
 Searches run in solver slots shared by all clients, one per processor and at least two. One
 address may have fewer requests in flight than there are slots, three or one less than the
@@ -266,19 +270,20 @@ reaches 200 ms, the address counts as charged for a minute as well. That drain i
 most search time an address's tokens allow over time for searches shorter than 50 ms, so
 such searches charge it only when many come at once, as five of 49 ms one after another do.
 An address sending a 12 ms search four times a second, or a 19 ms search three times a
-second, is never charged. Every address in an IPv6 /56 network counts as charged while two
-of its /64 networks have been charged within the last minute, and every address in a /48
-while four have, so a subscriber cannot avoid the charge by moving to another /64. One /64
-that is charged, or any number that are not, charges no other. Searches from charged
-addresses share all but one slot with each other, and only as many of their requests may
-wait for a slot as there are such slots. The last slot is for the rest, and goes to the
-first of their waiting requests. A search that runs there because the other slots are busy
-stops after 50 ms, so the slot soon frees again whoever holds it. Uncharged addresses in one
-IPv4 /24 or IPv6 /48 network may together have at most an eighth of the server's request
-threads waiting for a slot, 8 by default, and at most half of them, 32 by default, may wait
-in all, so that neither one address pool nor a few can hold every thread while health checks
-and catalog reads wait. Requests that would have to wait beyond these limits are refused at
-once.
+second, is never charged, although its tokens run out after about one and seven minutes.
+Every address in an IPv6 /56 network counts as charged while two of its /64 networks have
+been charged within the last minute, and every address in a /48 while four have, so a
+subscriber cannot avoid the charge by moving to another /64. One /64 that is charged, or any
+number that are not, charges no other, but searches of 50 ms or more from four /64 networks
+of a campus /48 within a minute charge every address in it. Searches from charged addresses
+share all but one slot with each other, and only as many of their requests may wait for a
+slot as there are such slots. The last slot is for the rest, and goes to the first of their
+waiting requests. A search that runs there because the other slots are busy stops after
+50 ms, so the slot soon frees again whoever holds it. Uncharged addresses in one IPv4 /24 or
+IPv6 /48 network may together have at most an eighth of the server's request threads waiting
+for a slot, 8 by default, and at most half of them, 32 by default, may wait in all, so that
+neither one address pool nor a few can hold every thread while health checks and catalog
+reads wait. Requests that would have to wait beyond these limits are refused at once.
 
 A request over its address's rate, refused, or still waiting after 200 ms returns 429 with a
 `Retry-After` header in seconds. A request that would be refused at once gets the same
