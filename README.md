@@ -33,7 +33,7 @@ and Caddy, with deployment files for AWS EC2 and RDS ([components](docs/design.m
 
 ![The planner's weekly calendar with a generated schedule for the synthetic Spring 2027 demo term. The term menu reads Spring 2027 · Demo, and the course list is marked as a demo catalog of fictional classes and seats.](docs/images/planner-week.png)
 
-![The extension's panel on a test fixture of the public myUNT class options page, under a note that names the page as a test fixture with synthetic sections. The panel offers Save 3 options, Grade history and Open planner and shows a synthetic grade summary.](docs/images/extension-panel.png)
+![The extension's panel on a test fixture of the public myUNT class options page, under a note that names the page as a test fixture with synthetic sections. The panel offers Save 3 options, Grade history and Open planner and shows the course's 3 credits and a synthetic grade summary.](docs/images/extension-panel.png)
 
 ## Prerequisites
 

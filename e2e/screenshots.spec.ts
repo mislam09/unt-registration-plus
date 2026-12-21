@@ -78,8 +78,20 @@ test('extension panel on a sanitized myUNT fixture', async () => {
   )
   const page = await context.newPage()
   const url = 'https://my.unt.edu/psc/ps/EMPLOYEE/SA/c/SSR_STUDENT_FL.SSR_MD_SP_FL.GBL'
-  const fixture = await readFile('extension/fixtures/class-options.html', 'utf8')
-  // The plain fixture, under a note that names it, so the image cannot pass for a myUNT page.
+  // Course Information expanded, as a student expands it before saving. Without myUNT's styles a
+  // collapsed group still shows its fields, while the panel would ask the student to expand it.
+  const fixture = (await readFile('extension/fixtures/class-options.html', 'utf8')).replace(
+    'aria-expanded="false"',
+    'aria-expanded="true"',
+  )
+  // Plain styles line up the fields and the section grid, and a note names the fixture, so the
+  // image cannot pass for a myUNT page.
+  const style =
+    '<style>body{margin:16px;font:14px/1.4 sans-serif}h2{margin:12px 0 4px;font-size:16px}' +
+    '.ps_detail-group>div{display:flex;gap:12px;margin:2px 0}' +
+    '.ps_box-label{flex:0 0 110px;color:#555}' +
+    'table{margin-top:12px;border-collapse:collapse;font-size:13px}' +
+    'td{padding:4px 10px 4px 0;border-top:1px solid #ddd;vertical-align:top;white-space:nowrap}</style>'
   const note =
     '<p style="margin:0 0 12px;padding:8px 12px;background:#fff4d6;border:1px solid #d8b35a">' +
     'Test fixture: a reduced copy of the public myUNT class options structure with synthetic ' +
@@ -88,7 +100,9 @@ test('extension panel on a sanitized myUNT fixture', async () => {
     route.fulfill({
       contentType: 'text/html',
       body:
-        '<!doctype html><html lang="en"><body style="margin:16px;font:14px/1.4 sans-serif">' +
+        '<!doctype html><html lang="en"><head>' +
+        style +
+        '</head><body>' +
         note +
         '<main>' +
         fixture +
@@ -96,6 +110,7 @@ test('extension panel on a sanitized myUNT fixture', async () => {
     }),
   )
   await page.goto(url)
+  await expect.poll(() => texts(page)).toContainEqual('3 credits')
   const history = 'Grade history for CSCE 1030'
   await press(page, history)
   await expect.poll(() => texts(page)).toContainEqual(expect.stringContaining('Past grades do not'))
