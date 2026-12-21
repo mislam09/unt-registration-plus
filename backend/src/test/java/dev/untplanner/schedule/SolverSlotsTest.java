@@ -25,6 +25,9 @@ import static dev.untplanner.schedule.ClientLimitsTest.assertBusy;
 import static dev.untplanner.schedule.SchedulerTest.*;
 import static dev.untplanner.schedule.SolverSlots.Slot.RESERVED;
 import static dev.untplanner.schedule.SolverSlots.Slot.SHARED;
+import static dev.untplanner.schedule.SolverSlots.Standing.CHARGED;
+import static dev.untplanner.schedule.SolverSlots.Standing.CLEAR;
+import static dev.untplanner.schedule.SolverSlots.Standing.FLAGGED;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -199,27 +202,63 @@ class SolverSlotsTest {
         for (int i = 0; i < 10; i++) slots.charge(ClientLimits.key("2001:db8:0:100::1"), SECOND);
         assertThat(slots.charged(ClientLimits.key("2001:db8:0:100::1"))).isTrue();
         assertThat(slots.charged(ClientLimits.key("2001:db8:0:1aa::1"))).isFalse();
-        // Nor do fifteen, eight of them in one /56 and the rest in another.
+        // Nor do fifteen, eight of them in one /56 and the rest in another, though four flag it.
         now[0] += 30 * SECOND;
         for (int i = 1; i < 15; i++) {
             slots.charge(ClientLimits.key("2001:db8:0:" + (i < 8 ? "10" : "20") + Integer.toHexString(i) + "::1"),
                     50 * MS);
+            assertThat(slots.standing(ClientLimits.key("2001:db8:0:1bb::1"))).isEqualTo(i < 3 ? CLEAR : FLAGGED);
         }
         for (var other : List.of("2001:db8:0:1bb::1", "2001:db8:0:2bb::1", "2001:db8:0:300::1")) {
             assertThat(slots.charged(ClientLimits.key(other))).as(other).isFalse();
         }
+        assertThat(slots.standing(ClientLimits.key("2001:db8:1:100::1"))).isEqualTo(CLEAR);
         // The sixteenth, in any /56 of it, charges their /48.
         slots.charge(ClientLimits.key("2001:db8:0:300::1"), 50 * MS);
         assertThat(slots.charged(ClientLimits.key("2001:db8:0:1bb::1"))).isTrue();
+        assertThat(slots.standing(ClientLimits.key("2001:db8:0:1bb::1"))).isEqualTo(CHARGED);
         assertThat(slots.charged(ClientLimits.key("2001:db8:0:ff00::1"))).isTrue();
         assertThat(slots.charged(ClientLimits.key("2001:db8:1:100::1"))).isFalse();
         assertThat(slots.charged("198.51.100.7")).isFalse();
         // A minute after the first of them was charged, only fifteen count.
         now[0] += 30 * SECOND;
-        assertThat(slots.charged(ClientLimits.key("2001:db8:0:1bb::1"))).isFalse();
+        assertThat(slots.standing(ClientLimits.key("2001:db8:0:1bb::1"))).isEqualTo(FLAGGED);
         // Charging the first /64 again counts it once more.
         slots.charge(ClientLimits.key("2001:db8:0:100::1"), 50 * MS);
         assertThat(slots.charged(ClientLimits.key("2001:db8:0:1bb::1"))).isTrue();
+    }
+
+    @Test
+    void clientsOfAFlaggedSlash48TakeTheLastSlotAfterOthers() throws Exception {
+        long[] now = {0};
+        var slots = new SolverSlots(2, 8, 50 * MS, 100, () -> now[0]);
+        // Four charged /64 networks flag their /48, whose other /64 networks are not charged.
+        String flagged = ClientLimits.key("2001:db8:9:ff::1"), neighbour = ClientLimits.key("2001:db8:9:fe::1");
+        for (int i = 1; i <= 4; i++) slots.charge(ClientLimits.key("2001:db8:9:" + i + "::1"), 50 * MS);
+        assertThat(slots.standing(flagged)).isEqualTo(FLAGGED);
+        long started = System.nanoTime();
+        assertThat(slots.acquire("x", started)).isEqualTo(SHARED);
+        // With nobody else waiting, a flagged client takes the last slot.
+        assertThat(slots.acquire(flagged, started)).isEqualTo(RESERVED);
+        var pool = Executors.newFixedThreadPool(3);
+        try {
+            var first = waiting(pool, () -> slots.acquire(flagged, System.nanoTime() + 10 * SECOND));
+            var second = waiting(pool, () -> slots.acquire(neighbour, System.nanoTime() + 10 * SECOND));
+            var other = waiting(pool, () -> slots.acquire("198.51.100.1", System.nanoTime() + 10 * SECOND));
+            // The last slot goes to the client whose network is not flagged, though it came last,
+            // and then to the flagged ones in the order they came.
+            slots.release(RESERVED);
+            assertThat(other.get(10, SECONDS)).isEqualTo(RESERVED);
+            assertThat(first.isDone()).isFalse();
+            slots.release(RESERVED);
+            assertThat(first.get(10, SECONDS)).isEqualTo(RESERVED);
+            assertThat(second.isDone()).isFalse();
+            // A shared slot still goes to the request that has waited longest.
+            slots.release(SHARED);
+            assertThat(second.get(10, SECONDS)).isEqualTo(SHARED);
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     @Test

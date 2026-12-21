@@ -11,13 +11,13 @@ import java.util.regex.Pattern;
 
 /**
  * Solver slots shared by all clients, and the search time charged to them. All slots but one are
- * shared. The last is reserved for clients whose networks were not charged within the last
- * minute, and a search that only finds it free runs for at most one charge unit, so it soon
- * frees again whoever holds it. Requests waiting for a slot take one in the order they arrived.
- * At most one less than the slots of them may have come from charged networks, and at most
- * {@code pooled} from uncharged clients in one {@link #pool}, counting each as it was when it
- * began to wait, so that a client charged or cleared while it waits cannot make room for more.
- * Further ones are refused at once.
+ * shared. The last is reserved for clients whose networks were not charged within the last minute,
+ * and a search that only finds it free runs for at most one charge unit, so it soon frees again
+ * whoever holds it. Requests waiting for a slot take one in the order they arrived, except that the
+ * reserved slot goes first to clients whose networks are not flagged. At most one less than the
+ * slots of them may have come from charged networks, and at most {@code pooled} from uncharged
+ * clients in one {@link #pool}, counting each as it was when it began to wait, so that a client
+ * charged or cleared while it waits cannot make room for more. Further ones are refused at once.
  *
  * <p>Search time is summed per client, and each whole unit the sum passes costs the client a
  * token. A search of a whole unit charges its client for {@link #CHARGED_NANOS}. Each search
@@ -28,20 +28,27 @@ import java.util.regex.Pattern;
  * burst. An IPv6 /48 counts as charged while {@link #NEIGHBOURS} of its /64 clients have been
  * charged within that time, so a subscriber that moves between /64s gains only that many
  * uncharged searches a minute, while fewer /64s, or any number that are not charged, cannot
- * charge the others. Only the most recently used sums, loads and charges are remembered. Waits
- * run on the system clock; the supplied clock times charges.
+ * charge the others. While {@link #FLAGGING} of them have been, the /48 is flagged, and its
+ * uncharged clients take the reserved slot only when no uncharged client outside a flagged /48
+ * waits for it, so that such a subscriber's searches there give way to everyone else's. Only the
+ * most recently used sums, loads and charges are remembered. Waits run on the system clock; the
+ * supplied clock times charges.
  */
 final class SolverSlots {
     enum Slot { SHARED, RESERVED }
+
+    /** Whether a client may take the reserved slot, and before whom. */
+    enum Standing { CLEAR, FLAGGED, CHARGED }
 
     static final long CHARGED_NANOS = 60_000_000_000L, DRAIN_NANOS = 2_000_000_000L;
     /** Units of load a client may carry, and drains every {@link #DRAIN_NANOS}. */
     static final int ALLOWANCE = 4;
     /**
-     * How many charged /64 clients charge their /48. A /56 is not counted apart, because some
-     * providers give one subscriber a /56 and others give a /60 or a /64 to each of many.
+     * How many charged /64 clients flag their /48, and how many charge it. A /56 is not counted
+     * apart, because some providers give one subscriber a /56 and others give a /60 or a /64 to
+     * each of many.
      */
-    static final int NEIGHBOURS = 16;
+    static final int FLAGGING = 4, NEIGHBOURS = 16;
     private static final Pattern IPV4 = Pattern.compile("\\d{1,3}(\\.\\d{1,3}){3}");
     private final int shared, pooled;
     private final long unit;
@@ -60,12 +67,13 @@ final class SolverSlots {
     private boolean reservedBusy;
 
     /**
-     * A request waiting for a slot, whether its client was charged when it last checked, and
-     * whether it counts among the charged requests waiting, as it was when it began to wait.
+     * A request waiting for a slot, its client's standing when it last checked, and whether it
+     * counts among the charged requests waiting, as it was when it began to wait.
      */
     private static final class Waiter {
         final String pool;
-        boolean limited, countedCharged;
+        Standing standing;
+        boolean countedCharged;
 
         Waiter(String pool) {
             this.pool = pool;
@@ -110,22 +118,24 @@ final class SolverSlots {
     /**
      * Takes a slot, waiting until {@code deadline} on {@link System#nanoTime()} if none is free,
      * or returns null. Waiting requests take slots in the order they arrived, the reserved slot
-     * going to the first uncharged one. Whether the client is charged is checked again whenever
-     * it could take a slot. A request whose network was charged or cleared while it waited keeps
-     * its place, and its count among the charged requests or its pool's.
+     * going to the first uncharged one whose network is not flagged, or else to the first
+     * uncharged one. The client's standing is checked again whenever it could take a slot. A
+     * request whose network was charged or cleared while it waited keeps its place, and its count
+     * among the charged requests or its pool's.
      */
     synchronized Slot acquire(String client, long deadline) {
         var request = new Waiter(pool(client));
         boolean queued = false;
         try {
             while (true) {
-                boolean limited = charged(client);
+                var standing = standing(client);
                 // A slot this request could have taken may now go to one behind it.
-                if (queued && limited != request.limited) wake();
-                request.limited = limited;
+                if (queued && standing != request.standing) wake();
+                request.standing = standing;
                 Slot slot = take(request, queued);
                 if (slot != null) return slot;
                 if (!queued) {
+                    boolean limited = standing == Standing.CHARGED;
                     if (!mayWait(limited, request.pool)) return null;
                     request.countedCharged = limited;
                     queue.add(request);
@@ -150,16 +160,24 @@ final class SolverSlots {
         return sharedBusy < shared || !limited && !reservedBusy || mayWait(limited, pool(client));
     }
 
-    /** Takes a free slot unless an earlier waiting request may take it. */
+    /**
+     * Takes a free slot unless a waiting request goes first: for a shared slot, an earlier one,
+     * and for the reserved slot, an earlier one in the same standing or any in a better one.
+     */
     private Slot take(Waiter request, boolean queued) {
         if (sharedBusy < shared && (queue.isEmpty() || queued && queue.getFirst() == request)) {
             sharedBusy++;
             return Slot.SHARED;
         }
-        if (request.limited || reservedBusy) return null;
-        for (Waiter earlier : queue) {
-            if (earlier == request) break;
-            if (!earlier.limited) return null;
+        if (request.standing == Standing.CHARGED || reservedBusy) return null;
+        boolean earlier = true;
+        for (Waiter other : queue) {
+            if (other == request) {
+                earlier = false;
+            } else {
+                int order = other.standing.compareTo(request.standing);
+                if (order < 0 || order == 0 && earlier) return null;
+            }
         }
         reservedBusy = true;
         return Slot.RESERVED;
@@ -240,11 +258,21 @@ final class SolverSlots {
      * its /48 were.
      */
     synchronized boolean charged(String client) {
+        return standing(client) == Standing.CHARGED;
+    }
+
+    /**
+     * Charged if the client or {@link #NEIGHBOURS} /64s of its /48 were charged within the last
+     * {@link #CHARGED_NANOS}, flagged if {@link #FLAGGING} of them were, and clear otherwise.
+     */
+    synchronized Standing standing(String client) {
         long now = clock.getAsLong();
         Long last = charged.get(client);
-        if (last != null && now - last < CHARGED_NANOS) return true;
+        if (last != null && now - last < CHARGED_NANOS) return Standing.CHARGED;
         String network = network(client);
         var recent = network == null ? null : neighbours.get(network);
-        return recent != null && recent.size() >= NEIGHBOURS && now - recent.firstEntry().getValue() < CHARGED_NANOS;
+        int count = 0;
+        if (recent != null) for (long at : recent.values()) if (now - at < CHARGED_NANOS) count++;
+        return count >= NEIGHBOURS ? Standing.CHARGED : count >= FLAGGING ? Standing.FLAGGED : Standing.CLEAR;
     }
 }

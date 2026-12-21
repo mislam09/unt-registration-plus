@@ -37,19 +37,21 @@ busy. A search of 50 ms or more also charges its address for a minute, as do sho
 searches sent faster than the address's tokens allow over time, once their time, less 100 ms
 a second, adds up to 200 ms. Sixteen charged /64 networks in an IPv6 /48 charge the whole
 /48, so moving to other /64 networks escapes the charge only for about sixteen searches a
-minute (see [API](api.md#generate-schedules)). Searches from charged addresses share one
-slot, which keeps the other for addresses that were not charged. A campus address sending
-ordinary searches shorter than 50 ms, such as a 12 ms search four times a second or a 19 ms
-one three times a second, is not charged, nor are IPv6 students in a /48 whose own /64
-networks are not, however many there are. Its tokens still limit such an address over time,
-after its burst of 60, to about 3.2 of those 12 ms searches a second or 2.9 of the 19 ms
-ones. A search of 50 ms or more, which ordinary searches of many courses can take, still
-charges its address. One /64 network that sends such searches, such as a hostile
+minute, and once four are charged, those searches take the free slot only when no one else
+is waiting for it (see [API](api.md#generate-schedules)). Searches from charged addresses
+share one slot, which keeps the other for addresses that were not charged. A campus address
+sending ordinary searches shorter than 50 ms, such as a 12 ms search four times a second or
+a 19 ms one three times a second, is not charged, nor are IPv6 students in a /48 whose own
+/64 networks are not, however many there are. Its tokens still limit such an address over
+time, after its burst of 60, to about 3.2 of those 12 ms searches a second or 2.9 of the
+19 ms ones. A search of 50 ms or more, which ordinary searches of many courses can take,
+still charges its address. One /64 network that sends such searches, such as a hostile
 neighbour's, charges only itself, and so do up to fifteen, but sixteen that do so within a
 minute charge their whole /48, a campus network included, and its students then share the
-charged slot until fewer than sixteen were charged within the last minute. A search that
-only finds the free slot stops after 50 ms, so the slot soon frees again whoever holds it,
-and requests waiting for a slot take one in the order they arrived.
+charged slot until fewer than sixteen were charged within the last minute. From four, the
+campus students wait for the free slot behind other uncharged addresses. A search that only
+finds the free slot stops after 50 ms, so the slot soon frees again whoever holds it, and
+requests waiting for a slot take one in the order they arrived.
 
 In one-minute tests of a two-slot planner, attackers sent requests whenever allowed, most of
 them searches crafted to run until the one-second time limit. Meanwhile ordinary clients
