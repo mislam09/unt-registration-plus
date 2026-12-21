@@ -45,14 +45,20 @@ and Caddy, with deployment files for AWS EC2 and RDS ([components](docs/design.m
   `-v "$PWD/raw:/data:ro"` arrive empty, and the
   [deployment rehearsal](docs/deployment.md#local-rehearsal) stops when its PostgreSQL
   container exits at startup.
-- Java 21 for the backend. The Maven wrapper downloads Maven.
+- Java 21 for the backend. The Maven wrapper downloads Maven. On macOS with Homebrew,
+  `brew install openjdk@21 libpq` installs it and the PostgreSQL client, and
+  `. scripts/env.sh` puts both on the current shell's path. The JDK is keg-only, so
+  `/usr/bin/java` does not find it until then.
 - Node.js 22.12 or later with npm for the planner, the extension and the browser tests.
 - Python 3.13 for the ingestion pipeline.
 - Chrome 120 or later to load the extension. The browser tests use Playwright's Chromium.
 
 ## Run the demo
 
-Start Docker. From the repository root, run
+Start Docker. If ports 8080 or 5437 are taken, or another checkout of this project already
+uses Compose on this machine, first copy [.env.example](.env.example) to `.env` and set a
+unique `COMPOSE_PROJECT_NAME` and free ports, as explained below. From the repository root,
+run
 
 ```sh
 docker compose build app ingest
@@ -103,6 +109,8 @@ Run these from the repository root. Their effects below were checked with Docker
 - `docker compose --profile app stop`, or `docker compose stop app db`, stops the packaged
   app and PostgreSQL and keeps the containers and data. Start them again with
   `docker compose up -d --wait app`.
+- `docker compose stop app` stops only the packaged app, which frees its port for the Java
+  server under [Local development](#local-development) while PostgreSQL keeps running.
 - `docker compose stop` stops only PostgreSQL. The app belongs to the `app` profile, so it
   keeps running and reports the catalog as unavailable.
 - `docker compose --profile app down` removes the containers and network. The database
@@ -111,18 +119,19 @@ Run these from the repository root. Their effects below were checked with Docker
   containers, the database volume and the `app` and `ingest` images built from this
   repository. Images pulled from a registry, such as `postgres:17-alpine`, remain.
 
-Stop the packaged app before running the Java server on the same port, or give the server
-another `PORT`.
+Stop the packaged app with `docker compose stop app` before running the Java server on the
+same port, or give the server another `PORT`.
 
 ## Local development
 
 Use Java 21 and Docker with Compose. On Apple Silicon with Homebrew, `. scripts/env.sh`
 adds the keg-only JDK and PostgreSQL client to the current shell. Start your Docker engine
 first (`colima start` if using Colima). If you created `.env`, export it first by running
-`set -a; . ./.env; set +a` from the repository root in the same shell.
-`./scripts/test-db.sh` reads `.env` through Compose, but Maven and the jar read only the
-environment. Without the export they connect to port 5437 with the default password,
-whatever `.env` sets.
+`set -a; . ./.env; set +a` from the repository root in the same shell, and repeat both
+commands in every new shell. `./scripts/test-db.sh` reads `.env` through Compose, but Maven,
+the jar and the Python tests read only the environment. Without the export they connect to
+port 5437 with the default password, whatever `.env` sets, which on a machine with another
+checkout can be that checkout's database.
 
 ```sh
 ./scripts/test-db.sh
@@ -336,12 +345,15 @@ tests that each entry names. The last full local run, at `f84344c` on 2026-12-21
 `./mvnw verify` with 543 tests, of which the 2 opt-in benchmark tests were skipped,
 `python -m pytest` with 150 tests, `npm test` with 195 tests, `npm run build`,
 `npm run test:e2e` with 84 tests and the opt-in live myUNT test and the two screenshot
-captures skipped, and the deployment rehearsal `infrastructure/aws/verify-local.sh`.
+captures skipped, and the deployment rehearsal `infrastructure/aws/verify-local.sh`. No
+application code has changed since. The rehearsal passed again at `6cc9b17`, from a shell
+that had exported `.env`. At `0d2176d`, `npm run test:e2e` again passed 84 tests, and the
+packaged demo, built and run with its default limits, passed all 63 planner tests.
 
 - **Packaged demo.** The commands under [Run the demo](#run-the-demo) build and start the
   planner and import the demo term.
   `PLANNER_TEST_PORT=8080 npm run test:e2e -- e2e/planner.spec.ts` runs the planner tests
-  against that production bundle.
+  against that production bundle, with its Content Security Policy and default limits.
 - **Catalog API.** Search filters, course details and batches, grade history and coverage,
   health checks and problem details for invalid input and database outages: `CatalogTest`
   and `DatabaseTest` in `./mvnw verify`. `GradeSnapshotTest` checks that a grade response
