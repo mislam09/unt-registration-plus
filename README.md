@@ -457,8 +457,8 @@ captures skipped.
   A broad myUNT search can stop at 50 results.
 - **Grade history.** Coverage varies across twelve terms in 2017–18 and 2023–25, and
   [data.md](docs/data.md#validation-and-coverage) counts the sections left out of each.
-  Their enrollment is withheld for sections under five, sections that list no grades and
-  every section left out of a semester that has a section under five.
+  Sections under five students are neither shown nor counted, and sections that list no
+  grades are counted without their enrollment.
   A renumbered course shows no history from its earlier code.
 - **Live myUNT pages.** The default tests use sanitized copies of public pages.
   `LIVE_MYUNT=1 npm run test:e2e -- e2e/extension.spec.ts -g signed-out` checks one course

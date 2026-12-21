@@ -185,15 +185,25 @@ then infer that person's grade, as they could from UNT's own release.
 Instructor names are labels from the source. See [historical grade data](data.md) for the
 pinned files and import rules.
 
-The planner and the grade API also say, for each course and semester, how many sections
-were left out and why, so that a student knows what a distribution omits. For sections
-under five they give only how many there are. That count says no more than that each such
-section enrolled between one and four students, and no other reason can include such a
-section, because the importer checks size first. Their enrollment is never shown, and
-neither is the enrollment of sections that list no grades. The other reasons come with the left-out sections'
-total enrollment as released, each section at least five. That total is withheld too in any
-semester where the course has a section under five. Otherwise someone who knew the course's
-total enrollment for that semester from elsewhere could subtract the shown outcomes and the
-stated totals and be left with the size of the hidden sections, or of the one hidden section.
-The database stores those totals, and the API leaves them out of such a semester. The
-import report gives only the number of sections left out for each reason in each file.
+The planner and the grade API also say, for each course and semester, how many sections of
+five or more students were left out and why, with their total enrollment as released, so
+that a student knows what a distribution omits. Sections under five appear in none of these
+figures. The importer checks size before any other reason, so no other count includes such
+a section, and the API leaves out the count of them that the database records. Every figure
+the planner or the API publishes is therefore the same whether or not a course had sections
+under five in a semester, and no combination of those figures gives the number, sizes or
+grades of such sections. A count of them per semester would not be safe. Where such a
+section was the only one left out, someone who knew the course's total enrollment for that
+semester from elsewhere could subtract the shown outcomes and learn that one section's
+size, and for 2017–18, whose file lists no section under four, the count alone would say
+that each of them held exactly four students.
+
+An outside total still has a limit. Subtracting the shown outcomes and the stated
+enrollment from it leaves the students of every section the planner neither shows nor
+counts: sections under five, sections that list no grades and sections that UNT's release
+leaves out. When that remainder is a single section under five, it is that section's size.
+The planner's figures all come from UNT's releases, so the files give the same remainder,
+and the 2017–18 file lists its sections of four outright, with their grades. Sections that
+list no grades are counted without their enrollment, because their students are mostly
+graded in another section of the course. The import report gives only the number of
+sections left out for each reason in each file.

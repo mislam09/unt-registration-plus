@@ -20,6 +20,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -297,22 +298,7 @@ class CatalogTest {
     }
 
     @Test
-    void gradeCoverageListsExclusionsInCheckOrderAndWithholdsPrivateEnrollment() throws Exception {
-        http.perform(get("/api/v1/grades").param("code","ZZ 1"))
-                .andExpect(jsonPath("$.coverage.length()").value(1))
-                .andExpect(jsonPath("$.coverage[0].source").value("Historical test fixture"))
-                .andExpect(jsonPath("$.coverage[0].url").value("https://example.org/"))
-                .andExpect(jsonPath("$.coverage[0].convention").value("Historical"))
-                .andExpect(jsonPath("$.coverage[0].shown").value(1))
-                .andExpect(jsonPath("$.coverage[0].excluded[*].reason").value(
-                        equalTo(List.of("small_group", "enrollment_mismatch"))))
-                .andExpect(jsonPath("$.coverage[0].excluded[*].sections").value(equalTo(List.of(1, 1))))
-                .andExpect(jsonPath("$.coverage[0].excluded[*].students").value(
-                        equalTo(Arrays.asList(null, null))));
-    }
-
-    @Test
-    void gradeCoverageGivesEnrollmentOnlyWhereNoSectionUnderFiveIsLeftOut() throws Exception {
+    void gradeCoverageListsExclusionsInCheckOrderWithTheirEnrollment() throws Exception {
         db.update("""
                 INSERT INTO grade_coverage VALUES (-2,'2017 Spring','ZZ 1','Historical','shown',2,30),
                     (-2,'2017 Spring','ZZ 1','Historical','no_grades',1,NULL),
@@ -320,12 +306,34 @@ class CatalogTest {
                     (-2,'2017 Spring','ZZ 1','Historical','enrollment_mismatch',2,61)""");
         http.perform(get("/api/v1/grades").param("code","ZZ 1"))
                 .andExpect(jsonPath("$.coverage[*].period").value(equalTo(List.of("2017 Fall", "2017 Spring"))))
-                .andExpect(jsonPath("$.coverage[0].excluded[*].students").value(
-                        equalTo(Arrays.asList(null, null))))
+                .andExpect(jsonPath("$.coverage[0].source").value("Historical test fixture"))
+                .andExpect(jsonPath("$.coverage[0].url").value("https://example.org/"))
+                .andExpect(jsonPath("$.coverage[0].convention").value("Historical"))
+                .andExpect(jsonPath("$.coverage[*].shown").value(equalTo(List.of(1, 2))))
                 .andExpect(jsonPath("$.coverage[1].excluded[*].reason").value(
                         equalTo(List.of("no_grades", "missing_instructor", "enrollment_mismatch"))))
+                .andExpect(jsonPath("$.coverage[1].excluded[*].sections").value(equalTo(List.of(1, 1, 2))))
                 .andExpect(jsonPath("$.coverage[1].excluded[*].students").value(
                         equalTo(Arrays.asList(null, 22, 61))));
+    }
+
+    /** The fixture's 2017 Fall has a section under five beside one whose totals do not match. */
+    @Test
+    void gradeCoverageIsTheSameWithOrWithoutSectionsUnderFive() throws Exception {
+        db.update("""
+                INSERT INTO grade_coverage VALUES (-2,'2016 Fall','ZZ 1','Historical','small_group',2,NULL),
+                    (-2,'2017 Spring','ZZ 1','Historical','no_grades',1,NULL),
+                    (-2,'2017 Spring','ZZ 1','Historical','small_group',1,NULL)""");
+        var with = http.perform(get("/api/v1/grades").param("code","ZZ 1"))
+                .andExpect(jsonPath("$.coverage[*].period").value(equalTo(List.of("2017 Fall", "2017 Spring"))))
+                .andExpect(jsonPath("$.coverage[0].excluded[*].reason").value(
+                        equalTo(List.of("enrollment_mismatch"))))
+                .andExpect(jsonPath("$.coverage[0].excluded[*].students").value(equalTo(List.of(40))))
+                .andExpect(jsonPath("$.coverage[1].shown").value(0))
+                .andExpect(jsonPath("$.coverage[1].excluded[*].reason").value(equalTo(List.of("no_grades"))))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(db.update("DELETE FROM grade_coverage WHERE status='small_group'")).isEqualTo(4);
+        http.perform(get("/api/v1/grades").param("code","ZZ 1")).andExpect(content().string(with));
     }
 
     @Test
@@ -334,10 +342,9 @@ class CatalogTest {
         http.perform(get("/api/v1/grades").param("code","ZZ 2"))
                 .andExpect(jsonPath("$.coverage[*].period").value(equalTo(List.of("2018 Fall", "2017 Spring"))))
                 .andExpect(jsonPath("$.coverage[*].shown").value(equalTo(List.of(0, 1))))
-                .andExpect(jsonPath("$.coverage[0].excluded[*].reason").value(
-                        equalTo(List.of("small_group", "no_grades"))))
+                .andExpect(jsonPath("$.coverage[0].excluded[*].reason").value(equalTo(List.of("no_grades"))))
                 .andExpect(jsonPath("$.coverage[0].excluded[*].students").value(
-                        equalTo(Arrays.asList(null, null))))
+                        equalTo(Arrays.asList((Object) null))))
                 .andExpect(jsonPath("$.coverage[1].excluded").isEmpty());
     }
 
@@ -377,8 +384,8 @@ class CatalogTest {
                 {"records":[{"period":"2017 Fall","instructor":"Example","source":"Historical test fixture",\
                 "url":"https://example.org/","convention":"Historical","counts":{"A":10,"W":2},"sample":12}],\
                 "coverage":[{"period":"2017 Fall","source":"Historical test fixture","url":"https://example.org/",\
-                "convention":"Historical","shown":1,"excluded":[{"reason":"small_group","sections":1,\
-                "students":null},{"reason":"enrollment_mismatch","sections":1,"students":null}]}]}"""));
+                "convention":"Historical","shown":1,"excluded":[{"reason":"enrollment_mismatch","sections":1,\
+                "students":40}]}]}"""));
         http.perform(get("/api/v1/courses?term=fixture&day=0")).andExpect(status().isBadRequest())
                 .andExpect(content().string("""
                         {"title":"Bad Request","status":400,"detail":"Invalid request content."}"""));

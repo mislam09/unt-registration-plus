@@ -234,10 +234,10 @@ placements and removals, because an overestimated bound would prune the best pla
   Spring 2019 is excluded pending verification. Codes are kept as released. Those outside
   UNT's grading list share an Other bar that names each with its meaning where UNT's
   catalog gives one. The grade history shows one semester or all semesters of a source
-  and says how many sections with grades it leaves out and why, with their enrollment except
-  where it could reveal the size of a section under five. Instructor names are labels from
-  the source, not identities, and a renumbered course shows no history from its old code.
-  Past grades do not predict a future section.
+  and says how many sections with grades it leaves out and why, with their enrollment.
+  Sections under five students are neither shown nor counted. Instructor names are
+  labels from the source, not identities, and a renumbered course shows no history from
+  its old code. Past grades do not predict a future section.
 - **Instructors.** In terms that are not synthetic, a section instructor whose name equals
   a grade label, after Unicode compatibility normalization and ignoring letter case and
   spacing, gets a link to that label's grades. Grade files can spell one name in different

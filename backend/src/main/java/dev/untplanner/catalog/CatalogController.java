@@ -58,14 +58,16 @@ class CatalogController {
                    String convention, Map<String,Integer> counts, int sample) {}
 
     /**
-     * Sections the importer left out for one reason. students is null where it is withheld: for
-     * sections under five, for sections that list no grades, and for every reason in a semester
-     * where the release has a section of the course under five, so that no sum of the figures
-     * gives the size of such a section.
+     * Sections the importer left out for one reason, with their enrollment as released. students
+     * is null for sections that list no grades.
      */
     record Exclusion(String reason, int sections, Integer students) {}
 
-    /** How many sections of the course one release shows for a semester, and which it left out. */
+    /**
+     * How many sections of the course one release shows for a semester, and which it left out.
+     * Sections under five students are left out of these counts too, so that nothing the API
+     * returns depends on them, and a semester with no other section has no entry.
+     */
     record Coverage(String period, String source, String url, String convention, int shown,
                     List<Exclusion> excluded) {}
 
@@ -115,12 +117,11 @@ class CatalogController {
         Map<Key, List<Exclusion>> excluded = new HashMap<>();
         // Exclusions follow the order in which the importer checks its reasons.
         db.sql("""
-                select c.period,s.label,s.url,c.convention,c.status,c.sections,
-                    case when bool_or(c.status='small_group') over (partition by c.batch_id,c.period)
-                        then null else c.students end
+                select c.period,s.label,s.url,c.convention,c.status,c.sections,c.students
                 from grade_coverage c join import_batch b on b.id=c.batch_id join source s on s.id=b.source_id
                 where c.course_code=upper(:code) and s.kind in ('external','official')
-                order by %s, array_position(array['shown','small_group','no_grades','missing_instructor',
+                    and c.status <> 'small_group'
+                order by %s, array_position(array['shown','no_grades','missing_instructor',
                     'ambiguous_instructor','blank_grade','zero_count','duplicate_grade','enrollment_mismatch'],
                     c.status)
                 """.formatted(NEWEST_FIRST))

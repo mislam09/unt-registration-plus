@@ -54,16 +54,16 @@ A grade record has `period` (such as `2025 Fall`), `instructor`, `source`, `url`
 include withdrawals, incompletes and codes outside UNT's grading system, such as WA, WB and
 AU. A coverage entry has `period`, `source`, `url` and `convention`, `shown`, the number of
 sections the records of that period and series sum, and `excluded`, the sections the import
-left out for each `reason` with their number (`sections`) and enrollment (`students`), in
-the order the import checks the reasons. `students` is null for `no_grades`, sections that
-list no grade, and `small_group`, sections under five students, which are hidden for
-privacy. Where an entry has `small_group`, `students` is null for every reason, so that the
-figures cannot be summed to the size of a hidden section. The other reasons are
-`missing_instructor`, `ambiguous_instructor`, `blank_grade`, `zero_count`, `duplicate_grade`
-and `enrollment_mismatch`, defined in
-[historical grade data](data.md#validation-and-coverage). A period whose every section was
-left out has a coverage entry with `shown` 0 and no records. A period imported before
-coverage was recorded has records but no coverage entry.
+left out for each `reason` with their number (`sections`) and enrollment as released
+(`students`), in the order the import checks the reasons: `no_grades`, sections that list no
+grade, whose `students` is null, then `missing_instructor`, `ambiguous_instructor`,
+`blank_grade`, `zero_count`, `duplicate_grade` and `enrollment_mismatch`, defined in
+[historical grade data](data.md#validation-and-coverage). Sections under five students
+appear in no count, so nothing in the response depends on them, as
+[privacy.md](privacy.md#grade-data) explains. A period whose every section of five or more
+was left out has a coverage entry with `shown` 0 and no records, and a period whose every
+section was under five has neither. A period with records but no coverage entry was
+imported before coverage was recorded.
 
 ```sh
 curl -fsS 'http://127.0.0.1:8080/api/v1/courses?term=demo-2027&q=CSCE&day=2&status=Open'

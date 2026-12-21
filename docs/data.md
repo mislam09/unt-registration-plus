@@ -113,10 +113,9 @@ grades that are not shown.
 For each course and semester, the import records how many sections are shown and how many
 are left out for each reason, with the total enrollment that the release gives for the
 left-out sections. It records no enrollment for sections under five or for sections that
-list no grades. The grade API returns these counts, without any enrollment in a semester
-where the course has a section under five, as [privacy.md](privacy.md#grade-data)
-explains. Semesters imported under an earlier rule version have none until the import runs
-again.
+list no grades. The grade API returns these counts apart from those of sections under five,
+which it neither shows nor counts, as [privacy.md](privacy.md#grade-data) explains.
+Semesters imported under an earlier rule version have none until the import runs again.
 
 Instructor names are source labels and do not establish identity across terms. `Last,First`
 becomes `First Last`, a suffix such as PhD moves after the name (`Marlowe,PhD,Quentin D`
