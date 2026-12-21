@@ -49,8 +49,8 @@ export const notice = {
       heading: 'What the server keeps',
       text:
         'It holds your network address in memory to limit request rates, until newer addresses ' +
-        'replace it or the server restarts. It saves neither the address nor what you send in a ' +
-        'database. There are no accounts, ads or analytics.',
+        'replace it or the server restarts. It writes neither the address nor your requests to a log ' +
+        'or database. There are no accounts, ads or analytics.',
     },
   ],
   agree: 'Agree and turn on',
