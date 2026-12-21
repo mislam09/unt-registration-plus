@@ -109,7 +109,7 @@ function Enrichment({
     <>
       <style>{css}</style>
       <div className={capture ? 'bar full' : 'bar'}>
-        <b>UNT Course Planner (independent extension)</b>
+        <b>UNT Registration Plus (independent extension)</b>
         {capture && (
           <>
             <button

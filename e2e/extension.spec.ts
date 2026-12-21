@@ -201,7 +201,7 @@ test('injects once through PeopleSoft re-renders without changing the native lis
   // The bar names the installed extension as independent, so its controls and grade summary do not
   // read as part of myUNT.
   expect(await ui.spoken()).toEqual([
-    'UNT Course Planner (independent extension)',
+    'UNT Registration Plus (independent extension)',
     'Grade history',
     'Open planner',
   ])
@@ -488,7 +488,7 @@ test('keeps the closed panel usable by keyboard and its text away from page scri
   expect(seen.events.filter((e) => e.startsWith('bubble') && e.endsWith(' host'))).toEqual([
     'bubble focusin host',
   ])
-  const panel = /Course Planner|Saved|Grade history|snapshot|Open planner|outcomes/
+  const panel = /Registration Plus|Saved|Grade history|snapshot|Open planner|outcomes/
   expect(seen.text.slice(0, 2)).toEqual(['', ''])
   for (const text of seen.text.slice(2)) {
     expect(text).toContain('COMPUTER SCIENCE I')
@@ -910,6 +910,26 @@ test('offers a calendar export for each schedule whose meetings all have dates',
   await expect(dialog.getByRole('button', { name: 'Course list' })).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Calendar' })).toHaveCount(0)
   await expect(undated).toBeVisible()
+})
+
+test('goes by one name in Chrome and in its popup', async () => {
+  const view = await popup()
+  const manifest = await view.evaluate(() => chrome.runtime.getManifest())
+  expect(manifest.name).toBe('UNT Registration Plus')
+  expect(manifest.action?.default_title).toBe('UNT Registration Plus')
+  await expect(view).toHaveTitle('UNT Registration Plus')
+  const heading = view.getByRole('heading', { level: 1 })
+  await expect(heading).toHaveText('UNT Registration Plus')
+  // The popup's body has a fixed width, which Chrome gives its window. The name fits on one line.
+  const fit = await heading.evaluate((e) => {
+    const text = document.createRange()
+    text.selectNodeContents(e.lastChild!)
+    return {
+      lines: text.getClientRects().length,
+      inside: text.getBoundingClientRect().right <= e.getBoundingClientRect().right,
+    }
+  })
+  expect(fit).toEqual({ lines: 1, inside: true })
 })
 
 test('opens the demo catalog term when nothing is saved and loads it from the API', async () => {

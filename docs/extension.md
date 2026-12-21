@@ -13,7 +13,7 @@ covers only that origin.
 
 1. Open [Public Class Search](https://my.unt.edu/psc/ps/EMPLOYEE/SA/c/NUI_FRAMEWORK.PT_LANDINGPAGE.GBL)
    from the popup. Choose **Search for Classes**, a term, and a course such as CSCE 1030.
-2. Select **Grade history** in the **UNT Course Planner (independent extension)** bar beside
+2. Select **Grade history** in the **UNT Registration Plus (independent extension)** bar beside
    a course for a dated summary. It expands the newest period's grade shares and sample size
    for one source and grading convention, links that source, and says when its series
    starts. Codes outside UNT's grading list, such as WA, share an Other entry that one line
