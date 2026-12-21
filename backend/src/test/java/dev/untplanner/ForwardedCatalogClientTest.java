@@ -49,8 +49,8 @@ class ForwardedCatalogClientTest {
             assertThat(response.headers().firstValue("Content-Type")).hasValueSatisfying(
                     value -> assertThat(value).startsWith("application/problem+json"));
             assertThat(response.body()).isEqualTo("""
-                    {"title":"Too Many Requests","status":429,"detail":"Too many catalog requests from this \
-                    address. Try again shortly."}""");
+                    {"title":"Too Many Requests","status":429,"detail":"Too many requests at once. Try \
+                    again shortly."}""");
             var refused = response;
             BROWSER_HEADERS.forEach((name, value) ->
                     assertThat(refused.headers().allValues(name)).containsExactly(value));

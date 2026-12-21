@@ -26,8 +26,8 @@ import java.time.Duration;
 @Component
 class CatalogLimits implements HandlerInterceptor, WebMvcConfigurer {
     private static final byte[] REFUSED = """
-            {"title":"Too Many Requests","status":429,"detail":"Too many catalog requests from this \
-            address. Try again shortly."}""".getBytes(StandardCharsets.UTF_8);
+            {"title":"Too Many Requests","status":429,"detail":"Too many requests at once. Try \
+            again shortly."}""".getBytes(StandardCharsets.UTF_8);
     private final ClientLimits clients;
 
     /** The burst leaves room for students behind one campus address. */

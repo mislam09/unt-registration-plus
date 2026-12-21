@@ -69,7 +69,7 @@ class ForwardedClientTest {
             while ((refused = preview(client, "198.51.100.9")).statusCode() == 200 && admitted < 200) admitted++;
             assertThat(refused.statusCode()).isEqualTo(429);
             assertThat(refused.body()).isEqualTo("{\"title\":\"Too Many Requests\",\"status\":429,"
-                    + "\"detail\":\"Too many schedule requests from this address. Try again shortly.\"}");
+                    + "\"detail\":\"Too many schedule requests at once. Try again shortly.\"}");
             // A body that cannot be parsed gets the same refusal, so it was never read.
             var unread = preview(client, "198.51.100.9", "{");
             assertThat(unread.statusCode()).isEqualTo(429);

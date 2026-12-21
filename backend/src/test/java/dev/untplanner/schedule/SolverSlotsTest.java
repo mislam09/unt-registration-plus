@@ -63,7 +63,7 @@ class SolverSlotsTest {
             assertThat(started.await(10, SECONDS)).isTrue();
             // Requests wait up to 200 ms for their address's earlier requests and for a slot.
             long waiting = System.nanoTime();
-            assertBusy(() -> controller.schedule("campus",one,1,defaults(),1),"this address");
+            assertBusy(() -> controller.schedule("campus",one,1,defaults(),1),"Too many schedule requests");
             assertThat(Duration.ofNanos(System.nanoTime() - waiting))
                     .isGreaterThanOrEqualTo(Duration.ofMillis(200)).isLessThan(Duration.ofSeconds(1));
             waiting = System.nanoTime();
@@ -632,7 +632,7 @@ class SolverSlotsTest {
         controller.screen("a");
         controller.schedule("a",ONE,1,defaults(),1);
         controller.schedule("a",ONE,1,defaults(),1);
-        ClientLimitsTest.assertBusy(() -> controller.screen("a"),"this address",3600);
+        ClientLimitsTest.assertBusy(() -> controller.screen("a"),"Too many schedule requests",3600);
         var release = new CountDownLatch(1);
         var started = new CountDownLatch(2);
         var pool = Executors.newFixedThreadPool(4);

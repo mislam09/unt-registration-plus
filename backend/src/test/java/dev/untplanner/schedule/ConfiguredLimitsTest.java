@@ -46,7 +46,7 @@ class ConfiguredLimitsTest {
             while (thread.getState() != Thread.State.TIMED_WAITING && !second.isDone()) Thread.onSpinWait();
             assertThat(second.isDone()).isFalse();
             long refused = System.nanoTime();
-            assertBusy(() -> controller.schedule("a",one,1,defaults(),1),"this address");
+            assertBusy(() -> controller.schedule("a",one,1,defaults(),1),"Too many schedule requests");
             assertThat(Duration.ofNanos(System.nanoTime() - refused)).isLessThan(Duration.ofSeconds(1));
             firstDone.set(true);
             return one.get();
@@ -54,7 +54,7 @@ class ConfiguredLimitsTest {
         assertThat(controller.schedule("a",first,1,defaults(),1).plans()).hasSize(1);
         assertThat(second.get(10, SECONDS).plans()).hasSize(1);
         // The two admitted requests used the burst, and the refused one took no token.
-        assertBusy(() -> controller.schedule("a",one,1,defaults(),1),"this address",3600);
+        assertBusy(() -> controller.schedule("a",one,1,defaults(),1),"Too many schedule requests",3600);
         assertThat(controller.schedule("b",one,1,defaults(),1).plans()).hasSize(1);
         assertThat(controller.schedule("a",one,1,defaults(),1).plans()).hasSize(1);
     }
