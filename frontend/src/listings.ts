@@ -69,3 +69,6 @@ export function openingTerm(saved: Listings[], asked: string | null, kept: unkno
   if (typeof term === 'string' && typeof at === 'string' && !(last > at)) return term
   return newest?.term.id
 }
+
+/** Whether a term's id is that of saved listings. Any other term comes from the service. */
+export const savedTerm = (id: string) => id.startsWith(termId(''))

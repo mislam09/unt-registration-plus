@@ -16,7 +16,7 @@ import { inExtension, pages } from '../../shared/site'
 import type { Course, Term } from '../../shared/model'
 import { choices, classDays } from './calendar'
 import { creditTotal } from '../../shared/credits'
-import { choice, choiceKey, openingTerm, readListings } from './listings'
+import { choice, choiceKey, openingTerm, readListings, savedTerm } from './listings'
 import type { Listings } from './listings'
 import { openExtensionStore, webStore } from './storage'
 import type { Store } from './storage'
@@ -652,7 +652,10 @@ function SavedTerms({ store, saved }: { store: Store; saved: Listings[] }) {
   const terms = [...saved.map((s) => s.term), ...catalogs]
   const [asked] = useState(() => new URLSearchParams(location.search).get('term'))
   const [chosen, setChosen] = useState(() => openingTerm(saved, asked, store.read(choiceKey)))
-  const term = terms.find((t) => t.id === chosen) ?? saved[0]?.term
+  const found = terms.find((t) => t.id === chosen)
+  // A term of the service can open only once the service has named it.
+  const awaited = !found && service.loading && !!chosen && !savedTerm(chosen)
+  const term = found ?? (awaited ? undefined : saved[0]?.term)
   const opened = term?.id
   useEffect(() => {
     // The planner stays in its term when a course of another one is saved.
@@ -663,6 +666,13 @@ function SavedTerms({ store, saved }: { store: Store; saved: Listings[] }) {
     setChosen(id)
     void store.write(choiceKey, choice(id))
   }
+  if (awaited)
+    return (
+      <main className="startup">
+        <Brand />
+        <p role="status">Loading your term…</p>
+      </main>
+    )
   if (!term) return <FirstRun catalogs={catalogs} open={choose} />
   return (
     <Planner

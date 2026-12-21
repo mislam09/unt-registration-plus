@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Course } from '../../shared/model'
-import { byTerm, choice, openingTerm, savedDate } from './listings'
+import { byTerm, choice, openingTerm, savedDate, savedTerm } from './listings'
 
 const course = (code: string) => ({ code, sections: [], options: [] }) as unknown as Course
 const capture = (term: string, code: string, collected: string) => ({
@@ -37,6 +37,12 @@ it('names the courses of each term whose listings cannot be read', () => {
     unread.map((key) => ({ key: 'listing:' + key, label: '' })),
   )
   expect(groups.map((g) => g.unread)).toEqual([[], ['MATH 1710', '']])
+})
+
+it('tells terms of saved listings from those of the service', () => {
+  const [group] = byTerm([capture('2027 Spring', 'CSCE 1030', '2026-12-19T10:00:00.000Z')])
+  expect(savedTerm(group.term.id)).toBe(true)
+  expect(savedTerm('fall-2027')).toBe(false)
 })
 
 it('opens the term asked for, then the last choice, unless a course was saved since', () => {

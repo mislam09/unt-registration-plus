@@ -498,6 +498,17 @@ test.describe('in the extension', () => {
     await store(listing('CSCE 1030', 1, 9))
     await expect(terms(planner)).toHaveText(['Spring 2027 · myUNT', 'Fall 2027'])
     await expect(planner.getByLabel('Academic term')).toHaveValue('test-2027')
+
+    // Chosen again after that course was saved, it opens next time, once the service names it.
+    await planner.getByLabel('Academic term').selectOption('public-2027-Spring')
+    await planner.getByLabel('Academic term').selectOption('test-2027')
+    await planner.reload()
+    await expect(planner.getByLabel('Academic term')).toHaveValue('test-2027')
+    // Without the service, the saved term opens and the choice stays for the next time.
+    await context.route('**/api/v1/terms', (route) => route.abort())
+    await planner.reload()
+    await expect(planner.getByLabel('Academic term')).toHaveValue('public-2027-Spring')
+    expect((await stored())['planner:term']).toMatchObject({ term: 'test-2027' })
   })
 })
 
