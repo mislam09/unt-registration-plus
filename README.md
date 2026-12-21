@@ -335,8 +335,9 @@ tests that each entry names.
   checks and problem details for invalid input and database outages: `CatalogTest` and
   `DatabaseTest` in `./mvnw verify`. `HealthControllerTest` checks that health checks ask
   the database at most once a second. `HttpContractTest` covers request size limits,
-  malformed and excess query parameters, response headers and the absence of client
-  addresses, query strings and bodies from the log for rejected requests.
+  malformed and excess query parameters, 405 responses that do not repeat the method,
+  response headers and the absence of client addresses, query strings, bodies and methods
+  from the log for rejected requests.
   `CatalogLimitsTest`, `DefaultCatalogLimitsTest` and `ForwardedCatalogClientTest` cover
   the per-address limit on every read endpoint, separate from the scheduling limits, with
   forwarded and IPv6 clients, unlimited health checks, the 429 response and its headers,
@@ -412,8 +413,8 @@ tests that each entry names.
 - **Performance.** The solver, import and HTTP measurements in
   [benchmarks](benchmarks/README.md) come from `SchedulerComparisonTest` with a report path
   and `./benchmarks/run.sh`. The solver tables were measured at `fdf5457` and the import
-  and HTTP figures at `47b85d6`. They predate the latest backend changes, including
-  date-aware scheduling and the Spring Boot 4 upgrade, and are due to be re-measured.
+  and HTTP figures at `47b85d6`, before date-aware scheduling and the Spring Boot 4
+  upgrade.
 
 ### Awaiting external data or credentials
 
@@ -449,6 +450,19 @@ tests that each entry names.
   on the live site. It is opt-in and depends on the active term. It last passed on
   2026-12-20 against signed-out public class search, with the extension built from
   `b8fba52`.
+
+### Planned
+
+Intended work that is not done yet.
+
+- **Continuous integration.** None is set up. The checks under [Verified](#verified) run
+  only on a developer's machine.
+- **License.** No license has been chosen, so the repository includes none.
+- **Public release review.** The repository stays private until its code, data sources and
+  documentation have been reviewed for release.
+- **Benchmark refresh.** The solver tables and the import and HTTP figures are to be measured
+  again at the current revision on an otherwise idle machine, since they predate date-aware
+  scheduling and the Spring Boot 4 upgrade.
 
 ## Documentation
 
