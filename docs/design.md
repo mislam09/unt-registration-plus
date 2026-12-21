@@ -171,8 +171,10 @@ leave out fewer rank first, so the best plan includes as many as fit.
    limit, one second by default, also stops the search, and covers building the conflict
    table before it and the explanation after it. When a search reaches any of these,
    the response sets `truncated`, its plans are the best found so far and provisional, and
-   an empty result does not prove that no schedule exists. Requests are limited to ten
-   courses and 480 eligible options.
+   an empty result does not prove that no schedule exists. While the other solver slots
+   are busy, a search in the last one stops after 50 ms, and a result that this stops also
+   sets `busy`, so the planner suggests trying again rather than narrowing the search.
+   Requests are limited to ten courses and 480 eligible options.
 6. **Explanations.** When no plan exists, the solver looks for a small set of required
    courses that cannot be combined and says whether the travel buffer is the cause. It
    compares merged options, as the search does. Optional courses can always be left out, so

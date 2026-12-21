@@ -219,8 +219,10 @@ crafted to defeat the bounds took at most 128 ms, even with the whole node budge
 most 202 ms on a loaded machine. A stopped search sets `truncated` and returns the best plans
 found so far. They are provisional, and an empty result does not prove infeasibility. If the
 limit passes while an empty result is being explained, the result is truncated and has no
-reasons. At most 480 eligible options are accepted. Leaving out an optional course does not
-count as one. Missing offerings return 422.
+reasons. When the shorter limit of a busy server, described below, stopped the search, the
+response also has `"busy": true`, and trying again shortly may give the full ranking.
+Otherwise it has no `busy` field. At most 480 eligible options are accepted. Leaving out an
+optional course does not count as one. Missing offerings return 422.
 
 Each client address may send a burst of 60 scheduling requests, then one per 250 ms. The
 time its searches run is added up, and a request uses one of these, plus one more each time
@@ -243,8 +245,7 @@ of those sums passes another whole 50 ms, every address in the network counts as
 so a subscriber cannot avoid the charge by moving to another /64. Searches from charged
 addresses share all but one slot, and all but one of the places to wait for a slot, with
 each other. The last slot is for the rest, and a search that runs there because the other
-slots are busy stops after 50 ms, so the slot soon frees again whoever holds it. Such a
-search may return provisional plans with `truncated` set while the server is busy.
+slots are busy stops after 50 ms, so the slot soon frees again whoever holds it.
 
 A request over its address's rate, refused, or still waiting after 200 ms returns 429 with a
 `Retry-After` header in seconds. A request that would be refused at once gets the same

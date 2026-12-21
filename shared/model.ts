@@ -86,6 +86,8 @@ export type Results = {
    */
   unavailable?: Record<string, string>
   truncated: boolean
+  /** Present and true when the shorter time limit of a busy server stopped the search. */
+  busy?: boolean
 }
 export type Page = { items: Course[]; hasMore: boolean }
 export type Filters = Partial<

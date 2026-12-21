@@ -338,7 +338,14 @@ function Planner({
             </div>
             {shown?.truncated && (
               <p role="status" className="warning">
-                Search limit reached. Pin sections to narrow the search. Results may be incomplete.
+                {shown.busy
+                  ? 'The planner was busy, so the search stopped early. Results may be incomplete. '
+                  : 'Search limit reached. Pin sections to narrow the search. Results may be incomplete.'}
+                {shown.busy && (
+                  <button className="text" onClick={() => result.retry()}>
+                    Try again
+                  </button>
+                )}
               </p>
             )}
             {!codes.length ? (
@@ -385,15 +392,26 @@ function Planner({
             ) : !plan ? (
               <div className="empty">
                 <CalendarDays />
-                <h2>{shown?.truncated ? 'Try a narrower search' : 'No compatible schedule'}</h2>
+                <h2>
+                  {shown?.busy
+                    ? 'Try again shortly'
+                    : shown?.truncated
+                      ? 'Try a narrower search'
+                      : 'No compatible schedule'}
+                </h2>
                 {shown?.reasons.map((reason) => (
                   <p key={reason}>{reason}</p>
                 ))}
                 {!shown?.truncated && codes.length > 1 && optional.length < codes.length && (
                   <p>Mark a saved course optional to see schedules that leave it out.</p>
                 )}
+                {shown?.busy && (
+                  <button className="primary" onClick={() => result.retry()}>
+                    Try again
+                  </button>
+                )}
                 <button
-                  className="primary"
+                  className={shown?.busy ? 'secondary' : 'primary'}
                   onClick={() => {
                     setSelected(true)
                     browse(true)

@@ -333,7 +333,8 @@ tests that each entry names.
 - **Planner.** Search, course details with grade history, pins and exclusions, optional
   courses, ranked comparisons, calendar and list views, part-of-term dates, variable
   credits, registration lists, calendar exports, persistence across reloads and tabs,
-  recovery from failed requests and basic axe accessibility checks: `e2e/planner.spec.ts` in
+  recovery from failed requests, searches stopped by their limits or by a busy server, and
+  basic axe accessibility checks: `e2e/planner.spec.ts` in
   `npm run test:e2e`, with unit tests in `npm test`. The production bundle runs under the
   API's content security policy without violations: `e2e/policy.spec.ts`.
 - **Extension.** Capturing visible options from sanitized copies of public myUNT pages,

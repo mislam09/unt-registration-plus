@@ -33,11 +33,14 @@ public final class Scheduler {
     /**
      * {@code unavailable} maps each optional course without an eligible option, which every plan
      * leaves out, to the sentence naming the rules that removed its options, in code order. It is
-     * null, and left out of responses, when the request has no optional course.
+     * null, and left out of responses, when the request has no optional course. {@code busy} is
+     * true, and only then in responses, when the shorter time limit of a busy server stopped the
+     * search.
      */
     public record Result(List<Plan> plans, List<String> reasons,
                          @JsonInclude(JsonInclude.Include.NON_NULL) SortedMap<String,String> unavailable,
-                         long explored, long completed, long pruned, boolean truncated) {}
+                         long explored, long completed, long pruned, boolean truncated,
+                         @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean busy) {}
 
     /**
      * Members are interchangeable class-number bundles, sorted by their string form. An option
@@ -76,12 +79,16 @@ public final class Scheduler {
      * once {@code nanos} have elapsed on {@code clock} since it started. Each completed plan is
      * scored, which costs far more than an attempted option, so plans have their own cap. The
      * time limit also covers finding the options' conflicts before the search and explaining an
-     * empty result after it.
+     * empty result after it. A result that a {@code busy} time limit stops says so.
      */
-    record Limits(long nodes, long plans, long nanos, LongSupplier clock) {
+    record Limits(long nodes, long plans, long nanos, LongSupplier clock, boolean busy) {
         /** The node and plan budgets without a time limit. */
         static final Limits UNTIMED = new Limits(MAX_NODES, MAX_PLANS, Long.MAX_VALUE);
         static final Limits NONE = new Limits(Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE);
+
+        Limits(long nodes, long plans, long nanos, LongSupplier clock) {
+            this(nodes, plans, nanos, clock, false);
+        }
 
         Limits(long nodes, long plans, long nanos) {
             this(nodes, plans, nanos, System::nanoTime);
@@ -90,6 +97,11 @@ public final class Scheduler {
         /** The node and plan budgets and a time limit. */
         static Limits timed(long nanos) {
             return new Limits(MAX_NODES, MAX_PLANS, nanos);
+        }
+
+        /** The node and plan budgets and the shorter time limit of a search run while the server is busy. */
+        static Limits whileBusy(long nanos) {
+            return new Limits(MAX_NODES, MAX_PLANS, nanos, System::nanoTime, true);
         }
     }
 
@@ -120,7 +132,7 @@ public final class Scheduler {
     private Plan labelled;
     private Timeline timeline;
     private long explored, completed, pruned, work, clockAt;
-    private boolean truncated;
+    private boolean truncated, timedOut;
 
     private Scheduler(Preferences prefs, Set<String> optional, int limit, Limits limits) {
         this.prefs = prefs;
@@ -195,7 +207,7 @@ public final class Scheduler {
         var unavailable = search.omissible ? Collections.unmodifiableSortedMap(new TreeMap<>(search.unavailable))
                 : null;
         return new Result(search.best.stream().sorted(ORDER).toList(), List.copyOf(search.reasons), unavailable,
-                search.explored, search.completed, search.pruned, search.truncated);
+                search.explored, search.completed, search.pruned, search.truncated, limits.busy() && search.timedOut);
     }
 
     private void prepare(List<Course> courses, LocalDate starts, LocalDate ends) {
@@ -564,7 +576,8 @@ public final class Scheduler {
     private boolean late() {
         if (work < clockAt) return false;
         clockAt = work + CLOCK_WORK;
-        return limits.clock().getAsLong() - started > limits.nanos();
+        timedOut = limits.clock().getAsLong() - started > limits.nanos();
+        return timedOut;
     }
 
     /** Marks the result truncated once the time limit has passed, and returns whether it is. */

@@ -76,7 +76,7 @@ class ScheduleController {
         clients = new ClientLimits(burst, intervalNanos, perClient, tracked, System::nanoTime);
         this.slotWait = nanos("slot-wait", slotWait);
         limits = Scheduler.Limits.timed(limit);
-        brief = Scheduler.Limits.timed(Math.min(limit, unit));
+        brief = unit < limit ? Scheduler.Limits.whileBusy(unit) : limits;
     }
 
     private static long nanos(String property, Duration value) {

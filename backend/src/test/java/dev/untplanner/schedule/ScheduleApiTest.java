@@ -7,8 +7,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.StringJoiner;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,11 +29,21 @@ class ScheduleApiTest {
              "preferredInstructors":[],"pinned":[],"excluded":[],"blocked":[]}}
             """;
     @Autowired MockMvc http;
+    @Autowired JsonMapper json;
 
     @Test
     void generatesUsingRealSectionRecords() throws Exception {
         http.perform(post("/api/v1/schedules/generate").contentType("application/json").content(BODY))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.plans[0].classes['ZZ 1'][1]").value("201"));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.plans[0].classes['ZZ 1'][1]").value("201"))
+                .andExpect(jsonPath("$.truncated").value(false)).andExpect(jsonPath("$.busy").doesNotExist());
+    }
+
+    @Test
+    void namesABusyCutoffOnlyWhenOneHappened() {
+        var busy = new Scheduler.Result(List.of(), List.of(), null, 1, 0, 0, true, true);
+        assertThat(json.writeValueAsString(busy)).endsWith("\"truncated\":true,\"busy\":true}");
+        var limited = new Scheduler.Result(List.of(), List.of(), null, 1, 0, 0, true, false);
+        assertThat(json.writeValueAsString(limited)).endsWith("\"truncated\":true}");
     }
 
     @Test

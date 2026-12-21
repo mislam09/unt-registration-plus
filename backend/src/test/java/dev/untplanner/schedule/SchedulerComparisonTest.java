@@ -443,7 +443,7 @@ class SchedulerComparisonTest {
                     Scheduler.Limits.NONE);
             if (alone.plans().isEmpty()) unavailable.put(code, alone.reasons().getFirst());
         }
-        return new Scheduler.Result(best, best.isEmpty() ? reasons : List.of(), unavailable, 0, 0, 0, false);
+        return new Scheduler.Result(best, best.isEmpty() ? reasons : List.of(), unavailable, 0, 0, 0, false, false);
     }
 
     /**

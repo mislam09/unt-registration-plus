@@ -180,6 +180,27 @@ class SearchLimitsTest {
     }
 
     @Test
+    void onlyABusyTimeLimitMarksTheResultsItStops() {
+        var preview = crafted(20, 12, true);
+        var busy = new Scheduler.Limits(Scheduler.MAX_NODES, Scheduler.MAX_PLANS, 3, ticks(), true);
+        var stopped = Scheduler.solve(preview.courses(), preview.preferences(), preview.limit(), busy);
+        assertThat(stopped.truncated()).isTrue();
+        assertThat(stopped.busy()).isTrue();
+        var timed = Scheduler.solve(preview.courses(), preview.preferences(), preview.limit(), limit(3, ticks()));
+        assertThat(timed.truncated()).isTrue();
+        assertThat(timed.busy()).isFalse();
+        // A busy search that the node budget stops, or that finishes, is not marked.
+        var nodes = Scheduler.solve(preview.courses(), preview.preferences(), preview.limit(),
+                new Scheduler.Limits(10, Scheduler.MAX_PLANS, Long.MAX_VALUE, System::nanoTime, true));
+        assertThat(nodes.truncated()).isTrue();
+        assertThat(nodes.busy()).isFalse();
+        var finished = Scheduler.solve(List.of(course("A", section("1", at(600)))), defaults(), 1,
+                Scheduler.Limits.whileBusy(Duration.ofSeconds(10).toNanos()));
+        assertThat(finished.truncated()).isFalse();
+        assertThat(finished.busy()).isFalse();
+    }
+
+    @Test
     void explainingRepeatedOptionsCostsNoMoreThanExplainingEachOnce() {
         long[] once = {0}, repeated = {0};
         var single = Scheduler.solve(clashing(20, 1), defaults(), 5, limit(Long.MAX_VALUE, () -> once[0]++));

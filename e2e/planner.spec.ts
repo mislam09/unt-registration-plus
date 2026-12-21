@@ -138,6 +138,34 @@ test('a truncated search suggests narrowing it rather than optional courses', as
   await expect(page.getByText('Search limit reached.', { exact: false })).toBeVisible()
   await expect(page.getByText('Mark a saved course optional', { exact: false })).toHaveCount(0)
 })
+test('a search stopped because the planner was busy suggests trying again', async ({ page }) => {
+  // The first answer is empty, the second has the full plans, and both say the planner was busy.
+  let answers = 0
+  await page.route('**/api/v1/schedules/generate', async (route) => {
+    answers++
+    if (answers === 1)
+      return route.fulfill({ json: { plans: [], reasons: [], truncated: true, busy: true } })
+    if (answers > 2) return route.fallback()
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), truncated: true, busy: true } })
+  })
+  await page.reload()
+  const notice = page.locator('.warning')
+  await expect(page.getByRole('heading', { name: 'Try again shortly' })).toBeVisible()
+  await expect(notice).toHaveText(
+    /^The planner was busy, so the search stopped early\. Results may be incomplete\./,
+  )
+  await expect(page.getByText('Search limit reached.', { exact: false })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Try a narrower search' })).toHaveCount(0)
+  await audit(page)
+  await page.locator('.empty').getByRole('button', { name: 'Try again' }).click()
+  await expect(page.locator('.event')).toHaveCount(11)
+  await expect(notice).toContainText('The planner was busy')
+  await notice.getByRole('button', { name: 'Try again' }).click()
+  await expect(notice).toHaveCount(0)
+  await expect(page.locator('.event')).toHaveCount(11)
+  expect(answers).toBe(3)
+})
 test('a saved course marked optional is left out when it cannot fit', async ({ page }) => {
   const bodies: string[] = []
   page.on('request', (request) => {

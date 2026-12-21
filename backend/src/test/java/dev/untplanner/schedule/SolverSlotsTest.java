@@ -230,17 +230,24 @@ class SolverSlotsTest {
             long started = System.nanoTime();
             var result = controller.schedule("y",costly,10,crafted.preferences(),crafted.limit());
             assertThat(result.truncated()).isTrue();
+            assertThat(result.busy()).isTrue();
             assertThat(Duration.ofNanos(System.nanoTime() - started))
                     .isGreaterThan(Duration.ofMillis(50)).isLessThan(Duration.ofMillis(500));
             // That search charged "y", which may now only take the shared slot, still held.
             assertBusy(() -> controller.schedule("y",ONE,1,defaults(),1),"Scheduling is busy");
-            assertThat(controller.schedule("z",ONE,1,defaults(),1).plans()).hasSize(1);
+            var finished = controller.schedule("z",ONE,1,defaults(),1);
+            assertThat(finished.plans()).hasSize(1);
+            assertThat(finished.busy()).isFalse();
             release.countDown();
             assertThat(held.get(10, SECONDS).plans()).hasSize(1);
         } finally {
             release.countDown();
             pool.shutdownNow();
         }
+        // The same search in a shared slot runs to the full time limit and is not marked busy.
+        var full = controller.schedule("w",costly,10,crafted.preferences(),crafted.limit());
+        assertThat(full.truncated()).isTrue();
+        assertThat(full.busy()).isFalse();
     }
 
     @Test
