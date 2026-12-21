@@ -1,0 +1,155 @@
+/* The page around the planner, with the demo banner and messages of the service above it. */
+.page {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.page > .app {
+  height: auto;
+  flex: 1;
+}
+.demo-banner {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  padding: 6px 14px;
+  background: var(--brand-dark);
+  color: white;
+  font-size: 12.5px;
+}
+.demo-banner a {
+  color: inherit;
+  text-decoration: underline;
+}
+.demo-banner a:focus-visible {
+  outline-color: white;
+}
+.notice.update {
+  flex-wrap: wrap;
+  background: #fff5de;
+  color: #704614;
+  padding-block: 8px;
+}
+.notice.update p {
+  flex: 1 1 260px;
+}
+.notice.update button {
+  flex: none;
+  font-size: 13px;
+}
+
+/* The data notice and the first run. */
+.opening {
+  width: min(600px, 100%);
+  margin: 0 auto;
+  padding: clamp(24px, 9vh, 88px) 24px 32px;
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+}
+.opening h1 {
+  margin-top: 18px;
+}
+/* The focus moves here only so that a new screen is read out. */
+.opening h1:focus-visible {
+  text-decoration: none;
+}
+.opening h2 {
+  font-size: 15px;
+  letter-spacing: -0.16px;
+  margin-bottom: 2px;
+}
+.opening p,
+.opening li {
+  color: #4f525b;
+}
+.opening ol {
+  margin: 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 10px;
+}
+.opening li::marker {
+  color: var(--brand);
+  font-weight: 650;
+}
+.opening li b {
+  color: var(--text);
+}
+.opening-actions,
+.startup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.opening-actions {
+  margin-top: 6px;
+}
+.opening-actions > *,
+.startup-actions > * {
+  min-height: 40px;
+}
+a.secondary {
+  background: white;
+  border-color: #d2d4db;
+  color: #373b47;
+}
+a.secondary:hover {
+  background: var(--brand-tint);
+  border-color: var(--brand-line);
+  color: var(--brand);
+}
+.failure-details {
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* Saved listings in the course list. */
+.unplanned {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 13px 5px 22px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+}
+.course-link .saved-date.old {
+  background: #fff5de;
+  color: #704614;
+  border-radius: 4px;
+  padding: 1px 6px;
+  margin-left: -6px;
+}
+.sample-note a {
+  flex: none;
+}
+.footer-links {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.footer-links a {
+  color: inherit;
+  font-weight: inherit;
+  padding: 0 6px;
+}
+
+@media (max-width: 620px) {
+  /* A long term name gives way to the buttons beside it. */
+  .app-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .term-select {
+    max-width: 100%;
+  }
+  .term-select select {
+    text-overflow: ellipsis;
+  }
+}
