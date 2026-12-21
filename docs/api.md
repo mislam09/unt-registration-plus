@@ -90,7 +90,9 @@ POST `/schedules/generate` with a JSON object. Both scheduling endpoints limit r
 bodies to 256 KiB, including chunked transfers. Oversized requests return 413. A body whose
 Content-Type is missing or is neither `application/json` nor an `application/*+json` type
 returns 415 with the detail `Send the request body with Content-Type application/json.` A
-body that breaks the rules below returns 400 as described under [request errors](#request-errors).
+Content-Type that cannot be parsed, such as one naming an unknown charset, returns 415 with the
+detail `The Content-Type header could not be parsed. Send application/json, optionally with charset=UTF-8.`
+A body that breaks the rules below returns 400 as described under [request errors](#request-errors).
 
 | Field | Required | Value |
 | --- | --- | --- |

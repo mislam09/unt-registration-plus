@@ -16,6 +16,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.util.StringUtils;
 import org.springframework.validation.ObjectError;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -68,6 +69,8 @@ class RequestBodyErrors extends ResponseEntityExceptionHandler implements JsonMa
     private static final String NOT_OBJECT = "The request body must be a single JSON object.";
     private static final String PARSER_LIMIT = "The request body exceeds a JSON parser limit.";
     private static final String MEDIA_TYPE = "Send the request body with Content-Type application/json.";
+    private static final String UNPARSED_MEDIA_TYPE = "The Content-Type header could not be parsed. "
+            + "Send application/json, optionally with charset=UTF-8.";
     /** Spring's details, kept for failures that none of the cases below describe. */
     private static final String UNREADABLE = "Failed to read request", INVALID = "Invalid request content.";
     private static final String DUPLICATE = "Duplicate Object property \"";
@@ -114,12 +117,17 @@ class RequestBodyErrors extends ResponseEntityExceptionHandler implements JsonMa
         return handleExceptionInternal(ex, ProblemDetail.forStatusAndDetail(status, detail), headers, status, request);
     }
 
-    /** Spring's detail repeats the request's Content-Type. Its Accept header stays. */
+    /**
+     * Spring's detail repeats the request's Content-Type. Its Accept header stays. A header that
+     * cannot be parsed, such as one naming an unknown charset, leaves the exception without a type.
+     */
     @Override
     protected ResponseEntity<Object> handleHttpMediaTypeNotSupported(HttpMediaTypeNotSupportedException ex,
             HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-        return handleExceptionInternal(ex, ProblemDetail.forStatusAndDetail(status, MEDIA_TYPE),
-                headers, status, request);
+        boolean unparsed = ex.getContentType() == null
+                && StringUtils.hasLength(request.getHeader(HttpHeaders.CONTENT_TYPE));
+        return handleExceptionInternal(ex, ProblemDetail.forStatusAndDetail(status,
+                unparsed ? UNPARSED_MEDIA_TYPE : MEDIA_TYPE), headers, status, request);
     }
 
     /** The declared type of the body that the request's handler reads, or null if unknown. */

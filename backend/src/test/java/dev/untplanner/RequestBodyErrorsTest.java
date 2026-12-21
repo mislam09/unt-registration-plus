@@ -365,15 +365,24 @@ class RequestBodyErrorsTest {
         assertThat(output).doesNotContain("private", "<b>", "539.5", "2147483648");
     }
 
-    /** An unsupported or missing Content-Type gets a fixed detail. Spring's own repeats it. */
+    /**
+     * An unsupported or missing Content-Type gets a fixed detail, and one that cannot be parsed,
+     * such as one naming an unknown charset, another. Spring's own detail repeats a parsed type.
+     */
     @Test
     @ExtendWith(OutputCaptureExtension.class)
     void unsupportedMediaTypeIsNotRepeated(CapturedOutput output) throws Exception {
-        for (var type : new String[]{"text/private-value", "application/x-private;charset=UTF-8", null}) {
-            var result = post("generate", GENERATE, type);
+        String unsupported = "Send the request body with Content-Type application/json.";
+        String unparsed = "The Content-Type header could not be parsed. "
+                + "Send application/json, optionally with charset=UTF-8.";
+        for (var c : new String[][]{{"text/private-value", unsupported},
+                {"application/x-private;charset=UTF-8", unsupported}, {null, unsupported},
+                {"application/json;charset=x-private", unparsed}, {"text/plain;charset=private-x", unparsed},
+                {"application/json;charset=\"\"", unparsed}, {"private-value", unparsed}}) {
+            var result = post("generate", GENERATE, c[0]);
             assertThat(result.statusCode()).isEqualTo(415);
             assertThat(result.body()).isEqualTo("{\"title\":\"Unsupported Media Type\",\"status\":415,"
-                    + "\"detail\":\"Send the request body with Content-Type application/json.\"}");
+                    + "\"detail\":\"" + c[1] + "\"}");
             assertThat(result.headers().allValues("Accept")).containsExactly("application/json, application/*+json");
             assertProblemHeaders(result);
         }
