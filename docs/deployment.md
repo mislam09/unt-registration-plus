@@ -238,6 +238,52 @@ backup:
 A backup is a tar archive of `manifest` and `planner.dump`, which `pg_restore` reads without
 these scripts.
 
+## After a break-in
+
+Someone with root on the instance could read the secrets and add a backup that is newer than the
+real ones, or overwrite one. The bucket keeps every version for 30 days, and the instance can
+neither delete versions nor change releases. The database holds no personal data.
+
+1. Stop the service and the instance.
+
+   ```sh
+   ./provision.sh edge off
+   aws ec2 stop-instances --region us-east-2 --instance-ids "$(./provision.sh show instance)"
+   ```
+
+2. Credentials copied from the instance work for some more hours. In the IAM console, open the
+   role whose name starts with `unt-registration-plus-host-Role`, and on its **Revoke sessions**
+   tab choose **Revoke active sessions**. Do this before the next step, because it would lock a
+   newer instance out too.
+3. Change every secret and start a new instance.
+
+   ```sh
+   for name in owner-password app-password ingest-password origin-secret; do ./provision.sh rotate "$name"; done
+   ./provision.sh host --replace-instance
+   ./release.sh
+   ```
+
+4. List all versions of the backups. The first column is the time when S3 received each one, which
+   the instance cannot forge, unlike the time in the name.
+
+   ```sh
+   bucket=$(./provision.sh show bucket)
+   aws s3api list-object-versions --region us-east-2 --bucket "$bucket" --prefix backups/ \
+     --query 'sort_by(Versions, &LastModified)[].[LastModified, Key, VersionId]' --output text
+   ```
+
+5. Copy one from before the break-in to a new name, and restore it by that name, not as `latest`.
+   Then switch the address on again. Import anything newer again.
+
+   ```sh
+   aws s3api copy-object --region us-east-2 --bucket "$bucket" --key backups/clean.tar \
+     --copy-source "$bucket/KEY?versionId=VERSION_ID"     # the second and third column
+   ./remote.sh ./restore.sh clean.tar
+   ./provision.sh edge
+   ```
+
+A backup that was overwritten by mistake comes back in the same way, with steps 4 and 5.
+
 ## When the free plan ends
 
 An AWS Free plan account closes six months after it was opened, or when its credits run out:
