@@ -15,8 +15,36 @@ export class ServiceError extends Error {
   }
 }
 
+/** The longest pause, in seconds, that a student may be left waiting for a second attempt. */
+const longestPause = 5
+
 /**
- * Sends one request and checks its answer. Extensions update later than the service, so an answer
+ * The milliseconds to wait before asking a busy service again: what its Retry-After header says, or a
+ * second without one. Undefined when the service is not busy, or for longer than a student would wait.
+ */
+function pauseFor({ status, headers }: Response) {
+  if (status !== 429 && status !== 502 && status !== 503) return undefined
+  const asked = Number(headers.get('Retry-After') ?? 1)
+  const seconds = asked >= 0 ? asked : 1
+  return seconds <= longestPause ? seconds * 1000 : undefined
+}
+
+const pause = (milliseconds: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    const stop = () => {
+      clearTimeout(timer)
+      reject(signal!.reason)
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', stop)
+      resolve()
+    }, milliseconds)
+    signal?.addEventListener('abort', stop, { once: true })
+  })
+
+/**
+ * Sends one request and checks its answer, asking a busy service once more. No route changes
+ * anything, so a second attempt is safe. Extensions update later than the service, so an answer
  * without the fields `shape` names becomes a message instead of failing wherever a page reads it.
  */
 export async function request<T>(
@@ -25,14 +53,26 @@ export async function request<T>(
   signal?: AbortSignal,
   body?: unknown,
 ): Promise<T> {
-  const timeout = AbortSignal.timeout(9000)
-  const response = await fetch(apiRoot + route, {
-    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-    credentials: 'omit',
-    ...(body === undefined
-      ? {}
-      : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
-  })
+  const send = () => {
+    const timeout = AbortSignal.timeout(9000)
+    return fetch(apiRoot + route, {
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      credentials: 'omit',
+      ...(body === undefined
+        ? {}
+        : {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          }),
+    })
+  }
+  let response = await send()
+  const wait = pauseFor(response)
+  if (wait !== undefined) {
+    await pause(wait, signal)
+    response = await send()
+  }
   if (!response.ok) {
     const problem = await response.json().catch(() => null)
     const hint =
