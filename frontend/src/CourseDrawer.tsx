@@ -392,7 +392,6 @@ export function CourseDrawer({
               const linked = c.sections.filter((x) => x.classNumber !== id && links.has(x.classNumber))
               const records = synthetic ? undefined : history.data?.records
               const matches = s.instructors.map((i) => (records ? labelsFor(i.name, records) : []))
-              const note = 'name-match-' + id
               const unpinnable = s.timing === 'unknown'
               return (
                 <section key={id} className="section-row">
@@ -443,6 +442,7 @@ export function CourseDrawer({
                       {!synthetic && s.instructors.length
                         ? s.instructors.map((i, n) => (
                             <span key={i.id} className="instructor">
+                              <span>{i.name}</span>
                               <a
                                 href={
                                   'https://www.ratemyprofessors.com/search/professors?q=' +
@@ -451,13 +451,13 @@ export function CourseDrawer({
                                 target="_blank"
                                 rel="noreferrer"
                               >
-                                {i.name}
+                                Rate My Professors
+                                <span className="visually-hidden">: search for {i.name}</span>
                                 <ExternalLink />
                               </a>
                               {matches[n].length > 0 && (
                                 <button
                                   className="text"
-                                  aria-describedby={note}
                                   onClick={() => {
                                     setFocus(matches[n])
                                     setGrades(true)
@@ -472,11 +472,6 @@ export function CourseDrawer({
                         : instructorNames(s)}
                     </span>
                   </div>
-                  {matches.some((labels) => labels.length > 0) && (
-                    <small id={note}>
-                      Past grades matched by name only. They may belong to a different person.
-                    </small>
-                  )}
                   {s.requirements && (
                     <p className="requirement">
                       <b>Section requirements</b> {s.requirements}

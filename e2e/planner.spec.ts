@@ -2608,14 +2608,14 @@ test('offers grade history recorded under an identical instructor name in real t
   await courseRow(page, 'CSCE 1030', 'Computer Science I').click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.locator('.section-row', { hasText: '#11002' })).toContainText('Mina Chen')
-  await expect(dialog.getByText(/Grade history under this name|matched by name only/)).toHaveCount(0)
+  await expect(dialog.getByText(/Grade history under this name|Rate My Professors/)).toHaveCount(0)
   expect(lookups).toBe(0)
   // Records loaded for the grade history tab still never label demo sections.
   await dialog.getByRole('button', { name: 'Grade history', exact: true }).click()
   await expect(dialog.getByLabel('Instructor')).toBeVisible()
   await dialog.getByRole('button', { name: 'Sections', exact: true }).click()
   await expect(dialog.locator('.section-row', { hasText: '#11002' })).toContainText('Mina Chen')
-  await expect(dialog.getByText(/Grade history under this name|matched by name only/)).toHaveCount(0)
+  await expect(dialog.getByText(/Grade history under this name|Rate My Professors/)).toHaveCount(0)
   expect(lookups).toBe(1)
   await page.keyboard.press('Escape')
   served = history
@@ -2673,22 +2673,26 @@ test('offers grade history recorded under an identical instructor name in real t
   const row = (number: string) => dialog.locator('.section-row', { hasText: '#6' + number })
   const link = (number: string) =>
     row(number).getByRole('button', { name: /^Grade history under this name/ })
-  const note = 'Past grades matched by name only. They may belong to a different person.'
   await expect(link('001')).toHaveAccessibleName('Grade history under this name (Avery Reed)')
-  await expect(link('001')).toHaveAccessibleDescription(note)
-  await expect(row('001')).toContainText(note)
   await expect(link('002')).toHaveAccessibleName('Grade history under this name (kai NGUYEN)')
   // Part of a team-taught label, or a similar spelling, is not the same name.
   await expect(link('003')).toHaveCount(0)
   await expect(link('004')).toHaveCount(0)
-  await expect(row('004')).not.toContainText(note)
+  // The name is plain text, and the link beside it says which site it searches.
+  const search = row('001').getByRole('link')
+  await expect(search).toHaveText('Rate My Professors: search for Avery Reed')
+  await expect(search).toHaveAttribute(
+    'href',
+    'https://www.ratemyprofessors.com/search/professors?q=Avery%20Reed%20University%20of%20North%20Texas',
+  )
+  await expect(row('001').locator('.instructor')).toHaveText(/^Avery Reed/)
   await audit(page)
   // At the narrowest width the instructors icon stays on the line of the first name it labels.
   await page.setViewportSize({ width: 320, height: 844 })
   for (const number of ['001', '002', '005']) {
     const facts = row(number).locator('.fact').nth(1)
     const icon = (await facts.locator(':scope > svg').boundingBox())!
-    const name = (await facts.getByRole('link').first().boundingBox())!
+    const name = (await facts.locator('.instructor > span').first().boundingBox())!
     const middle = icon.y + icon.height / 2
     expect([middle > name.y, middle < name.y + name.height]).toEqual([true, true])
   }
