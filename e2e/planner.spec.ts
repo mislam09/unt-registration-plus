@@ -629,6 +629,21 @@ test('drops saved courses and sections the catalog no longer lists', async ({ pa
   await page.getByRole('button', { name: 'Dismiss notice' }).click()
   await expect(page.locator('.notice')).toHaveCount(0)
 })
+test('draws every class in the text color of its course', async ({ page }) => {
+  await expect(page.locator('.event')).toHaveCount(11)
+  const drawn = await page.locator('.event-box').evaluateAll((boxes) =>
+    boxes.map((box) => {
+      const course = box.querySelector('strong span')!.textContent
+      return course + ' in ' + getComputedStyle(box).color
+    }),
+  )
+  expect([...new Set(drawn)].sort()).toEqual([
+    'CSCE 1030 in rgb(32, 77, 139)',
+    'ENGL 1310 in rgb(7, 88, 110)',
+    'HIST 2610 in rgb(106, 79, 0)',
+    'MATH 1710 in rgb(140, 56, 95)',
+  ])
+})
 test('flags closed sections wherever a schedule lists them', async ({ page }) => {
   await page.evaluate(() => {
     const key = 'planner:v1:demo-2027'

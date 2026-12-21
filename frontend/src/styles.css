@@ -1167,7 +1167,7 @@ dialog.drawer {
   margin-left: auto;
   font-size: 12px;
 }
-.open,
+.section-head .open,
 .match {
   color: var(--brand);
 }
