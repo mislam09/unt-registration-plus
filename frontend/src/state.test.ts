@@ -149,6 +149,30 @@ it('drops a course with its pins, marks and instructors once its listing is gone
     prefs: { pinned: [], excluded: ['9'] },
   })
 })
+it('keeps a course whose listing is saved but cannot be read, with its pins', () => {
+  const both = [listed('MATH 1', '1', 'x'), listed('HIST 2', '9', 'y')]
+  const ws = {
+    ...initial(term),
+    codes: ['MATH 1', 'HIST 2'],
+    optional: ['MATH 1'],
+    option: 3,
+    prefs: { ...initial(term).prefs, pinned: ['1'], excluded: ['9'], preferredInstructors: ['x', 'y'] },
+  }
+  expect(keepListed(ws, [both[1]], ['MATH 1'])).toBe(ws)
+  // Only what can be read is scheduled.
+  expect(keepListed(ws, [both[1]])).toMatchObject({
+    codes: ['HIST 2'],
+    optional: [],
+    prefs: { pinned: [], excluded: ['9'], preferredInstructors: ['y'] },
+  })
+  // Once it can be read again, sections that no listing has go as usual.
+  const stale = { ...ws, prefs: { ...ws.prefs, pinned: ['1', '77'] } }
+  expect(keepListed(stale, [both[1]], ['MATH 1'])).toBe(stale)
+  expect(keepListed(stale, both)).toEqual(ws)
+  // An unread listing outside the plan keeps nothing in it.
+  expect(keepListed(stale, both, ['ART 3'])).toEqual(ws)
+  expect(keepListed(ws, [both[1]], ['ART 3']).codes).toEqual(['HIST 2'])
+})
 it('adds courses in order without repeating one or passing ten', () => {
   const ws = { ...initial(term), codes: ['MATH 1'], option: 4 }
   expect(addCourses(ws, ['MATH 1'])).toBe(ws)

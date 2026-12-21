@@ -166,18 +166,21 @@ export function changeSection(
 
 /**
  * Drops courses whose saved listings are gone, with their pins and exclusions, and instructors that
- * no listing names. Returns the same workspace when nothing was dropped.
+ * no listing names. Returns the same workspace when nothing was dropped. The listings of the courses
+ * in `unread` are saved but cannot be read, so a plan with one of these courses also keeps the
+ * sections and instructors that no other listing has, as they may be in that one.
  */
-export function keepListed(ws: Workspace, listed: Course[]): Workspace {
-  const codes = ws.codes.filter((code) => listed.some((c) => c.code === code))
+export function keepListed(ws: Workspace, listed: Course[], unread: string[] = []): Workspace {
+  const codes = ws.codes.filter((code) => unread.includes(code) || listed.some((c) => c.code === code))
+  const held = codes.some((code) => unread.includes(code))
   const sections = listed.flatMap((c) => c.sections.map((section) => ({ code: c.code, ...section })))
   const numbers = new Set(sections.filter((s) => codes.includes(s.code)).map((s) => s.classNumber))
   const instructors = new Set(sections.flatMap((s) => s.instructors.map((i) => i.id)))
   const prefs = {
     ...ws.prefs,
-    preferredInstructors: ws.prefs.preferredInstructors.filter((id) => instructors.has(id)),
-    pinned: ws.prefs.pinned.filter((id) => numbers.has(id)),
-    excluded: ws.prefs.excluded.filter((id) => numbers.has(id)),
+    preferredInstructors: ws.prefs.preferredInstructors.filter((id) => held || instructors.has(id)),
+    pinned: ws.prefs.pinned.filter((id) => held || numbers.has(id)),
+    excluded: ws.prefs.excluded.filter((id) => held || numbers.has(id)),
   }
   const next = { ...ws, codes, optional: ws.optional.filter((code) => codes.includes(code)), prefs }
   if (JSON.stringify(next) === JSON.stringify(ws)) return ws

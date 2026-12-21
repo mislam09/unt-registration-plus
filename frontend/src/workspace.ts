@@ -17,21 +17,22 @@ function startingWorkspace(term: Term, store: Store, local?: Listings): Workspac
   if (!local) return prior
   const add = new URLSearchParams(location.search).get('add')
   const listed = local.courses.some((c) => c.code === add)
-  return addCourses(keepListed(prior, local.courses), listed ? [add!] : [])
+  return addCourses(keepListed(prior, local.courses, local.unread), listed ? [add!] : [])
 }
 
 /**
  * The planner's workspace for one term: read from and saved to this browser, kept in step with
  * other planner tabs, with the saved courses and the schedules generated for them. Saved courses
- * the term no longer lists are dropped with a notice.
+ * the term no longer lists are dropped with a notice. `codes` and `optional` leave out a course whose
+ * saved listing cannot be read, which stays in `ws` until it can be.
  */
 export function usePlannerWorkspace(term: Term, store: Store, local?: Listings) {
   const [ws, setWs] = useState<Workspace>(() => startingWorkspace(term, store, local))
   const [persisted, setPersisted] = useState(true)
   const [notice, setNotice] = useState('')
   // A change can start from a listing that was saved again or removed since, as an undo does.
-  const update = (next: Workspace) => setWs(local ? keepListed(next, local.courses) : next)
-  const { codes, prefs } = ws
+  const update = (next: Workspace) => setWs(local ? keepListed(next, local.courses, local.unread) : next)
+  const { codes, prefs } = local ? keepListed(ws, local.courses) : ws
   const optional = codes.filter((code) => ws.optional.includes(code))
   // A listing saved again keeps its code, so the time it was saved tells the versions apart.
   const key = JSON.stringify([term.id, codes, codes.map((code) => local?.savedAt[code])])
@@ -101,5 +102,5 @@ export function usePlannerWorkspace(term: Term, store: Store, local?: Listings) 
   useEffect(() => {
     if (local && location.search) history.replaceState(null, '', location.pathname)
   }, [local])
-  return { ws, update, persisted, notice, setNotice, optional, saved, courses, result }
+  return { ws, update, persisted, notice, setNotice, codes, optional, saved, courses, result }
 }

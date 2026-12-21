@@ -11,12 +11,12 @@ import {
   X,
 } from 'lucide-react'
 import { api } from '../../shared/api'
-import { captures } from '../../shared/public'
+import { unreadableMessage } from '../../shared/public'
 import { inExtension, pages } from '../../shared/site'
 import type { Course, Term } from '../../shared/model'
 import { choices, classDays } from './calendar'
 import { creditTotal } from '../../shared/credits'
-import { byTerm, choice, choiceKey, openingTerm } from './listings'
+import { choice, choiceKey, openingTerm, readListings } from './listings'
 import type { Listings } from './listings'
 import { openExtensionStore, webStore } from './storage'
 import type { Store } from './storage'
@@ -32,7 +32,7 @@ import { OptionBar } from './OptionBar'
 import { AboutDialog } from './AboutDialog'
 import { CourseDrawer } from './CourseDrawer'
 import { ErrorBoundary } from './ErrorBoundary'
-import { Brand, DemoBanner, FirstRun, NoticeGate, ServiceMessages } from './Opening'
+import { Brand, DemoBanner, FirstRun, Message, NoticeGate, ServiceMessages } from './Opening'
 import './styles.css'
 import './opening.css'
 
@@ -77,7 +77,7 @@ function Planner({
   local?: Listings
   selectTerm: (id: string) => void
 }) {
-  const { ws, update, persisted, notice, setNotice, optional, saved, courses, result } =
+  const { ws, update, persisted, notice, setNotice, codes, optional, saved, courses, result } =
     usePlannerWorkspace(term, store, local)
   const [dialog, setDialog] = useState<Dialog>(null)
   const [opened, setOpened] = useState<Course>()
@@ -90,7 +90,7 @@ function Planner({
   const undoButton = useRef<HTMLButtonElement>(null)
   const restoredRow = useRef<string>(undefined)
   const undoAfterDetails = useRef(false)
-  const { codes, prefs } = ws
+  const { prefs } = ws
   const failed = saved.error ? saved : result.error ? result : undefined
   // 400 and 422 mean the service refused the saved courses or sections themselves. Any other
   // failure, such as a busy or unreachable service, leaves the last schedules on screen.
@@ -146,7 +146,7 @@ function Planner({
   const undoable =
     removed &&
     !codes.includes(removed.code) &&
-    codes.length < courseLimit &&
+    ws.codes.length < courseLimit &&
     (!local || local.courses.some((c) => c.code === removed.code))
       ? removed
       : undefined
@@ -286,6 +286,7 @@ function Planner({
           local={local}
           term={term}
           codes={codes}
+          room={courseLimit - ws.codes.length}
           saved={courses}
           savedState={{
             loading: saved.loading && !saved.previous,
@@ -599,14 +600,17 @@ const listingPrefix = 'listing:'
 function Extension() {
   const opened = useResource('opened', async () => ({
     store: await openExtensionStore(),
-    saved: byTerm(await captures()),
+    listings: await readListings(),
   }))
-  const [refreshed, setRefreshed] = useState<Listings[]>()
+  const [refreshed, setRefreshed] = useState<Awaited<ReturnType<typeof readListings>>>()
+  const listings = refreshed ?? opened.data?.listings
+  const unread = unreadableMessage(listings?.unread ?? [])
+  const [dismissed, dismiss] = useState('')
   useEffect(() => {
     // A course saved or removed on another page appears here without a reload.
     const changed = (changes: object) => {
       if (Object.keys(changes).some((key) => key.startsWith(listingPrefix)))
-        void captures().then((saved) => setRefreshed(byTerm(saved)))
+        void readListings().then(setRefreshed)
     }
     chrome.storage.local.onChanged.addListener(changed)
     return () => chrome.storage.local.onChanged.removeListener(changed)
@@ -614,8 +618,9 @@ function Extension() {
   return (
     <div className="page">
       <ServiceMessages />
-      {opened.data ? (
-        <SavedTerms store={opened.data.store} saved={refreshed ?? opened.data.saved} />
+      <Message text={unread !== dismissed && unread} dismiss={() => dismiss(unread)} />
+      {opened.data && listings ? (
+        <SavedTerms store={opened.data.store} saved={listings.saved} />
       ) : (
         opened.error && (
           <main className="startup">

@@ -335,6 +335,54 @@ test.describe('in the extension', () => {
     await expect(planner.getByRole('alert')).toHaveCount(0)
   })
 
+  test('keeps a course and its pins while its listing cannot be read', async () => {
+    const key = 'listing:public-2027-Spring:CSCE 1030'
+    const readable = listing('CSCE 1030', 1, 9)
+    await agree()
+    await store({ ...readable, ...listing('HIST 2610', 2, 9), ...listing('MATH 1710', 3, 9) })
+    await open()
+    await planner.getByRole('button', { name: 'Add CSCE 1030' }).click()
+    await planner.getByRole('button', { name: 'Add HIST 2610' }).click()
+    await planner.locator('[data-course="CSCE 1030"] .course-link').click()
+    await planner.getByRole('button', { name: 'Pin section 001' }).click()
+    await planner.keyboard.press('Escape')
+    await expect(planner.locator('.event')).toHaveCount(2)
+
+    // A later version saved this listing in a form of its own, before a rollback to this one.
+    await store({ [key]: { ...readable[key], version: 2 } })
+    const message = planner.getByRole('status').filter({ hasText: 'This version cannot read' })
+    await expect(message).toContainText('CSCE 1030 (Spring 2027)')
+    await expect(planner.locator('.event')).toHaveCount(1)
+    await expect(planner.getByRole('button', { name: 'My courses 1' })).toBeVisible()
+    await expect(planner.getByRole('alert')).toHaveCount(0)
+    await audit(planner)
+    // The plan holds on to the course through a reload and other changes.
+    await planner.reload()
+    await expect(message).toBeVisible()
+    await planner.getByRole('button', { name: 'Add MATH 1710' }).click()
+    await expect(planner.locator('.event')).toHaveCount(2)
+    await planner.getByRole('button', { name: 'Remove HIST 2610' }).click()
+    await expect(planner.locator('.event')).toHaveCount(1)
+    await expect.poll(plan).toMatchObject({
+      codes: ['CSCE 1030', 'MATH 1710'],
+      prefs: { pinned: ['90091'] },
+    })
+    await store(readable)
+    await expect(planner.locator('.event')).toHaveCount(2)
+    await expect(message).toHaveCount(0)
+    expect(await plan()).toMatchObject({ prefs: { pinned: ['90091'] } })
+
+    // With nothing left to read, the first steps show below the message.
+    for (const code of ['HIST 2610', 'MATH 1710']) await remove('listing:public-2027-Spring:' + code)
+    await expect(planner.locator('.course-row')).toHaveCount(1)
+    await store({ [key]: { ...readable[key], version: 2 } })
+    await expect(heading(planner, 'Save your first course')).toBeVisible()
+    await expect(message).toBeVisible()
+    await planner.getByRole('button', { name: 'Dismiss message' }).click()
+    await expect(message).toHaveCount(0)
+    expect(await plan()).toMatchObject({ codes: ['CSCE 1030'], prefs: { pinned: ['90091'] } })
+  })
+
   test('moves plans out of the browsing data and keeps them', async () => {
     await agree()
     await store({ ...listing('CSCE 1030', 1, 9), ...listing('HIST 2610', 2, 9) })

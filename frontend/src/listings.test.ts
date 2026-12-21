@@ -26,6 +26,19 @@ it('groups listings by term, the newest saved first, with the time each was save
   expect(byTerm([])).toEqual([])
 })
 
+it('names the courses of each term whose listings cannot be read', () => {
+  const saved = [
+    capture('2027 Summer', 'HIST 2610', '2026-12-20T10:00:00.000Z'),
+    capture('2027 Spring', 'CSCE 1030', '2026-12-19T10:00:00.000Z'),
+  ]
+  const unread = ['public-2027-Spring:MATH 1710', 'public-2027-Spring:', 'public-2026-Fall:ART 1300']
+  const groups = byTerm(
+    saved,
+    unread.map((key) => ({ key: 'listing:' + key, label: '' })),
+  )
+  expect(groups.map((g) => g.unread)).toEqual([[], ['MATH 1710', '']])
+})
+
 it('opens the term asked for, then the last choice, unless a course was saved since', () => {
   const saved = byTerm([
     capture('2027 Fall', 'HIST 2610', '2027-04-02T10:00:00.000Z'),

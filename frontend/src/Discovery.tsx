@@ -17,13 +17,14 @@ import { creditText } from '../../shared/credits'
 import { classSearch } from '../../shared/site'
 import { savedDate } from './listings'
 import type { Listings } from './listings'
-import { courseLimit } from './state'
 import { Failure, Modal, useResource } from './ui'
 
 type PanelProps = {
   local?: Listings
   term: Term
   codes: string[]
+  /** How many more courses the schedule takes. */
+  room: number
   saved: Course[]
   savedState: { loading: boolean; error?: string; retry: () => void }
   optional: string[]
@@ -156,6 +157,7 @@ export function Discovery({
   local,
   term,
   codes,
+  room,
   saved,
   savedState,
   optional,
@@ -183,7 +185,6 @@ export function Discovery({
   )
   const count = Object.entries(filters).filter(([key, v]) => key !== 'q' && v).length
   const courses = selected ? saved : query.data?.items || []
-  const room = courseLimit - codes.length
   function change(next: Filters) {
     setFilters(next)
     setOffset(0)

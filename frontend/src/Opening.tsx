@@ -138,6 +138,39 @@ export function DemoBanner() {
   )
 }
 
+/** A sentence above the planner, with any actions of its own beside the one that dismisses it. */
+export function Message({
+  text,
+  dismiss,
+  children,
+}: {
+  text?: string | false | null
+  dismiss: () => void
+  children?: ReactNode
+}) {
+  // The status stays in place, so that its text is announced when it arrives, without its buttons.
+  return (
+    <div className={text ? 'notice' : undefined}>
+      <p role="status">{text}</p>
+      {text && (
+        <span className="notice-actions">
+          {children}
+          <button
+            className="icon"
+            aria-label="Dismiss message"
+            onClick={() => {
+              dismiss()
+              document.querySelector('h1')?.focus()
+            }}
+          >
+            <X />
+          </button>
+        </span>
+      )}
+    </div>
+  )
+}
+
 /**
  * What the service says to every release: that this extension is too old for it, or a plain sentence
  * such as a planned outage. A service that says nothing shows nothing.
@@ -146,8 +179,6 @@ export function ServiceMessages() {
   const meta = useResource('meta', (signal) => api.meta(signal)).data
   const [dismissed, dismiss] = useState(false)
   const outdated = inExtension && !!meta && olderThan(version, meta.minExtensionVersion)
-  const message = !dismissed && meta?.notice
-  // Each status stays in place, so that its text is announced when it arrives, without its button.
   return (
     <>
       <div className={outdated ? 'notice update' : undefined}>
@@ -169,14 +200,7 @@ export function ServiceMessages() {
           </button>
         )}
       </div>
-      <div className={message ? 'notice' : undefined}>
-        <p role="status">{message}</p>
-        {message && (
-          <button className="icon" aria-label="Dismiss message" onClick={() => dismiss(true)}>
-            <X />
-          </button>
-        )}
-      </div>
+      <Message text={!dismissed && meta?.notice} dismiss={() => dismiss(true)} />
     </>
   )
 }

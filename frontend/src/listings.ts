@@ -1,19 +1,36 @@
-import { collections, termId } from '../../shared/public'
-import type { Capture } from '../../shared/public'
+import { collections, listingKey, listings, termId, unreadable } from '../../shared/public'
+import type { Capture, Unreadable } from '../../shared/public'
 import type { Course, Term } from '../../shared/model'
 
-/** One term's courses saved from myUNT, with the time each was saved by course code. */
-export type Listings = { term: Term; courses: Course[]; savedAt: Record<string, string> }
+/** One term's courses saved from myUNT, the newest first. */
+export type Listings = {
+  term: Term
+  courses: Course[]
+  /** The time each course was saved, by its code. */
+  savedAt: Record<string, string>
+  /** Courses with a saved listing that this version cannot read. */
+  unread: string[]
+}
 
 /** Saved listings by term, the term of the newest listing first. */
-export function byTerm(saved: Capture[]): Listings[] {
-  return [...collections(saved).values()].map(({ term, courses }) => ({
-    term,
-    courses,
-    savedAt: Object.fromEntries(
-      saved.filter((c) => termId(c.term) === term.id).map((c) => [c.course.code, c.collected]),
-    ),
-  }))
+export function byTerm(saved: Capture[], unread: Unreadable[] = []): Listings[] {
+  return [...collections(saved).values()].map(({ term, courses }) => {
+    const own = saved.filter((c) => termId(c.term) === term.id)
+    const prefix = listingKey(own[0].term, '')
+    return {
+      term,
+      courses,
+      savedAt: Object.fromEntries(own.map((c) => [c.course.code, c.collected])),
+      unread: unread.filter((u) => u.key.startsWith(prefix)).map((u) => u.key.slice(prefix.length)),
+    }
+  })
+}
+
+/** What the extension has saved, read at one time, so that every listing is in one of the lists. */
+export async function readListings() {
+  const all = await chrome.storage.local.get<Record<string, unknown>>(null)
+  const unread = unreadable(all)
+  return { saved: byTerm(listings(all), unread), unread }
 }
 
 /** A listing is marked once it is more than this many days old. */
