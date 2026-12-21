@@ -269,6 +269,10 @@ catalog, historical grades and listings that students save from public myUNT pag
 
 ### Verified
 
+No continuous integration runs these checks. They rest on local runs of the commands and
+tests that each entry names: `./mvnw verify`, `python -m pytest`, `npm test`,
+`npm run test:e2e` after `npm run build`, and `infrastructure/aws/verify-local.sh`.
+
 - **Packaged demo.** The commands under [Run the demo](#run-the-demo) build and start the
   planner and import the demo term.
   `PLANNER_TEST_PORT=8080 npm run test:e2e -- e2e/planner.spec.ts` runs the planner tests
