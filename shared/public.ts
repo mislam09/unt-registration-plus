@@ -1,4 +1,5 @@
 import { request } from './api'
+import { periodLabel } from './grades'
 import type { Course, Filters, Meeting, Page, Preferences, Results, Section, Term } from './model'
 
 export type Capture = { term: string; course: Course; collected: string }
@@ -180,7 +181,7 @@ export function collections(saved: Capture[]) {
   for (const entry of saved) {
     const id = termId(entry.term)
     if (!terms.has(id)) {
-      const label = entry.term.split(' ').reverse().join(' ')
+      const label = periodLabel(entry.term)
       terms.set(id, {
         term: {
           id,

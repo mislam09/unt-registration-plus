@@ -7,6 +7,7 @@ import { detailFrames, noFacts, readFacts, readOptions, searchRows, withFacts } 
 import type { Facts } from './parser'
 import type { Capture } from '../../shared/public'
 import { creditText } from '../../shared/credits'
+import { periodLabel } from '../../shared/grades'
 
 // Unselectable text keeps a page script from reading the panel through a text selection, which
 // window.find and Selection.modify can otherwise extend into a closed shadow root. window.find still
@@ -161,7 +162,7 @@ function Enrichment({
           {details?.grades ? (
             <>
               {details.grades.shares.length > 0 && (
-                <ul aria-label={'Recorded grades, ' + details.grades.period}>
+                <ul aria-label={'Recorded grades, ' + periodLabel(details.grades.period)}>
                   {details.grades.shares.map(([grade, share]) => (
                     <li key={grade}>
                       <b>{grade}</b>
@@ -172,7 +173,7 @@ function Enrichment({
               )}
               {details.grades.others && <p>Other codes: {details.grades.others}.</p>}
               <p>
-                {details.grades.sample} outcomes in {details.grades.period} from{' '}
+                {details.grades.sample} outcomes in {periodLabel(details.grades.period)} from{' '}
                 {details.grades.url ? (
                   <a href={details.grades.url} target="_blank" rel="noreferrer">
                     {details.grades.source}
@@ -182,7 +183,7 @@ function Enrichment({
                 )}
                 .
                 {details.grades.first !== details.grades.period &&
-                  ` This series starts in ${details.grades.first}.`}{' '}
+                  ` This series starts in ${periodLabel(details.grades.first)}.`}{' '}
                 Past grades do not predict a future section.
               </p>
               {details.grades.coverage.map((text) => (

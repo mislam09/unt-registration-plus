@@ -1,5 +1,10 @@
 import type { Coverage, Exclusion, ExclusionReason, History } from './model'
 
+/** A grade period or myUNT term such as "2018 Spring" in the planner's order, "Spring 2018". */
+export function periodLabel(period: string) {
+  return period.replace(/^(\d{4}) ([A-Za-z]+)$/, '$2 $1')
+}
+
 type Series = Pick<History, 'source' | 'url' | 'convention'>
 
 export function sameSeries(a: Series, b: Series) {

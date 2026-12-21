@@ -1,5 +1,7 @@
 import type { History } from '../../shared/model'
 
+export { periodLabel } from '../../shared/grades'
+
 const normalized = (name: string) => name.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase()
 
 /**
@@ -12,11 +14,6 @@ export function labelsFor(name: string, records: History[]) {
   const wanted = normalized(name)
   if (!wanted) return []
   return [...new Set(records.map((r) => r.instructor))].filter((l) => normalized(l) === wanted)
-}
-
-/** A grade period such as "2018 Spring" in the planner's term order, "Spring 2018". */
-export function periodLabel(period: string) {
-  return period.replace(/^(\d{4}) ([A-Za-z]+)$/, '$2 $1')
 }
 
 /** Team-taught sections are recorded under one label that lists every instructor. */

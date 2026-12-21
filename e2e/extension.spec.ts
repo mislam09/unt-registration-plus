@@ -282,12 +282,13 @@ test('summarizes the newest grade series and links its source only at a safe add
     url = link
     await fixture(search, 'search')
     await ui.click(history)
-    await expect.poll(ui.status).toBe('2025 Fall · A grades 53.3% of 15 outcomes · Synthetic release A')
+    await expect.poll(ui.status).toBe('Fall 2025 · A grades 53.3% of 15 outcomes · Synthetic release A')
     expect((await ui.read('.details li')).map((g) => g.text)).toEqual(['A53.3%', 'B26.7%', 'C20.0%'])
+    expect((await ui.roles('list')).map((l) => l.name)).toEqual(['Recorded grades, Fall 2025'])
     expect((await ui.read('.details p')).map((p) => p.text)).toEqual([
-      '15 outcomes in 2025 Fall from Synthetic release A. This series starts in 2024 Spring. ' +
+      '15 outcomes in Fall 2025 from Synthetic release A. This series starts in Spring 2024. ' +
         'Past grades do not predict a future section.',
-      'No count of left-out sections was recorded for 2025 Fall.',
+      'No count of left-out sections was recorded for Fall 2025.',
       underFive,
     ])
     expect(await ui.links()).toEqual(
@@ -330,7 +331,7 @@ test('notes other codes and the sections the grade summary leaves out', async ()
   await ui.click('Grade history for CSCE 1030')
   await expect
     .poll(ui.status)
-    .toBe('2025 Fall · A grades 40.0% of 100 outcomes · 4 of 14 sections not shown · Synthetic release')
+    .toBe('Fall 2025 · A grades 40.0% of 100 outcomes · 4 of 14 sections not shown · Synthetic release')
   expect((await ui.read('.details li')).map((g) => g.text)).toEqual([
     'A40.0%',
     'B30.0%',
@@ -339,7 +340,7 @@ test('notes other codes and the sections the grade summary leaves out', async ()
   ])
   expect((await ui.read('.details p')).map((p) => p.text)).toEqual([
     'Other codes: WA 15 (administrative withdrawal), WB 5 (not defined in the release).',
-    '100 outcomes in 2025 Fall from Synthetic release. Past grades do not predict a future section.',
+    '100 outcomes in Fall 2025 from Synthetic release. Past grades do not predict a future section.',
     '4 of 14 sections (1,088 students) not shown: grade totals that do not match enrollment. ' +
       '2 more sections list no grades.',
     underFive,
@@ -381,12 +382,12 @@ test('notes a newer semester that shows no grades beside an older distribution',
   await expect
     .poll(ui.status)
     .toBe(
-      '2024 Fall · A grades 90.9% of 11 outcomes · no grades shown for 2025 Fall · Synthetic release',
+      'Fall 2024 · A grades 90.9% of 11 outcomes · no grades shown for Fall 2025 · Synthetic release',
     )
   expect((await ui.read('.details p')).map((p) => p.text)).toEqual([
-    '11 outcomes in 2024 Fall from Synthetic release. Past grades do not predict a future section.',
+    '11 outcomes in Fall 2024 from Synthetic release. Past grades do not predict a future section.',
     'The one section with grades is shown.',
-    'For 2025 Fall, 1 of 1 section (11 students) not shown: no instructor named.',
+    'For Fall 2025, 1 of 1 section (11 students) not shown: no instructor named.',
     underFive,
   ])
   expect((await ui.read('.details p')).every((p) => p.visible)).toBe(true)
@@ -631,7 +632,7 @@ test('preserves public options offline and opens the right term with a real solv
   await expect(planner.getByRole('heading', { name: 'Build your week' })).toBeVisible()
   await planner.close()
   const view = await popup()
-  await expect(view.getByRole('button', { name: 'CSCE 1030 · 2027 Spring' })).toBeVisible()
+  await expect(view.getByRole('button', { name: 'CSCE 1030 · Spring 2027' })).toBeVisible()
   // Arrows mark new tabs visually and are left out of the announced names.
   await expect(view.getByRole('link', { name: 'Public class search', exact: true })).toBeVisible()
   const reopened = context.waitForEvent('page')
@@ -671,7 +672,7 @@ test('reuses the planner tab and drops pins for a removed listing', async () => 
 
   const view = await popup()
   await view.getByRole('button', { name: 'Remove CSCE 1030' }).click()
-  await expect(view.getByRole('button', { name: 'CSCE 1040 · 2027 Spring' })).toBeVisible()
+  await expect(view.getByRole('button', { name: 'CSCE 1040 · Spring 2027' })).toBeVisible()
   await planner.reload()
   await expect(planner.locator('.event')).toHaveCount(1)
   await expect(planner.locator('.event')).toHaveAccessibleName(/^CSCE 1040 · Section 301 · Monday/)
@@ -744,10 +745,10 @@ test('reads multi-line fields and seat states in Chromium and discloses unread r
     chrome.storage.local.set({ 'listing:public-2027-Spring:MATH 1710': { term: 1 } }),
   )
   await view.reload()
-  await expect(view.getByRole('button', { name: 'CSCE 1030 · 2027 Spring' })).toBeVisible()
+  await expect(view.getByRole('button', { name: 'CSCE 1030 · Spring 2027' })).toBeVisible()
   await expect(view.getByRole('alert')).toHaveCount(0)
   const opened = context.waitForEvent('page')
-  await view.getByRole('button', { name: 'CSCE 1030 · 2027 Spring' }).click()
+  await view.getByRole('button', { name: 'CSCE 1030 · Spring 2027' }).click()
   const planner = await opened
   await expect(planner.getByLabel('Academic term')).toHaveValue('public-2027-Spring')
   // Only the open section with confirmed times can be scheduled while open seats are required.

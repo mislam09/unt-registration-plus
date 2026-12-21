@@ -5,6 +5,7 @@ import {
   coverageNote,
   listedCodes,
   newestFirst,
+  periodLabel,
   sameSeries,
   sourceLink,
   underFive,
@@ -138,13 +139,16 @@ export function gradeDetails({ records, coverage }: GradeHistory): Grades | null
       periods.length > 1
         ? `no grades shown for ${periods.length} newer semesters`
         : periods.length
-          ? `no grades shown for ${periods[0]}`
+          ? `no grades shown for ${periodLabel(periods[0])}`
           : '',
     coverage: [
-      note ? sentences(note) : `No count of left-out sections was recorded for ${newest.period}.`,
+      note
+        ? sentences(note)
+        : `No count of left-out sections was recorded for ${periodLabel(newest.period)}.`,
       laterNote
-        ? (periods.length > 1 ? `From ${periods.at(-1)} to ${periods[0]}, ` : `For ${periods[0]}, `) +
-          sentences(laterNote)
+        ? (periods.length > 1
+            ? `From ${periodLabel(periods.at(-1)!)} to ${periodLabel(periods[0])}, `
+            : `For ${periodLabel(periods[0])}, `) + sentences(laterNote)
         : '',
       underFive,
     ].filter(Boolean),
@@ -159,7 +163,7 @@ export function gradeSummary(grades?: Grades | null) {
   const shown = grades.sample
     ? `A grades ${a.toFixed(1)}% of ${grades.sample} outcomes`
     : 'No outcomes shown'
-  return `${grades.period} · ${shown}${left}${newer} · ${grades.source}`
+  return `${periodLabel(grades.period)} · ${shown}${left}${newer} · ${grades.source}`
 }
 
 export async function send(message: Message): Promise<Reply> {

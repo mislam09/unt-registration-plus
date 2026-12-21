@@ -227,9 +227,9 @@ it('summarizes one source and grading convention in the newest period', () => {
     others: '',
     left: '',
     newer: '',
-    coverage: ['No count of left-out sections was recorded for 2018 Fall.', underFive],
+    coverage: ['No count of left-out sections was recorded for Fall 2018.', underFive],
   })
-  expect(gradeSummary(grades)).toBe('2018 Fall · A grades 40.0% of 100 outcomes · Public grade records')
+  expect(gradeSummary(grades)).toBe('Fall 2018 · A grades 40.0% of 100 outcomes · Public grade records')
   expect(gradeDetails(history([]))).toBeNull()
   expect(gradeDetails(history([row('2018 Fall', 'Letter grades', {})]))).toBeNull()
   expect(gradeSummary(null)).toBe('No verified grade history.')
@@ -308,7 +308,7 @@ it('says which sections of the newest period and series are not shown', () => {
     ],
   })
   expect(gradeSummary(grades)).toBe(
-    '2025 Fall · A grades 75.0% of 40 outcomes · 3 of 15 sections not shown · Public grade records',
+    'Fall 2025 · A grades 75.0% of 40 outcomes · 3 of 15 sections not shown · Public grade records',
   )
   const one = gradeDetails(
     history(
@@ -334,7 +334,7 @@ it('says which sections of the newest period and series are not shown', () => {
     ),
   )
   expect(all).toMatchObject({ left: '', coverage: ['All 2 sections with grades are shown.', underFive] })
-  expect(gradeSummary(all)).toBe('2025 Fall · A grades 100.0% of 30 outcomes · Public grade records')
+  expect(gradeSummary(all)).toBe('Fall 2025 · A grades 100.0% of 30 outcomes · Public grade records')
 })
 
 it('explains a course whose every section in the newest period was left out', () => {
@@ -370,7 +370,7 @@ it('explains a course whose every section in the newest period was left out', ()
     ],
   })
   expect(gradeSummary(grades)).toBe(
-    '2025 Fall · No outcomes shown · 1 of 1 section not shown · Public grade records',
+    'Fall 2025 · No outcomes shown · 1 of 1 section not shown · Public grade records',
   )
 })
 
@@ -395,15 +395,15 @@ it('notes newer semesters in which every section with grades was left out', () =
   expect(one).toMatchObject({
     period: '2018 Fall',
     sample: 10,
-    newer: 'no grades shown for 2025 Fall',
+    newer: 'no grades shown for Fall 2025',
     coverage: [
       'The one section with grades is shown.',
-      'For 2025 Fall, 1 of 1 section (11 students) not shown: no instructor named.',
+      'For Fall 2025, 1 of 1 section (11 students) not shown: no instructor named.',
       underFive,
     ],
   })
   expect(gradeSummary(one)).toBe(
-    '2018 Fall · A grades 70.0% of 10 outcomes · no grades shown for 2025 Fall · Public grade records',
+    'Fall 2018 · A grades 70.0% of 10 outcomes · no grades shown for Fall 2025 · Public grade records',
   )
   const several = gradeDetails(
     history(
@@ -422,14 +422,14 @@ it('notes newer semesters in which every section with grades was left out', () =
     period: '2018 Fall',
     newer: 'no grades shown for 3 newer semesters',
     coverage: [
-      'No count of left-out sections was recorded for 2018 Fall.',
-      'From 2023 Spring to 2025 Fall, 8 of 8 sections (489 students) not shown: grade totals ' +
+      'No count of left-out sections was recorded for Fall 2018.',
+      'From Spring 2023 to Fall 2025, 8 of 8 sections (489 students) not shown: grade totals ' +
         'that do not match enrollment. 1 more section lists no grades.',
       underFive,
     ],
   })
   expect(gradeSummary(several)).toBe(
-    '2018 Fall · A grades 70.0% of 10 outcomes · no grades shown for 3 newer semesters · ' +
+    'Fall 2018 · A grades 70.0% of 10 outcomes · no grades shown for 3 newer semesters · ' +
       'Public grade records',
   )
 })

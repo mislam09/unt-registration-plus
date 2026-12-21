@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { periodLabel } from '../../shared/grades'
 import { captures, storageKey } from '../../shared/public'
 import type { Capture } from '../../shared/public'
 import { send } from './messages'
@@ -39,7 +40,7 @@ function Popup() {
       {list.map((item) => (
         <div key={storageKey(item)}>
           <button onClick={() => open(item)}>
-            {item.course.code} · {item.term}
+            {item.course.code} · {periodLabel(item.term)}
           </button>
           <button aria-label={'Remove ' + item.course.code} onClick={() => remove(item)}>
             Remove
