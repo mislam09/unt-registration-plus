@@ -933,12 +933,14 @@ button.event:hover:not(:disabled) {
 }
 /* Dates wrap rather than truncate when overlapping meetings share a column. */
 .event-dates,
+.date-badge,
 .event-room {
   display: flex;
   align-items: center;
   gap: 3px;
 }
 .event-dates svg,
+.date-badge svg,
 .event-room svg {
   width: 12px;
   height: 12px;
@@ -1677,7 +1679,9 @@ dialog .ranking {
    fit. A line that does not fit the height wraps into a second column. The code fills the first,
    so the second starts past the box's edge, out of view whole instead of cut through. Week makes
    the hours tall enough for each lane's code, dates and status, or only the code of a lane under
-   50 minutes, which the name, tooltip and course details complete. */
+   50 minutes, which the name, tooltip and course details complete. A lane too short for its
+   dates in words shows them in numbers on one line, and the name keeps the words. Week shows
+   both for a moment to measure them. */
 .event.lane {
   padding: 2px 3px;
   container-type: inline-size;
@@ -1707,8 +1711,22 @@ dialog .ranking {
   width: 100%;
   white-space: normal;
 }
-.lane .event-dates {
+.lane :is(.event-dates, .date-badge) {
   order: -3;
+}
+.date-badge {
+  white-space: nowrap;
+}
+.event-box:not([data-dates]) .date-badge {
+  display: none;
+}
+.event-box[data-dates='numbers'] .event-dates {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .event-box.lane > .flag {
   order: -2;
@@ -1735,7 +1753,7 @@ dialog .ranking {
     font-size: 11.5px;
     line-height: 14px;
   }
-  .lane .event-dates {
+  .lane :is(.event-dates, .date-badge) {
     display: block;
     font-size: 9.5px;
     font-weight: 600;
@@ -1743,7 +1761,7 @@ dialog .ranking {
     border-radius: 3px;
     padding: 0 1px;
   }
-  .lane .event-dates > span {
+  .lane :is(.event-dates, .date-badge) > span {
     display: block;
   }
   .event-box.lane > .flag {

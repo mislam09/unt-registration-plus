@@ -1568,6 +1568,19 @@ const thirds: Dates[] = [
   ['2027-02-15', '2027-03-26'],
   ['2027-03-29', '2027-05-07'],
 ]
+/**
+ * The dates in an event's title, in words such as "Feb 15 – Mar 26" and in numbers such as
+ * "2/15–3/26", which a lane too short for the words shows.
+ */
+function titleDates(title: string) {
+  const words = title.match(/\w{3} \d+ – \w{3} \d+/)![0]
+  const month = (name: string) => 'JanFebMarAprMayJunJulAugSepOctNovDec'.indexOf(name) / 3 + 1
+  const numbers = words
+    .split(' – ')
+    .map((date) => month(date.slice(0, 3)) + '/' + date.slice(4))
+    .join('–')
+  return [words, numbers]
+}
 /** The text spacing that WCAG 1.4.12 asks content to tolerate. */
 const textSpacing =
   '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; }'
@@ -1621,13 +1634,10 @@ test('sessions at one time in different parts of the term show code, dates and s
         label,
       ).toEqual([])
       // Fifty-minute sessions too show which part of the term they meet in and their seat status.
-      const expected = [
-        title.slice(0, 9),
-        title.match(/\w{3} \d+ – \w{3} \d+/)![0],
-        ...(title.match(/(?<= · )(?:Closed|Waitlist)$/) ?? []),
-      ]
+      const expected = [title.slice(0, 9), ...(title.match(/(?<= · )(?:Closed|Waitlist)$/) ?? [])]
       const whole = shown.filter((t) => t.state === 'whole').map((t) => t.text.replace(/\s/g, ' '))
       expect(whole, label).toEqual(expect.arrayContaining(expected))
+      expect(whole.filter((text) => titleDates(title).includes(text)).length, label).toBe(1)
       await expect(event).toHaveAccessibleName(title)
       expect((await event.boundingBox())!.width, label).toBeGreaterThanOrEqual(62)
     }
@@ -1650,14 +1660,11 @@ test('lane course codes break only between subject and number with wider text sp
         const title = (await event.getAttribute('title'))!
         const shown = await eventText(event)
         const whole = shown.filter((t) => t.state === 'whole').map((t) => t.text.replace(/\s/g, ' '))
-        const expected = [
-          title.slice(0, 9),
-          title.match(/\w{3} \d+ – \w{3} \d+/)![0],
-          ...(title.match(/(?<= · )(?:Closed|Waitlist)$/) ?? []),
-        ]
+        const expected = [title.slice(0, 9), ...(title.match(/(?<= · )(?:Closed|Waitlist)$/) ?? [])]
         missing.push(
           ...expected.filter((text) => !whole.includes(text)).map((text) => title + ': ' + text),
         )
+        if (!titleDates(title).some((text) => whole.includes(text))) missing.push(title + ': dates')
         missing.push(...shown.filter((t) => t.state === 'cut').map((t) => title + ' cuts ' + t.text))
       }
       return missing
@@ -1683,6 +1690,105 @@ test('lane course codes break only between subject and number with wider text sp
     expect(new Set(lines.slice(0, 4)).size, title).toBe(1)
     expect(new Set(lines.slice(5)).size, title).toBe(1)
   }
+})
+test('lanes too short for their dates in words show them in numbers, not taller hours', async ({
+  page,
+}) => {
+  await lanes(page)
+  const body = page.locator('.week-body')
+  const hour = () => body.evaluate((b) => b.clientHeight / b.querySelectorAll('.axis span').length)
+  const engl = page.getByRole('button', { name: /^ENGL 1310 Rec · .* · Mar 8 – May 7 · .* · Waitlist$/ })
+  const whole = async () =>
+    (await eventText(engl.first()))
+      .filter((t) => t.state === 'whole')
+      .map((t) => t.text.replace(/\s/g, ' '))
+  // In narrow lanes, the code takes two lines. Dates in words would take two more and make every
+  // hour 90 pixels or more; in numbers they take one.
+  for (const [width, height, spacing] of [
+    [1280, 800, false],
+    [1024, 768, false],
+    [390, 844, false],
+    [1024, 768, true],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    if (width < 680) {
+      await page.reload()
+      await page.getByRole('button', { name: 'Week', exact: true }).click()
+    }
+    if (spacing) await page.addStyleTag({ content: textSpacing })
+    const label = width + (spacing ? ' with wider text spacing' : '')
+    await expect.poll(hour, label).toBeLessThan(spacing ? 95 : 80)
+    // At 1280 the Monday lanes have room for single lines, but not narrower.
+    if (width === 1280) continue
+    await expect.poll(whole, label).toEqual(expect.arrayContaining(['ENGL 1310', '3/8–5/7', 'Waitlist']))
+    // The names of both lanes, which the locator matches, keep the dates in words.
+    await expect(engl).toHaveCount(2)
+  }
+  // Where lanes have room, the dates stay in words.
+  await page.reload()
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await expect.poll(whole).toContain('Mar 8 – May 7')
+  await audit(page)
+  // The course details give the dates in words.
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await engl.first().click()
+  await expect(page.getByRole('dialog').locator('.section-row')).toContainText('Mar 8 – May 7')
+})
+test('lanes of every length settle and show their code, dates and status with wider text spacing', async ({
+  page,
+}) => {
+  const on = (days: number[], start: number, end: number, dates: Dates, room?: string) =>
+    days.map((day) => meeting(day, start, end, dates, room ? { campus: 'Denton', room } : undefined))
+  await testCatalog(page, [
+    course('PSYC 1630', '301', on([2, 4], 570, 645, firstHalf, 'Environmental Education Science 130')),
+    course('SOCI 1510', '302', on([2, 4], 570, 645, secondHalf, 'Business Leadership Building 155'), {
+      status: 'Waitlist',
+    }),
+    course('ACCT 2010', '303', on([1, 3], 600, 650, firstHalf), { status: 'Closed' }),
+    course('ECON 1110', '304', on([1, 3], 600, 650, secondHalf)),
+    course('HIST 2620', '305', on([5], 780, 810, firstHalf)),
+    course('PHIL 2050', '306', on([5], 780, 810, secondHalf), { status: 'Waitlist' }),
+    course('BIOL 1720', '307', on([1, 3], 780, 890, firstHalf)),
+    course('KINE 2050', '308', on([1, 3], 780, 890, secondHalf)),
+    course('MATH 1710', '309', on([1, 3, 5], 480, 530, [null, null]), { component: 'Recitation' }),
+    course('ENGL 1320', '310', on([2, 4], 840, 915, [null, null])),
+  ])
+  const lanes = page.locator('button.lane')
+  await expect(lanes).toHaveCount(14)
+  await page.addStyleTag({ content: textSpacing })
+  // Lane widths read from the drawn lanes once rounded differently on each pass at 1366 pixels,
+  // so the week was measured and drawn again without end.
+  for (const [width, height] of [
+    [1440, 900],
+    [1366, 768],
+    [1280, 800],
+    [1024, 768],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect
+      .poll(async () => {
+        const missing = []
+        for (const lane of await lanes.all()) {
+          const title = (await lane.getAttribute('title'))!
+          const shown = await eventText(lane)
+          const whole = shown.filter((t) => t.state === 'whole').map((t) => t.text.replace(/\s/g, ' '))
+          const full = Number(await lane.getAttribute('data-minutes')) >= 50
+          const expected = [
+            title.slice(0, 9),
+            ...(full ? (title.match(/(?<= · )(?:Closed|Waitlist)$/) ?? []) : []),
+          ]
+          missing.push(
+            ...expected.filter((text) => !whole.includes(text)).map((text) => title + ': ' + text),
+          )
+          if (full && !titleDates(title).some((text) => whole.includes(text)))
+            missing.push(title + ': dates')
+          missing.push(...shown.filter((t) => t.state === 'cut').map((t) => title + ' cuts ' + t.text))
+        }
+        return missing
+      }, String(width))
+      .toEqual([])
+  }
+  await audit(page)
 })
 test('lanes take the room a week has, and a week without enough marks its hidden days', async ({
   page,
