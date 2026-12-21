@@ -15,7 +15,7 @@ with `application/problem+json`. Problem responses carry `title`, `status` and `
 | Method and path     | Parameters and response                                                                                                                                                                                                                                                                                          |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | GET /health         | Database readiness: `{"status":"up"}`, or 503 with `{"status":"unavailable"}`. The database is asked at most once a second, and checks in between repeat its last answer.                                                                                                                                        |
-| GET /terms          | Term dates, source, data kind and collection date.                                                                                                                                                                                                                                                               |
+| GET /terms          | Terms, latest start first, each with `id`, `label`, `starts` and `ends` dates, `source`, the name of its data source, `kind` (`official`, `external` or `synthetic`) and `collected`, the date its data was collected.                                                                                           |
 | GET /courses        | Required `term`. Returns `items` and `hasMore`.                                                                                                                                                                                                                                                                  |
 | GET /courses/{code} | Full offering for `term`, or 404.                                                                                                                                                                                                                                                                                |
 | GET /courses/batch  | Required `term` and up to 16 comma-separated `codes`. Missing courses are omitted.                                                                                                                                                                                                                               |
@@ -134,6 +134,34 @@ A body that breaks the rules below returns 400 as described under [request error
   }
 }
 ```
+
+### Response
+
+An accepted request returns 200 with an object of these fields. A complete example follows
+under [previews](#preview-saved-public-listings).
+
+| Field                             | Value                                                                                                                                                                                                              |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `plans`                           | Array of at most `limit` plans, best first, in the order described below                                                                                                                                           |
+| `reasons`                         | Array of sentences that explain an empty `plans`, otherwise empty                                                                                                                                                  |
+| `unavailable`                     | Only when the request lists optional courses: an object that maps each optional course without an eligible option to the reason                                                                                    |
+| `explored`, `completed`, `pruned` | Integers that describe the search: the options it tried, the plans it completed and scored, and the options and branches it skipped because they conflict with earlier choices or cannot rank among the plans kept |
+| `truncated`                       | `true` when the search stopped early, as described below, otherwise `false`                                                                                                                                        |
+| `busy`                            | Only when `true`: the shorter time limit of a busy server stopped the search                                                                                                                                       |
+
+Each plan has these fields:
+
+| Field                                               | Value                                                                                                                                                                                                                                                                                                 |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `classes`                                           | Object that maps the code of each course the plan schedules, as the catalog writes it, to the class numbers of its chosen option as strings, such as `{"CSCE 1030": ["11001", "11101"]}`. A course the plan leaves out has no entry. Previews use group labels and slot IDs instead                   |
+| `penalty`                                           | Integer total of the enabled penalties, lower is better                                                                                                                                                                                                                                               |
+| `breakdown`                                         | Object with the integer parts of the penalty: `outsideHours` for minutes outside the preferred window, `instructors` for missed preferred instructors, and `gaps`, `days`, `transfers` and `longDays`, which are 0 unless `minimizeGaps`, `fewerDays`, `fewerTransfers` or `shorterDays` enables them |
+| `days`, `gapMinutes`, `transfers`, `outsideMinutes` | Integer measures, counted whether or not their penalties are enabled: occupied days, minutes between classes on the same day, campus changes and minutes outside the preferred window                                                                                                                 |
+| `longestDay`                                        | Integer minutes from the first start to the last end of the plan's longest day                                                                                                                                                                                                                        |
+| `omitted`                                           | Only when the request lists optional courses: the codes of the optional courses the plan leaves out                                                                                                                                                                                                   |
+
+The measures and penalties are weekly figures, as explained below for terms with part-of-term
+meetings.
 
 ### Preferences
 
@@ -358,13 +386,42 @@ smallest `from` to the largest `to` in the request, or seven days from the small
 if that is shorter, entries without offsets run through that whole span, and a request
 without offsets is scored by week. Counting a slot's times once for each option that lists
 it, a request may hold at most 2,400 meeting blocks. Requests outside these limits
-return 400. Use the reserved preference label `preferred` to score matching slots. Responses
-label the groups C0, C1 and so on in request order, and the browser maps these labels and
-the numeric slot IDs back to the local course records. A group with `optional` set to `true`
-works like an optional course: plans may leave it out and then list its label in `omitted`,
-and `unavailable` uses its label as the key and in the reason. The service does not
-persist previews. Conflicts, ranking periods, reasons, truncation and request limits work
-as for generated schedules.
+return 400. Use the reserved preference label `preferred` to score matching slots, and give
+`pinned` and `excluded` as slot IDs written as strings, such as `"4"`. A group with
+`optional` set to `true` works like an optional course. The service does not persist
+previews. Conflicts, ranking periods, reasons, truncation and request limits work as for
+generated schedules.
+
+A preview response has the [fields](#response) of a generate response. Responses label the
+groups C0, C1 and so on in request order and use these labels where a generate response uses
+course codes: as the keys of a plan's `classes` and `unavailable`, in `omitted` and in the
+text of `reasons`. The values in `classes` are the IDs of the slots in the chosen option, as
+strings in ascending order. The service never learns which sections the slots stand for, so
+the client keeps that mapping: the planner numbers the sections of the courses it sends from
+1 and maps each label back to the course at that position and each ID to its section. For
+example, this preview of one group whose only slot meets on Wednesdays from 10:40 to 13:30
+
+```json
+{
+  "groups": [{"slots": [{"id": 1, "open": true, "preferred": false, "timing": "scheduled",
+    "times": [{"day": 3, "start": 640, "end": 810, "zone": 2}]}], "options": [[1]]}],
+  "limit": 1,
+  "preferences": {"travelMinutes": 20, "earliest": 540, "latest": 1020, "openOnly": true,
+    "minimizeGaps": true, "fewerDays": false, "fewerTransfers": false, "shorterDays": false,
+    "preferredInstructors": [], "pinned": [], "excluded": [], "blocked": []}
+}
+```
+
+returns one plan that schedules slot 1 for group C0:
+
+```json
+{
+  "plans": [{"classes": {"C0": ["1"]}, "penalty": 0,
+    "breakdown": {"outsideHours": 0, "instructors": 0, "gaps": 0, "days": 0, "transfers": 0, "longDays": 0},
+    "days": 1, "gapMinutes": 0, "transfers": 0, "longestDay": 170, "outsideMinutes": 0}],
+  "reasons": [], "explored": 1, "completed": 1, "pruned": 0, "truncated": false
+}
+```
 
 ## Request errors
 
