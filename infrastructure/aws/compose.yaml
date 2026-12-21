@@ -105,8 +105,8 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
     networks: [public, edge]
-    # Holds up to 512 KB of each unfinished request. 400 at once fit, measured with
-    # bodies one byte short.
+    # Holds up to 255 KiB of each unfinished request. 800 at once fit, measured with bodies one
+    # byte short, and 900 did not. More restart the proxy, which one client can cause.
     mem_limit: 256m
     memswap_limit: 256m
     <<: *hardening

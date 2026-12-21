@@ -12,11 +12,11 @@
 			request delete
 		}
 	}
-	# A request, body included, must arrive within 30 s, so a client that stops sending a body
-	# holds its buffer below for no longer than that.
+	# A request, body included, must arrive within 10 s, so a client that stops sending a body
+	# holds its buffer below for no longer than that. The planner's pages give up after 9 s.
 	servers {
 		timeouts {
-			read_body 30s
+			read_body 10s
 		}
 	}
 }
@@ -48,13 +48,15 @@
 	}
 	handle @distribution {
 		encode zstd gzip
+		# The buffers grow in powers of two and keep some space free, so the planner's own limit
+		# of 256 KiB would take 512 KiB of memory for each request.
 		request_body {
-			max_size 512KB
+			max_size 255KiB
 		}
 		# Reads the whole body before passing a request on, so a client that sends it slowly
 		# holds no request thread of the planner.
 		reverse_proxy app:8080 {
-			request_buffers 512KB
+			request_buffers 255KiB
 			header_up X-Forwarded-For {re.viewer.1}
 			# Viewers always use HTTPS, which the planner needs to know its own origin.
 			header_up X-Forwarded-Proto https
@@ -66,6 +68,10 @@
 	}
 	handle_errors {
 		import browser_headers
+		# In the planner's words, because it never sees all of a body that is too large.
+		@large expression {err.status_code} == 413
+		header @large Content-Type application/problem+json
+		respond @large `{"title":"Content Too Large","status":413,"detail":"Request exceeds 255 KiB. Reduce the number of sections."}` 413
 	}
 }
 
