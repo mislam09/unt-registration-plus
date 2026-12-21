@@ -15,6 +15,11 @@ downloads, put the selected files in `raw/` and add `--directory PATH`. For exam
 docker compose run --rm -v "$PWD/raw:/data:ro" ingest grades --release all --directory /data
 ```
 
+When Docker runs in a virtual machine, as with Colima or Docker Desktop, the checkout must
+be in a directory that the machine shares; Colima shares only the home directory by
+default. Elsewhere `/data` is empty in the container, and the import stops with
+`No such file or directory` for the first file.
+
 [grades.py](../ingestion/planner_etl/grades.py) pins the filenames and SHA-256 hashes.
 A checksum failure stops the import before parsing. All selected files load in one
 transaction. Identical imports leave stored counts alone. A different file or rule version

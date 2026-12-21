@@ -12,7 +12,12 @@ This project is unaffiliated with the University of North Texas.
 ## Prerequisites
 
 - Docker with Compose v2 or later for PostgreSQL and the packaged demo. The demo needs
-  nothing else.
+  nothing else. When Docker runs in a virtual machine, as with Colima or Docker Desktop,
+  keep the checkout in a directory that the machine shares. Colima shares only the home
+  directory by default. From other directories, bind mounts such as
+  `-v "$PWD/raw:/data:ro"` arrive empty, and the
+  [deployment rehearsal](docs/deployment.md#local-rehearsal) stops when its PostgreSQL
+  container exits at startup.
 - Java 21 for the backend. The Maven wrapper downloads Maven.
 - Node.js 22.12 or later with npm for the planner, the extension and the browser tests.
 - Python 3.13 for the ingestion pipeline.
@@ -248,7 +253,12 @@ privacy and verification.
 [docs/deployment.md](docs/deployment.md) describes the production layout: the planner
 container behind Caddy on EC2, PostgreSQL on RDS with certificate-verified TLS, and
 separate owner, read-only and import database roles. `infrastructure/aws/verify-local.sh`
-rehearses that deployment on one machine. No AWS resources have been created.
+rehearses that deployment on one machine. It needs Docker Engine 27 or later, `python3`,
+`openssl` and `curl`, publishes Caddy on loopback ports 18443 and 18480 unless
+`VERIFY_HTTPS_PORT` and `VERIFY_HTTP_PORT` choose others, and names its disposable Compose
+project after `VERIFY_PROJECT`, `planner-deploy-verify` by default, plus a random suffix.
+The [local rehearsal](docs/deployment.md#local-rehearsal) describes what it checks. No AWS
+resources have been created.
 
 ## Project status
 

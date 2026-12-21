@@ -305,9 +305,13 @@ controls a larger prefix gets several limits, as a client with several IPv4 addr
 
 ## Local rehearsal
 
-Run `infrastructure/aws/verify-local.sh` with Docker Engine 27 or later and `python3`. It
-creates a disposable Compose project with a unique suffix on `planner-deploy-verify` or
-`VERIFY_PROJECT`. It uses temporary image tags and starts a
+Run `infrastructure/aws/verify-local.sh` with Docker Engine 27 or later, `python3`, `openssl`
+and `curl`. When Docker runs in a virtual machine, as with Colima or Docker Desktop, run it
+from a checkout in a directory that the machine shares; Colima shares only the home
+directory by default. The script mounts certificates from a temporary directory inside the
+checkout into its PostgreSQL container, which exits at startup when the mounts arrive
+empty. It creates a disposable Compose project with a unique suffix on
+`planner-deploy-verify` or `VERIFY_PROJECT`. It uses temporary image tags and starts a
 PostgreSQL 17 container that rejects connections without TLS, presents a certificate from a
 throwaway CA, logs every statement and loads `pg_stat_statements`. The settings file leaves
 every password blank and quotes some values, and a stub `aws` command answers the SSM reads.
