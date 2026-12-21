@@ -158,6 +158,18 @@ function dayWidths(
   return widths
 }
 
+/**
+ * Marks the sides of the scrolling area beyond which days are out of view, for a fade that shows
+ * the week scrolls where scrollbars are hidden until used. The fade leaves any scrollbar clear.
+ */
+function edges(area: HTMLElement) {
+  const frame = area.parentElement!
+  const right = area.scrollWidth - area.clientWidth - area.scrollLeft
+  frame.dataset.more = [area.scrollLeft > 1 && 'left', right > 1 && 'right'].filter(Boolean).join(' ')
+  frame.style.setProperty('--bar-x', area.offsetWidth - area.clientWidth + 'px')
+  frame.style.setProperty('--bar-y', area.offsetHeight - area.clientHeight + 'px')
+}
+
 const total = (values: (string | number)[]) =>
   values.reduce<number>((sum, value) => sum + parseFloat(String(value)), 0)
 
@@ -356,6 +368,7 @@ export function Week({
     setSpace(area.clientWidth)
     const next = measureLanes(area, fit.widths)
     if (JSON.stringify(next) !== JSON.stringify(fit)) setFit(next)
+    edges(area)
   })
   const [resized] = useState(() => new ResizeObserver(() => measure()))
   useEffect(() => () => resized.disconnect(), [resized])
@@ -373,76 +386,84 @@ export function Week({
   const percent = (minutes: number) => (100 * minutes) / (end - start) + '%'
   return (
     <>
-      <div
-        className="calendar-scroll"
-        tabIndex={0}
-        role="region"
-        aria-label="Weekly schedule"
-        ref={scroll}
-      >
-        <div className="week" style={{ minWidth: widths.reduce((a, b) => a + b, lanes.axis) }}>
-          <div className="week-head">
-            <span>
-              <Clock3 aria-label="Central Time" />
-            </span>
-            {columns.map((c, i) => (
-              <span key={c.label} style={{ minWidth: widths[i] }}>
-                {c.label}
+      <div className="calendar-frame">
+        <div
+          className="calendar-scroll"
+          tabIndex={0}
+          role="region"
+          aria-label="Weekly schedule"
+          ref={scroll}
+          onScroll={(e) => edges(e.currentTarget)}
+        >
+          <div className="week" style={{ minWidth: widths.reduce((a, b) => a + b, lanes.axis) }}>
+            <div className="week-head">
+              <span>
+                <Clock3 aria-label="Central Time" />
               </span>
-            ))}
-          </div>
-          <div className="week-body" style={{ minHeight: hours.length * fit.hour }}>
-            <div className="axis">
-              {hours.map((h) => (
-                <span key={h} style={{ top: percent(h - start) }}>
-                  {clock(h, true)}
+              {columns.map((c, i) => (
+                <span key={c.label} style={{ minWidth: widths[i] }}>
+                  {c.label}
                 </span>
               ))}
             </div>
-            {columns.map(({ label, events }, i) => (
-              <div key={label} className="day" style={{ minWidth: widths[i] }}>
+            <div className="week-body" style={{ minHeight: hours.length * fit.hour }}>
+              <div className="axis">
                 {hours.map((h) => (
-                  <div
-                    className="grid-hour"
-                    key={h}
-                    style={{ top: percent(h - start), height: percent(60) }}
-                  />
+                  <span key={h} style={{ top: percent(h - start) }}>
+                    {clock(h, true)}
+                  </span>
                 ))}
-                {events.map((e, i) => {
-                  const position = {
-                    top: percent(e.start - start),
-                    height: percent(e.end - e.start),
-                    left: (100 * e.lane) / e.columns + '%',
-                    width: 100 / e.columns + '%',
-                  }
-                  if (!e.choice) {
-                    // Screen readers hear when the block is, not just that it is busy.
-                    const unavailable = 'Unavailable · ' + label + ' · ' + range(e)
-                    return (
-                      <div key={'busy-' + i} className="event busy" style={position} title={unavailable}>
-                        <span className="busy-label" aria-hidden="true">
-                          Busy
-                        </span>
-                        {hidden(unavailable)}
-                      </div>
-                    )
-                  }
-                  return (
-                    <Event
-                      // Keyed by meeting, not position, so a dialog opened from this event
-                      // never returns focus to a different course's event after re-rendering.
-                      key={e.choice.section.classNumber + '-' + e.start}
-                      event={e}
-                      choice={e.choice}
-                      day={label}
-                      term={term}
-                      style={position}
-                      open={open}
-                    />
-                  )
-                })}
               </div>
-            ))}
+              {columns.map(({ label, events }, i) => (
+                <div key={label} className="day" style={{ minWidth: widths[i] }}>
+                  {hours.map((h) => (
+                    <div
+                      className="grid-hour"
+                      key={h}
+                      style={{ top: percent(h - start), height: percent(60) }}
+                    />
+                  ))}
+                  {events.map((e, i) => {
+                    const position = {
+                      top: percent(e.start - start),
+                      height: percent(e.end - e.start),
+                      left: (100 * e.lane) / e.columns + '%',
+                      width: 100 / e.columns + '%',
+                    }
+                    if (!e.choice) {
+                      // Screen readers hear when the block is, not just that it is busy.
+                      const unavailable = 'Unavailable · ' + label + ' · ' + range(e)
+                      return (
+                        <div
+                          key={'busy-' + i}
+                          className="event busy"
+                          style={position}
+                          title={unavailable}
+                        >
+                          <span className="busy-label" aria-hidden="true">
+                            Busy
+                          </span>
+                          {hidden(unavailable)}
+                        </div>
+                      )
+                    }
+                    return (
+                      <Event
+                        // Keyed by meeting, not position, so a dialog opened from this event
+                        // never returns focus to a different course's event after re-rendering.
+                        key={e.choice.section.classNumber + '-' + e.start}
+                        event={e}
+                        choice={e.choice}
+                        day={label}
+                        term={term}
+                        style={position}
+                        open={open}
+                      />
+                    )
+                  })}
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </div>

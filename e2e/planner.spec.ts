@@ -1611,9 +1611,12 @@ test('lane course codes break only between subject and number with wider text sp
     expect(new Set(lines.slice(5)).size, title).toBe(1)
   }
 })
-test('lanes take the room a week has without scrolling sideways', async ({ page }) => {
+test('lanes take the room a week has, and a week without enough marks its hidden days', async ({
+  page,
+}) => {
   await lanes(page)
   const area = page.getByRole('region', { name: 'Weekly schedule' })
+  const frame = page.locator('.calendar-frame')
   const sideways = () => area.evaluate((a) => a.scrollWidth - a.clientWidth)
   // Where narrow lanes fit, the week never scrolls sideways, even where wide ones would not.
   for (const [width, height] of [
@@ -1624,7 +1627,25 @@ test('lanes take the room a week has without scrolling sideways', async ({ page 
   ]) {
     await page.setViewportSize({ width, height })
     await expect.poll(sideways, String(width)).toBe(0)
+    await expect(frame).toHaveAttribute('data-more', '')
   }
+  // Narrower, the time axis stays in view and a fade marks each side with days out of view.
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await expect.poll(sideways).toBeGreaterThan(0)
+  await expect(frame).toHaveAttribute('data-more', 'right')
+  const fades = () =>
+    frame.evaluate((f) =>
+      [getComputedStyle(f, '::before'), getComputedStyle(f, '::after')].map((s) => s.content),
+    )
+  expect(await fades()).toEqual(['none', '""'])
+  await area.evaluate((a) => a.scrollTo({ left: a.scrollWidth }))
+  await expect(frame).toHaveAttribute('data-more', 'left')
+  expect(await fades()).toEqual(['""', 'none'])
+  const [axis, region] = [(await page.locator('.axis').boundingBox())!, (await area.boundingBox())!]
+  expect(axis.x).toBeCloseTo(region.x, 0)
+  await expect(page.getByRole('button', { name: /^MUMH 1600 Laboratory · / })).toBeInViewport({
+    ratio: 1,
+  })
   await audit(page)
 })
 test('only lanes too narrow for the full style use the compact one', async ({ page }) => {

@@ -603,12 +603,42 @@ footer,
 .compare span {
   margin-left: -4px;
 }
+.calendar-frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
 .calendar-scroll {
   overflow: auto;
   flex: 1;
   min-height: 0;
   scrollbar-width: thin;
   scrollbar-color: #c7d5ce transparent;
+}
+/* Above phone widths, where the week usually fits, a fade marks each side with days out of view. */
+@media (min-width: 621px) {
+  .calendar-frame[data-more~='left']::before,
+  .calendar-frame[data-more~='right']::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: var(--bar-y);
+    width: 36px;
+    z-index: 4;
+    pointer-events: none;
+  }
+  .calendar-frame[data-more~='left']::before {
+    left: 68px;
+    background: linear-gradient(to left, rgb(255 255 255 / 0%), rgb(255 255 255 / 92%));
+    box-shadow: inset 1px 0 #c9d5d0;
+  }
+  .calendar-frame[data-more~='right']::after {
+    right: var(--bar-x);
+    background: linear-gradient(to right, rgb(255 255 255 / 0%), rgb(255 255 255 / 92%));
+    box-shadow: inset -1px 0 #c9d5d0;
+  }
 }
 .week {
   display: flex;
@@ -672,6 +702,13 @@ footer,
 }
 .axis span:first-child {
   transform: translateY(4px);
+}
+/* A week wider than its space scrolls sideways under the time axis. */
+:is([data-more~='left'], [data-more~='right']) :is(.axis, .week-head span:first-child) {
+  position: sticky;
+  left: 0;
+  background: white;
+  z-index: 2;
 }
 .grid-hour {
   position: absolute;

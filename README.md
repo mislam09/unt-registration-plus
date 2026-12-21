@@ -267,8 +267,11 @@ cover only the courses it schedules. The comparison lists them for each option. 
 that run for only part of the term, such as eight-week sessions, show their dates in the
 calendar, list, course details, comparison and registration list. Calendar exports repeat
 each meeting through its own dates. Sessions in different parts of the term can meet at the
-same time. The class-day count above the calendar includes every weekday with a meeting in
-any part of the term. When the shown plan includes part-of-term meetings, the summary bar,
+same time, and the calendar shows them in side-by-side lanes with their dates and seat
+status, or only the course code when a meeting is too short; selecting one opens its course
+details. A week too wide for the window scrolls sideways with its times kept in view, and on
+wider screens a fade marks each edge beyond which days are hidden. The class-day count above
+the calendar includes every weekday with a meeting in any part of the term. When the shown plan includes part-of-term meetings, the summary bar,
 which wide windows show beside the option arrows, notes that its gap and campus-change
 figures are averaged over the term's weeks. When any compared plan includes them, the
 comparison notes that penalties and figures are averaged and that the longest day is the
