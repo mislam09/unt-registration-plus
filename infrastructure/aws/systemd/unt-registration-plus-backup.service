@@ -1,0 +1,8 @@
+[Unit]
+Description=Back up the planner database
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/unt-registration-plus/backup.sh

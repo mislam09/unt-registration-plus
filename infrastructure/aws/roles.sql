@@ -1,13 +1,10 @@
--- Least-privilege roles for the planner database. Run once with psql 15 or later as the RDS
--- master user against the planner database, before the first deployment, with each role's
--- SCRAM verifier from scram-verifier.py in the environment (docs/deployment.md shows how):
---
---   PLANNER_OWNER_VERIFIER=... PLANNER_APP_VERIFIER=... PLANNER_INGEST_VERIFIER=... \
---     psql "host=$DB_HOST dbname=planner user=$MASTER_USER sslmode=verify-full \
---           sslrootcert=certs/rds-global-bundle.pem" -f roles.sql
+-- Least-privilege roles for the planner database. deploy.sh runs this as the superuser before
+-- every migration, with each role's SCRAM verifier from scram-verifier.py in the environment.
+-- It creates missing roles and sets every password and grant again, so a changed password and
+-- a restored database take effect with the next deployment.
 --
 -- PostgreSQL stores a verifier given in place of a password as it is. The passwords therefore
--- never reach the server, its logs or pg_stat_statements, which records CREATE ROLE text.
+-- never reach the server or its logs.
 --
 -- planner_owner owns the schema objects and is used only by the one-shot migration.
 -- planner_app serves requests and can only read. planner_ingest reads and writes rows to
@@ -24,21 +21,14 @@ DO $$ BEGIN RAISE EXCEPTION 'set PLANNER_OWNER_VERIFIER, PLANNER_APP_VERIFIER an
 \getenv owner_verifier PLANNER_OWNER_VERIFIER
 \getenv app_verifier PLANNER_APP_VERIFIER
 \getenv ingest_verifier PLANNER_INGEST_VERIFIER
--- Refuse plainly instead of through a failing CREATE ROLE.
-SELECT NOT EXISTS (SELECT FROM pg_roles WHERE rolname IN ('planner_owner', 'planner_app', 'planner_ingest'))
-    AS roles_absent \gset
-\if :roles_absent
-\else
-DO $$ BEGIN RAISE EXCEPTION 'the planner roles already exist'; END $$;
-\endif
 
 BEGIN;
-CREATE ROLE planner_owner LOGIN PASSWORD :'owner_verifier';
-CREATE ROLE planner_app LOGIN PASSWORD :'app_verifier' CONNECTION LIMIT 40;
-CREATE ROLE planner_ingest LOGIN PASSWORD :'ingest_verifier' CONNECTION LIMIT 4;
-
--- Membership lets this administrator define the owner's default privileges below.
-GRANT planner_owner TO CURRENT_USER;
+SELECT format('CREATE ROLE %I LOGIN', name)
+    FROM unnest(ARRAY['planner_owner', 'planner_app', 'planner_ingest']) AS name
+    WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = name) \gexec
+ALTER ROLE planner_owner PASSWORD :'owner_verifier';
+ALTER ROLE planner_app PASSWORD :'app_verifier' CONNECTION LIMIT 40;
+ALTER ROLE planner_ingest PASSWORD :'ingest_verifier' CONNECTION LIMIT 4;
 
 REVOKE ALL ON DATABASE :"DBNAME" FROM PUBLIC;
 GRANT CONNECT ON DATABASE :"DBNAME" TO planner_owner, planner_app, planner_ingest;
@@ -55,7 +45,15 @@ ALTER DEFAULT PRIVILEGES FOR ROLE planner_owner IN SCHEMA public
 -- That default applies in every schema, so this one does too.
 ALTER DEFAULT PRIVILEGES FOR ROLE planner_owner REVOKE EXECUTE ON ROUTINES FROM PUBLIC;
 
--- Bound runaway statements per role, in addition to the application's query timeout.
+-- PostgreSQL also lets PUBLIC create large objects, so a role that can only read tables could
+-- fill the disk with them.
+REVOKE EXECUTE ON FUNCTION lo_creat(integer), lo_create(oid), lo_from_bytea(oid, bytea) FROM PUBLIC;
+
+-- Bound runaway statements per role, in addition to the application's query timeout. A session
+-- can lift the timeouts, but not the limit on the files that a large sort writes.
+ALTER ROLE planner_app SET temp_file_limit = '64MB';
 ALTER ROLE planner_app SET statement_timeout = '5s';
 ALTER ROLE planner_ingest SET statement_timeout = '10min';
 COMMIT;
+-- Applies a pg_hba.conf that a release changed.
+SELECT pg_reload_conf() \g /dev/null

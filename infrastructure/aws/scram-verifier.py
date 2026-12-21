@@ -1,6 +1,6 @@
 """Print a PostgreSQL SCRAM-SHA-256 verifier for the password on standard input.
 
-roles.sql creates the roles from verifiers, so no password reaches the server. One trailing
+roles.sql sets the passwords from verifiers, so no password reaches the server. One trailing
 newline is ignored. Runs on Python 3.9 or later without packages.
 """
 
