@@ -183,7 +183,7 @@ test.describe('public website', () => {
     },
   }
   for (const [path, { links = [], text = [] }] of Object.entries(pages))
-    test('serves ' + path, async ({ page }, info) => {
+    test('serves ' + path, async ({ page, request }, info) => {
       await page.setViewportSize({ width: 375, height: 812 })
       const response = (await page.goto(path))!
       expect(response.status()).toBe(200)
@@ -196,6 +196,18 @@ test.describe('public website', () => {
       for (const link of links)
         await expect(page.locator(`a[href="${link}"]`).first(), link).toBeVisible()
       if (path === '/legal') await expect(page.locator('#grade-data')).toBeVisible()
+      // The server is told its public address, which search engines and link previews get from here.
+      if (secure) {
+        const canonical = page.locator('link[rel="canonical"]')
+        await expect(canonical).toHaveAttribute('href', site.origin + path)
+        const preview = page.locator('meta[property="og:image"]')
+        if (path === '/') {
+          const image = await request.get((await preview.getAttribute('content'))!)
+          expect(new URL(image.url()).origin).toBe(site.origin)
+          expect(image.status()).toBe(200)
+          expect(image.headers()['content-type']).toMatch(/^image\//)
+        }
+      }
       for (const width of [375, 1366]) {
         await page.setViewportSize({ width, height: 844 })
         expect(await sideways(page)).toBe(0)
