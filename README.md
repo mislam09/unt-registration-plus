@@ -388,10 +388,12 @@ captures skipped, and the deployment rehearsal `infrastructure/aws/verify-local.
   search time added up per address, charges for a search of a whole unit and from
   search-time loads that drain per address, so that steady ordinary searches are never
   charged, charges for IPv6 /48 networks with sixteen charged /64 networks, the slot kept
-  from charged addresses, taken last by /48 networks with four, and the short searches run
-  there and marked busy, requests charged while they wait, slots taken in the order requests
-  arrived, the limit on requests waiting per address pool, refusals before a request body is
-  read, solver slots and the startup checks on their settings. All run in `./mvnw verify`.
+  from charged addresses, which uncharged clients of a /48 with four or more charged /64
+  networks take only when no client outside such a /48 waits for it, and the short searches
+  run there and marked busy, requests charged while they wait, slots taken in the order
+  requests arrived, the limit on requests waiting per address pool, refusals before a
+  request body is read, solver slots and the startup checks on their settings. All run in
+  `./mvnw verify`.
 - **Catalog import.** Snapshot validation, transactional replacement, replays, change
   counts, meeting dates and variable credits: `test_catalog.py` and `test_database.py` in
   `python -m pytest`.
