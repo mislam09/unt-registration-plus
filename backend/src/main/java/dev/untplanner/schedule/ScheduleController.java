@@ -34,9 +34,11 @@ class ScheduleController {
      * are slots, so that it cannot hold all of them: by default three, or one less than the slots
      * if that is fewer. Startup fails on settings that break this. A request costs one token from
      * its address's bucket, plus one for each whole {@code token-solver-time} its address's
-     * searches add up to, which also charges the address, as {@link SolverSlots} describes. A
-     * search in the reserved slot stops after {@code token-solver-time}. A request waits up to
-     * {@code slot-wait} in all for its address's earlier requests and for a slot.
+     * searches add up to. A search's time also counts toward charging the address, as
+     * {@link SolverSlots} describes. A search in the reserved slot stops after
+     * {@code token-solver-time}. A request waits up to {@code slot-wait} in all for its
+     * address's earlier requests and for a slot. Uncharged requests from one IPv4 /24 or IPv6
+     * /48 may hold an eighth of the server's request threads waiting for a slot.
      */
     ScheduleController(Offerings offerings, @Value("${planner.schedule.client-burst:60}") int burst,
                        @Value("${planner.schedule.client-interval:250ms}") Duration interval,
@@ -45,7 +47,8 @@ class ScheduleController {
                        @Value("${planner.schedule.solver-slots:#{null}}") Integer solvers,
                        @Value("${planner.schedule.slot-wait:200ms}") Duration slotWait,
                        @Value("${planner.schedule.time-limit:1s}") Duration timeLimit,
-                       @Value("${planner.schedule.token-solver-time:50ms}") Duration tokenTime) {
+                       @Value("${planner.schedule.token-solver-time:50ms}") Duration tokenTime,
+                       @Value("${server.tomcat.threads.max:200}") int threads) {
         if (solvers != null && solvers < 2) {
             throw new IllegalArgumentException("planner.schedule.solver-slots (" + solvers + ") must be at least 2");
         }
@@ -72,7 +75,7 @@ class ScheduleController {
         }
         long limit = nanos("time-limit", timeLimit), unit = nanos("token-solver-time", tokenTime);
         this.offerings = offerings;
-        slots = new SolverSlots(slotCount, unit, tracked, System::nanoTime);
+        slots = new SolverSlots(slotCount, Math.max(1, threads / 8), unit, tracked, System::nanoTime);
         clients = new ClientLimits(burst, intervalNanos, perClient, tracked, System::nanoTime);
         this.slotWait = nanos("slot-wait", slotWait);
         limits = Scheduler.Limits.timed(limit);

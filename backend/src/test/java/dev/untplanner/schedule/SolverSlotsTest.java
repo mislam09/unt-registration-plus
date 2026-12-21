@@ -9,6 +9,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -108,14 +109,14 @@ class SolverSlotsTest {
     }
 
     @Test
-    void searchTimeAddsUpToWholeUnitsThatChargeANetworkForAMinute() {
+    void searchTimeCostsTokensPerWholeUnitAndALoadOfAUnitChargesForAMinute() {
         long[] now = {0};
-        var slots = new SolverSlots(2, 50 * MS, 2, () -> now[0]);
+        var slots = new SolverSlots(2, 2, 50 * MS, 2, () -> now[0]);
         assertThat(slots.charged("a")).isFalse();
         assertThat(slots.charge("a", 0)).isZero();
         assertThat(slots.charge("a", 30 * MS)).isZero();
         assertThat(slots.charged("a")).isFalse();
-        // Two short searches pass a whole unit, which costs a token and charges the client.
+        // Two short searches at once pass a whole unit, which costs a token and charges the client.
         assertThat(slots.charge("a", 30 * MS)).isEqualTo(1);
         assertThat(slots.charged("a")).isTrue();
         assertThat(slots.charge("a", 140 * MS)).isEqualTo(3);
@@ -129,36 +130,79 @@ class SolverSlotsTest {
         assertThat(slots.charged("a")).isTrue();
         now[0] += 1;
         assertThat(slots.charged("a")).isFalse();
-        // Only the most recently used sums and charges are remembered.
+        // Only the most recently used sums, loads and charges are remembered.
         for (var client : List.of("a", "b", "c")) assertThat(slots.charge(client, 50 * MS)).isEqualTo(1);
         assertThat(slots.charged("a")).isFalse();
         assertThat(slots.charged("c")).isTrue();
     }
 
     @Test
-    void ipv6SearchTimeAlsoAddsUpPerSlash56AndSlash48() {
+    void loadsDrainSoThatSteadyOrdinarySearchesAreNeverCharged() {
+        long[] now = {0};
+        var slots = new SolverSlots(2, 2, 50 * MS, 4096, () -> now[0]);
+        String campus = "198.51.100.7", student = "198.51.100.8";
+        // Ten students on /64 networks of one /48, five in each of two /56 networks, and a neighbour.
+        var students = IntStream.range(0, 10)
+                .mapToObj(i -> ClientLimits.key("2001:db8:ca:" + (i < 5 ? "1" : "2") + "0" + i + "::1")).toList();
+        String neighbour = ClientLimits.key("2001:db8:ca:300::1");
+        var everyone = new ArrayList<>(students);
+        everyone.addAll(List.of(campus, student, neighbour));
+        // For ten minutes, the campus address and each student on the /48 send a 1 ms search
+        // every 250 ms, the other student a 12 ms search every second and the neighbour a 12 ms
+        // search every five seconds. Each address's tokens would allow this.
+        for (int tick = 0; tick < 10 * 60 * 4; tick++) {
+            slots.charge(campus, MS);
+            for (var client : students) slots.charge(client, MS);
+            if (tick % 4 == 0) slots.charge(student, 12 * MS);
+            if (tick % 20 == 0) slots.charge(neighbour, 12 * MS);
+            now[0] += 250 * MS;
+            for (var client : everyone) assertThat(slots.charged(client)).as(client).isFalse();
+        }
+        // Searches of 30 ms at the token rate, which they cost 1.6 tokens of 250 ms, add up faster
+        // than the load drains.
+        String heavy = "203.0.113.5";
+        assertThat(slots.charge(heavy, 30 * MS)).isZero();
+        now[0] += 400 * MS;
+        assertThat(slots.charged(heavy)).isFalse();
+        slots.charge(heavy, 30 * MS);
+        assertThat(slots.charged(heavy)).isTrue();
+        // A whole unit at once charges a client however long ago its last search ran.
+        now[0] += 3600 * SECOND;
+        assertThat(slots.charged(heavy)).isFalse();
+        slots.charge(heavy, 50 * MS);
+        assertThat(slots.charged(heavy)).isTrue();
+    }
+
+    @Test
+    void ipv6LoadsAlsoAddUpPerSlash56AndSlash48() {
         assertThat(SolverSlots.networks(ClientLimits.key("2001:db8:a:b::1")))
                 .containsExactly("20010db8000a000b/64", "20010db8000a00/56", "20010db8000a/48");
         assertThat(SolverSlots.networks("198.51.100.7")).containsExactly("198.51.100.7");
-        var slots = new SolverSlots(2, 50 * MS, 100, () -> 0);
-        assertThat(slots.charge(ClientLimits.key("2001:db8:0:100::1"), 30 * MS)).isZero();
-        assertThat(slots.charged(ClientLimits.key("2001:db8:0:1aa::1"))).isFalse();
-        // Neither /64 passed a unit, but their /56 and /48 did.
-        assertThat(slots.charge(ClientLimits.key("2001:db8:0:1ff::1"), 30 * MS)).isZero();
+        assertThat(SolverSlots.pool(ClientLimits.key("2001:db8:a:b::1"))).isEqualTo("20010db8000a/48");
+        assertThat(SolverSlots.pool("198.51.100.7")).isEqualTo("198.51.100/24");
+        assertThat(SolverSlots.pool("a")).isEqualTo("a");
+        var slots = new SolverSlots(2, 2, 50 * MS, 100, () -> 0);
+        assertThat(slots.charge(ClientLimits.key("2001:db8:0:100::1"), 40 * MS)).isZero();
+        assertThat(slots.charge(ClientLimits.key("2001:db8:0:1aa::1"), 40 * MS)).isZero();
+        assertThat(slots.charged(ClientLimits.key("2001:db8:0:100::1"))).isFalse();
+        // No /64 reached a unit, but their /56 reached its two units.
+        assertThat(slots.charge(ClientLimits.key("2001:db8:0:1ff::1"), 40 * MS)).isZero();
         assertThat(slots.charged(ClientLimits.key("2001:db8:0:100::1"))).isTrue();
         assertThat(slots.charged(ClientLimits.key("2001:db8:0:1aa::1"))).isTrue();
-        assertThat(slots.charged(ClientLimits.key("2001:db8:0:200::1"))).isTrue();
+        assertThat(slots.charged(ClientLimits.key("2001:db8:0:1bb::1"))).isTrue();
+        assertThat(slots.charged(ClientLimits.key("2001:db8:0:200::1"))).isFalse();
+        // Their /48 reaches its four units with searches from two more /56 networks.
+        slots.charge(ClientLimits.key("2001:db8:0:200::1"), 40 * MS);
+        assertThat(slots.charged(ClientLimits.key("2001:db8:0:300::1"))).isFalse();
+        slots.charge(ClientLimits.key("2001:db8:0:300::1"), 40 * MS);
+        assertThat(slots.charged(ClientLimits.key("2001:db8:0:400::1"))).isTrue();
         assertThat(slots.charged(ClientLimits.key("2001:db8:1:100::1"))).isFalse();
         assertThat(slots.charged("198.51.100.7")).isFalse();
-        // Two /56 networks of one /48.
-        slots.charge(ClientLimits.key("2001:db8:5:100::1"), 30 * MS);
-        slots.charge(ClientLimits.key("2001:db8:5:200::1"), 30 * MS);
-        assertThat(slots.charged(ClientLimits.key("2001:db8:5:300::1"))).isTrue();
     }
 
     @Test
     void chargedClientsLeaveTheLastSlotAndWaitingPlaceToOthers() throws Exception {
-        var slots = new SolverSlots(2, 50 * MS, 100, () -> 0);
+        var slots = new SolverSlots(2, 1, 50 * MS, 100, () -> 0);
         slots.charge("heavy", 50 * MS);
         slots.charge("heavier", 50 * MS);
         long now = System.nanoTime();
@@ -167,15 +211,16 @@ class SolverSlotsTest {
         assertThat(slots.acquire("a", now)).isEqualTo(RESERVED);
         var pool = Executors.newFixedThreadPool(2);
         try {
-            // As many requests wait as there are slots, all but one of them from charged clients.
+            // One less than the slots of the waiting requests may come from charged clients, and
+            // here one from an address pool.
             var heavier = waiting(pool, () -> slots.acquire("heavier", System.nanoTime() + 10 * SECOND));
             assertThat(slots.admits("heavy")).isFalse();
             assertRefusedAtOnce(() -> slots.acquire("heavy", System.nanoTime() + 10 * SECOND));
-            assertThat(slots.admits("b")).isTrue();
-            var b = waiting(pool, () -> slots.acquire("b", System.nanoTime() + 10 * SECOND));
-            assertThat(slots.admits("c")).isFalse();
-            assertRefusedAtOnce(() -> slots.acquire("c", System.nanoTime() + 10 * SECOND));
-            // Only the uncharged request can take the reserved slot.
+            assertThat(slots.admits("203.0.113.1")).isTrue();
+            var b = waiting(pool, () -> slots.acquire("203.0.113.1", System.nanoTime() + 10 * SECOND));
+            assertThat(slots.admits("203.0.113.2")).isFalse();
+            assertRefusedAtOnce(() -> slots.acquire("203.0.113.2", System.nanoTime() + 10 * SECOND));
+            // Only the uncharged request can take the reserved slot, though it came second.
             slots.release(RESERVED);
             assertThat(b.get(10, SECONDS)).isEqualTo(RESERVED);
             assertThat(heavier.isDone()).isFalse();
@@ -187,13 +232,136 @@ class SolverSlotsTest {
     }
 
     @Test
+    void aRequestWhoseNetworkIsChargedWhileItWaitsLeavesTheLastSlotToOthers() throws Exception {
+        // Two uncharged requests from one /48 and one charged request may wait.
+        var slots = new SolverSlots(2, 2, 50 * MS, 100, () -> 0);
+        long now = System.nanoTime();
+        assertThat(slots.acquire("x", now)).isEqualTo(SHARED);
+        assertThat(slots.acquire("y", now)).isEqualTo(RESERVED);
+        var pool = Executors.newFixedThreadPool(3);
+        try {
+            var waiting = List.of(
+                    waiting(pool, () -> slots.acquire(ClientLimits.key("2001:db8:7:1::1"), System.nanoTime() + 10 * SECOND)),
+                    waiting(pool, () -> slots.acquire(ClientLimits.key("2001:db8:7:2::1"), System.nanoTime() + 10 * SECOND)));
+            var behind = waiting(pool, () -> slots.acquire("z", System.nanoTime() + 10 * SECOND));
+            // A search from a third /64 of their /48 charges it before the last slot frees.
+            slots.charge(ClientLimits.key("2001:db8:7:3::1"), SECOND);
+            slots.release(RESERVED);
+            // The request that waited behind them takes it at once, one of them now has the charged
+            // waiting place, and the other is refused.
+            assertThat(behind.get(5, SECONDS)).isEqualTo(RESERVED);
+            while (waiting.stream().noneMatch(Future::isDone)) Thread.onSpinWait();
+            var refused = waiting.stream().filter(Future::isDone).findFirst().orElseThrow();
+            assertThat(refused.get()).isNull();
+            slots.release(SHARED);
+            var other = waiting.stream().filter(f -> f != refused).findFirst().orElseThrow();
+            assertThat(other.get(10, SECONDS)).isEqualTo(SHARED);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void oneAddressPoolCannotTakeEveryRequestThread() throws Exception {
+        var slots = new SolverSlots(2, 8, 50 * MS, 100, () -> 0);
+        long now = System.nanoTime();
+        assertThat(slots.acquire("x", now)).isEqualTo(SHARED);
+        assertThat(slots.acquire("y", now)).isEqualTo(RESERVED);
+        var pool = Executors.newFixedThreadPool(48);
+        try {
+            // Uncharged requests from one IPv4 /24 or IPv6 /48 may hold only so many waiting places.
+            for (int i = 0; i < 8; i++) {
+                int host = i;
+                waiting(pool, () -> slots.acquire("203.0.113." + host, System.nanoTime() + 10 * SECOND));
+                waiting(pool, () -> slots.acquire(ClientLimits.key("2001:db8:9:" + host + "::1"),
+                        System.nanoTime() + 10 * SECOND));
+            }
+            for (var client : List.of("203.0.113.200", ClientLimits.key("2001:db8:9:ff00::1"))) {
+                assertThat(slots.admits(client)).as(client).isFalse();
+                assertRefusedAtOnce(() -> slots.acquire(client, System.nanoTime() + 10 * SECOND));
+            }
+            // Requests from other pools still wait, however many are waiting already.
+            for (int i = 0; i < 32; i++) {
+                String client = "198.51." + (100 + i / 8) + "." + i;
+                assertThat(slots.admits(client)).as(client).isTrue();
+                waiting(pool, () -> slots.acquire(client, System.nanoTime() + 10 * SECOND));
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void waitingRequestsTakeSlotsInTheOrderTheyArrived() throws Exception {
+        var slots = new SolverSlots(2, 8, 50 * MS, 100, () -> 0);
+        long now = System.nanoTime();
+        assertThat(slots.acquire("x", now)).isEqualTo(SHARED);
+        assertThat(slots.acquire("y", now)).isEqualTo(RESERVED);
+        var pool = Executors.newFixedThreadPool(8);
+        try {
+            var waiting = new ArrayList<Future<SolverSlots.Slot>>();
+            for (int i = 0; i < 8; i++) {
+                String client = "198.51.100." + i;
+                waiting.add(waiting(pool, () -> slots.acquire(client, System.nanoTime() + 10 * SECOND)));
+            }
+            // Each slot freed goes to the request that has waited longest, not to whichever wakes first.
+            for (int i = 0; i < 8; i++) {
+                slots.release(i % 2 == 0 ? SHARED : RESERVED);
+                int served = i + 1;
+                while (waiting.stream().filter(Future::isDone).count() < served) Thread.onSpinWait();
+                assertThat(waiting.get(i).isDone()).as("request %d", i).isTrue();
+                assertThat(waiting.get(i).get()).isEqualTo(i % 2 == 0 ? SHARED : RESERVED);
+            }
+            // A newcomer does not take a slot freed for a waiting request.
+            var last = waiting(pool, () -> slots.acquire("198.51.100.100", System.nanoTime() + 10 * SECOND));
+            slots.release(SHARED);
+            assertThat(slots.acquire("198.51.100.101", System.nanoTime())).isNull();
+            assertThat(last.get(10, SECONDS)).isEqualTo(SHARED);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void anEighthOfTheRequestThreadsMayWaitPerAddressPool() throws Exception {
+        var controller = new ScheduleController(null, 100, Duration.ofMillis(250), 1, 4096, 2, Duration.ofSeconds(10),
+                Duration.ofSeconds(1), Duration.ofMillis(50), 16);
+        var release = new CountDownLatch(1);
+        var started = new CountDownLatch(2);
+        var pool = Executors.newFixedThreadPool(6);
+        try {
+            for (var client : List.of("x", "y")) {
+                pool.submit(() -> controller.schedule(client,() -> {
+                    started.countDown();
+                    return hold(release).get();
+                },1,defaults(),1));
+            }
+            assertThat(started.await(10, SECONDS)).isTrue();
+            var waiting = new ArrayList<Future<Scheduler.Result>>();
+            for (var client : List.of("203.0.113.1", "203.0.113.2")) {
+                controller.screen(client);
+                waiting.add(waiting(pool, () -> controller.schedule(client,ONE,1,defaults(),1)));
+            }
+            assertBusy(() -> controller.screen("203.0.113.3"),"Scheduling is busy");
+            controller.screen("198.51.100.1");
+            waiting.add(waiting(pool, () -> controller.schedule("198.51.100.1",ONE,1,defaults(),1)));
+            release.countDown();
+            for (var result : waiting) assertThat(result.get(10, SECONDS).plans()).hasSize(1);
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
     void waitsThatEndWithoutASlotGiveBackTheirPlaces() throws Exception {
-        var slots = new SolverSlots(2, 50 * MS, 100, () -> 0);
+        var slots = new SolverSlots(2, 2, 50 * MS, 100, () -> 0);
         long now = System.nanoTime();
         assertThat(slots.acquire("a", now)).isEqualTo(SHARED);
         assertThat(slots.acquire("b", now)).isEqualTo(RESERVED);
-        for (int i = 0; i < 3; i++) assertThat(slots.acquire("c", System.nanoTime() + 10 * MS)).isNull();
-        var interrupted = new FutureTask<>(() -> slots.acquire("c", System.nanoTime() + 10 * SECOND));
+        // Two places for the /24 of these requests, which the ones that give up must give back.
+        for (int i = 0; i < 3; i++) assertThat(slots.acquire("203.0.113.3", System.nanoTime() + 10 * MS)).isNull();
+        var interrupted = new FutureTask<>(() -> slots.acquire("203.0.113.3", System.nanoTime() + 10 * SECOND));
         var thread = new Thread(interrupted);
         thread.start();
         while (thread.getState() != Thread.State.TIMED_WAITING && !interrupted.isDone()) Thread.onSpinWait();
@@ -201,8 +369,8 @@ class SolverSlotsTest {
         assertThat(interrupted.get(10, SECONDS)).isNull();
         var pool = Executors.newFixedThreadPool(2);
         try {
-            var first = waiting(pool, () -> slots.acquire("d", System.nanoTime() + 10 * SECOND));
-            var second = waiting(pool, () -> slots.acquire("e", System.nanoTime() + 10 * SECOND));
+            var first = waiting(pool, () -> slots.acquire("203.0.113.4", System.nanoTime() + 10 * SECOND));
+            var second = waiting(pool, () -> slots.acquire("203.0.113.5", System.nanoTime() + 10 * SECOND));
             slots.release(SHARED);
             slots.release(RESERVED);
             assertThat(List.of(first.get(10, SECONDS), second.get(10, SECONDS)))
@@ -215,7 +383,7 @@ class SolverSlotsTest {
     @Test
     void aSearchInTheReservedSlotStopsAfterOneChargeUnit() throws Exception {
         var controller = new ScheduleController(null, 100, Duration.ofMillis(250), 1, 4096, 2, Duration.ofMillis(200),
-                Duration.ofSeconds(1), Duration.ofMillis(50));
+                Duration.ofSeconds(1), Duration.ofMillis(50), 64);
         var crafted = SearchLimitsTest.crafted(20, 12, true);
         Supplier<Offerings.Term> costly = () -> new Offerings.Term(crafted.courses(),null,null);
         var release = new CountDownLatch(1);
@@ -253,7 +421,7 @@ class SolverSlotsTest {
     @Test
     void anIpv6SubscriberChargedOnOneSlash64CannotTakeTheLastSlotFromAnother() throws Exception {
         var controller = new ScheduleController(null, 100, Duration.ofMillis(250), 1, 4096, 2, Duration.ofMillis(50),
-                Duration.ofMillis(100), Duration.ofMillis(10));
+                Duration.ofMillis(100), Duration.ofMillis(10), 64);
         var crafted = SearchLimitsTest.crafted(20, 12, true);
         Supplier<Offerings.Term> costly = () -> new Offerings.Term(crafted.courses(),null,null);
         assertThat(controller.schedule("2001:db8:0:100::1",costly,10,crafted.preferences(),crafted.limit())
@@ -284,7 +452,7 @@ class SolverSlotsTest {
     @Test
     void theSlotWaitCountsFromTheRequestNotFromItsAdmission() throws Exception {
         var controller = new ScheduleController(null, 100, Duration.ofMillis(250), 1, 4096, 2, Duration.ofMillis(200),
-                Duration.ofSeconds(1), Duration.ofMillis(50));
+                Duration.ofSeconds(1), Duration.ofMillis(50), 64);
         var release = new CountDownLatch(1);
         var started = new CountDownLatch(2);
         var pool = Executors.newFixedThreadPool(4);
@@ -314,7 +482,7 @@ class SolverSlotsTest {
     @Test
     void screensRequestsThatWouldBeRefusedAtOnce() throws Exception {
         var controller = new ScheduleController(null, 2, Duration.ofHours(1), 1, 4096, 2, Duration.ofSeconds(10),
-                Duration.ofSeconds(1), Duration.ofMillis(50));
+                Duration.ofSeconds(1), Duration.ofMillis(50), 8);
         controller.screen("a");
         controller.schedule("a",ONE,1,defaults(),1);
         controller.schedule("a",ONE,1,defaults(),1);
@@ -330,13 +498,13 @@ class SolverSlotsTest {
                 },1,defaults(),1));
             }
             assertThat(started.await(10, SECONDS)).isTrue();
-            controller.screen("b");
-            var waiting = List.of(waiting(pool, () -> controller.schedule("b",ONE,1,defaults(),1)),
-                    waiting(pool, () -> controller.schedule("c",ONE,1,defaults(),1)));
-            assertBusy(() -> controller.screen("d"),"Scheduling is busy");
+            // With eight request threads, one request from this /24 may wait.
+            controller.screen("203.0.113.1");
+            var waiting = waiting(pool, () -> controller.schedule("203.0.113.1",ONE,1,defaults(),1));
+            assertBusy(() -> controller.screen("203.0.113.2"),"Scheduling is busy");
             release.countDown();
-            for (var result : waiting) assertThat(result.get(10, SECONDS).plans()).hasSize(1);
-            controller.screen("d");
+            assertThat(waiting.get(10, SECONDS).plans()).hasSize(1);
+            controller.screen("203.0.113.2");
         } finally {
             release.countDown();
             pool.shutdownNow();

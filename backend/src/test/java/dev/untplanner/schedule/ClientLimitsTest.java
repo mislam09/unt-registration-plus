@@ -263,7 +263,7 @@ class ClientLimitsTest {
     @Test
     void oneClientCannotHoldEverySolverSlot() throws Exception {
         var controller = new ScheduleController(null, 30, Duration.ofMillis(250), 2, 4096, 4, Duration.ofMillis(200),
-                Duration.ofSeconds(1), Duration.ofMillis(50));
+                Duration.ofSeconds(1), Duration.ofMillis(50), 64);
         var release = new CountDownLatch(1);
         var started = new CountDownLatch(4);
         Supplier<Offerings.Term> slow = () -> {
@@ -294,7 +294,7 @@ class ClientLimitsTest {
     @Test
     void chargedAddressesLeaveOneSlotFree() throws Exception {
         var controller = new ScheduleController(null, 100, Duration.ofHours(1), 1, 4096, 2, Duration.ofMillis(200),
-                Duration.ofMillis(100), Duration.ofMillis(10));
+                Duration.ofMillis(100), Duration.ofMillis(10), 64);
         var crafted = SearchLimitsTest.crafted(20, 12, true);
         Supplier<Offerings.Term> costly = () -> new Offerings.Term(crafted.courses(),null,null);
         Supplier<Offerings.Term> one = () -> new Offerings.Term(List.of(course("A",section("1",at(600)))),null,null);

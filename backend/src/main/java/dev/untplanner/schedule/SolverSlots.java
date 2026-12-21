@@ -1,48 +1,76 @@
 package dev.untplanner.schedule;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
+import java.util.regex.Pattern;
 
 /**
  * Solver slots shared by all clients, and the search time charged to them. All slots but one are
  * shared. The last is reserved for clients whose networks were not charged within the last
  * minute, and a search that only finds it free runs for at most one charge unit, so it soon
- * frees again whoever holds it. As many requests may wait for a slot as there are slots, all
- * but one of them from charged networks, and further ones are refused at once.
+ * frees again whoever holds it. Requests waiting for a slot take one in the order they arrived.
+ * At most one less than the slots of them may come from charged networks, and at most
+ * {@code pooled} from uncharged clients in one {@link #pool}. Further ones are refused at once.
  *
- * <p>Search time is summed per client and, for an IPv6 /64, per enclosing /56 and /48, so a
- * subscriber cannot escape a charge by moving to another /64. Whenever a sum passes another
- * whole unit, its network counts as charged for {@link #CHARGED_NANOS}. Only the most recently
- * used sums and charges are remembered. Waits run on the system clock; the supplied clock times
- * charges.
+ * <p>Search time is summed per client, and each whole unit the sum passes costs the client a
+ * token. Separately, each search adds its time to a load kept for the client and, for an IPv6
+ * /64, for its /56 and /48, so a subscriber cannot escape a charge by moving to another /64. A
+ * load drains continuously by its network's {@link #ALLOWANCE} in units every
+ * {@link #DRAIN_NANOS}, and whenever it reaches that many units its network counts as charged
+ * for {@link #CHARGED_NANOS}. A single search of a whole unit therefore charges its client,
+ * while searches that keep below the drain never do. Only the most recently used sums, loads
+ * and charges are remembered. Waits run on the system clock; the supplied clock times charges.
  */
 final class SolverSlots {
     enum Slot { SHARED, RESERVED }
 
-    static final long CHARGED_NANOS = 60_000_000_000L;
-    private final int shared;
+    static final long CHARGED_NANOS = 60_000_000_000L, DRAIN_NANOS = 2_000_000_000L;
+    /** Units of load a client, its /56 and its /48 may carry, and drain every {@link #DRAIN_NANOS}. */
+    static final List<Integer> ALLOWANCE = List.of(1, 2, 4);
+    private static final Pattern IPV4 = Pattern.compile("\\d{1,3}(\\.\\d{1,3}){3}");
+    private final int shared, pooled;
     private final long unit;
     private final LongSupplier clock;
-    /** Search time below a whole unit, and the time of the last charge, per client or network. */
+    /** Search time below a whole unit per client, and the time of the last charge per network. */
     private final Map<String,Long> unspent, charged;
-    private int sharedBusy, waiting, chargedWaiting;
+    /** Per network, its load and when that was last updated. */
+    private final Map<String,long[]> load;
+    /** Requests waiting for a slot, in the order they arrived. */
+    private final List<Waiter> queue = new ArrayList<>();
+    /** Uncharged requests waiting for a slot, per pool. */
+    private final Map<String,Integer> pools = new HashMap<>();
+    private int sharedBusy, chargedWaiting;
     private boolean reservedBusy;
 
-    SolverSlots(int slots, long unitNanos, int tracked, LongSupplier clock) {
+    /** A request waiting for a slot, and whether its client was charged when it last checked. */
+    private static final class Waiter {
+        final String pool;
+        boolean limited;
+
+        Waiter(String pool) {
+            this.pool = pool;
+        }
+    }
+
+    SolverSlots(int slots, int pooled, long unitNanos, int tracked, LongSupplier clock) {
         shared = slots - 1;
+        this.pooled = pooled;
         unit = unitNanos;
         this.clock = clock;
         unspent = recent(tracked);
         charged = recent(tracked);
+        load = recent(tracked);
     }
 
-    private static Map<String,Long> recent(int tracked) {
+    private static <V> Map<String,V> recent(int tracked) {
         return new LinkedHashMap<>(64, 0.75f, true) {
             @Override
-            protected boolean removeEldestEntry(Map.Entry<String,Long> eldest) {
+            protected boolean removeEldestEntry(Map.Entry<String,V> eldest) {
                 return size() > tracked;
             }
         };
@@ -55,50 +83,94 @@ final class SolverSlots {
     }
 
     /**
+     * The IPv4 /24 or IPv6 /48 whose uncharged requests share waiting places, or the client
+     * itself if it is neither.
+     */
+    static String pool(String client) {
+        if (IPV4.matcher(client).matches()) return client.substring(0, client.lastIndexOf('.')) + "/24";
+        return networks(client).getLast();
+    }
+
+    /**
      * Takes a slot, waiting until {@code deadline} on {@link System#nanoTime()} if none is free,
-     * or returns null.
+     * or returns null. Waiting requests take slots in the order they arrived, the reserved slot
+     * going to the first uncharged one. Whether the client is charged is checked again whenever
+     * it could take a slot, and a request whose network was charged while it waited needs a
+     * charged waiting place.
      */
     synchronized Slot acquire(String client, long deadline) {
-        boolean limited = charged(client);
-        Slot slot = take(limited);
-        if (slot != null || !mayWait(limited)) return slot;
-        waiting++;
-        if (limited) chargedWaiting++;
+        var request = new Waiter(pool(client));
+        boolean queued = false;
         try {
-            while (slot == null) {
+            while (true) {
+                boolean limited = charged(client);
+                if (queued && limited != request.limited) {
+                    leave(request);
+                    queued = false;
+                }
+                request.limited = limited;
+                Slot slot = take(request, queued);
+                if (slot != null) return slot;
+                if (!queued) {
+                    if (!mayWait(limited, request.pool)) return null;
+                    enter(request);
+                    queued = true;
+                }
                 long left = deadline - System.nanoTime();
                 if (left <= 0) return null;
                 TimeUnit.NANOSECONDS.timedWait(this, left);
-                slot = take(limited);
             }
-            return slot;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return null;
         } finally {
-            waiting--;
-            if (limited) chargedWaiting--;
+            if (queued) leave(request);
         }
     }
 
     /** Whether a request from the client would now take a slot or wait for one. */
     synchronized boolean admits(String client) {
         boolean limited = charged(client);
-        return sharedBusy < shared || !limited && !reservedBusy || mayWait(limited);
+        return sharedBusy < shared || !limited && !reservedBusy || mayWait(limited, pool(client));
     }
 
-    private Slot take(boolean limited) {
-        if (sharedBusy < shared) {
+    /** Takes a free slot unless an earlier waiting request may take it. */
+    private Slot take(Waiter request, boolean queued) {
+        if (sharedBusy < shared && (queue.isEmpty() || queued && queue.getFirst() == request)) {
             sharedBusy++;
             return Slot.SHARED;
         }
-        if (limited || reservedBusy) return null;
+        if (request.limited || reservedBusy) return null;
+        for (Waiter earlier : queue) {
+            if (earlier == request) break;
+            if (!earlier.limited) return null;
+        }
         reservedBusy = true;
         return Slot.RESERVED;
     }
 
-    private boolean mayWait(boolean limited) {
-        return waiting <= shared && (!limited || chargedWaiting < shared);
+    private boolean mayWait(boolean limited, String pool) {
+        return limited ? chargedWaiting < shared : pools.getOrDefault(pool, 0) < pooled;
+    }
+
+    private void enter(Waiter request) {
+        queue.add(request);
+        if (request.limited) {
+            chargedWaiting++;
+        } else {
+            pools.merge(request.pool, 1, Integer::sum);
+        }
+    }
+
+    /** Removes a waiting request, and wakes the others in case one of them may now take a free slot. */
+    private void leave(Waiter request) {
+        queue.remove(request);
+        if (request.limited) {
+            chargedWaiting--;
+        } else {
+            pools.computeIfPresent(request.pool, (key, n) -> n > 1 ? n - 1 : null);
+        }
+        if (sharedBusy < shared || !reservedBusy) notifyAll();
     }
 
     synchronized void release(Slot slot) {
@@ -111,18 +183,29 @@ final class SolverSlots {
     }
 
     /**
-     * Adds a search's time to the client and its networks, and returns how many whole units the
-     * client's sum passed, the tokens to charge it.
+     * Adds a search's time to the client's sum and to the loads of the client and its networks,
+     * and returns how many whole units the client's sum passed, the tokens to charge it.
      */
     synchronized long charge(String client, long nanos) {
-        long now = clock.getAsLong(), tokens = 0;
-        for (String network : networks(client)) {
-            long sum = unspent.getOrDefault(network, 0L) + Math.max(0, nanos);
-            if (sum >= unit) charged.put(network, now);
-            unspent.put(network, sum % unit);
-            if (network.equals(client)) tokens = sum / unit;
+        long now = clock.getAsLong(), spent = Math.max(0, nanos), prior = unspent.getOrDefault(client, 0L);
+        long sum = spent > Long.MAX_VALUE - prior ? Long.MAX_VALUE : prior + spent;
+        unspent.put(client, sum % unit);
+        var networks = networks(client);
+        for (int i = 0; i < networks.size(); i++) {
+            String network = networks.get(i);
+            long allowance = ALLOWANCE.get(i);
+            long threshold = unit > Long.MAX_VALUE / allowance ? Long.MAX_VALUE : allowance * unit;
+            long[] last = load.get(network);
+            long level = 0;
+            if (last != null) {
+                double drained = (double) Math.max(0, now - last[1]) / DRAIN_NANOS * threshold;
+                level = (long) Math.max(0, last[0] - drained);
+            }
+            level = level > Long.MAX_VALUE - spent ? Long.MAX_VALUE : level + spent;
+            load.put(network, new long[] {level, now});
+            if (level >= threshold) charged.put(network, now);
         }
-        return tokens;
+        return sum / unit;
     }
 
     /** Whether the client or one of its networks was charged within the last {@link #CHARGED_NANOS}. */
