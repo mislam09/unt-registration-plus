@@ -1716,6 +1716,16 @@ function titleDates(title: string) {
 const textSpacing =
   '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; }'
 /**
+ * Applies the text spacing as a same-origin stylesheet. The packaged app's Content Security
+ * Policy blocks inline styles, so an injected <style> works only against the dev server.
+ */
+async function spaceText(page: Page) {
+  await page.route('**/text-spacing.test.css', (route) =>
+    route.fulfill({ contentType: 'text/css', body: textSpacing }),
+  )
+  await page.addStyleTag({ url: '/text-spacing.test.css' })
+}
+/**
  * Sessions at one time in different parts of the term: two halves at 110 and 50 minutes, one on
  * a waitlist, and three thirds at 50 minutes with long course codes, one closed.
  */
@@ -1780,7 +1790,7 @@ test('lane course codes break only between subject and number with wider text sp
 }) => {
   await lanes(page)
   await page.setViewportSize({ width: 1024, height: 768 })
-  await page.addStyleTag({ content: textSpacing })
+  await spaceText(page)
   const events = page.locator('button.event')
   await expect(events).toHaveCount(11)
   // The lanes make room for the wider lines, so each still shows its dates and status whole.
@@ -1846,7 +1856,7 @@ test('lanes too short for their dates in words show them in numbers, not taller 
       await page.reload()
       await page.getByRole('button', { name: 'Week', exact: true }).click()
     }
-    if (spacing) await page.addStyleTag({ content: textSpacing })
+    if (spacing) await spaceText(page)
     const label = width + (spacing ? ' with wider text spacing' : '')
     await expect.poll(hour, label).toBeLessThan(spacing ? 95 : 80)
     // At 1280 the Monday lanes have room for single lines, but not narrower.
@@ -1886,7 +1896,7 @@ test('lanes of every length settle and show their code, dates and status with wi
   ])
   const lanes = page.locator('button.lane')
   await expect(lanes).toHaveCount(14)
-  await page.addStyleTag({ content: textSpacing })
+  await spaceText(page)
   // Lane widths read from the drawn lanes once rounded differently on each pass at 1366 pixels,
   // so the week was measured and drawn again without end.
   for (const [width, height] of [
@@ -1992,7 +2002,7 @@ test('days that hold the same lanes draw them alike', async ({ page }) => {
       .map(([a, b]) => a + ' ' + days[a].join() + ', ' + b + ' ' + days[b].join())
   }
   for (const spaced of [false, true]) {
-    if (spaced) await page.addStyleTag({ content: textSpacing })
+    if (spaced) await spaceText(page)
     for (const [width, height] of [
       [1920, 1080],
       [1440, 900],
@@ -2015,7 +2025,7 @@ test('days beside crowded lanes keep course codes whole with wider text spacing'
     course('MUMH 1600', '503', on([1, 3, 5], 480, 530, thirds[2]), { component: 'Laboratory' }),
     course('MGMT 3830', '504', on([2, 4], 540, 615, [null, null])),
   ])
-  await page.addStyleTag({ content: textSpacing })
+  await spaceText(page)
   // The lanes take the room the week has spare, and the other days keep what their codes need.
   const ordinary = page.getByRole('button', { name: /^MGMT 3830 · / })
   await expect(ordinary).toHaveCount(2)
