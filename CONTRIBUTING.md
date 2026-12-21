@@ -44,12 +44,14 @@ part. [docs/design.md](docs/design.md) explains how the parts fit together.
 
 Run the checks for the parts you touched. The development guide says what each one needs.
 
-| Part                                   | Checks                                                                        |
-| -------------------------------------- | ----------------------------------------------------------------------------- |
-| `extension/`, `frontend/` or `shared/` | `npm test`, `npm run build`, `npm run test:e2e`                               |
-| `backend/`                             | `./mvnw verify` in `backend`                                                  |
-| `ingestion/`                           | `python -m pytest` in `ingestion`, `ruff check .` and `ruff format --check .` |
-| Any text, style or configuration file  | `npm run format:check`                                                        |
+| Part                                            | Checks                                                                        |
+| ----------------------------------------------- | ----------------------------------------------------------------------------- |
+| `extension/`, `frontend/`, `shared/` or `site/` | `npm test`, `npm run build`, `npm run test:e2e`                               |
+| `backend/`                                      | `./mvnw verify` in `backend`                                                  |
+| `ingestion/`                                    | `python -m pytest` in `ingestion`, `ruff check .` and `ruff format --check .` |
+| Any text, style or configuration file           | `npm run format:check`                                                        |
+
+GitHub runs all of them again on every pull request.
 
 Add a test when you fix a bug or change behavior, and update the page in `docs/` that describes
 it.

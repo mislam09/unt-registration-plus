@@ -20,7 +20,7 @@ def db():
     setup = (
         "run scripts/test-db.sh, then ./mvnw verify in backend"
         if name == "planner_test"
-        else "create and migrate it as the Course data section of README.md describes"
+        else "create and migrate it as the Importer section of docs/development.md describes"
     )
     try:
         connection = connect(dbname=name)

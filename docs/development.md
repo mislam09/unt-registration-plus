@@ -67,11 +67,13 @@ cd backend
 java -jar target/planner-*.jar
 ```
 
-`test-db.sh` starts PostgreSQL and creates the `planner_test` database that the tests use. The jar
-applies migrations to `planner` when it starts and serves the API on port 8080. Stop the packaged
-app first, or choose another port with `PORT=8081`. `GET /api/v1/health` shows whether it can read
-the catalog. The planner is bundled only into the Docker image, so use the development server
-below with the jar.
+`test-db.sh` starts PostgreSQL and creates the `planner_test` database that the tests use. The tests
+can run beside the packaged app. The jar uses the same port as the app, so stop the app before you
+start the jar, or choose another port with `PORT=8081`.
+
+The jar applies migrations to `planner` when it starts and serves the API. `GET /api/v1/health`
+shows whether it can read the catalog. The planner and the website are bundled only into the Docker
+image, so use the development server below with the jar.
 
 ## Importer
 
@@ -89,6 +91,16 @@ write, and are skipped with a message when it is missing. The import writes to `
 the API once first. Set `DATABASE_URL`, or `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and
 `POSTGRES_PASSWORD`, to use another database. [Course and grade data](data.md) describes the other
 commands.
+
+To run the tests against another database, create it, let the backend tests migrate it and name it
+in `PLANNER_TEST_DB`. From the repository root, with the same Python environment active and your
+own name in place of `NAME`:
+
+```sh
+docker compose exec -T db createdb -U planner NAME
+(cd backend && ./mvnw verify -Dspring.datasource.url=jdbc:postgresql://127.0.0.1:${DB_PORT:-5437}/NAME)
+(cd ingestion && PLANNER_TEST_DB=NAME python -m pytest)
+```
 
 From the repository root, `ruff check .` and `ruff format --check .` cover all Python code.
 
@@ -111,6 +123,28 @@ stops if the port is taken.
 | `npm run build`        | Type check, then the website's planner in `dist/web` and the extension in `dist/extension` |
 | `npm run format`       | Formats TypeScript, CSS, HTML, JSON, YAML and Markdown with Prettier                       |
 | `npm run format:check` | Lists files that need formatting                                                           |
+| `npm run icons`        | Redraws the extension's icons from the mark and the accent color                           |
+
+The planner, the website, the popup and the panel on myUNT share the colors in `shared/colors.css`.
+When you change the accent there, change it in `frontend/index.html`, `frontend/public/mark.svg` and
+the pages in `site/pages` too. `npm test` checks that they agree. Then run `npm run icons`, and
+`node site/icons.mjs` for the website's icons. Both draw with the Chromium that the
+[browser tests](#browser-tests) install.
+
+## Website
+
+The home, privacy, legal, support and error pages are HTML files in `site/pages`. Their stylesheet
+and icons are in `site/public`. The planner is the website's `/demo` page. Only the Docker image
+serves them together, so build it to see a change:
+
+```sh
+docker compose build app
+docker compose up -d --wait app
+```
+
+Then open <http://127.0.0.1:8080>. Lines that contain `{{site}}` get the public address from
+`PLANNER_SITE_URL` and are left out when it is not set. The privacy page repeats the data notice in
+`shared/consent.ts`, and `npm test` fails when the two differ.
 
 ## Chrome extension
 
@@ -153,14 +187,16 @@ npm run test:e2e
 
 The planner tests start the development server on port 5173 or use one already running there. The
 extension tests load `dist/extension` into a temporary Chromium profile and open reduced copies of
-myUNT pages from `extension/fixtures`. They call the API address built into the extension, so if
-yours is on another port, set `VITE_API_BASE` for the build.
+myUNT pages from `extension/fixtures`. Unless `LIVE_MYUNT=1` is set, that browser cannot resolve
+`my.unt.edu`, so a run sends the university nothing. The tests call the API address built into the
+extension, so if yours is on another port, set `VITE_API_BASE` for the build.
 
 | To                                                           | Run                                                                    |
 | ------------------------------------------------------------ | ---------------------------------------------------------------------- |
 | Test the packaged app                                        | `PLANNER_TEST_PORT=8080 npm run test:e2e -- e2e/planner.spec.ts`       |
 | Check the extension against myUNT's public pages, signed out | `LIVE_MYUNT=1 npm run test:e2e -- e2e/extension.spec.ts -g signed-out` |
 | Redraw the images in `docs/images`                           | `npm run screenshots`                                                  |
+| Check a deployed planner from outside                        | `scripts/check-production.sh https://HOST`                             |
 
 The myUNT check saves CSCE 1030 from the first listed term and compares it with the page. It
 depends on that course being offered.
@@ -176,21 +212,31 @@ depends on that course being offered.
 | Imports            | `ingestion/tests`                                          | Validation, replacement in one transaction, repeats, and which grade sections are counted               |
 | Page reader        | `parser.test.ts`, `buildings.test.ts`                      | Options, dates, details, unreadable rows and campus codes                                               |
 | Saved listings     | `public.test.ts`, `messages.test.ts`                       | Storage checks, and preview requests that hold no course names                                          |
-| Planner            | `frontend/src`, `e2e/planner.spec.ts`                      | Search, pins, preferences, comparisons, exports, storage, recovery from errors and accessibility checks |
+| Planner            | `frontend/src`, `e2e/planner*.spec.ts`                     | Search, pins, preferences, comparisons, exports, storage, recovery from errors and accessibility checks |
 | Extension          | `e2e/extension*.spec.ts`, `e2e/policy.spec.ts`             | The data notice, panel, popup and planner in Chromium, and the content security policy                  |
+| Website            | `website.test.ts`, `SiteTest`, `e2e/site.spec.ts`          | Agreement with the data notice and the credits, error pages, caching, links and accessibility checks    |
 | Store package      | `extension/*.test.ts`, `e2e/release-build.spec.ts`         | Contents of the zip, repeatable builds and use without a host permission for the API                    |
+
+GitHub Actions runs all of these, the build, and the format, type and lint checks for every pull
+request and every push to `main`. The commands are in `.github/workflows/ci.yml`.
 
 ## Dependencies
 
 Versions are pinned, most with a checksum.
 
-| Dependency       | Where                                                                                 |
-| ---------------- | ------------------------------------------------------------------------------------- |
-| Java libraries   | The Spring Boot parent in `backend/pom.xml`, with a version property for any override |
-| Maven            | `backend/.mvn/wrapper/maven-wrapper.properties`                                       |
-| npm packages     | `package.json` and `package-lock.json`                                                |
-| Python packages  | `ingestion/requirements-runtime.txt` and `requirements.txt`, with hashes              |
-| Container images | `Dockerfile`, `ingestion/Dockerfile` and the Compose files                            |
+| Dependency       | Where                                                                                                              |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Java libraries   | The Spring Boot parent in `backend/pom.xml`, with a version property for any override                              |
+| Maven            | `backend/.mvn/wrapper/maven-wrapper.properties`                                                                    |
+| npm packages     | `package.json` and `package-lock.json`                                                                             |
+| Python packages  | `ingestion/requirements-runtime.txt` and `requirements.txt`, with hashes                                           |
+| Container images | `Dockerfile`, `ingestion/Dockerfile`, the Compose files and, for the tests' PostgreSQL, `.github/workflows/ci.yml` |
+| GitHub Actions   | `.github/workflows/ci.yml`, by commit                                                                              |
+
+Once a month Dependabot proposes new versions, in one pull request for each kind of dependency and
+a separate one for each major release of an npm or Python package. `.github/dependabot.yml` keeps
+Java, Spring Boot, Node.js, Python and PostgreSQL on the version lines in use. Move to a new line by
+hand, with the [steps below](#update-a-pin).
 
 Take security fixes as patch releases of the version line in use. For Java, move the Spring Boot
 parent first. Override a single library only when no Spring Boot release has the fix, and remove
@@ -227,7 +273,8 @@ done
 
 **Container images.** `docker buildx imagetools inspect IMAGE:TAG` prints the current digest.
 Replace the one after the tag, then build. Builds use the pinned digest, so an image gets its
-distribution's security updates only this way. Refresh the images about once a month.
+distribution's security updates only when the pin moves. Merge the monthly update, or move the pin
+yourself when a fix cannot wait.
 
 **Python.** Edit the `name==version` lines, then regenerate the hashes from the repository root.
 Installs refuse a package without a hash, so add a line for every new indirect dependency too.
