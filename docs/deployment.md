@@ -53,55 +53,79 @@ it, and requests waiting for a slot take one in the order they arrived.
 In one-minute tests of a two-slot planner, attackers sent requests whenever allowed, most of
 them searches crafted to run until the one-second time limit. Meanwhile ordinary clients
 sent, each from one IPv4 address, a three-course preview every 0.5 s, a five-course preview
-every second, answered in a median of 16 to 19 ms in most runs, and a six-course preview
-with ten options a course three times a second, answered in about 1 ms. Five /64 networks
-of one IPv6 /48 sent that six-course preview three times a second between them, and one /64
+every second, answered in a median of 16 to 25 ms in most runs, and a six-course preview
+with ten options a course three times a second, answered in 1 to 2 ms. Five /64 networks of
+one IPv6 /48 sent that six-course preview three times a second between them, and one /64
 sent the three-course preview every 0.5 s while another /64 of its /48 sent the five-course
 preview every 5 s. The table gives how many of the 555 ordinary requests after the first
 10 s got 429 in each run, before and after the changes to charges and waiting described
-above.
+above. The runs shared a 12-core machine with other work, so their response times are upper
+bounds, and the counts vary from run to run, most of all where searches near 50 ms decide
+whether an address is charged.
 
-| Attack                                                                                                                                                   | Before | After    |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | -------- |
-| Ten /64 networks in different /48s, each with two requests at a time                                                                                     | 0      | 0        |
-| Eight requests at a time, rotating through 64 /64 networks of one /56                                                                                    | 269    | 0        |
-| The same, rotating through 256 /64 networks                                                                                                              | 555    | 0        |
-| Thirty /64 networks, one request at a time, each search 20 to 40 ms                                                                                      | 277    | 0        |
-| Eight requests at a time from ten /48s, with a new /56 and /64 for each, while two addresses send costly searches                                        | 555    | 0        |
-| The same from twenty /48s                                                                                                                                | –      | 55       |
-| Eight requests at a time, rotating through 256 IPv4 addresses of a /24                                                                                   | 555    | 14       |
-| Eight requests at a time, rotating through 256 /48 networks                                                                                              | 555    | 19       |
-| The same, rotating through 1,024 /48 networks                                                                                                            | 555    | 241, 247 |
-| The same, rotating through 1,024 IPv4 addresses in 256 /24s                                                                                              | 555    | 269      |
-| The same, rotating through 4,096 /48 networks                                                                                                            | –      | 372      |
-| 48 connections sending valid 217 KB previews with short searches, rotating through 256 IPv4 addresses of a /24, while two addresses send costly searches | 10, 8  | 18, 16   |
-| The same, rotating through 1,024 /48 networks                                                                                                            | 0      | 0        |
-| 150 connections sending those previews, rotating through 4,096 IPv4 addresses, with the same two addresses                                               | 0      | 0        |
+| Attack                                                                                                                                                   | Before    | After |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ----- |
+| Ten /64 networks in different /48s, each with two requests at a time                                                                                     | 0         | 0     |
+| Eight requests at a time, rotating through 64 /64 networks of one /56                                                                                    | 253, 270  | 31, 0 |
+| The same, rotating through 256 /64 networks                                                                                                              | 539       | 0     |
+| Thirty /64 networks, one request at a time, each search 20 to 40 ms                                                                                      | 67 to 353 | 0, 81 |
+| Eight requests at a time from ten /48s, with a new /56 and /64 for each, while two addresses send costly searches                                        | 550       | 0     |
+| The same from twenty /48s                                                                                                                                | 555       | 0     |
+| Eight requests at a time, rotating through 256 IPv4 addresses of a /24                                                                                   | 555       | 17    |
+| Eight requests at a time, rotating through 256 /48 networks                                                                                              | 555       | 12    |
+| The same, rotating through 1,024 /48 networks                                                                                                            | 555       | 305   |
+| The same, rotating through 1,024 IPv4 addresses in 256 /24s                                                                                              | 555       | 244   |
+| The same, rotating through 4,096 /48 networks                                                                                                            | 555       | 304   |
+| 48 connections sending valid 217 KB previews with short searches, rotating through 256 IPv4 addresses of a /24, while two addresses send costly searches | 9, 9, 9   | 1, 17 |
+| The same, rotating through 1,024 /48 networks                                                                                                            | 0, 0      | 0     |
+| 150 connections sending those previews, rotating through 4,096 IPv4 addresses, with the same two addresses                                               | 0, 0      | 0     |
 
 On a four-slot planner with twelve requests at a time, rotating through 256 /48 networks got
-496 ordinary requests refused before and 9 after, rotating through 1,024 /48 networks 543
-and 199, and rotating through 1,024 IPv4 addresses 546 and 186. Ten and twenty /48s with a
-new /56 and /64 for each request, while four addresses sent costly searches, got none
-refused after the change. In the runs with 48 connections from one /24, nearly all refused
-ordinary requests, before and after, were five-course previews, whose medians rose to 38 to
-53 ms.
+506 ordinary requests refused before and 8 after, rotating through 1,024 /48 networks 543
+and 178, and rotating through 1,024 IPv4 addresses 544 and 189. Ten and twenty /48s with a
+new /56 and /64 for each request, while four addresses sent costly searches, got 546 and 538
+refused before and none after. In the runs with 48 connections from one /24, most refused
+ordinary requests, before and after, were five-course previews, whose medians rose to 26 to
+57 ms. In the run of the second row with 31 refused, all were five-course previews refused
+as busy. A tenth of that preview's answers in the run took more than 50 ms, and a search of
+50 ms charges its address.
 
 An attacker that rotates through IPv4 addresses or IPv6 /48s is charged by each search that
 reaches 50 ms, so each address or network gets about one search in the free slot a minute.
-Rotating through 256 of them had 9 to 19 of the 555 ordinary requests refused, and through
-about 1,000, 241 to 269 on two slots and 186 to 199 on four. IPv4 addresses are not grouped,
-because many students can share a /24 behind campus or carrier address pools. An attacker
-that spaces its searches can stay mostly below a /48's charge: ten /48s sending 15 costly
-searches a second between them, each from a new /56 and /64, had 778 of them run in the
-minute, and twenty /48s sending 30 a second, 1,041. No ordinary request was refused in
-either run, but the medians of their response times rose to at most 32 and 72 ms. The
-planner keeps loads and charges for the 4,096 most recently seen addresses and networks, and
-each IPv6 client takes three entries, for its /64, /56 and /48, so a rotation through more
-than about 1,365 /48s pushes their loads out before they come round again, and a load pushed
-out starts again at zero. Under the 150-connection flood, ordinary requests waited longer
-before and after, with medians of 76 to 131 ms before and 81 to 112 ms after, and the health
-check answered in a median of 52 ms and at most 84 and 88 ms. More processors add slots, and
-a smaller `token-solver-time` lowers each address's share and how long a search may hold the
+Rotating through 256 of them had 12 to 17 of the 555 ordinary requests refused, and through
+about 1,000, 244 to 305 on two slots and 178 to 189 on four. IPv4 addresses are not grouped,
+because many students can share a /24 behind campus or carrier address pools. Spacing
+searches does not escape a /48's charge, which counts its charged /64 networks rather than
+its search time: ten /48s sending 15 costly searches a second between them, each from a new
+/56 and /64, had 98 of them run in the minute, and twenty /48s sending 30 a second, 138. No
+ordinary request was refused in either run. Before the change, 122 ran in each, and 521 and
+555 ordinary requests were refused. The planner keeps search time, loads and charges for the
+4,096 most recently seen addresses, and the charged /64 networks of up to 4,096 recently
+used /56 and /48 networks, so an attacker that rotates through more comes round again after
+its charges are forgotten. Rotating through 4,096 /48s had about as many ordinary requests
+refused as rotating through 1,024.
+
+Thirty addresses that each kept within their tokens with searches of 20 to 40 ms were not
+charged, as a busy campus address is not, and had up to 81 ordinary requests refused. A
+drain a quarter as fast charged them, and none were refused, but it also charged a campus
+address sending a 12 ms search about 3.5 times a second at random intervals. In one-minute
+runs while two addresses sent costly searches whenever allowed, that address had 51 of 168
+requests refused with the slower drain and one, over its rate, with the current one, as
+before the changes. In the same conditions, twenty /64 networks of one /48 sending 12 ms
+searches 14 times a second between them had none of 698 requests refused, against 80 when
+networks were charged by their summed search time. Five /64 networks of another /48 sending
+the six-course preview three times a second between them, and a sixth sending a 12 ms search
+every second, had none of 205 refused while a seventh /64 of their /48 sent costly searches
+whenever allowed, against 103 of 192 when networks were charged by their summed search time
+and none before the changes.
+
+Under the 150-connection flood, ordinary requests waited longer before and after, with
+medians of 64 to 131 ms before and 84 to 119 ms after, and the health check answered in a
+median of 51 to 56 ms and at most 98 to 119 ms. Eighty connections from ten /24 networks,
+each request a costly search from a new address, while two more connections kept the slots
+busy with costly searches, kept every request thread waiting for a slot, and the health
+check answered in a median of 101 ms and at most 222 ms. More processors add slots, and a
+smaller `token-solver-time` lowers each address's share and how long a search may hold the
 free slot.
 
 Catalog and grade reads have a separate budget per address, by default a burst of 300 and
