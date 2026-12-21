@@ -48,7 +48,7 @@ class DatabaseTest {
     @Test
     void readyWhenDatabaseResponds() throws Exception {
         http.perform(get("/api/v1/health")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("up"));
+                .andExpect(content().string("{\"status\":\"up\"}"));
     }
 
     @Test
@@ -67,7 +67,7 @@ class DatabaseTest {
         @Test
         void healthReportsUnavailable() throws Exception {
             down.perform(get("/api/v1/health")).andExpect(status().isServiceUnavailable())
-                    .andExpect(jsonPath("$.status").value("unavailable"));
+                    .andExpect(content().string("{\"status\":\"unavailable\",\"problem\":\"database\"}"));
         }
 
         @Test
@@ -85,6 +85,22 @@ class DatabaseTest {
                         .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                         .andExpect(jsonPath("$.detail").value(containsString("temporarily unavailable")));
             }
+        }
+    }
+
+    // Every PostgreSQL server has the database postgres, here one that answers but holds no catalog.
+    @Nested
+    @NestedTestConfiguration(NestedTestConfiguration.EnclosingConfiguration.OVERRIDE)
+    @SpringBootTest(properties = {"spring.datasource.url=jdbc:postgresql://127.0.0.1:${DB_PORT:5437}/postgres",
+            "spring.flyway.enabled=false"})
+    @AutoConfigureMockMvc
+    class WithoutACatalog {
+        @Autowired MockMvc empty;
+
+        @Test
+        void healthReportsUnavailable() throws Exception {
+            empty.perform(get("/api/v1/health")).andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.problem").value("database"));
         }
     }
 
