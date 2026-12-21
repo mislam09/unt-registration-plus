@@ -1942,6 +1942,34 @@ test('keyboard focus in a week scrolled sideways keeps lanes clear of the time a
   expect(covered).toBe(true)
   await audit(page)
 })
+test('a click on a lane partly under a fade opens its course details where it is', async ({ page }) => {
+  await lanes(page)
+  await page.setViewportSize({ width: 1024, height: 768 })
+  const area = page.getByRole('region', { name: 'Weekly schedule' })
+  await expect.poll(() => area.evaluate((a) => a.scrollWidth - a.clientWidth)).toBeGreaterThan(0)
+  await expect(page.locator('.calendar-frame')).toHaveAttribute('data-more', 'right')
+  // The lane is cut by the right edge, and the middle of its part in view is under the fade,
+  // which lets clicks through.
+  const target = await page.getByRole('button', { name: /^MGMT 3820 · / }).evaluate((e) => {
+    const area = e.closest('.calendar-scroll')!
+    const right = area.getBoundingClientRect().left + area.clientLeft + area.clientWidth
+    const own = e.getBoundingClientRect()
+    const [x, y] = [(own.left + right) / 2, own.top + own.height / 2]
+    return {
+      x,
+      y,
+      cut: own.left < right - 8 && own.right > right,
+      faded: x > right - 36,
+      hit: e.contains(document.elementFromPoint(x, y)),
+    }
+  })
+  expect(target).toMatchObject({ cut: true, faded: true, hit: true })
+  const scrolled = () => area.evaluate((a) => a.scrollLeft)
+  const before = await scrolled()
+  await page.mouse.click(target.x, target.y)
+  await expect(page.getByRole('dialog', { name: 'MGMT 3820' })).toBeVisible()
+  expect(await scrolled()).toBe(before)
+})
 test('keyboard focus on a phone brings each lane with its day beside the time axis', async ({
   page,
 }) => {
@@ -1978,6 +2006,35 @@ test('keyboard focus on a phone brings each lane with its day beside the time ax
       .poll(() => shown(events.nth(i)), (await events.nth(i).getAttribute('title'))!)
       .toBe(true)
   }
+})
+test.describe('on a touch screen', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+  test('a tap on an event cut by the edge of the week opens its course details where it is', async ({
+    page,
+  }) => {
+    await page.getByRole('button', { name: 'Week', exact: true }).click()
+    const area = page.getByRole('region', { name: 'Weekly schedule' })
+    await expect(page.locator('button.event').first()).toBeVisible()
+    await expect.poll(() => area.evaluate((a) => a.scrollWidth - a.clientWidth)).toBeGreaterThan(0)
+    // The middle of the part in view of the first event that the right edge of the week cuts.
+    const target = await area.evaluate((a) => {
+      const right = a.getBoundingClientRect().left + a.clientLeft + a.clientWidth
+      const event = [...a.querySelectorAll('button.event')].find((e) => {
+        const own = e.getBoundingClientRect()
+        return own.left < right - 8 && own.right > right
+      })!
+      const own = event.getBoundingClientRect()
+      const [x, y] = [(own.left + right) / 2, own.top + own.height / 2]
+      const hit = event.contains(document.elementFromPoint(x, y))
+      return { x, y, hit, code: event.getAttribute('title')!.match(/^\S+ \S+/)![0] }
+    })
+    expect(target.hit).toBe(true)
+    const scrolled = () => area.evaluate((a) => a.scrollLeft)
+    const before = await scrolled()
+    await page.touchscreen.tap(target.x, target.y)
+    await expect(page.getByRole('dialog', { name: target.code })).toBeVisible()
+    expect(await scrolled()).toBe(before)
+  })
 })
 test('only lanes too narrow for the full style use the compact one', async ({ page }) => {
   await partialTerm(page)

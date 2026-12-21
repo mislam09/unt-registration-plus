@@ -214,6 +214,9 @@ function edges(area: HTMLElement) {
  * axis and the fades. Focus scrolls an event only into the area, which leaves one under the axis
  * where it is. Where days snap into place, as on phones, a position between days would snap back,
  * so the event's day is brought beside the axis instead. Vertical scrolling is left to the browser.
+ * Only focus shown with a ring, as from the keyboard, is followed: a click or tap focuses its event
+ * when pressed, and moving the week then would end the press over something else, so the event's
+ * details would not open.
  */
 function reveal(area: HTMLElement, event: HTMLElement) {
   const style = getComputedStyle(area)
@@ -538,7 +541,7 @@ export function Week({
           ref={scroll}
           onScroll={(e) => edges(e.currentTarget)}
           onFocus={(e) => {
-            if (e.target.matches('button.event')) reveal(e.currentTarget, e.target)
+            if (e.target.matches('button.event:focus-visible')) reveal(e.currentTarget, e.target)
           }}
         >
           <div className="week" style={{ minWidth: widths.reduce((a, b) => a + b, lanes.axis) }}>
