@@ -14,10 +14,14 @@ import { campusNames, filterLocal } from '../../shared/public'
 import type { Course, Filters, Term } from '../../shared/model'
 import { days, timeValue, toMinutes } from './calendar'
 import { creditText } from '../../shared/credits'
+import { classSearch } from '../../shared/site'
+import { savedDate } from './listings'
+import type { Listings } from './listings'
+import { courseLimit } from './state'
 import { Failure, Modal, useResource } from './ui'
 
 type PanelProps = {
-  local?: Course[]
+  local?: Listings
   term: Term
   codes: string[]
   saved: Course[]
@@ -25,6 +29,9 @@ type PanelProps = {
   optional: string[]
   toggleOptional: (code: string) => void
   toggle: (c: Course) => void
+  /** Courses saved from myUNT that are not on the schedule. */
+  unplanned: string[]
+  addUnplanned: () => void
   open: (c: Course) => void
   reset: () => void
   sample: boolean
@@ -154,6 +161,8 @@ export function Discovery({
   optional,
   toggleOptional,
   toggle,
+  unplanned,
+  addUnplanned,
   open,
   reset,
   sample,
@@ -165,28 +174,31 @@ export function Discovery({
   const [filtering, setFiltering] = useState(false)
   const list = useRef<HTMLDivElement>(null)
   const query = useResource(
-    JSON.stringify([term.id, filters, offset]),
+    JSON.stringify([term.id, local?.savedAt, filters, offset]),
     (signal) =>
       local
-        ? Promise.resolve(filterLocal(local, filters, offset))
+        ? Promise.resolve(filterLocal(local.courses, filters, offset))
         : api.search(term.id, filters, offset, signal),
     170,
   )
   const count = Object.entries(filters).filter(([key, v]) => key !== 'q' && v).length
   const courses = selected ? saved : query.data?.items || []
+  const room = courseLimit - codes.length
   function change(next: Filters) {
     setFilters(next)
     setOffset(0)
     list.current?.scrollTo(0, 0)
   }
+  // Courses are saved from myUNT first and added to a schedule here. A catalog has only the second
+  // step, which it calls saving.
   return (
     <aside className="discovery" aria-label="Course catalog">
       <nav className="tabs" aria-label="Course panels">
         <button aria-pressed={!selected} onClick={() => setSelected(false)}>
-          Explore
+          {local ? 'From myUNT' : 'Explore'}
         </button>
         <button aria-pressed={selected} onClick={() => setSelected(true)}>
-          Saved <span>{codes.length}</span>
+          {local ? 'My courses' : 'Saved'} <span>{codes.length}</span>
         </button>
       </nav>
       {selected ? (
@@ -242,6 +254,15 @@ export function Discovery({
           </div>
         </div>
       )}
+      {unplanned.length > 1 && room > 0 && (
+        <div className="unplanned">
+          <span>{unplanned.length} saved courses to add</span>
+          <button className="text" onClick={addUnplanned}>
+            <Plus />
+            {unplanned.length <= room ? 'Add all' : 'Add ' + room}
+          </button>
+        </div>
+      )}
       <div className="course-list" ref={list}>
         {!selected && query.loading && (
           <div className="hint" role="status">
@@ -257,11 +278,15 @@ export function Discovery({
         {selected && savedState.error && <Failure message={savedState.error} retry={savedState.retry} />}
         {!courses.length && (selected ? !codes.length : query.data) && (
           <div className="hint">
-            <strong>{selected ? 'No saved courses' : 'No courses found'}</strong>
+            <strong>
+              {!selected ? 'No courses found' : local ? 'No courses added' : 'No saved courses'}
+            </strong>
             <p>
-              {selected
-                ? 'Explore the catalog and add a course to your schedule.'
-                : 'Try a different course code or clear your filters.'}
+              {!selected
+                ? 'Try a different course code or clear your filters.'
+                : local
+                  ? 'Add a course you saved from myUNT to your schedule.'
+                  : 'Explore the catalog and add a course to your schedule.'}
             </p>
             <button
               className="secondary"
@@ -280,6 +305,7 @@ export function Discovery({
             ? c.sections.filter((s) => c.matches.includes(s.classNumber))
             : c.sections
           const openCount = matching.filter((s) => s.status === 'Open').length
+          const age = local && savedDate(local.savedAt[c.code])
           return (
             <div
               className={'course-row ' + (index >= 0 ? 'c' + index : '')}
@@ -298,6 +324,7 @@ export function Discovery({
                     ? openCount + ' open ' + (openCount === 1 ? 'section' : 'sections')
                     : 'No open sections'}
                 </small>
+                {age && <small className={age.old ? 'saved-date old' : 'saved-date'}>{age.text}</small>}
               </button>
               {selected && index >= 0 && codes.length > 1 && (
                 <label className="check optional">
@@ -311,8 +338,8 @@ export function Discovery({
               )}
               <button
                 className={'add icon' + (index >= 0 ? ' included' : '')}
-                aria-label={(index >= 0 ? 'Remove ' : 'Save ') + c.code}
-                disabled={index < 0 && codes.length >= 10}
+                aria-label={(index >= 0 ? 'Remove ' : local ? 'Add ' : 'Save ') + c.code}
+                disabled={index < 0 && room <= 0}
                 onClick={() => toggle(c)}
               >
                 {index >= 0 ? <Check /> : <Plus />}
@@ -346,19 +373,15 @@ export function Discovery({
           </div>
         )}
       </div>
-      {codes.length >= 10 && <p className="hint">Ten courses saved. Remove one to add another.</p>}
+      {room <= 0 && <p className="hint">Ten courses chosen. Remove one to add another.</p>}
       {local && (
         <div className="sample-note">
           <span>
             <b>Saved from myUNT</b>
-            <small>Only captured options appear. Recheck seats, times and campuses in myUNT.</small>
+            <small>Save a course there again to update its sections and seats.</small>
           </span>
-          <a
-            href="https://my.unt.edu/psc/ps/EMPLOYEE/SA/c/NUI_FRAMEWORK.PT_LANDINGPAGE.GBL"
-            target="_blank"
-            rel="noreferrer"
-          >
-            Search
+          <a href={classSearch} target="_blank" rel="noreferrer">
+            Class search
           </a>
         </div>
       )}
