@@ -62,13 +62,49 @@ export function useResource<T>(
  */
 export const beside = (message: string) => message.replace(/ ?Try again[^.]*\.$/, '') || message
 
+/** The element focused just after the last retry began, until a failure shows or focus moves. */
+let retried: Element | null = null
+
+/**
+ * Runs a retry that takes away the Try again that began it. Should it fail, the Try again of the
+ * failure shown next takes the focus, if the focus is still where the retry left it.
+ */
+export function retrying(retry: () => void) {
+  retry()
+  retried = document.activeElement
+  document.addEventListener('focusin', () => (retried = null), { once: true })
+}
+
+/** A failure's Try again button, which takes the focus back when a retry failed again. */
+export function TryAgain({
+  retry,
+  className,
+  children,
+}: {
+  retry: () => void
+  className: string
+  children: ReactNode
+}) {
+  const button = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const active = document.activeElement
+    if (retried && (active === retried || active === document.body)) button.current?.focus()
+    retried = null
+  }, [])
+  return (
+    <button ref={button} className={className} onClick={() => retrying(retry)}>
+      {children}
+    </button>
+  )
+}
+
 export function Failure({ message, retry }: { message: string; retry: () => void }) {
   return (
     <div className="failure" role="alert">
       <p>{beside(message)}</p>
-      <button className="secondary" onClick={retry}>
+      <TryAgain retry={retry} className="secondary">
         <RotateCcw /> Try again
-      </button>
+      </TryAgain>
     </div>
   )
 }

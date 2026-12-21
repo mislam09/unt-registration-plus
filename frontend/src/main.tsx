@@ -20,7 +20,7 @@ import type { Removal } from './state'
 import { usePlannerWorkspace } from './workspace'
 import { Discovery } from './Discovery'
 import { Agenda, Week } from './Week'
-import { Failure, Modal, beside, useResource } from './ui'
+import { Failure, Modal, TryAgain, beside, retrying, useResource } from './ui'
 import { PreferencesDialog } from './PreferencesDialog'
 import { Compare, Registration } from './PlanDialogs'
 import { OptionBar } from './OptionBar'
@@ -173,8 +173,10 @@ function Planner({
   }
   // A retry takes away the notice or result that offered it, so the focus moves to the heading.
   function retry(resource: { retry: () => void }) {
-    document.getElementById('schedule-title')?.focus()
-    resource.retry()
+    retrying(() => {
+      document.getElementById('schedule-title')?.focus()
+      resource.retry()
+    })
   }
   function reset() {
     setRemoved(undefined)
@@ -335,9 +337,9 @@ function Planner({
             {stale && (
               <p role="alert" className="warning">
                 Could not update schedules. {beside(problem!)} Showing the last results.{' '}
-                <button className="text" onClick={() => retry(failed)}>
+                <TryAgain className="text" retry={() => retry(failed)}>
                   Try again
-                </button>
+                </TryAgain>
               </p>
             )}
             {shown?.truncated && !stale && (

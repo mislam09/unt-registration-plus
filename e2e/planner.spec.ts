@@ -75,9 +75,27 @@ test('filters, empty results and recoverable failures', async ({ page }) => {
   await expect(page.locator('.course-row')).toHaveCount(1)
   await page.getByLabel('Find courses').fill('not a subject')
   await expect(page.getByText('No courses found')).toBeVisible()
-  await page.route('**/api/v1/courses?*', (route) => route.fulfill({ status: 503, body: '' }))
+  let answered = () => {}
+  const held = new Promise<void>((resolve) => (answered = resolve))
+  await page.route('**/api/v1/courses?*', async (route) => {
+    await held
+    await route.fulfill({ status: 503, body: '' })
+  })
   await page.getByText('Reset search').click()
+  answered()
   await expect(page.getByRole('alert')).toContainText('unavailable')
+  // A retry takes its button away, and when it fails again the new Try again takes the focus.
+  answered = () => {}
+  const again = new Promise<void>((resolve) => (answered = resolve))
+  await page.unroute('**/api/v1/courses?*')
+  await page.route('**/api/v1/courses?*', async (route) => {
+    await again
+    await route.fulfill({ status: 503, body: '' })
+  })
+  await page.getByRole('button', { name: 'Try again' }).press('Enter')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  answered()
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeFocused()
   await page.unroute('**/api/v1/courses?*')
   await page.getByRole('button', { name: 'Try again' }).click()
   await expect(page.locator('.course-row')).toHaveCount(12)
@@ -627,13 +645,21 @@ test('a failed schedule update keeps the last schedules on screen', async ({ pag
     [(route: Route) => route.abort(), 'Cannot reach the planner service. Check your connection.'],
   ] as const) {
     await page.unroute('**/api/v1/schedules/generate')
-    await answer(failure)
+    let answered = () => {}
+    const held = new Promise<void>((resolve) => (answered = resolve))
+    await answer(async (route) => {
+      await held
+      await failure(route)
+    })
     // The notice goes while the planner tries again, so the focus moves to the heading.
     await notice.getByRole('button', { name: 'Try again' }).press('Enter')
     await expect(page.getByRole('heading', { name: 'Weekly schedule' })).toBeFocused()
+    answered()
     await expect(notice).toHaveText(
       'Could not update schedules. ' + message + ' Showing the last results. Try again',
     )
+    // The retry failed, so the new notice's Try again takes the focus.
+    await expect(notice.getByRole('button', { name: 'Try again' })).toBeFocused()
     await expect(page.locator('.event')).toHaveCount(11)
     await expect(page.getByRole('button', { name: 'Clear saved selections' })).toHaveCount(0)
   }
