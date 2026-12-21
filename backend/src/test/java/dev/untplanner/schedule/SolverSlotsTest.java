@@ -75,11 +75,22 @@ class SolverSlotsTest {
                 .run(context -> assertThat(context).getFailure().rootCause().hasMessage(
                         "planner.schedule.client-concurrency (2) must be at least 1 and below "
                                 + "planner.schedule.solver-slots (2)"));
+        runner.withPropertyValues("planner.schedule.solver-slots=1").run(context -> assertThat(context)
+                .getFailure().rootCause().hasMessage("planner.schedule.solver-slots (1) must be at least 2"));
+        runner.withPropertyValues("planner.schedule.client-burst=1", "planner.schedule.tracked-clients=1",
+                "planner.schedule.client-interval=0s").run(context -> assertThat(context).hasNotFailed());
+        runner.withPropertyValues("planner.schedule.client-interval=3650d").run(context -> assertThat(context)
+                .getFailure().rootCause().hasMessage("planner.schedule.client-burst times "
+                        + "planner.schedule.client-interval is too long"));
+        runner.withPropertyValues("planner.schedule.client-burst=1", "planner.schedule.client-interval=106751d")
+                .run(context -> assertThat(context).hasNotFailed());
         for (var invalid : List.of("planner.schedule.solver-slots=1", "planner.schedule.client-concurrency=0",
                 "planner.schedule.time-limit=0s", "planner.schedule.token-solver-time=0s",
                 "planner.schedule.slot-wait=-1ms", "planner.schedule.time-limit=300000d",
                 "planner.schedule.slot-wait=300000d", "planner.schedule.token-solver-time=300000d",
-                "planner.schedule.client-interval=300000d")) {
+                "planner.schedule.client-interval=300000d", "planner.schedule.client-burst=0",
+                "planner.schedule.tracked-clients=0", "planner.schedule.client-interval=-1ms",
+                "planner.schedule.client-interval=3650d")) {
             runner.withPropertyValues(invalid).run(context -> assertThat(context).as(invalid).getFailure().rootCause()
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining(invalid.substring(0, invalid.indexOf('='))));

@@ -24,6 +24,8 @@ import java.util.function.LongSupplier;
 public final class ClientLimits {
     /** How long a client counts as charged after tokens were last charged to it. */
     static final long CHARGED_NANOS = 60_000_000_000L;
+    /** The most a client can owe, about 73 years, so that due times never overflow. */
+    private static final long MAX_OWED = Long.MAX_VALUE / 4;
     private final int burst, concurrent;
     private final long interval;
     private final LongSupplier clock;
@@ -119,11 +121,21 @@ public final class ClientLimits {
         return 0;
     }
 
-    /** Takes further tokens from the client's bucket, which may leave it owing more than its burst. */
+    /** Nanoseconds until the client's bucket is full again. */
+    private long owed(String client, long now) {
+        Long last = due.get(client);
+        return last != null && last - now > 0 ? last - now : 0;
+    }
+
+    /**
+     * Takes further tokens from the client's bucket, which may leave it owing more than its burst,
+     * up to {@link #MAX_OWED}.
+     */
     public synchronized void charge(String client, long tokens) {
         if (tokens <= 0) return;
-        long now = clock.getAsLong();
-        due.compute(client, (key, last) -> (last != null && last - now > 0 ? last : now) + tokens * interval);
+        long now = clock.getAsLong(), owed = owed(client, now);
+        boolean saturated = tokens > (MAX_OWED - owed) / Math.max(1, interval);
+        due.put(client, now + (saturated ? Math.max(owed, MAX_OWED) : owed + tokens * interval));
         charged.put(client, now);
     }
 

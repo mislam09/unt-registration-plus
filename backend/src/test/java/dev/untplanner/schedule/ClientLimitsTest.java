@@ -132,6 +132,20 @@ class ClientLimitsTest {
     }
 
     @Test
+    void chargesSaturateInsteadOfOverflowing() {
+        long hour = 3600 * SECOND;
+        var limits = new ClientLimits(60, hour, 3, 10, () -> 0);
+        assertThat(limits.acquire("a")).isZero();
+        limits.release("a");
+        // An hour-long search charged at one token per millisecond would owe over a billion years.
+        limits.charge("a", 3_600_000);
+        long seventyYears = 70 * 365 * 86_400L;
+        assertThat(limits.acquire("a")).isGreaterThan(seventyYears);
+        limits.charge("a", Long.MAX_VALUE);
+        assertThat(limits.acquire("a")).isGreaterThan(seventyYears);
+    }
+
+    @Test
     void remembersOnlyRecentClients() {
         var limits = new ClientLimits(1, 60 * SECOND, 1, 2, () -> 0);
         assertThat(limits.acquire("a")).isZero();

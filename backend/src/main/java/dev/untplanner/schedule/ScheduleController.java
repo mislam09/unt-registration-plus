@@ -47,21 +47,34 @@ class ScheduleController {
                        @Value("${planner.schedule.slot-wait:200ms}") Duration slotWait,
                        @Value("${planner.schedule.time-limit:1s}") Duration timeLimit,
                        @Value("${planner.schedule.token-solver-time:50ms}") Duration tokenTime) {
+        if (solvers != null && solvers < 2) {
+            throw new IllegalArgumentException("planner.schedule.solver-slots (" + solvers + ") must be at least 2");
+        }
         int slotCount = solvers != null ? solvers : Math.max(2, Runtime.getRuntime().availableProcessors());
         int perClient = concurrent != null ? concurrent : Math.min(3, slotCount - 1);
         if (perClient < 1 || perClient >= slotCount) {
             throw new IllegalArgumentException("planner.schedule.client-concurrency (" + perClient
                     + ") must be at least 1 and below planner.schedule.solver-slots (" + slotCount + ")");
         }
+        if (burst < 1) throw new IllegalArgumentException("planner.schedule.client-burst must be at least 1");
+        if (tracked < 1) throw new IllegalArgumentException("planner.schedule.tracked-clients must be at least 1");
+        if (interval.isNegative()) throw new IllegalArgumentException("planner.schedule.client-interval is negative");
         if (slotWait.isNegative()) throw new IllegalArgumentException("planner.schedule.slot-wait is negative");
         if (!timeLimit.isPositive()) throw new IllegalArgumentException("planner.schedule.time-limit is not positive");
         if (!tokenTime.isPositive()) {
             throw new IllegalArgumentException("planner.schedule.token-solver-time is not positive");
         }
+        long intervalNanos = nanos("client-interval", interval);
+        try {
+            Math.multiplyExact(burst, intervalNanos);
+        } catch (ArithmeticException e) {
+            throw new IllegalArgumentException("planner.schedule.client-burst times planner.schedule.client-interval"
+                    + " is too long");
+        }
         this.offerings = offerings;
         slots = new Semaphore(slotCount);
         shared = new Semaphore(slotCount - 1);
-        clients = new ClientLimits(burst, nanos("client-interval", interval), perClient, tracked, System::nanoTime);
+        clients = new ClientLimits(burst, intervalNanos, perClient, tracked, System::nanoTime);
         this.slotWait = nanos("slot-wait", slotWait);
         limits = Scheduler.Limits.timed(nanos("time-limit", timeLimit));
         this.tokenTime = nanos("token-solver-time", tokenTime);

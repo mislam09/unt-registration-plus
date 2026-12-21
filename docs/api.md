@@ -249,10 +249,12 @@ example `250ms`), `planner.schedule.client-concurrency` and
 `planner.schedule.time-limit` change the solver slots, the wait for an address's earlier
 requests and a slot, and the time limit. The matching `PLANNER_SCHEDULE_*` environment
 variables, such as `PLANNER_SCHEDULE_SOLVER_SLOTS`, work too. The service does not start
-unless requests in flight per address are at least one and fewer than the solver slots, the
-time limit and the charged search time are positive, the slot wait is not negative, and
-every duration is under about 292 years, the most nanoseconds a signed 64-bit count can
-hold.
+unless there are at least two solver slots, requests in flight per address are at least one
+and fewer than the solver slots, the burst and the tracked clients are at least one, the
+client interval and the slot wait are not negative, the time limit and the charged search
+time are positive, and every duration, and the burst times the client interval, is under
+about 292 years, the most nanoseconds a signed 64-bit count can hold. An address can owe at
+most about 73 years of requests, however long its searches.
 
 ## Preview saved public listings
 
