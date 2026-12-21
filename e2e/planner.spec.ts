@@ -1521,8 +1521,12 @@ test('sessions at one time in different parts of the term show code, dates and s
   await lanes(page)
   const events = page.locator('button.event')
   for (const [width, height] of [
+    [1920, 1080],
     [1440, 900],
+    [1366, 768],
+    [1280, 800],
     [1024, 768],
+    [768, 1024],
     [390, 844],
   ]) {
     await page.setViewportSize({ width, height })
@@ -1565,13 +1569,29 @@ test('lane course codes break only between subject and number with wider text sp
   })
   const events = page.locator('button.event')
   await expect(events).toHaveCount(11)
+  // The lanes make room for the wider lines, so each still shows its dates and status whole.
+  await expect
+    .poll(async () => {
+      const missing = []
+      for (const event of await events.all()) {
+        const title = (await event.getAttribute('title'))!
+        const shown = await eventText(event)
+        const whole = shown.filter((t) => t.state === 'whole').map((t) => t.text.replace(/\s/g, ' '))
+        const expected = [
+          title.slice(0, 9),
+          title.match(/\w{3} \d+ – \w{3} \d+/)![0],
+          ...(title.match(/(?<= · )(?:Closed|Waitlist)$/) ?? []),
+        ]
+        missing.push(
+          ...expected.filter((text) => !whole.includes(text)).map((text) => title + ': ' + text),
+        )
+        missing.push(...shown.filter((t) => t.state === 'cut').map((t) => title + ' cuts ' + t.text))
+      }
+      return missing
+    })
+    .toEqual([])
   for (const event of await events.all()) {
     const title = (await event.getAttribute('title'))!
-    const shown = await eventText(event)
-    expect(
-      shown.filter((t) => t.state === 'cut'),
-      title,
-    ).toEqual([])
     // The line on which each character of the course code is drawn.
     const lines = await event.evaluate(
       (e, code) => {
@@ -1590,6 +1610,70 @@ test('lane course codes break only between subject and number with wider text sp
     expect(new Set(lines.slice(0, 4)).size, title).toBe(1)
     expect(new Set(lines.slice(5)).size, title).toBe(1)
   }
+})
+test('lanes take the room a week has without scrolling sideways', async ({ page }) => {
+  await lanes(page)
+  const area = page.getByRole('region', { name: 'Weekly schedule' })
+  const sideways = () => area.evaluate((a) => a.scrollWidth - a.clientWidth)
+  // Where narrow lanes fit, the week never scrolls sideways, even where wide ones would not.
+  for (const [width, height] of [
+    [1920, 1080],
+    [1440, 900],
+    [1366, 768],
+    [1280, 800],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect.poll(sideways, String(width)).toBe(0)
+  }
+  await audit(page)
+})
+test('only lanes too narrow for the full style use the compact one', async ({ page }) => {
+  await partialTerm(page)
+  const style = (code: string) =>
+    page
+      .getByRole('button', { name: new RegExp('^' + code + ' · ') })
+      .first()
+      .evaluate((e) => ({
+        code: getComputedStyle(e.querySelector('strong > span')!).fontSize,
+        text: getComputedStyle(e.querySelector('.event-when > span')!).fontSize,
+        icon: getComputedStyle(e.querySelector('.event-room svg')!).display !== 'none',
+      }))
+  // A lane as wide as an ordinary event at 1920 pixels uses the same type and icons.
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await expect.poll(() => style('MATH 1100')).toEqual(await style('CHEM 1410'))
+  expect(await style('MATH 1100')).toEqual({ code: '13px', text: '11.5px', icon: true })
+  await audit(page)
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await expect.poll(() => style('MATH 1100')).toEqual({ code: '11.5px', text: '10px', icon: false })
+})
+test('a short pair of lanes shows each code without making every hour taller', async ({ page }) => {
+  await testCatalog(page, [
+    course('CSCE 1030', '201', [meeting(1, 600, 630, firstHalf)], { status: 'Closed' }),
+    course('CSCE 2100', '202', [meeting(1, 600, 630, secondHalf)]),
+    course('MATH 1710', '203', [meeting(2, 540, 615, [null, null]), meeting(4, 540, 615, [null, null])]),
+  ])
+  const area = page.getByRole('region', { name: 'Weekly schedule' })
+  const short = page.getByRole('button', { name: /^CSCE (1030|2100) · / })
+  for (const [width, height] of [
+    [1440, 900],
+    [1366, 768],
+  ]) {
+    await page.setViewportSize({ width, height })
+    // The hours keep the height the window gives them, so the week does not scroll.
+    await expect.poll(() => area.evaluate((a) => a.scrollHeight - a.clientHeight)).toBe(0)
+    for (const lane of await short.all()) {
+      const title = (await lane.getAttribute('title'))!
+      expect(await eventText(lane), title).toContainEqual({ text: title.slice(0, 9), state: 'whole' })
+      expect((await eventText(lane)).filter((t) => t.state === 'cut')).toEqual([])
+      await expect(lane).toHaveAccessibleName(title)
+    }
+  }
+  await audit(page)
+  await expect(short.first()).toHaveAttribute('title', /· Jan 11 – Mar 5 · .* · Closed$/)
+  // The course details give the section's dates and seats.
+  await short.first().click()
+  await expect(page.getByRole('dialog').locator('.section-row')).toContainText('Jan 11 – Mar 5')
+  await expect(page.getByRole('dialog').locator('.section-row')).toContainText('Closed')
 })
 test('comparisons, registration lists and exports carry part-of-term dates', async ({ page }) => {
   await partialTerm(page)

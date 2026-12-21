@@ -1,4 +1,5 @@
 import { CalendarDays, CalendarRange, CircleAlert, Clock3, MapPin } from 'lucide-react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { clock, days, layout, partialDates, range, sectionDates } from './calendar'
 import type { Choice, Positioned } from './calendar'
@@ -95,20 +96,131 @@ const flaggedStatus = (s: Section) => s.status === 'Closed' || s.status === 'Wai
 
 /*
  * Meetings at one time in different parts of the term share a day in side-by-side lanes, where
- * each shows its course code, dates and seat status whole. A narrow lane wraps the code and the
- * dates onto two lines each, a wide one gives each a single line. A meeting too short for the
- * wrapped lines widens its day's lanes, and one too short even for single lines makes every
- * hour taller. The pixel heights follow the .lane styles.
+ * each leads with its course code, dates and seat status. A narrow lane wraps the code and the
+ * dates, a wide one gives each a single line. Week measures each lane's narrowest width and its
+ * width for single lines in the compact style of narrow lanes. A day whose lanes are short takes
+ * what room the week has spare, up to single lines, and the hours then grow as far as the lanes
+ * as drawn need. Until measured, the widths follow the compact styles and the estimate of which
+ * days need the room follows their line heights.
  */
-const lanes = { narrow: 62, wide: 88, hour: 50 }
-function laneHeight(e: Positioned, term: Term, wide: boolean) {
+const lanes = { narrow: 62, single: 88, hour: 50, axis: 70 }
+/** Lanes this long show their code, dates and status. Shorter ones show at least the code. */
+const fullLane = 50
+function narrowHeight(e: Positioned, term: Term) {
   if (!e.choice) return 0
-  const dates = e.meeting && partialDates(e.meeting, term) ? 1 + (wide ? 12 : 24) : 0
-  return 8 + (wide ? 14 : 28) + dates + (flaggedStatus(e.choice.section) ? 13 : 0)
+  if (e.end - e.start < fullLane) return 36
+  const dates = e.meeting && partialDates(e.meeting, term) ? 25 : 0
+  return 36 + dates + (flaggedStatus(e.choice.section) ? 13 : 0)
 }
-function laneWidth(e: Positioned, term: Term) {
-  const room = ((e.end - e.start) * lanes.hour) / 60
-  return e.columns > 1 && laneHeight(e, term, false) > room ? lanes.wide : lanes.narrow
+/** The hour height that a day's narrow lanes would need. */
+function crowding(events: Positioned[], term: Term) {
+  return Math.max(
+    0,
+    ...events.filter((e) => e.columns > 1).map((e) => (narrowHeight(e, term) * 60) / (e.end - e.start)),
+  )
+}
+const laneKey = (e: Positioned, day: string) => [day, e.choice?.section.classNumber, e.start].join(' ')
+/** Measured lane widths: the narrowest that keeps every word whole, and single lines. */
+type LaneWidths = Record<string, [number, number]>
+
+/**
+ * Minimum day widths: narrow lanes everywhere, at least 62 pixels each, then single-line lanes for
+ * the days that need them most, as far as `space` allows without scrolling sideways.
+ */
+function dayWidths(
+  columns: { label: string; events: Positioned[] }[],
+  term: Term,
+  measured: LaneWidths,
+  space?: number,
+) {
+  const fit = ({ label, events }: (typeof columns)[number], single: boolean) =>
+    Math.max(
+      113,
+      ...events
+        .filter((e) => e.columns > 1)
+        .map((e) => {
+          const [narrow, wide] = measured[laneKey(e, label)] ?? [lanes.narrow, lanes.single]
+          // Each day's left border takes a pixel from its lanes.
+          return e.columns * Math.max(lanes.narrow, single ? wide : narrow) + 1
+        }),
+    )
+  const widths = columns.map((day) => fit(day, false))
+  let spare = (space ?? Infinity) - widths.reduce((a, b) => a + b, lanes.axis)
+  const crowded = columns
+    .map((day, i) => ({ i, need: crowding(day.events, term), single: fit(day, true) }))
+    .filter(({ need }) => need > lanes.hour)
+    .sort((a, b) => b.need - a.need)
+  for (const { i, single } of crowded) {
+    const extra = Math.max(0, Math.min(spare, single - widths[i]))
+    widths[i] += extra
+    spare -= extra
+  }
+  return widths
+}
+
+const total = (values: (string | number)[]) =>
+  values.reduce<number>((sum, value) => sum + parseFloat(String(value)), 0)
+
+/**
+ * Measures the lanes as drawn: the widths of those in the compact style, keeping earlier widths
+ * of lanes now wide enough for the full style, and the hour height that shows each lane's code,
+ * dates and status, or a short one's code.
+ */
+function measureLanes(area: HTMLElement, earlier: LaneWidths) {
+  const all = [...area.querySelectorAll<HTMLElement>('button.lane')].map((lane) => {
+    const box = lane.firstElementChild as HTMLElement
+    const style = getComputedStyle(box)
+    return {
+      lane,
+      box,
+      compact: style.getPropertyValue('--compact') === '1',
+      // The button's padding, the box's border and padding.
+      chrome:
+        lane.getBoundingClientRect().width -
+        (box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)),
+      parts: [
+        box.querySelector<HTMLElement>('strong > span')!,
+        box.querySelector<HTMLElement>('.event-dates'),
+        box.querySelector<HTMLElement>(':scope > .flag'),
+      ] as const,
+    }
+  })
+  const widths: LaneWidths = { ...earlier }
+  const compact = all.filter((lane) => lane.compact)
+  // Intrinsic widths are read with each part's width set for a moment, before anything is painted.
+  const intrinsic = (size: string) => {
+    for (const { parts } of compact)
+      for (const part of parts) {
+        part?.style.setProperty('width', size)
+        part?.style.setProperty('max-width', 'none')
+      }
+    return compact.map(
+      ({ parts, chrome }) =>
+        // A pixel more absorbs the rounding of lane widths.
+        Math.ceil(chrome + Math.max(...parts.map((part) => part?.getBoundingClientRect().width ?? 0))) +
+        1,
+    )
+  }
+  const [narrow, single] = [intrinsic('min-content'), intrinsic('max-content')]
+  for (const { parts } of compact)
+    for (const part of parts) {
+      part?.style.removeProperty('width')
+      part?.style.removeProperty('max-width')
+    }
+  compact.forEach(({ lane }, i) => (widths[lane.dataset.lane!] = [narrow[i], single[i]]))
+  let hour = lanes.hour
+  for (const { lane, box, parts } of all) {
+    const minutes = Number(lane.dataset.minutes)
+    const shown = (minutes >= fullLane ? [...parts] : [parts[0]]).filter((part) => part !== null)
+    const [outer, inner] = [getComputedStyle(lane), getComputedStyle(box)]
+    const height =
+      total(shown.map((part) => part.getBoundingClientRect().height)) +
+      (shown.length - 1) * (parseFloat(inner.rowGap) || 0) +
+      total([outer.paddingTop, outer.paddingBottom, inner.paddingTop, inner.paddingBottom])
+    // A pixel more absorbs the rounding of event positions.
+    hour = Math.max(hour, Math.ceil(((height + 1) * 60) / minutes))
+  }
+  return { widths, hour }
 }
 
 /**
@@ -171,6 +283,8 @@ function Event({
       className={'event c' + color + (lane ? ' lane' : '')}
       style={style}
       title={detail}
+      data-minutes={lane ? length : undefined}
+      data-lane={lane ? laneKey(e, day) : undefined}
       onClick={() => open(course)}
     >
       <span className={'event-box ' + s.status.toLowerCase() + (lane ? ' lane' : '')}>
@@ -207,7 +321,7 @@ function Event({
               <span>{place}</span>
             </>,
           )}
-        {part(!lane && length >= 100 + extra, 'event-people', instructorNames(s))}
+        {part(lane || length >= 100 + extra, 'event-people', instructorNames(s))}
         {flagged && (
           <>
             {hidden(' · ')}
@@ -231,24 +345,42 @@ export function Week({
   open: (c: Course) => void
 }) {
   const { start, end, columns } = layout(items, blocked)
-  const widths = columns.map(({ events }) =>
-    Math.max(113, ...events.map((e) => e.columns * laneWidth(e, term))),
-  )
-  const hour = Math.max(
-    lanes.hour,
-    ...columns.flatMap(({ events }) =>
-      events
-        .filter((e) => e.columns > 1)
-        .map((e) => (laneHeight(e, term, laneWidth(e, term) === lanes.wide) * 60) / (e.end - e.start)),
-    ),
-  )
+  const scroll = useRef<HTMLDivElement>(null)
+  // The width of the scrolling area and the hour height its lanes need, measured after every
+  // render and whenever a size changes.
+  const [space, setSpace] = useState<number>()
+  const [fit, setFit] = useState({ widths: {} as LaneWidths, hour: lanes.hour })
+  const measure = useEffectEvent(() => {
+    const area = scroll.current
+    if (!area) return
+    setSpace(area.clientWidth)
+    const next = measureLanes(area, fit.widths)
+    if (JSON.stringify(next) !== JSON.stringify(fit)) setFit(next)
+  })
+  const [resized] = useState(() => new ResizeObserver(() => measure()))
+  useEffect(() => () => resized.disconnect(), [resized])
+  useLayoutEffect(() => {
+    measure()
+    // Fonts and text spacing change the lines of each lane without a render.
+    resized.disconnect()
+    resized.observe(scroll.current!)
+    for (const part of scroll.current!.querySelectorAll('button.lane .event-box > *'))
+      resized.observe(part)
+  })
+  const widths = dayWidths(columns, term, fit.widths, space)
   const hours = Array.from({ length: (end - start) / 60 }, (_, i) => start + i * 60)
   const untimed = items.filter((c) => !c.section.meetings.length)
   const percent = (minutes: number) => (100 * minutes) / (end - start) + '%'
   return (
     <>
-      <div className="calendar-scroll" tabIndex={0} role="region" aria-label="Weekly schedule">
-        <div className="week" style={{ minWidth: widths.reduce((a, b) => a + b, 70) }}>
+      <div
+        className="calendar-scroll"
+        tabIndex={0}
+        role="region"
+        aria-label="Weekly schedule"
+        ref={scroll}
+      >
+        <div className="week" style={{ minWidth: widths.reduce((a, b) => a + b, lanes.axis) }}>
           <div className="week-head">
             <span>
               <Clock3 aria-label="Central Time" />
@@ -259,7 +391,7 @@ export function Week({
               </span>
             ))}
           </div>
-          <div className="week-body" style={{ minHeight: hours.length * hour }}>
+          <div className="week-body" style={{ minHeight: hours.length * fit.hour }}>
             <div className="axis">
               {hours.map((h) => (
                 <span key={h} style={{ top: percent(h - start) }}>

@@ -1616,24 +1616,25 @@ dialog .ranking {
     z-index: 2;
   }
 }
-/* Meetings at one time in different parts of the term share a day in lanes, which Week sizes so
-   that each shows its course code, dates and seat status whole. Every line is its own item: the
-   code first, wrapping only between subject and number, then the dates, wrapping only after
-   their dash, and the status. The component, time and room follow while they fit. A line that
-   does not fit the height wraps into a second column. The code fills the first, so the second
-   starts past the box's edge, out of view whole instead of cut through. Icons give way to text
-   and instructors to the name and tooltip, which keep every detail. */
+/* Meetings at one time in different parts of the term share a day in lanes. Every line is its own
+   item: the code first, wrapping only between subject and number, then the dates, wrapping only
+   after their dash, and the status. The component, time, room and instructor follow while they
+   fit. A line that does not fit the height wraps into a second column. The code fills the first,
+   so the second starts past the box's edge, out of view whole instead of cut through. Week makes
+   the hours tall enough for each lane's code, dates and status, or only the code of a lane under
+   50 minutes, which the name, tooltip and course details complete. */
 .event.lane {
   padding: 2px 3px;
+  container-type: inline-size;
 }
 .event-box.lane {
-  padding: 2px 3px 2px 4px;
-  font-size: 10px;
-  line-height: 12px;
+  --compact: 0;
+  padding-top: 2px;
+  padding-bottom: 2px;
   flex-wrap: wrap;
   justify-content: flex-start;
   align-content: flex-start;
-  gap: 1px 12px;
+  column-gap: 12px;
 }
 .lane > strong,
 .lane .event-when {
@@ -1649,41 +1650,69 @@ dialog .ranking {
 .lane strong > span {
   order: -4;
   width: 100%;
-  font-size: 11.5px;
-  line-height: 14px;
   white-space: normal;
 }
 .lane .event-dates {
   order: -3;
-  display: block;
-  font-size: 9.5px;
-  font-weight: 600;
-  background: rgb(255 255 255 / 60%);
-  border-radius: 3px;
-  padding: 0 1px;
-}
-.lane .event-dates > span {
-  display: block;
 }
 .event-box.lane > .flag {
   order: -2;
-  display: block;
-  font-size: inherit;
   line-height: inherit;
-  padding: 0 3px;
 }
 .lane small {
   order: -1;
   margin-left: 0;
-  font-size: 10px;
 }
 .event-box.lane > span,
 .lane .event-when > span:first-child {
-  font-size: inherit;
   white-space: normal;
 }
-.lane svg {
-  display: none;
+/* Narrow lanes use smaller type without icons and leave the instructor to the name and tooltip. */
+@container (width < 120px) {
+  .event-box.lane {
+    --compact: 1;
+    padding: 2px 3px 2px 4px;
+    font-size: 10px;
+    line-height: 12px;
+    row-gap: 1px;
+  }
+  .lane strong > span {
+    font-size: 11.5px;
+    line-height: 14px;
+  }
+  .lane .event-dates {
+    display: block;
+    font-size: 9.5px;
+    font-weight: 600;
+    background: rgb(255 255 255 / 60%);
+    border-radius: 3px;
+    padding: 0 1px;
+  }
+  .lane .event-dates > span {
+    display: block;
+  }
+  .event-box.lane > .flag {
+    display: block;
+    font-size: inherit;
+    line-height: inherit;
+    padding: 0 3px;
+  }
+  .lane small {
+    font-size: 10px;
+  }
+  .event-box.lane > span,
+  .lane .event-when > span:first-child {
+    font-size: inherit;
+  }
+  .lane svg {
+    display: none;
+  }
+  .event-box.lane > .event-people {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   * {
