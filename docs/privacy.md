@@ -71,7 +71,8 @@ The API stores nothing from requests. In production its database role can only r
 [rate limits](design.md#sharing-the-server) it keeps the client addresses seen most recently, up
 to 4,096 by default, in memory until newer ones replace them or the server restarts.
 
-The API writes no access log, and its own log holds no client addresses, query strings or request
+Once a minute the API logs how many requests each route answered, by status class, and how many
+took a second or longer. Its log holds no client addresses, course codes, query strings or request
 bodies. Error answers do not repeat a query string or body. A schedule request that pins a class
 number its courses do not list gets an error naming that number, so that the planner can say which
 pin to remove. [HttpContractTest](../backend/src/test/java/dev/untplanner/HttpContractTest.java)

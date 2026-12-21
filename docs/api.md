@@ -12,17 +12,17 @@ address is `http://127.0.0.1:8080/api/v1`. It needs no key or account, and reads
 
 Version 1 only gains optional fields. Clients should ignore fields they do not know.
 
-| Method and path            | Answer                                                                                        |
-| -------------------------- | --------------------------------------------------------------------------------------------- |
-| `GET /health`              | `{"status":"up"}`, or 503 with `{"status":"unavailable"}` when the database cannot be reached |
-| `GET /meta`                | The API version, the oldest supported extension and an optional message                       |
-| `GET /terms`               | The terms in the catalog, latest start first                                                  |
-| `GET /courses`             | A page of courses in a term that match the filters                                            |
-| `GET /courses/{code}`      | One course in a term, or 404                                                                  |
-| `GET /courses/batch`       | Up to 16 courses in a term, from comma-separated `codes`. Unknown codes are omitted           |
-| `GET /grades`              | A course's grade records and which sections they cover                                        |
-| `POST /schedules/generate` | Ranked schedules for courses in a catalog term                                                |
-| `POST /schedules/preview`  | Ranked schedules for unnamed groups of sections, as the extension sends them                  |
+| Method and path            | Answer                                                                                                         |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `GET /health`              | `{"status":"up"}`, or 503 with `{"status":"unavailable","problem":"database"}` when the catalog cannot be read |
+| `GET /meta`                | The API version, the oldest supported extension and an optional message                                        |
+| `GET /terms`               | The terms in the catalog, latest start first                                                                   |
+| `GET /courses`             | A page of courses in a term that match the filters                                                             |
+| `GET /courses/{code}`      | One course in a term, or 404                                                                                   |
+| `GET /courses/batch`       | Up to 16 courses in a term, from comma-separated `codes`. Unknown codes are omitted                            |
+| `GET /grades`              | A course's grade records and which sections they cover                                                         |
+| `POST /schedules/generate` | Ranked schedules for courses in a catalog term                                                                 |
+| `POST /schedules/preview`  | Ranked schedules for unnamed groups of sections, as the extension sends them                                   |
 
 The examples below use the demo term. This sets `TERM` to its ID:
 
@@ -39,7 +39,8 @@ TERM=$(curl -fsS $API/terms | jq -r '.[] | select(.kind == "synthetic").id')
 
 `GET /meta` lets an installed extension ask whether it is current. An extension older than
 `minExtensionVersion` asks the student to update it. A `notice` string, such as a planned outage,
-is shown as plain text.
+is shown as plain text. The settings `planner.min-extension-version` and `planner.notice` hold
+both values, and the route answers while the database is down.
 
 ## Terms
 
@@ -255,14 +256,15 @@ It returns one plan:
 
 ## Requests from the extension
 
-The API answers CORS requests from `chrome-extension://` origins, without credentials, and exposes
-the `Retry-After` header to them. Preflight requests do not count toward the limits below. Other
-origins get no CORS headers.
+The API grants CORS access to `chrome-extension://` origins, without credentials, for `GET` and
+`POST`, and exposes the `Retry-After` header to them. Preflight requests do not count toward the
+limits below. Requests from other origins are answered without CORS headers.
 
 ## Caching
 
-Terms and grades may be cached briefly and revalidated. Schedules and errors are sent with
-`Cache-Control: no-store`.
+Terms may be cached for five minutes and grades for an hour. Both carry a weak `ETag`, so a later
+request with `If-None-Match` gets an empty 304 when nothing changed. Every other answer, and every
+error, is sent with `Cache-Control: no-store`.
 
 ## Request limits
 
@@ -328,7 +330,7 @@ Errors are `application/problem+json` with `title`, `status` and `detail`.
 | 415    | A schedule request's `Content-Type` is not JSON                              |
 | 422    | A requested course is not offered in the term                                |
 | 429    | The client is over a [limit](#request-limits)                                |
-| 503    | The database cannot be reached                                               |
+| 503    | The catalog database cannot be read                                          |
 
 For a schedule request, `detail` names the field by its path, with array positions counted from 0,
 and the rule it breaks. It does not repeat the submitted value, except for a pinned class number
