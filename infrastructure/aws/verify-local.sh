@@ -161,8 +161,8 @@ CADDY
 chmod 644 "$work/metadata.caddy"
 proxy_image=$(sed -n 's/^ *image: \(caddy:[^ ]*\)$/\1/p' compose.yaml)
 
-# The one-hour refill makes the per-client limit checks deterministic: after the burst of 30,
-# every further scheduling request from the same client must get 429.
+# The one-hour refill makes the per-client limit checks deterministic: after a burst of 30,
+# every further scheduling request, or catalog read, from the same client must get 429.
 cat >"$work/db.yaml" <<EOF
 services:
   db:
@@ -193,6 +193,8 @@ services:
     environment:
       PLANNER_SCHEDULE_CLIENT_INTERVAL: 1h
       PLANNER_SCHEDULE_CLIENT_BURST: 30
+      PLANNER_CATALOG_CLIENT_INTERVAL: 1h
+      PLANNER_CATALOG_CLIENT_BURST: 30
   metadata:
     image: $proxy_image
     volumes:
@@ -384,6 +386,11 @@ preview() {
     --cacert "$cacert" -H 'Content-Type: application/json' -H "X-Forwarded-For: $1" \
     --data-binary "@$work/preview.json" "$base/schedules/preview"
 }
+# Prints the status code of a course search sent with the given X-Forwarded-For value.
+search() {
+  curl -sS -o /dev/null -w '%{http_code}' --resolve "localhost:$https_port:127.0.0.1" \
+    --cacert "$cacert" -H "X-Forwarded-For: $1" "$base/courses?term=demo-2027&q=CSCE"
+}
 # Requests with the given curl arguments and checks the status and every browser header.
 headers() {
   status=$1
@@ -538,6 +545,28 @@ headers 413 -H 'Content-Type: application/json' --data-binary "@$work/large.json
   "$base/schedules/preview"
 printf '%s\n' "$response" | grep -qi "^content-security-policy: default-src 'none'" ||
   failed "413 did not come from Caddy"
+echo ok
+check "catalog reads have their own limit"
+# This client has used up its scheduling burst but only two catalog reads, the search and the 404.
+[ "$(search 198.51.100.1)" = 200 ] || failed "catalog read refused"
+echo ok
+check "rotating X-Forwarded-For still gets 429 for reads"
+# Counting the three reads above, the client may have 30 admitted in all.
+admitted=3 code=
+for i in $(seq 2 40); do
+  code=$(search "198.51.100.$i")
+  [ "$code" != 200 ] || admitted=$((admitted + 1))
+done
+[ "$code" = 429 ] && [ "$admitted" -le 30 ] || failed "$admitted admitted, last status $code"
+echo ok
+check "a spoofed X-Forwarded-For does not reset the read limit"
+[ "$(search 203.0.113.9)" = 429 ] && [ "$(search 10.1.2.3)" = 429 ] || failed "spoofed client admitted"
+echo ok
+check "health checks are not limited"
+https "$base/health" >/dev/null
+echo ok
+check "browser headers on a refused read"
+headers 429 "$base/courses?term=demo-2027&q=CSCE"
 echo ok
 check "the planner page keeps the application's policy"
 https -o /dev/null -D - "https://localhost:$https_port/" |
