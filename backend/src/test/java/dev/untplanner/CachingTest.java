@@ -19,7 +19,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Browsers and proxies may keep the term list and grade history for a while, and nothing else of the API. */
+/** The website's browsers may keep the term list and grade history for a while, and nothing else of the API. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"server.address=127.0.0.1",
         "planner.catalog.client-burst=1", "planner.catalog.client-interval=1h"})
 class CachingTest {
@@ -44,18 +44,16 @@ class CachingTest {
     @ParameterizedTest
     @CsvSource({"/api/v1/terms, 300, 198.51.100", "/api/v1/grades?code=ZZ%201, 3600, 203.0.113"})
     void termsAndGradesAreKeptBrieflyAndThenRevalidated(String path, int seconds, String network) throws Exception {
-        var origin = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
-        var first = send(request(port, path, network + ".1").header("Origin", origin));
+        var first = send(request(port, path, network + ".1"));
         assertThat(first.statusCode()).isEqualTo(200);
         assertThat(first.headers().allValues("Cache-Control")).containsExactly("max-age=" + seconds + ", public");
         // A weak validator stays valid when a proxy compresses the answer.
         var validator = first.headers().firstValue("ETag").orElseThrow();
         assertThat(validator).startsWith("W/\"");
-        var second = send(request(port, path, network + ".2").header("Origin", origin)
-                .header("If-None-Match", validator));
+        var second = send(request(port, path, network + ".2").header("If-None-Match", validator));
         assertThat(second.statusCode()).isEqualTo(304);
         assertThat(second.body()).isEmpty();
-        for (var header : new String[] {"Cache-Control", "ETag", "Vary", "Access-Control-Allow-Origin"}) {
+        for (var header : new String[] {"Cache-Control", "ETag", "Vary"}) {
             assertThat(second.headers().allValues(header)).as(header).isEqualTo(first.headers().allValues(header))
                     .isNotEmpty();
         }
@@ -66,6 +64,19 @@ class CachingTest {
         var refused = send(request(port, path, network + ".1").header("If-None-Match", validator));
         assertThat(refused.statusCode()).isEqualTo(429);
         assertNotKept(refused);
+    }
+
+    /** The data notice lists what stays in a student's browser, and the courses they looked up are not on it. */
+    @ParameterizedTest
+    @CsvSource({"/api/v1/terms, 198.51.100", "/api/v1/grades?code=ZZ%201, 203.0.113"})
+    void theExtensionKeepsNothing(String path, String network) throws Exception {
+        var website = send(request(port, path, network + ".4"));
+        var extension = send(request(port, path, network + ".5")
+                .header("Origin", "chrome-extension://abcdefghijklmnopabcdefghijklmnop")
+                .header("If-None-Match", website.headers().firstValue("ETag").orElseThrow()));
+        assertThat(extension.statusCode()).isEqualTo(200);
+        assertThat(extension.body()).isEqualTo(website.body());
+        assertNotKept(extension);
     }
 
     @ParameterizedTest
