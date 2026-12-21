@@ -169,8 +169,11 @@ class SolverSlotsTest {
         try {
             // As many requests wait as there are slots, all but one of them from charged clients.
             var heavier = waiting(pool, () -> slots.acquire("heavier", System.nanoTime() + 10 * SECOND));
+            assertThat(slots.admits("heavy")).isFalse();
             assertRefusedAtOnce(() -> slots.acquire("heavy", System.nanoTime() + 10 * SECOND));
+            assertThat(slots.admits("b")).isTrue();
             var b = waiting(pool, () -> slots.acquire("b", System.nanoTime() + 10 * SECOND));
+            assertThat(slots.admits("c")).isFalse();
             assertRefusedAtOnce(() -> slots.acquire("c", System.nanoTime() + 10 * SECOND));
             // Only the uncharged request can take the reserved slot.
             slots.release(RESERVED);
@@ -295,6 +298,38 @@ class SolverSlotsTest {
             assertThat(second.get(10, SECONDS)).contains("Scheduling is busy");
             assertThat(Duration.ofNanos(System.nanoTime() - sent)).isLessThan(Duration.ofMillis(275));
             assertThat(first.get(10, SECONDS)).contains("Scheduling is busy");
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void screensRequestsThatWouldBeRefusedAtOnce() throws Exception {
+        var controller = new ScheduleController(null, 2, Duration.ofHours(1), 1, 4096, 2, Duration.ofSeconds(10),
+                Duration.ofSeconds(1), Duration.ofMillis(50));
+        controller.screen("a");
+        controller.schedule("a",ONE,1,defaults(),1);
+        controller.schedule("a",ONE,1,defaults(),1);
+        ClientLimitsTest.assertBusy(() -> controller.screen("a"),"this address",3600);
+        var release = new CountDownLatch(1);
+        var started = new CountDownLatch(2);
+        var pool = Executors.newFixedThreadPool(4);
+        try {
+            for (var client : List.of("x", "y")) {
+                pool.submit(() -> controller.schedule(client,() -> {
+                    started.countDown();
+                    return hold(release).get();
+                },1,defaults(),1));
+            }
+            assertThat(started.await(10, SECONDS)).isTrue();
+            controller.screen("b");
+            var waiting = List.of(waiting(pool, () -> controller.schedule("b",ONE,1,defaults(),1)),
+                    waiting(pool, () -> controller.schedule("c",ONE,1,defaults(),1)));
+            assertBusy(() -> controller.screen("d"),"Scheduling is busy");
+            release.countDown();
+            for (var result : waiting) assertThat(result.get(10, SECONDS).plans()).hasSize(1);
+            controller.screen("d");
         } finally {
             release.countDown();
             pool.shutdownNow();

@@ -118,6 +118,15 @@ public final class ClientLimits {
         return 0;
     }
 
+    /**
+     * Returns what {@link #acquire(String, long)} would return at once without taking a token, or
+     * 0 if the request would wait for one of the client's requests in flight.
+     */
+    public synchronized long peek(String client) {
+        if (active.getOrDefault(client, 0) >= concurrent && waiting.getOrDefault(client, 0) >= concurrent) return 1;
+        return Math.max(0, Math.ceilDiv(owed(client, clock.getAsLong()) - (burst - 1) * interval, 1_000_000_000L));
+    }
+
     /** Nanoseconds until the client's bucket is full again. */
     private long owed(String client, long now) {
         Long last = due.get(client);

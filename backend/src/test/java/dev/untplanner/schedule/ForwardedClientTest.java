@@ -9,6 +9,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -25,9 +26,13 @@ class ForwardedClientTest {
     @LocalServerPort int port;
 
     private HttpResponse<String> preview(HttpClient client, String forwardedFor) throws Exception {
+        return preview(client, forwardedFor, PREVIEW);
+    }
+
+    private HttpResponse<String> preview(HttpClient client, String forwardedFor, String body) throws Exception {
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/schedules/preview"))
                 .timeout(Duration.ofSeconds(5)).header("Content-Type", "application/json")
-                .header("X-Forwarded-For", forwardedFor).POST(HttpRequest.BodyPublishers.ofString(PREVIEW)).build();
+                .header("X-Forwarded-For", forwardedFor).POST(HttpRequest.BodyPublishers.ofString(body)).build();
         return client.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
@@ -53,6 +58,43 @@ class ForwardedClientTest {
                     && admitted < 200) admitted++;
             assertThat(admitted).isGreaterThanOrEqualTo(60).isLessThan(200);
             assertThat(preview(client, "2001:db8:5:7::1").statusCode()).isEqualTo(200);
+        }
+    }
+
+    @Test
+    void refusesALimitedAddressBeforeReadingItsRequest() throws Exception {
+        try (var client = HttpClient.newHttpClient()) {
+            HttpResponse<String> refused;
+            int admitted = 0;
+            while ((refused = preview(client, "198.51.100.9")).statusCode() == 200 && admitted < 200) admitted++;
+            assertThat(refused.statusCode()).isEqualTo(429);
+            assertThat(refused.body()).isEqualTo("{\"title\":\"Too Many Requests\",\"status\":429,"
+                    + "\"detail\":\"Too many schedule requests from this address. Try again shortly.\"}");
+            // A body that cannot be parsed gets the same refusal, so it was never read.
+            var unread = preview(client, "198.51.100.9", "{");
+            assertThat(unread.statusCode()).isEqualTo(429);
+            assertThat(unread.body()).isEqualTo(refused.body());
+            for (var header : List.of("Content-Type", "Retry-After", "Cache-Control", "Content-Security-Policy")) {
+                assertThat(unread.headers().allValues(header)).as(header).isEqualTo(refused.headers().allValues(header))
+                        .isNotEmpty();
+            }
+            assertThat(unread.headers().firstValue("Content-Type")).contains("application/problem+json");
+            assertThat(preview(client, "198.51.100.10", "{").statusCode()).isEqualTo(400);
+            // Requests that carry no search are left alone.
+            var uri = URI.create("http://127.0.0.1:" + port + "/api/v1/schedules/preview");
+            var unknown = URI.create("http://127.0.0.1:" + port + "/api/v1/schedules/unknown");
+            for (var address : List.of("198.51.100.9", "198.51.100.10")) {
+                var options = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(5))
+                        .header("X-Forwarded-For", address).method("OPTIONS", HttpRequest.BodyPublishers.noBody())
+                        .build();
+                assertThat(client.send(options, HttpResponse.BodyHandlers.ofString()).statusCode()).as(address)
+                        .isEqualTo(200);
+                var other = HttpRequest.newBuilder(unknown).timeout(Duration.ofSeconds(5))
+                        .header("Content-Type", "application/json").header("X-Forwarded-For", address)
+                        .POST(HttpRequest.BodyPublishers.ofString(PREVIEW)).build();
+                assertThat(client.send(other, HttpResponse.BodyHandlers.ofString()).statusCode()).as(address)
+                        .isEqualTo(404);
+            }
         }
     }
 }

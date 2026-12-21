@@ -167,4 +167,16 @@ class ScheduleController {
             clients.release(client);
         }
     }
+
+    /**
+     * Throws the 429 that a request from the address would get at once, before its body is read:
+     * over its rate, over its limit in flight with as many waiting, or with no slot free and no
+     * room to wait for one.
+     */
+    void screen(String address) {
+        String client = ClientLimits.key(address);
+        long wait = clients.peek(client);
+        if (wait > 0) throw ClientLimits.busy(ADDRESS, wait);
+        if (!slots.admits(client)) throw ClientLimits.busy(BUSY, 1);
+    }
 }

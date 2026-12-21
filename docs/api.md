@@ -247,7 +247,8 @@ slots are busy stops after 50 ms, so the slot soon frees again whoever holds it.
 search may return provisional plans with `truncated` set while the server is busy.
 
 A request over its address's rate, refused, or still waiting after 200 ms returns 429 with a
-`Retry-After` header in seconds. The API keeps request rates for the 4,096 most recently
+`Retry-After` header in seconds. A request that would be refused at once gets the same
+response before its body is read. The API keeps request rates for the 4,096 most recently
 seen clients and search time and charges for the 4,096 most recently seen addresses and
 networks, counts every request in flight or waiting, in memory only, and does not log
 addresses. Behind a proxy on a loopback or private address, the client address comes from

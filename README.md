@@ -322,7 +322,8 @@ tests that each entry names.
   waits for an address's earlier requests and for a slot within one deadline, charges for
   search time added up per address and IPv6 /56 and /48 network, the slot kept from charged
   addresses and the short searches run there, the cap on requests waiting for a slot,
-  solver slots and the startup checks on their settings. All run in `./mvnw verify`.
+  refusals before a request body is read, solver slots and the startup checks on their
+  settings. All run in `./mvnw verify`.
 - **Catalog import.** Snapshot validation, transactional replacement, replays, change
   counts, meeting dates and variable credits: `test_catalog.py` and `test_database.py` in
   `python -m pytest`.

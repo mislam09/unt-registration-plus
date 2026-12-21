@@ -124,6 +124,32 @@ class ClientLimitsTest {
     }
 
     @Test
+    void peeksWithoutTakingATokenOrAWaitingPlace() throws Exception {
+        long[] now = {0};
+        var limits = new ClientLimits(2, SECOND, 1, 10, () -> now[0]);
+        assertThat(limits.peek("a")).isZero();
+        assertThat(limits.acquire("a")).isZero();
+        // A request over the limit in flight would wait, so it is not refused yet.
+        assertThat(limits.peek("a")).isZero();
+        var waiter = new FutureTask<>(() -> limits.acquire("a", 10 * SECOND));
+        var thread = new Thread(waiter);
+        thread.start();
+        while (thread.getState() != Thread.State.TIMED_WAITING && !waiter.isDone()) Thread.onSpinWait();
+        assertThat(limits.peek("a")).isEqualTo(1);
+        assertThat(limits.peek("b")).isZero();
+        limits.release("a");
+        assertThat(waiter.get(10, SECONDS)).isZero();
+        limits.release("a");
+        assertThat(limits.peek("a")).isEqualTo(1);
+        limits.charge("a", 3);
+        assertThat(limits.peek("a")).isEqualTo(4).isEqualTo(limits.acquire("a"));
+        now[0] += 4 * SECOND;
+        assertThat(limits.peek("a")).isZero();
+        assertThat(limits.peek("a")).isZero();
+        assertThat(limits.acquire("a")).isZero();
+    }
+
+    @Test
     void chargesSaturateInsteadOfOverflowing() {
         long hour = 3600 * SECOND;
         var limits = new ClientLimits(60, hour, 3, 10, () -> 0);
@@ -132,7 +158,7 @@ class ClientLimitsTest {
         // An hour-long search charged at one token per millisecond would owe over a billion years.
         limits.charge("a", 3_600_000);
         long seventyYears = 70 * 365 * 86_400L;
-        assertThat(limits.acquire("a")).isGreaterThan(seventyYears);
+        assertThat(limits.acquire("a")).isGreaterThan(seventyYears).isEqualTo(limits.peek("a"));
         limits.charge("a", Long.MAX_VALUE);
         assertThat(limits.acquire("a")).isGreaterThan(seventyYears);
     }

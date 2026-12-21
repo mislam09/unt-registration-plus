@@ -81,6 +81,12 @@ final class SolverSlots {
         }
     }
 
+    /** Whether a request from the client would now take a slot or wait for one. */
+    synchronized boolean admits(String client) {
+        boolean limited = charged(client);
+        return sharedBusy < shared || !limited && !reservedBusy || mayWait(limited);
+    }
+
     private Slot take(boolean limited) {
         if (sharedBusy < shared) {
             sharedBusy++;
