@@ -185,12 +185,16 @@ test('a search stopped because the planner was busy suggests trying again', asyn
   await expect(page.getByText('Search limit reached.', { exact: false })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Try a narrower search' })).toHaveCount(0)
   await audit(page)
-  await page.locator('.empty').getByRole('button', { name: 'Try again' }).click()
+  // Each Try again goes once the planner answers, so the focus moves to the heading.
+  const heading = page.getByRole('heading', { name: 'Weekly schedule' })
+  await page.locator('.empty').getByRole('button', { name: 'Try again' }).press('Enter')
   await expect(page.locator('.event')).toHaveCount(11)
+  await expect(heading).toBeFocused()
   await expect(notice).toContainText('The planner was busy')
-  await notice.getByRole('button', { name: 'Try again' }).click()
+  await notice.getByRole('button', { name: 'Try again' }).press('Enter')
   await expect(notice).toHaveCount(0)
   await expect(page.locator('.event')).toHaveCount(11)
+  await expect(heading).toBeFocused()
   expect(answers).toBe(3)
 })
 test('a saved course marked optional is left out when it cannot fit', async ({ page }) => {
@@ -399,9 +403,9 @@ test('removing a saved course can be undone with its pins and exclusions', async
     .toEqual(before.prefs.pinned.toSorted())
 
   await page.getByRole('button', { name: 'Remove BIOL 1710' }).click()
-  await page.getByRole('button', { name: 'Dismiss removal notice' }).click()
+  await page.getByRole('button', { name: 'Dismiss removal notice' }).press('Enter')
   await expect(page.getByRole('button', { name: /^Undo/ })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Saved 4' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Saved 4' })).toBeFocused()
 })
 test('a section with unconfirmed times says why it cannot be pinned', async ({ page }) => {
   await page.getByLabel('Find courses').fill('ART 1300')
@@ -560,7 +564,8 @@ test('schedule generation failures can be retried or cleared', async ({ page }) 
   // Clearing is offered only when the service refuses the saved selections themselves.
   await expect(page.getByRole('button', { name: 'Clear saved selections' })).toHaveCount(0)
   await page.unroute('**/api/v1/schedules/generate')
-  await page.getByRole('button', { name: 'Try again' }).click()
+  await page.getByRole('button', { name: 'Try again' }).press('Enter')
+  await expect(page.getByRole('heading', { name: 'Weekly schedule' })).toBeFocused()
   await expect(page.locator('.event')).toHaveCount(11)
 
   await page.route('**/api/v1/schedules/generate', (route) =>
@@ -616,7 +621,9 @@ test('a failed schedule update keeps the last schedules on screen', async ({ pag
   ] as const) {
     await page.unroute('**/api/v1/schedules/generate')
     await answer(failure)
-    await notice.getByRole('button', { name: 'Try again' }).click()
+    // The notice goes while the planner tries again, so the focus moves to the heading.
+    await notice.getByRole('button', { name: 'Try again' }).press('Enter')
+    await expect(page.getByRole('heading', { name: 'Weekly schedule' })).toBeFocused()
     await expect(notice).toContainText(message)
     await expect(page.locator('.event')).toHaveCount(11)
     await expect(page.getByRole('button', { name: 'Clear saved selections' })).toHaveCount(0)

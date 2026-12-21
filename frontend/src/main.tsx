@@ -41,6 +41,16 @@ function Brand({ about }: { about?: () => void }) {
   )
 }
 
+const savedTab = '.discovery .tabs button:last-child'
+
+/** Focuses the first of the selected elements that is on screen. */
+function focusFirstShown(...selectors: string[]) {
+  for (const selector of selectors) {
+    const target = document.querySelector<HTMLElement>(selector)
+    if (target?.checkVisibility()) return target.focus()
+  }
+}
+
 /** "Removed CSCE 1030, clearing its pinned and excluded sections." */
 function removalText({ code, before, after }: Removal) {
   const cleared = (['pinned', 'excluded'] as const).map(
@@ -140,8 +150,18 @@ function Planner({
     )
     if (!row && saved.loading) return
     restoredRow.current = undefined
-    ;(row ?? document.querySelector<HTMLElement>('.discovery .tabs button:last-child'))?.focus()
+    ;(row ?? document.querySelector<HTMLElement>(savedTab))?.focus()
   }, [ws, courses, saved.loading])
+  function dismissUndo() {
+    setRemoved(undefined)
+    // The notice takes its buttons away, so the focus moves to the saved courses or the schedule.
+    focusFirstShown(savedTab, '#schedule-title')
+  }
+  // A retry takes away the notice or result that offered it, so the focus moves to the heading.
+  function retry(resource: { retry: () => void }) {
+    document.getElementById('schedule-title')?.focus()
+    resource.retry()
+  }
   function reset() {
     setRemoved(undefined)
     update(initial(term, false))
@@ -208,11 +228,7 @@ function Planner({
             <button ref={undoButton} className="text" onClick={() => undo(undoable)}>
               Undo<span className="visually-hidden"> removing {undoable.code}</span>
             </button>
-            <button
-              className="icon"
-              aria-label="Dismiss removal notice"
-              onClick={() => setRemoved(undefined)}
-            >
+            <button className="icon" aria-label="Dismiss removal notice" onClick={dismissUndo}>
               <X />
             </button>
           </span>
@@ -305,7 +321,7 @@ function Planner({
             {stale && (
               <p role="alert" className="warning">
                 Could not update schedules. {problem} Showing the last results.{' '}
-                <button className="text" onClick={failed.retry}>
+                <button className="text" onClick={() => retry(failed)}>
                   Try again
                 </button>
               </p>
@@ -316,7 +332,7 @@ function Planner({
                   ? 'The planner was busy, so the search stopped early. Results may be incomplete. '
                   : 'Search limit reached. Pin sections to narrow the search. Results may be incomplete.'}
                 {shown.busy && (
-                  <button className="text" onClick={() => result.retry()}>
+                  <button className="text" onClick={() => retry(result)}>
                     Try again
                   </button>
                 )}
@@ -348,7 +364,7 @@ function Planner({
               </div>
             ) : problem && !stale ? (
               <div className="empty">
-                <Failure message={problem} retry={failed!.retry} />
+                <Failure message={problem} retry={() => retry(failed!)} />
                 {rejected && (
                   <button className="text" onClick={() => setDialog('reset')}>
                     Clear saved selections
@@ -376,7 +392,7 @@ function Planner({
                   <p>Mark a saved course optional to see schedules that leave it out.</p>
                 )}
                 {shown?.busy && (
-                  <button className="primary" onClick={() => result.retry()}>
+                  <button className="primary" onClick={() => retry(result)}>
                     Try again
                   </button>
                 )}
