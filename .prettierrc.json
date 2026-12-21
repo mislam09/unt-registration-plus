@@ -2,5 +2,6 @@
   "singleQuote": true,
   "semi": false,
   "printWidth": 105,
-  "trailingComma": "all"
+  "trailingComma": "all",
+  "overrides": [{ "files": "*.md", "options": { "embeddedLanguageFormatting": "off" } }]
 }

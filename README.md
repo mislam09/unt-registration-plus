@@ -147,7 +147,8 @@ After `npm ci`, `npm run format` formats the TypeScript, CSS, HTML, JSON, YAML a
 files with Prettier, and `npm run format:check` lists the files it would change. Both act on
 the files that Git tracks or would add, so ignored local files stay untouched, and
 `.prettierignore` leaves out data written by the benchmark scripts, the lockfile and build
-output.
+output. Code blocks in Markdown keep their layout, so examples can show API responses byte
+for byte.
 
 Ruff, installed in the ingestion environment described under [Course data](#course-data),
 lints and formats the Python code. Run `ruff check .` and `ruff format --check .` from the
