@@ -203,6 +203,21 @@ function reveal(area: HTMLElement, event: HTMLElement) {
   else if (own.right > end) area.scrollLeft += Math.min(own.right - end, own.left - start)
 }
 
+const total = (values: (string | number)[]) =>
+  values.reduce<number>((sum, value) => sum + parseFloat(String(value)), 0)
+/**
+ * The width an event's button padding and its box's border and padding take, read from styles
+ * rather than drawn sizes, so that it does not change with the rounding of the event's width.
+ */
+const chrome = (button: CSSStyleDeclaration, box: CSSStyleDeclaration) =>
+  total([
+    button.paddingLeft,
+    button.paddingRight,
+    box.borderLeftWidth,
+    box.borderRightWidth,
+    box.paddingLeft,
+    box.paddingRight,
+  ])
 /**
  * The width each day needs to show the course code of every event outside lanes whole. Wider
  * text spacing can make that more than the 113 pixels a day takes at least.
@@ -211,22 +226,15 @@ function codeWidths(area: HTMLElement) {
   const codes: Record<string, number> = {}
   for (const event of area.querySelectorAll<HTMLElement>('button.event:not(.lane)')) {
     const box = event.firstElementChild as HTMLElement
-    const style = getComputedStyle(box)
     const day = event.closest<HTMLElement>('.day')!.dataset.day!
-    // The button's padding, the box's border and padding.
-    const chrome =
-      event.getBoundingClientRect().width -
-      (box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight))
     // The code is an inline span, whose box keeps its whole width under an ellipsis.
     const code = box.querySelector('strong > span')!.getBoundingClientRect().width
+    const edges = chrome(getComputedStyle(event), getComputedStyle(box))
     // A pixel more absorbs rounding and one is the day's left border.
-    codes[day] = Math.max(codes[day] ?? 0, Math.ceil(chrome + code) + 2)
+    codes[day] = Math.max(codes[day] ?? 0, Math.ceil(edges + code) + 2)
   }
   return codes
 }
-
-const total = (values: (string | number)[]) =>
-  values.reduce<number>((sum, value) => sum + parseFloat(String(value)), 0)
 
 /**
  * Measures the lanes as drawn: the widths of those in the compact style, keeping earlier widths
@@ -241,10 +249,7 @@ function measureLanes(area: HTMLElement, earlier: LaneWidths) {
       lane,
       box,
       compact: style.getPropertyValue('--compact') === '1',
-      // The button's padding, the box's border and padding.
-      chrome:
-        lane.getBoundingClientRect().width -
-        (box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)),
+      chrome: chrome(getComputedStyle(lane), style),
       parts: [
         box.querySelector<HTMLElement>('strong > span')!,
         box.querySelector<HTMLElement>('.event-dates'),
