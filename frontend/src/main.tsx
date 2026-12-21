@@ -82,9 +82,10 @@ function Planner({
   // 400 and 422 mean the service refused the saved courses or sections themselves. Any other
   // failure, such as a busy or unreachable service, leaves the last schedules on screen.
   const rejected = failed?.status === 400 || failed?.status === 422
-  const shown = rejected
-    ? undefined
-    : (result.data ?? (result.loading || failed ? result.previous : undefined))
+  const kept = result.data ?? (result.loading || failed ? result.previous : undefined)
+  // Without schedules to keep, a failure shows on its own rather than beside an earlier empty
+  // result whose reasons and advice may no longer apply.
+  const shown = rejected || (failed && !kept?.plans.length) ? undefined : kept
   const stale = !!failed && !!shown
   const updating = result.loading && !!shown && !failed
   const plans = shown?.plans || []
