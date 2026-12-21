@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { noticeKey, noticeVersion } from '../../shared/consent'
-import { readCourse } from './parser'
+import { readOptions } from './parser'
 import grid from '../fixtures/class-options.html?raw'
 
 const page = 'https://my.unt.edu/psc/ps/EMPLOYEE/SA/c/SSR_STUDENT_FL.SSR_MD_SP_FL.GBL'
@@ -18,7 +18,7 @@ const ask = (message: unknown, sender = { id: 'extension-id', url: page, frameId
   })
 
 document.body.innerHTML = grid
-const capture = readCourse(document)!
+const capture = readOptions(document).capture!
 const commands = [
   { type: 'history', code: 'CSCE 1030' },
   { type: 'saved', term: '2027 Spring', code: 'CSCE 1030' },

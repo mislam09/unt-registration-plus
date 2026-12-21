@@ -17,7 +17,7 @@ import {
 import type { Capture } from './public'
 import type { Course, Filters, Meeting, Plan, Section, Term } from './model'
 import { initial } from '../frontend/src/state'
-import { readCourse } from '../extension/src/parser'
+import { readOptions } from '../extension/src/parser'
 import grid from '../extension/fixtures/class-options.html?raw'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -37,7 +37,7 @@ const plan = (classes: Plan['classes'], omitted?: string[]): Plan => ({
 
 it('sends only ordinal references, meeting constraints and preferences', async () => {
   document.body.innerHTML = grid
-  const capture = readCourse(document)!
+  const capture = readOptions(document).capture!
   capture.course.sections[1].requirements = 'Private test requirement'
   capture.course.description = 'Description kept on device'
   const term = collections([capture]).get('public-2027-Spring')!.term
@@ -100,7 +100,7 @@ it('marks optional groups and maps the courses a plan leaves out back to their c
 it('sends seat state, asynchronous timing and travel groups for verified campuses only', async () => {
   const seats = 'SSR_CLSRCH_F_WK_SSR_DESCR50_1$3" class="ps_box-value">Open Seats '
   document.body.innerHTML = grid.replace(seats + '4', seats + '0').replace('>NTDP E264<', '>XYZ 110<')
-  const capture = readCourse(document)!
+  const capture = readOptions(document).capture!
   const prefs = initial(collections([capture]).get('public-2027-Spring')!.term).prefs
   const fetch = vi.fn().mockResolvedValue(Response.json({ reasons: [], plans: [], truncated: false }))
   vi.stubGlobal('fetch', fetch)
@@ -203,7 +203,7 @@ it('counts day offsets in whole days in any time zone, across a new year and clo
 })
 it('skips malformed or misfiled listings instead of failing every reader', () => {
   document.body.innerHTML = grid
-  const capture = readCourse(document)!
+  const capture = readOptions(document).capture!
   const older = { ...capture, term: '2026 Fall', collected: '2026-08-01T00:00:00.000Z' }
   const other = (code: string) => ({ ...capture, course: { ...capture.course, code } })
   expect(
@@ -226,7 +226,7 @@ it('skips malformed or misfiled listings instead of failing every reader', () =>
 })
 it('reads listings saved with this version or before listings had one', () => {
   document.body.innerHTML = grid
-  const older = readCourse(document)!
+  const older = readOptions(document).capture!
   const current = versioned(older)
   expect(older).not.toHaveProperty('version')
   expect(current).toEqual({ ...older, version: listingVersion })
@@ -240,7 +240,7 @@ it('reads listings saved with this version or before listings had one', () => {
 })
 it('names every saved listing it cannot read and ignores other stored values', () => {
   document.body.innerHTML = grid
-  const capture = versioned(readCourse(document)!)
+  const capture = versioned(readOptions(document).capture!)
   const key = 'listing:public-2027-Spring:MATH 1710'
   const all = {
     [storageKey(capture)]: capture,
@@ -282,7 +282,7 @@ it('says in one message which saved options to save again', () => {
 })
 it('reads saved listings only in the extension', async () => {
   document.body.innerHTML = grid
-  const capture = versioned(readCourse(document)!)
+  const capture = versioned(readOptions(document).capture!)
   const get = vi.fn(async () => ({ [storageKey(capture)]: capture, 'listing:damaged': {} }))
   vi.stubGlobal('chrome', { storage: { local: { get } } })
   expect(await captures()).toEqual([])
@@ -294,7 +294,7 @@ it('reads saved listings only in the extension', async () => {
 })
 it('accepts meeting dates only as an ordered pair of real dates that include the weekday', () => {
   document.body.innerHTML = grid
-  const capture = readCourse(document)!
+  const capture = readOptions(document).capture!
   const monday = capture.course.sections[1].meetings[0]
   expect(monday).toMatchObject({ day: 1, starts: '2027-01-11', ends: '2027-05-07' })
   const valid = (dates: object) => {
@@ -326,7 +326,7 @@ it('accepts meeting dates only as an ordered pair of real dates that include the
 })
 it('accepts a variable credit maximum only above known credits and within the same bounds', () => {
   document.body.innerHTML = grid
-  const capture = readCourse(document)!
+  const capture = readOptions(document).capture!
   // A listing saved with Course Information collapsed has no known credits.
   expect(capture.course).toMatchObject({ credits: null })
   expect(capture.course).not.toHaveProperty('creditsMax')
@@ -387,7 +387,7 @@ it('dates a captured term from its meetings only when every timed meeting has da
 })
 it('filters only locally captured sections', () => {
   document.body.innerHTML = grid
-  const capture = readCourse(document)!
+  const capture = readOptions(document).capture!
   expect(filterLocal([capture.course], { day: '1', q: 'CSCE' }, 0).items[0].matches).toEqual([
     '90002',
     '90003',
@@ -487,7 +487,7 @@ it.each<[Filters, string[]]>([
 
 it('refuses a field outside the documented listing at every level', () => {
   document.body.innerHTML = grid
-  const capture = readCourse(document)!
+  const capture = readOptions(document).capture!
   expect(validCapture(structuredClone(capture))).toBe(true)
   const added: [string, (c: Capture) => object][] = [
     ['listing', (c) => c],
@@ -505,7 +505,7 @@ it('refuses a field outside the documented listing at every level', () => {
 })
 it('checks requirement text on every stored section', () => {
   document.body.innerHTML = grid
-  const capture = readCourse(document)!
+  const capture = readOptions(document).capture!
   for (const requirements of ['Too long'.repeat(600), 'Multi\nline', null, {}, ['not text']]) {
     Object.assign(capture.course.sections[0], { requirements })
     expect(validCapture(capture)).toBe(false)
