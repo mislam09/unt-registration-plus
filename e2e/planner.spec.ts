@@ -338,6 +338,19 @@ test('basic WCAG checks, keyboard focus and course drawer', async ({ page }) => 
   await page.getByRole('button', { name: 'Filters' }).click()
   await audit(page)
 })
+test('a section with unconfirmed times says why it cannot be pinned', async ({ page }) => {
+  await page.getByLabel('Find courses').fill('ART 1300')
+  await page.getByRole('button', { name: /^ART 1300 Art Appreciation/ }).click()
+  const dialog = page.getByRole('dialog')
+  const pin = dialog.getByRole('button', { name: 'Pin section 401' })
+  await expect(pin).toBeDisabled()
+  await expect(pin).toHaveAccessibleDescription(
+    'Schedules leave out sections without confirmed times, so this one cannot be pinned.',
+  )
+  await expect(dialog.getByRole('button', { name: 'Pin section 001' })).toBeEnabled()
+  await expect(dialog.getByRole('button', { name: 'Pin section 001' })).toHaveAccessibleDescription('')
+  await audit(page)
+})
 test('the about dialog presents an independent tool', async ({ page }) => {
   await page.getByRole('button', { name: 'Independent student tool · About' }).click()
   const dialog = page.getByRole('dialog', { name: 'About this independent student tool' })

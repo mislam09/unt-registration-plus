@@ -364,6 +364,7 @@ export function CourseDrawer({
               const records = synthetic ? undefined : history.data?.records
               const matches = s.instructors.map((i) => (records ? labelsFor(i.name, records) : []))
               const note = 'name-match-' + id
+              const unpinnable = s.timing === 'unknown'
               return (
                 <section key={id} className="section-row">
                   <div className="section-head">
@@ -457,12 +458,18 @@ export function CourseDrawer({
                       Linked with {linked.map((x) => x.component + ' ' + x.number).join(', ')}
                     </small>
                   )}
+                  {unpinnable && (
+                    <small id={'pin-note-' + id}>
+                      Schedules leave out sections without confirmed times, so this one cannot be pinned.
+                    </small>
+                  )}
                   <div className="section-actions">
                     <button
                       className="secondary"
                       aria-pressed={pinned}
-                      disabled={full || s.timing === 'unknown'}
+                      disabled={full || unpinnable}
                       aria-label={'Pin section ' + s.number}
+                      aria-describedby={unpinnable ? 'pin-note-' + id : undefined}
                       onClick={() => update(changeSection(ws, c, id, 'pinned'))}
                     >
                       <Pin />
