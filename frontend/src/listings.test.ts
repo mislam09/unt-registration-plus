@@ -1,0 +1,80 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Course } from '../../shared/model'
+import { byTerm, choice, openingTerm, savedDate } from './listings'
+
+const course = (code: string) => ({ code, sections: [], options: [] }) as unknown as Course
+const capture = (term: string, code: string, collected: string) => ({
+  term,
+  course: course(code),
+  collected,
+})
+
+it('groups listings by term, the newest saved first, with the time each was saved', () => {
+  const groups = byTerm([
+    capture('2027 Summer', 'HIST 2610', '2026-12-20T10:00:00.000Z'),
+    capture('2027 Spring', 'CSCE 1030', '2026-12-19T10:00:00.000Z'),
+    capture('2027 Summer', 'MATH 1710', '2026-12-01T10:00:00.000Z'),
+  ])
+  expect(groups.map((g) => [g.term.id, g.courses.map((c) => c.code)])).toEqual([
+    ['public-2027-Summer', ['HIST 2610', 'MATH 1710']],
+    ['public-2027-Spring', ['CSCE 1030']],
+  ])
+  expect(groups[0].savedAt).toEqual({
+    'HIST 2610': '2026-12-20T10:00:00.000Z',
+    'MATH 1710': '2026-12-01T10:00:00.000Z',
+  })
+  expect(byTerm([])).toEqual([])
+})
+
+it('opens the term asked for, then the last choice, unless a course was saved since', () => {
+  const saved = byTerm([
+    capture('2027 Fall', 'HIST 2610', '2027-04-02T10:00:00.000Z'),
+    capture('2027 Spring', 'CSCE 1030', '2026-12-19T10:00:00.000Z'),
+  ])
+  const chosen = (at: string) => choice('public-2027-Spring', new Date(at))
+  expect(openingTerm(saved, null, undefined)).toBe('public-2027-Fall')
+  expect(openingTerm(saved, null, chosen('2027-04-03T10:00:00Z'))).toBe('public-2027-Spring')
+  expect(openingTerm(saved, null, chosen('2027-04-01T10:00:00Z'))).toBe('public-2027-Fall')
+  expect(openingTerm(saved, 'public-2027-Spring', undefined)).toBe('public-2027-Spring')
+  // A term of the service's catalog can be chosen before anything is saved.
+  expect(openingTerm([], null, chosen('2027-04-01T10:00:00Z'))).toBe('public-2027-Spring')
+  // Earlier versions kept the id alone, which may name the demo.
+  expect(openingTerm(saved, null, 'demo-2027')).toBe('public-2027-Fall')
+  expect(openingTerm([], null, null)).toBeUndefined()
+})
+
+describe('the saved date of a listing', () => {
+  afterEach(() => vi.unstubAllEnvs())
+  const at = (collected: string, now: string) => savedDate(collected, new Date(now))
+
+  it('is the date in the student’s time zone, not in UTC', () => {
+    vi.stubEnv('TZ', 'America/Chicago')
+    // 10:30 PM on December 20 in Denton is already December 21 in UTC.
+    expect(at('2026-12-21T04:30:00Z', '2026-12-21T05:00:00Z').text).toBe('Saved today')
+    expect(at('2026-12-21T04:30:00Z', '2026-12-21T15:00:00Z').text).toBe('Saved yesterday')
+    expect(at('2026-12-21T04:30:00Z', '2026-12-22T15:00:00Z').text).toBe('Saved Dec 20')
+  })
+  it('marks listings that are more than a few days old', () => {
+    vi.stubEnv('TZ', 'America/Chicago')
+    expect(at('2026-12-18T18:00:00Z', '2026-12-21T18:00:00Z')).toEqual({
+      text: 'Saved Dec 18',
+      old: false,
+    })
+    expect(at('2026-12-17T18:00:00Z', '2026-12-21T18:00:00Z')).toEqual({
+      text: 'Saved Dec 17 · 4 days ago',
+      old: true,
+    })
+    expect(at('2026-12-28T18:00:00Z', '2027-01-04T18:00:00Z')).toEqual({
+      text: 'Saved Dec 28, 2026 · 7 days ago',
+      old: true,
+    })
+    // The clocks go forward on March 14, 2027, so these four days are an hour short.
+    expect(at('2027-03-12T18:00:00Z', '2027-03-16T17:00:00Z').text).toBe('Saved Mar 12 · 4 days ago')
+  })
+  it('never counts a clock set back as an old listing', () => {
+    expect(at('2026-12-21T18:00:00Z', '2026-12-19T18:00:00Z')).toEqual({
+      text: 'Saved today',
+      old: false,
+    })
+  })
+})
