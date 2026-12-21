@@ -970,7 +970,7 @@ test('offers a calendar export for each schedule whose meetings all have dates',
   await dialog.getByRole('button', { name: 'Done' }).click()
 
   await planner.getByRole('button', { name: /^CSCE 1040 COMPUTER SCIENCE I / }).click()
-  await dialog.getByRole('button', { name: 'Save course' }).click()
+  await dialog.getByRole('button', { name: 'Add to schedule' }).click()
   await dialog.getByRole('button', { name: 'Close' }).click()
   await expect(planner.getByRole('button', { name: 'Remove CSCE 1040' })).toBeVisible()
   await expect(planner.locator('.event', { hasText: 'CSCE 1040' }).first()).toBeVisible()

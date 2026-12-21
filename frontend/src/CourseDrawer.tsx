@@ -317,6 +317,8 @@ export function CourseDrawer({
   const [grades, setGrades] = useState(false)
   const [focus, setFocus] = useState<string[]>()
   const synthetic = term.kind === 'synthetic'
+  // A course saved from myUNT is already saved and has to be added. A catalog calls that step saving.
+  const captured = term.kind === 'public'
   // Real terms load grade labels with the sections to offer exact instructor name matches.
   const history = useResource(c.code, (signal) => api.grades(c.code, signal), 0, grades || !synthetic)
   const saved = ws.codes.includes(c.code)
@@ -335,12 +337,12 @@ export function CourseDrawer({
           {saved ? (
             <>
               <Check />
-              Remove from saved
+              {captured ? 'Remove from schedule' : 'Remove from saved'}
             </>
           ) : (
             <>
               <Plus />
-              Save course
+              {captured ? 'Add to schedule' : 'Save course'}
             </>
           )}
         </button>
@@ -391,7 +393,9 @@ export function CourseDrawer({
             <p className="muted">
               {saved
                 ? 'Pin a section to require it, or exclude it. Pinning an incompatible section replaces the previous pin.'
-                : 'Pin a section to save the course with that section. Save the course to exclude sections.'}
+                : captured
+                  ? 'Pin a section to add the course with that section. Add the course to exclude sections.'
+                  : 'Pin a section to save the course with that section. Save the course to exclude sections.'}
             </p>
             {c.sections.map((s) => {
               const id = s.classNumber,
