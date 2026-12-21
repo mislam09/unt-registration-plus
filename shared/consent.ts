@@ -24,10 +24,10 @@ export const notice = {
         'not read your name, ID, password, cart, enrollment or grades, or anything you type.',
     },
     {
-      heading: 'What stays in this browser',
+      heading: 'What it saves in this browser',
       text:
-        'The options you save, your plans and preferences, and your answer to this notice. Remove a ' +
-        'saved course in the popup, or remove the extension to delete everything.',
+        'It stores the options you save, your plans and preferences, and your answer to this notice. ' +
+        'Remove a saved course in the popup, or remove the extension to delete everything.',
     },
     {
       heading: 'What it sends',
