@@ -41,7 +41,7 @@ export const listedCodes = new Set([
   'Z',
 ])
 
-// UNT's catalog defines these codes outside its grading list (docs/data.md cites the pages).
+// UNT's catalog defines these codes outside its grading list (docs/data.md cites the page).
 const meanings: Record<string, string> = { WA: 'administrative withdrawal', AU: 'audit' }
 
 /** What UNT says a code outside its grading list means, without guessing for the others. */

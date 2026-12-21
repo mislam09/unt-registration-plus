@@ -71,12 +71,14 @@ lists A, B, C, D, F, P, NP, I, PR, NPR, W and Z and notes that WF was discontinu
 2018. The planner shows each of these codes with its own bar and groups every other code
 under Other, listing each with its count. In accepted sections, the 2023–25 workbook
 records 228 WA, 108 WB and 8 AU outcomes, and the 2017–18 CSV records one outcome as
-`***`. UNT's catalog calls WA
-[an administrative withdrawal](https://catalog.unt.edu/content.php?catoid=40&navoid=4645)
-and says that [auditing a course](https://catalog.unt.edu/content.php?catoid=37&navoid=4280#auditing)
-earns an AU. The planner shows those meanings. The grading system page does not define WB
-or `***`, nor do those two catalog pages, so the planner shows them as not defined in the
-release.
+`***`. The Registration and Schedule Adjustment page of UNT's
+[2026–2027 Undergraduate Catalog](https://catalog.unt.edu/content.php?catoid=40&navoid=4645)
+says that a [non-academic administrative withdrawal](https://catalog.unt.edu/content.php?catoid=40&navoid=4645#non-academic-administrative-withdrawal)
+approved after the census date leaves "a grade of WA, an administrative withdrawal", and
+that students who [audit a course](https://catalog.unt.edu/content.php?catoid=40&navoid=4645#auditing)
+are assigned a grade of AU. The planner shows WA as an administrative withdrawal and AU as
+an audit. Neither the grading system page nor that catalog page defines WB or `***`, so the
+planner shows them as not defined in the release.
 
 Rule versions before 4 left out every section with such a code, and large sections carry
 them more often. Of the workbook's sections that enroll 5–29 students, 0.4% list WA, WB or
