@@ -44,7 +44,8 @@ test('the production bundle runs without content security policy violations', as
   await page.route(
     (url) => !url.pathname.startsWith('/api/'),
     async (route) => {
-      const path = join(bundle, new URL(route.request().url()).pathname.replace(/\/$/, '/index.html'))
+      const { pathname } = new URL(route.request().url())
+      const path = join(bundle, pathname === '/demo' ? 'index.html' : pathname)
       if (!(await isFile(path))) return route.fulfill({ status: 404 })
       return route.fulfill({ path, headers: { 'Content-Security-Policy': policy } })
     },
@@ -58,7 +59,7 @@ test('the production bundle runs without content security policy violations', as
   const violations = () =>
     page.evaluate(() => (window as unknown as { violations: string[] }).violations)
 
-  await page.goto('/')
+  await page.goto('/demo')
   await expect(page.getByRole('heading', { name: 'Weekly schedule' })).toBeVisible()
   await expect(page.locator('.event').first()).toBeVisible()
   expect(await violations()).toEqual([])
