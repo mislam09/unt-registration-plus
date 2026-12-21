@@ -72,9 +72,10 @@ under Other, listing each with its count. In accepted sections, the 2023–25 wo
 records 228 WA, 108 WB and 8 AU outcomes, and the 2017–18 CSV records one outcome as
 `***`. The Registration and Schedule Adjustment page of UNT's
 [2026–2027 Undergraduate Catalog](https://catalog.unt.edu/content.php?catoid=40&navoid=4645)
-says that a [non-academic administrative withdrawal](https://catalog.unt.edu/content.php?catoid=40&navoid=4645#non-academic-administrative-withdrawal)
-approved after the census date leaves "a grade of WA, an administrative withdrawal", and
-that students who [audit a course](https://catalog.unt.edu/content.php?catoid=40&navoid=4645#auditing)
+says that when a [non-academic administrative withdrawal](https://catalog.unt.edu/content.php?catoid=40&navoid=4645#non-academic-administrative-withdrawal)
+is approved and the effective date of the unforeseen circumstance occurred after the census
+date, the classes stay on the transcript "with a grade of WA, an administrative withdrawal",
+and that students who [audit a course](https://catalog.unt.edu/content.php?catoid=40&navoid=4645#auditing)
 are assigned a grade of AU. The planner shows WA as an administrative withdrawal and AU as
 an audit. Neither the grading system page nor that catalog defines WB or `***`, and the
 release defines no code, so the planner shows them as not defined in UNT's catalog.

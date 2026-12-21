@@ -188,11 +188,13 @@ Instructor names are labels from the source. See [historical grade data](data.md
 pinned files and import rules.
 
 Codes are shown as released, including codes outside UNT's grading list. One of them, WA,
-marks a non-academic administrative withdrawal approved after the census date, which UNT's
-catalog says a student may request for a serious, unexpected medical or mental health
-condition or a similar personal circumstance. A WA count therefore tells a reader how many
-of a named instructor's students in a course and semester had such a withdrawal, as UNT's
-release does, though not which students. As with any grade, a section whose students all
+marks a class kept on the transcript after a non-academic administrative withdrawal. UNT's
+catalog says a student may request such a withdrawal for a significant, unforeseeable
+medical or mental health condition or an extraordinary personal circumstance, and that the
+classes stay on the transcript with a WA when the effective date of that circumstance
+occurred after the census date. A WA count therefore tells a reader how many of a named
+instructor's students in a course and semester had such a withdrawal, as UNT's release
+does, though not which students. As with any grade, a section whose students all
 received WA would tell someone who knows that a person took it that the person did too.
 
 The planner and the grade API also say, for each course and semester, how many sections of
