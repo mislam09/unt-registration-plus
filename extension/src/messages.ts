@@ -20,8 +20,9 @@ export type Message =
 /**
  * Grade shares in percent for one source and convention in the newest period, summed across
  * instructors. Codes outside UNT's grading list share the Other entry, which `others` explains.
- * `left` says how many sections with grades are not shown, and the `coverage` paragraphs say
- * which and why, and that sections under five are not counted.
+ * `left` says how many sections with grades are not shown, `newer` names any newer semesters
+ * that show no grades, and the `coverage` paragraphs say which sections are not shown and why,
+ * and that sections under five are not counted.
  */
 export type Grades = {
   period: string
@@ -32,6 +33,7 @@ export type Grades = {
   shares: [string, number][]
   others: string
   left: string
+  newer: string
   coverage: string[]
 }
 
@@ -91,9 +93,14 @@ export function accepts(sender: chrome.runtime.MessageSender, id: string, popup:
 const byAge = <T extends { period: string }>(list: T[]) =>
   [...list].sort((a, b) => newestFirst(a.period, b.period))
 
+/** A coverage note in sentences, with its reasons listed inline. */
+const sentences = ({ text, items, ungraded }: NonNullable<ReturnType<typeof coverageNote>>) =>
+  [text + (items.length ? ' ' + items.join('; ') + '.' : ''), ungraded].filter(Boolean).join(' ')
+
 /**
  * The newest period with grades shown, or, when the import left out every section of the course,
- * the newest period with coverage, which has no outcomes.
+ * the newest period with coverage, which has no outcomes. Newer periods of any source, in which
+ * every section was left out, are summed into one note.
  */
 export function gradeDetails({ records, coverage }: GradeHistory): Grades | null {
   const slots = records.length ? byAge(records) : byAge(coverage)
@@ -113,7 +120,9 @@ export function gradeDetails({ records, coverage }: GradeHistory): Grades | null
   if (others.length)
     shares.push(['Other', (100 * others.reduce((total, g) => total + counts.get(g)!, 0)) / sample])
   const note = coverageNote(coverage.filter((c) => c.period === newest.period && sameSeries(c, newest)))
-  const reasons = note?.items.length ? ' ' + note.items.join('; ') + '.' : ''
+  const later = byAge(coverage.filter((c) => newestFirst(c.period, newest.period) < 0))
+  const periods = [...new Set(later.map((c) => c.period))]
+  const laterNote = coverageNote(later)
   return {
     period: newest.period,
     first: series[series.length - 1].period,
@@ -125,12 +134,20 @@ export function gradeDetails({ records, coverage }: GradeHistory): Grades | null
     left: note?.left
       ? `${note.left} of ${note.graded} section${note.graded === 1 ? '' : 's'} not shown`
       : '',
+    newer:
+      periods.length > 1
+        ? `no grades shown for ${periods.length} newer semesters`
+        : periods.length
+          ? `no grades shown for ${periods[0]}`
+          : '',
     coverage: [
-      note
-        ? [note.text + reasons, note.ungraded].filter(Boolean).join(' ')
-        : `No count of left-out sections was recorded for ${newest.period}.`,
+      note ? sentences(note) : `No count of left-out sections was recorded for ${newest.period}.`,
+      laterNote
+        ? (periods.length > 1 ? `From ${periods.at(-1)} to ${periods[0]}, ` : `For ${periods[0]}, `) +
+          sentences(laterNote)
+        : '',
       underFive,
-    ],
+    ].filter(Boolean),
   }
 }
 
@@ -138,10 +155,11 @@ export function gradeSummary(grades?: Grades | null) {
   if (!grades) return 'No verified grade history.'
   const a = grades.shares.find(([grade]) => grade === 'A')?.[1] ?? 0
   const left = grades.left ? ' · ' + grades.left : ''
+  const newer = grades.newer ? ' · ' + grades.newer : ''
   const shown = grades.sample
     ? `A grades ${a.toFixed(1)}% of ${grades.sample} outcomes`
     : 'No outcomes shown'
-  return `${grades.period} · ${shown}${left} · ${grades.source}`
+  return `${grades.period} · ${shown}${left}${newer} · ${grades.source}`
 }
 
 export async function send(message: Message): Promise<Reply> {

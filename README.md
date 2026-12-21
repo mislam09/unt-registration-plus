@@ -404,7 +404,8 @@ captures skipped.
   API's content security policy without violations: `e2e/policy.spec.ts`.
 - **Extension.** Capturing visible options from sanitized copies of public myUNT pages,
   expanded course details, section requirements, multi-line fields, seat states, skipped
-  rows, storage validation, the grade summary with other codes and left-out sections,
+  rows, storage validation, the grade summary with other codes, left-out sections and newer
+  semesters that show no grades,
   opening the planner in the right term, schedules for saved listings through the anonymous preview endpoint
   (including sections in different halves of a term at the same time and optional
   courses), the catalog requests for the demo term when nothing is saved and staying off

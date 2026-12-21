@@ -226,6 +226,7 @@ it('summarizes one source and grading convention in the newest period', () => {
     ],
     others: '',
     left: '',
+    newer: '',
     coverage: ['No count of left-out sections was recorded for 2018 Fall.', underFive],
   })
   expect(gradeSummary(grades)).toBe('2018 Fall · A grades 40.0% of 100 outcomes · Public grade records')
@@ -370,5 +371,65 @@ it('explains a course whose every section in the newest period was left out', ()
   })
   expect(gradeSummary(grades)).toBe(
     '2025 Fall · No outcomes shown · 1 of 1 section not shown · Public grade records',
+  )
+})
+
+it('notes newer semesters in which every section with grades was left out', () => {
+  const recent = { source: 'Recent release', url: '', convention: 'Recent codes' }
+  const older = { ...row('2018 Fall', 'Letter grades', { A: 7, B: 3 }) }
+  const left = (period: string, excluded: Coverage['excluded']): Coverage => ({
+    ...recent,
+    period,
+    shown: 0,
+    excluded,
+  })
+  const one = gradeDetails(
+    history(
+      [older],
+      [
+        { ...older, shown: 1, excluded: [] },
+        left('2025 Fall', [{ reason: 'missing_instructor', sections: 1, students: 11 }]),
+      ],
+    ),
+  )
+  expect(one).toMatchObject({
+    period: '2018 Fall',
+    sample: 10,
+    newer: 'no grades shown for 2025 Fall',
+    coverage: [
+      'The one section with grades is shown.',
+      'For 2025 Fall, 1 of 1 section (11 students) not shown: no instructor named.',
+      underFive,
+    ],
+  })
+  expect(gradeSummary(one)).toBe(
+    '2018 Fall · A grades 70.0% of 10 outcomes · no grades shown for 2025 Fall · Public grade records',
+  )
+  const several = gradeDetails(
+    history(
+      [older],
+      [
+        left('2025 Fall', [{ reason: 'enrollment_mismatch', sections: 3, students: 191 }]),
+        left('2023 Spring', [
+          { reason: 'no_grades', sections: 1, students: null },
+          { reason: 'enrollment_mismatch', sections: 3, students: 178 },
+        ]),
+        left('2024 Fall', [{ reason: 'enrollment_mismatch', sections: 2, students: 120 }]),
+      ],
+    ),
+  )
+  expect(several).toMatchObject({
+    period: '2018 Fall',
+    newer: 'no grades shown for 3 newer semesters',
+    coverage: [
+      'No count of left-out sections was recorded for 2018 Fall.',
+      'From 2023 Spring to 2025 Fall, 8 of 8 sections (489 students) not shown: grade totals ' +
+        'that do not match enrollment. 1 more section lists no grades.',
+      underFive,
+    ],
+  })
+  expect(gradeSummary(several)).toBe(
+    '2018 Fall · A grades 70.0% of 10 outcomes · no grades shown for 3 newer semesters · ' +
+      'Public grade records',
   )
 })

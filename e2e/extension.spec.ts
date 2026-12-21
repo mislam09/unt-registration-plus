@@ -348,6 +348,50 @@ test('notes other codes and the sections the grade summary leaves out', async ()
   await expect(page.locator('a[id^=PTS_LIST_TITLE]')).toHaveText('CSCE 1030')
 })
 
+test('notes a newer semester that shows no grades beside an older distribution', async () => {
+  // Synthetic grades for Fall 2024, and coverage for a Fall 2025 whose only section was left out.
+  const series = { source: 'Synthetic release', url: '', convention: 'Synthetic codes' }
+  await context.route('**/api/v1/grades*', (route) =>
+    route.fulfill({
+      json: {
+        records: [
+          {
+            ...series,
+            period: '2024 Fall',
+            instructor: 'Synthetic Instructor',
+            counts: { A: 10, B: 1 },
+            sample: 11,
+          },
+        ],
+        coverage: [
+          {
+            ...series,
+            period: '2025 Fall',
+            shown: 0,
+            excluded: [{ reason: 'missing_instructor', sections: 1, students: 11 }],
+          },
+          { ...series, period: '2024 Fall', shown: 1, excluded: [] },
+        ],
+      },
+    }),
+  )
+  await fixture(search, 'search')
+  const ui = injected(page)
+  await ui.click('Grade history for CSCE 1030')
+  await expect
+    .poll(ui.status)
+    .toBe(
+      '2024 Fall · A grades 90.9% of 11 outcomes · no grades shown for 2025 Fall · Synthetic release',
+    )
+  expect((await ui.read('.details p')).map((p) => p.text)).toEqual([
+    '11 outcomes in 2024 Fall from Synthetic release. Past grades do not predict a future section.',
+    'The one section with grades is shown.',
+    'For 2025 Fall, 1 of 1 section (11 students) not shown: no instructor named.',
+    underFive,
+  ])
+  expect((await ui.read('.details p')).every((p) => p.visible)).toBe(true)
+})
+
 test('keeps the closed panel usable by keyboard and its text away from page scripts', async () => {
   await fixture(detail, 'class-options')
   const ui = injected(page)
