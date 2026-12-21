@@ -192,9 +192,9 @@ function settle(readings: Reading[]): Section | null {
 }
 
 /**
- * Reads the visible options. `rows` counts the visible option rows and `unread` those whose
- * components could not be parsed. With rows and no capture, none of the options can be saved. `code`
- * is empty when the page shows no readable course code.
+ * Reads the visible options. `rows` counts the visible option rows and `unread` those without class
+ * links or with a component that could not be parsed. With rows and no capture, none of the options
+ * can be saved. `code` is empty when the page shows no readable course code.
  */
 export function readOptions(doc: Document): {
   code: string
@@ -216,10 +216,9 @@ export function readOptions(doc: Document): {
   for (const row of shown) {
     const links = row.querySelectorAll<HTMLAnchorElement>('a[id^="' + prefix + 'CMPNT_DESCR_"]')
     const parsed = [...links].filter(visible).map((link) => parseSection(row, link))
-    if (!parsed.length) continue
     const bundle = parsed.filter((r): r is Reading => r !== null)
     const ids = bundle.map((r) => r.section.classNumber)
-    if (bundle.length < links.length || new Set(ids).size !== ids.length) {
+    if (!ids.length || ids.length < links.length || new Set(ids).size !== ids.length) {
       unread++
       continue
     }
