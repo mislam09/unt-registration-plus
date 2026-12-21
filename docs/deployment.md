@@ -291,11 +291,11 @@ not empty, `deploy.sh` prints a warning that names it to standard error.
    `chmod 600 .env`). `deploy.sh` refuses a settings file that its group or other users can
    access. Leave the passwords blank to read them from the parameters named there. `.env` is
    the source of truth for the settings it names. Docker Compose prefers variables exported
-   in the shell to the file, so `deploy.sh` stops when the environment gives one of those
-   settings, or `PLANNER_DOMAIN`, `HTTPS_PORT`, `PGSSLMODE` or `DB_CA_FILE`, another value,
-   such as a `DB_PORT` exported from the repository root's `.env` for local development. Only
-   the passwords, the image names and `COMPOSE_PROFILES`, which `deploy.sh` resolves itself,
-   are exempt.
+   in the shell, even empty ones, to the file, so `deploy.sh` stops when the environment
+   gives one of those settings, or `PLANNER_DOMAIN`, `HTTPS_PORT`, `PGSSLMODE` or
+   `DB_CA_FILE`, another value, such as a `DB_PORT` exported from the repository root's
+   `.env` for local development. Only the passwords, the image names and `COMPOSE_PROFILES`,
+   which `deploy.sh` resolves itself, are exempt.
 
 4. Create the least-privilege roles once, as the RDS master user, with `psql` 15 or later
    (Ubuntu 24.04 installs 16). `planner_owner` owns the schema and is used only by the
@@ -591,13 +591,13 @@ The script clears every setting that file names, and the other variables that `d
 reads or that change which files Compose reads, from its own environment, so it tests its
 own settings even from a shell that exported the repository root's `.env`. It checks that
 `deploy.sh` refuses the settings file while it is group-readable and while the environment
-gives `DB_PORT` another value, and that the configuration Compose renders through
-`deploy.sh compose` connects the `migrate` and `app` services with `sslmode=verify-full` and
-the `ingest` service with `PGSSLMODE=verify-full`, each to the settings file's host, port,
-database and CA bundle. It checks that `roles.sql` refuses a blank verifier or a password in
-place of one, applies `roles.sql` as a non-superuser administrator with verifiers from
-`scram-verifier.py`, and checks that a second run is refused and keeps the passwords. It
-runs `deploy.sh` with
+gives `DB_PORT` another value or an empty one, and that the configuration Compose renders
+through `deploy.sh compose` connects the `migrate` and `app` services with
+`sslmode=verify-full` and the `ingest` service with `PGSSLMODE=verify-full`, each to the
+settings file's host, port, database and CA bundle. It checks that `roles.sql` refuses a
+blank verifier or a password in place of one, applies `roles.sql` as a non-superuser
+administrator with verifiers from `scram-verifier.py`, and checks that a second run is
+refused and keeps the passwords. It runs `deploy.sh` with
 `PLANNER_DOMAIN=localhost` (Caddy’s local CA) on loopback ports 18443 and 18480
 (`VERIFY_HTTPS_PORT` and `VERIFY_HTTP_PORT`) and imports the demo as `planner_ingest` through
 `deploy.sh compose`. With `PLANNER_METADATA_URL` pointing at a stand-in metadata service on

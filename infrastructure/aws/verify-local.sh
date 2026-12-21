@@ -127,9 +127,11 @@ check "deploy.sh refuses a group-readable settings file"
 echo ok
 chmod 600 "$work/verify.env"
 check "deploy.sh refuses a setting the environment overrides"
-DB_PORT=5437 "$here/deploy.sh" compose config --quiet 2>&1 |
-  grep -q 'the environment sets DB_PORT, but .* gives it another value' ||
-  failed "accepted an exported DB_PORT"
+for port in 5437 ''; do
+  DB_PORT=$port "$here/deploy.sh" compose config --quiet 2>&1 |
+    grep -q 'the environment sets DB_PORT, but .* gives it another value' ||
+    failed "accepted an exported DB_PORT of '$port'"
+done
 echo ok
 
 echo "Creating a private CA and a server certificate for host db"

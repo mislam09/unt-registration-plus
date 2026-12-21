@@ -33,19 +33,19 @@ case $(ls -ld "$env_file") in
 *) fail "$env_file must not be accessible to group or others; run chmod 600 $env_file" ;;
 esac
 # The settings file is the only source of the settings it names, and of those that the steps
-# below read and Compose fills in with the same defaults. Compose prefers exported variables
-# to the file, while those steps read only the file, so an exported value that differs would
-# run containers that neither the file nor the steps describe. The passwords, images and
-# profiles are exempt: this script resolves them itself and, as Compose does, lets the
-# environment take precedence.
+# below read and Compose fills in with the same defaults. Compose prefers exported variables,
+# even empty ones, to the file, while those steps read only the file, so an exported value
+# that differs would run containers that neither the file nor the steps describe. The
+# passwords, images and profiles are exempt: this script resolves them itself and, as
+# Compose does, lets the environment take precedence.
 keys=$(sed -n 's/^[[:space:]]*\(export[[:space:]]\{1,\}\)\{0,1\}\([A-Za-z_][A-Za-z0-9_]*\)=.*/\2/p' "$env_file")
 for name in $keys PLANNER_DOMAIN HTTPS_PORT PGSSLMODE DB_CA_FILE; do
   case $name in
   MIGRATION_DB_PASSWORD | APP_DB_PASSWORD | INGEST_DB_PASSWORD | PLANNER_IMAGE | INGEST_IMAGE | COMPOSE_PROFILES)
     continue ;;
   esac
-  eval "exported=\${$name-}"
-  [ -z "$exported" ] || [ "$exported" = "$(setting "$name")" ] ||
+  eval "isset=\${$name+1} exported=\${$name-}"
+  [ -z "$isset" ] || [ "${exported-}" = "$(setting "$name")" ] ||
     fail "the environment sets $name, but $env_file gives it another value or none; Compose would use the environment's, so unset $name or change $env_file"
 done
 docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is required"

@@ -1,7 +1,7 @@
 # Single-host production stack for an EC2 instance with PostgreSQL on RDS.
 # Values come from .env beside this file, the source of truth for the settings it names.
-# Compose would prefer a variable exported in the shell, so deploy.sh stops when one gives
-# such a setting another value. See docs/deployment.md.
+# Compose would prefer a variable exported in the shell, even an empty one, so deploy.sh
+# stops when one gives such a setting another value. See docs/deployment.md.
 name: unt-planner-prod
 x-jdbc-url: &jdbc-url jdbc:postgresql://${DB_HOST:?set DB_HOST}:${DB_PORT:-5432}/${DB_NAME:-planner}?sslmode=${PGSSLMODE:-verify-full}&sslrootcert=/certs/${DB_CA_FILE:-rds-global-bundle.pem}
 x-hardening: &hardening
