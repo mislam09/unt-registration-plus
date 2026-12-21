@@ -84,6 +84,26 @@ export function validMessage(value: unknown): value is Message {
   }
 }
 
+/** A grid position can be reused for a different instructor on the next visit. */
+export function savedListing(capture: Capture, previous: unknown): Capture {
+  const prior =
+    validCapture(previous) &&
+    previous.term === capture.term &&
+    previous.course.code === capture.course.code
+      ? previous.course.sections
+      : []
+  const listing = structuredClone(capture)
+  for (const section of listing.course.sections) {
+    const old = prior.find((s) => s.classNumber === section.classNumber && s.number === section.number)
+    const ids = new Map(old?.instructors.map((i) => [i.name, i.id]))
+    for (const instructor of section.instructors) {
+      instructor.id = ids.get(instructor.name) ?? crypto.randomUUID().replaceAll('-', '').slice(0, 24)
+      ids.set(instructor.name, instructor.id)
+    }
+  }
+  return listing
+}
+
 /** Only this extension's popup and top frames of supported myUNT pages may send commands. */
 export function accepts(sender: chrome.runtime.MessageSender, id: string, popup: string) {
   return (

@@ -48,6 +48,10 @@ On the grid, a component may be labeled only as a section. The adapter preserves
 row membership without guessing the component from its number. It does not infer credit
 hours, requirements, delivery mode or meeting times from section numbers.
 
+In **Preferences**, a preferred instructor applies to the listed section. Select each
+section you prefer, even if several show the same name. When you save the course again,
+a replacement instructor does not inherit your preference.
+
 Course units come only from the expanded course group. A zero-unit lab does not change
 the course total. Section details must match the displayed course code, class number and
 section number. They stay with that section. Unopened tabs leave these fields unknown,

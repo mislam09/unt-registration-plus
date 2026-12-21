@@ -1,6 +1,6 @@
 import { api } from '../../shared/api'
 import { listingKey, storageKey, termId, validCapture } from '../../shared/public'
-import { accepts, gradeDetails, validMessage } from './messages'
+import { accepts, gradeDetails, listingLimit, savedListing, validMessage } from './messages'
 import type { Message, Reply } from './messages'
 
 void chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
@@ -22,9 +22,14 @@ async function openPlanner(term?: string, code?: string) {
 
 async function handle(message: Message): Promise<Reply> {
   switch (message.type) {
-    case 'save':
-      await chrome.storage.local.set({ [storageKey(message.capture)]: message.capture })
+    case 'save': {
+      const key = storageKey(message.capture)
+      const listing = savedListing(message.capture, (await chrome.storage.local.get(key))[key])
+      if (JSON.stringify(listing).length > listingLimit)
+        return { ok: false, error: 'This listing is too large to save.' }
+      await chrome.storage.local.set({ [key]: listing })
       return { ok: true }
+    }
     case 'open':
       await openPlanner(message.term, message.code)
       return { ok: true }

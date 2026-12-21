@@ -481,6 +481,7 @@ function Planner({
       )}
       {dialog === 'settings' && (
         <PreferencesDialog
+          local={!!local}
           prefs={prefs}
           courses={courses}
           close={close}

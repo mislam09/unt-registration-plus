@@ -659,6 +659,52 @@ test('preserves public options offline and opens the right term with a real solv
   await expect(manage.getByText(/Open a course/)).toBeVisible()
 })
 
+test('a saved instructor preference stays with the same section and name on refresh', async () => {
+  const ui = injected(page)
+  async function save(name: string) {
+    await fixture(detail, 'class-options', (body) => body.replaceAll('Sample,Instructor', name))
+    await ui.click('Save 3 options')
+    await expect.poll(ui.status).toBe('Saved on this device.')
+  }
+  await save('Sample,Instructor')
+  const opened = context.waitForEvent('page')
+  await ui.click('Open planner')
+  const planner = await opened
+  const preferences = planner.getByRole('button', { name: 'Preferences' })
+  const check = (name: string) => planner.getByRole('checkbox', { name, exact: true })
+  const chosen = check('Instructor Sample · CSCE 1030 301 (#90002)')
+  const preview = () => planner.waitForRequest('**/schedules/preview')
+  await expect(planner.locator('.option-bar b')).toHaveText('Option 1 of 3')
+  await preferences.click()
+  await planner.getByText('Preferred instructors (0)').click()
+  await chosen.check()
+  await expect(check('Instructor Sample · CSCE 1030 302 (#90003)')).not.toBeChecked()
+  const first = preview()
+  await planner.getByRole('button', { name: 'Apply preferences' }).click()
+  const request = await first
+  expect(request.postData()).not.toMatch(/Instructor Sample|90002|CSCE/)
+  expect(
+    request.postDataJSON().groups[0].slots.filter((s: { preferred: boolean }) => s.preferred),
+  ).toEqual([expect.objectContaining({ id: 2 })])
+
+  await save('Sample,Instructor')
+  await planner.reload()
+  await preferences.click()
+  await planner.getByText('Preferred instructors (1)').click()
+  await expect(chosen).toBeChecked()
+  await planner.keyboard.press('Escape')
+
+  await save('Sample,Replacement')
+  const next = preview()
+  await planner.reload()
+  expect((await next).postDataJSON().groups[0].slots).toEqual(
+    Array(5).fill(expect.objectContaining({ preferred: false })),
+  )
+  await preferences.click()
+  await planner.getByText('Preferred instructors (0)').click()
+  await expect(check('Replacement Sample · CSCE 1030 301 (#90002)')).not.toBeChecked()
+})
+
 test('reuses the planner tab and drops pins for a removed listing', async () => {
   await fixture(detail, 'class-options')
   const ui = injected(page)

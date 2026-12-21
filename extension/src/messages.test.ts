@@ -1,6 +1,14 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { accepts, gradeDetails, gradeSummary, listingLimit, supported, validMessage } from './messages'
+import {
+  accepts,
+  gradeDetails,
+  gradeSummary,
+  listingLimit,
+  savedListing,
+  supported,
+  validMessage,
+} from './messages'
 import { readCourse } from './parser'
 import grid from '../fixtures/class-options.html?raw'
 import { unverifiedCampus } from '../../shared/public'
@@ -47,6 +55,31 @@ describe('saved listings', () => {
       sections: [...course.sections, ...extra],
       options: [...course.options, extra.slice(0, size).map((s) => s.classNumber)],
     })
+  it('keeps local instructor IDs for the same section and name, even after a reorder', () => {
+    const prior = edit({
+      instructors: [
+        { id: '90002-0', name: 'First Sample' },
+        { id: '90002-1', name: 'Instructor Sample' },
+      ],
+    })
+    const saved = savedListing(capture, prior)
+    expect(saved.course.sections[1].instructors[0].id).toBe('90002-1')
+    expect(section.instructors[0].id).toBe('90002-0')
+    expect(validMessage({ type: 'save', capture: saved })).toBe(true)
+  })
+
+  it('does not reuse instructor IDs across sections, terms or removed listings', () => {
+    const first = savedListing(capture, undefined)
+    const ids = first.course.sections.flatMap((s) => s.instructors.map((i) => i.id))
+    expect(new Set(ids).size).toBe(5)
+    for (const previous of [null, { ...first, term: '2028 Spring' }, edit({ number: '900' })]) {
+      const saved = savedListing(capture, previous)
+      const id = saved.course.sections[1].instructors[0].id
+      expect(ids).not.toContain(id)
+      expect(id).not.toBe('90002-0')
+    }
+  })
+
   const accepted: [string, unknown][] = [
     ['parsed listing', capture],
     ['unchanged section', edit({})],

@@ -1316,6 +1316,10 @@ dialog.drawer {
 }
 .preferences .check {
   padding: 5px 0;
+  overflow-wrap: anywhere;
+}
+.preferences .check input {
+  flex-shrink: 0;
 }
 .preferences details {
   margin-top: 24px;

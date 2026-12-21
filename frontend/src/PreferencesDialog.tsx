@@ -16,21 +16,26 @@ const checks = {
 export function PreferencesDialog({
   prefs,
   courses,
+  local,
   close,
   apply,
 }: {
   prefs: Preferences
   courses: Course[]
+  local: boolean
   close: () => void
   apply: (p: Preferences) => void
 }) {
   const [draft, set] = useState(prefs)
   const [block, setBlock] = useState({ day: 1, start: 720, end: 780 })
-  const instructors = [
-    ...new Map(
-      courses.flatMap((c) => c.sections.flatMap((s) => s.instructors.map((i) => [i.id, i] as const))),
-    ).values(),
-  ]
+  const instructors = new Map<string, string>()
+  for (const course of courses) {
+    for (const section of course.sections) {
+      const suffix = local ? ` · ${course.code} ${section.number} (#${section.classNumber})` : ''
+      for (const { id, name } of section.instructors) instructors.set(id, name + suffix)
+    }
+  }
+  const selected = draft.preferredInstructors.filter((id) => instructors.has(id))
   const valid = draft.earliest < draft.latest && Number.isInteger(draft.travelMinutes)
   return (
     <Modal title="Schedule preferences" close={close}>
@@ -146,19 +151,19 @@ export function PreferencesDialog({
           {!(block.start < block.end) && (
             <p className="warning">End time must be later than start time.</p>
           )}
-          {!!instructors.length && (
+          {!!instructors.size && (
             <details>
-              <summary>Preferred instructors ({draft.preferredInstructors.length})</summary>
-              {instructors.map((i) => (
-                <label key={i.id} className="check">
+              <summary>Preferred instructors ({selected.length})</summary>
+              {[...instructors].map(([id, name]) => (
+                <label key={id} className="check">
                   <input
                     type="checkbox"
-                    checked={draft.preferredInstructors.includes(i.id)}
+                    checked={draft.preferredInstructors.includes(id)}
                     onChange={() =>
-                      set({ ...draft, preferredInstructors: toggle(draft.preferredInstructors, i.id) })
+                      set({ ...draft, preferredInstructors: toggle(draft.preferredInstructors, id) })
                     }
                   />
-                  {i.name}
+                  {name}
                 </label>
               ))}
             </details>

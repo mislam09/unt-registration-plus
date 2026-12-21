@@ -20,8 +20,12 @@ function startingWorkspace(term: Term, local?: Course[]): Workspace {
   const ids = new Set(
     local.filter((c) => codes.includes(c.code)).flatMap((c) => c.sections.map((s) => s.classNumber)),
   )
+  const instructorIds = new Set(
+    local.flatMap((course) => course.sections.flatMap((s) => s.instructors.map((i) => i.id))),
+  )
   const prefs = {
     ...prior.prefs,
+    preferredInstructors: prior.prefs.preferredInstructors.filter((id) => instructorIds.has(id)),
     pinned: prior.prefs.pinned.filter((id) => ids.has(id)),
     excluded: prior.prefs.excluded.filter((id) => ids.has(id)),
   }

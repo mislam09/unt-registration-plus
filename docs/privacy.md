@@ -76,11 +76,13 @@ the [extension guide](extension.md#data-handling) for the limits of this isolati
 **Save options** stores one listing in `chrome.storage.local` under
 `listing:public-YEAR-SEASON:COURSE`. A listing holds the term, the time it was saved, the
 course code and title, and the fields above for each saved option. A listing with any
-other field is neither stored nor read back. The extension derives a campus from known
-building codes, an online mode from the room when no class detail is available and an
-instructor ID from the class number. Descriptions, requirements and course units stay on
-this device. A listing holds at most 120 options, 150 sections and 200,000 characters of
-serialized JSON. Saving the same course and term again replaces it.
+other field is neither stored nor read back. The extension derives the campus from known
+building codes and an online mode from the room when no class detail is available.
+It assigns a local ID to each instructor within a section. A new save keeps that ID
+only for an exact match on term, course, class number, section number and displayed
+name. IDs, descriptions, requirements and course units stay on this device. A listing
+holds at most 120 options, 150 sections and 200,000 characters of serialized JSON.
+Saving the same course and term again replaces it.
 
 Only the extension's own worker, popup and planner pages can read this storage. The
 content script asks the worker whether a course is saved and receives only the save date.
