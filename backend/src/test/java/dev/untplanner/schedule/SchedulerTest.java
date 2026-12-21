@@ -312,10 +312,51 @@ class SchedulerTest {
         var travel = Scheduler.solve(List.of(csce,art),defaults(),3);
         assertThat(travel.reasons()).containsExactly(
                 "CSCE and ART have no compatible times with the 20-minute travel buffer between campuses.",
-                "ART also has options ruled out. Check unconfirmed times.");
+                "ART also has options left out because of unconfirmed class times.");
 
         var sameCampus = Scheduler.solve(List.of(course("X",section("11",at(540))),
                 course("Y",section("12",at(570)))),none(),3);
         assertThat(sameCampus.reasons()).containsExactly("X and Y overlap in every combination of eligible options.");
+    }
+
+    @Test
+    void saysWhichChoicesLeaveACourseWithoutAnOptionAndHowToChangeThem() {
+        var closed = new Section("1","1","Lecture","In person","Closed",0,10,"scheduled",List.of(),List.of(at(600)));
+        var english = course("ENGL 1310",closed,section("2",at(720)));
+        assertThat(Scheduler.solve(List.of(english),pinning(Set.of("1"),Set.of()),3).reasons()).containsExactly(
+                "ENGL 1310 cannot be scheduled because of your pinned sections and the open-sections setting. "
+                        + "Unpin a section or turn off “Only use open sections” in Preferences.");
+        assertThat(Scheduler.solve(List.of(course("ENGL 1310",closed,section("2",at(720)),section("3",at(540)))),
+                pinning(Set.of(),Set.of("3")),3).reasons()).containsExactly(
+                "ENGL 1310 cannot be scheduled because of your excluded sections, the open-sections setting and your "
+                        + "unavailable times. Stop excluding a section, turn off “Only use open sections” or change your "
+                        + "unavailable times in Preferences.");
+    }
+
+    @Test
+    void tellsLinkedSectionsThatOverlapFromThoseTooFarApart() {
+        var lecture = section("1",new Meeting(1,600,650,"Main",null));
+        var near = section("2",new Meeting(1,640,680,"Main",null));
+        var far = section("3",new Meeting(1,655,685,"Park",null));
+        var prefs = pinning(Set.of(),Set.of());
+        assertThat(Scheduler.solve(List.of(linked("A",lecture,near)),prefs,3).reasons())
+                .containsExactly("A cannot be scheduled because of linked sections that overlap.");
+        assertThat(Scheduler.solve(List.of(linked("A",lecture,far)),prefs,3).reasons())
+                .containsExactly("A cannot be scheduled because of the travel time between campuses. "
+                        + "Shorten the travel time in Preferences.");
+        var incomplete = new Course("A","A",BigDecimal.ONE,"","","",List.of(lecture),List.of(),List.of());
+        assertThat(Scheduler.solve(List.of(incomplete),prefs,3).reasons())
+                .containsExactly("A cannot be scheduled because it has no complete set of linked sections.");
+    }
+
+    /** Monday from 11:30 AM to 1:00 PM is unavailable, and only open sections are used. */
+    private static Preferences pinning(Set<String> pinned, Set<String> excluded) {
+        return new Preferences(20,540,1020,true,true,false,false,false,Set.of(),pinned,excluded,
+                List.of(new Preferences.Block(1,690,780)));
+    }
+
+    private static Course linked(String code, Section a, Section b) {
+        return new Course(code,code,BigDecimal.ONE,"","","",List.of(a,b),
+                List.of(List.of(a.classNumber(),b.classNumber())),List.of());
     }
 }

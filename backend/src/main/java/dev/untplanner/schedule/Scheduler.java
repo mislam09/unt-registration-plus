@@ -32,10 +32,10 @@ public final class Scheduler {
 
     /**
      * {@code unavailable} maps each optional course without an eligible option, which every plan
-     * leaves out, to the sentence naming the rules that removed its options, in code order. It is
-     * null, and left out of responses, when the request has no optional course. {@code busy} is
-     * true, and only then in responses, when the shorter time limit of a busy server stopped the
-     * search.
+     * leaves out, to the text naming what removed its options and how to get them back, in code
+     * order. It is null, and left out of responses, when the request has no optional course.
+     * {@code busy} is true, and only then in responses, when the shorter time limit of a busy
+     * server stopped the search.
      */
     public record Result(List<Plan> plans, List<String> reasons,
                          @JsonInclude(JsonInclude.Include.NON_NULL) SortedMap<String,String> unavailable,
@@ -112,7 +112,7 @@ public final class Scheduler {
     private final long started;
     private final PriorityQueue<Plan> best = new PriorityQueue<>(ORDER.reversed());
     private List<List<Option>> domains = new ArrayList<>();
-    private final List<Set<String>> removed = new ArrayList<>();
+    private final List<Set<Rejection>> removed = new ArrayList<>();
     private final List<Option> chosen = new ArrayList<>();
     private final List<String> reasons = new ArrayList<>();
     /** Optional courses without an eligible option, in request order. */
@@ -223,11 +223,11 @@ public final class Scheduler {
             pins.retainAll(sections.keySet());
             var bundles = new ArrayList<List<Section>>();
             var times = new ArrayList<List<Meeting>>();
-            var rejected = new LinkedHashSet<String>();
+            var rejected = EnumSet.noneOf(Rejection.class);
             for (List<String> numbers : c.options()) {
                 List<Section> bundle = numbers.stream().map(sections::get).toList();
                 var meetings = bundle.stream().flatMap(s -> s.meetings().stream()).toList();
-                String rejection = rejection(numbers, pins, bundle, meetings);
+                Rejection rejection = rejection(numbers, pins, bundle, meetings);
                 if (rejection == null) {
                     bundles.add(bundle);
                     times.add(meetings);
@@ -256,8 +256,8 @@ public final class Scheduler {
                         false));
             }
             if (options.isEmpty()) {
-                String reason = c.code() + " has no eligible option. Check "
-                        + (rejected.isEmpty() ? "linked sections" : String.join(", ", rejected)) + ".";
+                String reason = c.code() + " cannot be scheduled because " + (rejected.isEmpty()
+                        ? "it has no complete set of linked sections." : "of " + Rejection.explain(rejected));
                 if (optional.contains(c.code())) {
                     unavailable.put(c.code(), reason);
                 } else {
@@ -291,23 +291,25 @@ public final class Scheduler {
         return section.instructors().stream().anyMatch(i -> prefs.preferredInstructors().contains(i.id()));
     }
 
-    private String rejection(List<String> numbers, Set<String> pins, List<Section> bundle,
-                             List<Meeting> meetings) {
-        if (!numbers.containsAll(pins)) return "pinned sections";
-        if (!Collections.disjoint(numbers, prefs.excluded())) return "excluded sections";
-        if (bundle.stream().anyMatch(s -> s.timing().equals("unknown"))) return "unconfirmed times";
+    private Rejection rejection(List<String> numbers, Set<String> pins, List<Section> bundle,
+                                List<Meeting> meetings) {
+        if (!numbers.containsAll(pins)) return Rejection.PINNED;
+        if (!Collections.disjoint(numbers, prefs.excluded())) return Rejection.EXCLUDED;
+        if (bundle.stream().anyMatch(s -> s.timing().equals("unknown"))) return Rejection.UNCONFIRMED;
         if (prefs.openOnly() && bundle.stream().anyMatch(s -> !s.status().equals("Open"))) {
-            return "open seats";
+            return Rejection.CLOSED;
         }
         for (int i = 0; i < meetings.size(); i++) {
             Meeting m = meetings.get(i);
             for (var block : prefs.blocked()) {
                 if (m.day() == block.day() && m.start() < block.end() && block.start() < m.end()) {
-                    return "unavailable times";
+                    return Rejection.BLOCKED;
                 }
             }
             for (int j = 0; j < i; j++) {
-                if (conflict(m, meetings.get(j), prefs.travelMinutes())) return "linked meeting times or travel";
+                if (conflict(m, meetings.get(j), prefs.travelMinutes())) {
+                    return conflict(m, meetings.get(j), 0) ? Rejection.OVERLAP : Rejection.TRAVEL;
+                }
             }
         }
         return null;
@@ -688,8 +690,8 @@ public final class Scheduler {
                 + "-minute travel buffer between campuses." : " overlap in every combination of eligible options."));
         for (int i : names) {
             if (!removed.get(i).isEmpty()) {
-                reasons.add(codes.get(names.indexOf(i)) + " also has options ruled out. Check "
-                        + String.join(", ", removed.get(i)) + ".");
+                reasons.add(codes.get(names.indexOf(i)) + " also has options left out because of "
+                        + Rejection.explain(removed.get(i)));
             }
         }
     }

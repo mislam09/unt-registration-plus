@@ -130,6 +130,64 @@ test.describe('in the extension', () => {
     expect(requests).toContain('GET /api/v1/meta')
   })
 
+  test('looks like the welcome page and keeps its answer within reach', async () => {
+    const welcome = await context.newPage()
+    await welcome.goto(new URL('welcome.html', worker.url()).href)
+    await open()
+    const look = async (page: Page, title: string) => {
+      await expect(page.getByRole('heading', { name: title })).toBeVisible()
+      return page.evaluate(async (title) => {
+        await document.fonts.ready
+        const style = (e: Element) => {
+          const { fontFamily, fontSize, fontWeight, letterSpacing } = getComputedStyle(e)
+          return { fontFamily, fontSize, fontWeight, letterSpacing }
+        }
+        const box = (e: Element) => {
+          const { left, width, height } = e.getBoundingClientRect()
+          const { backgroundColor, borderRadius } = getComputedStyle(e)
+          return { left, width, backgroundColor, borderRadius, height: e.matches('main') || height }
+        }
+        const heading = [...document.querySelectorAll('h1, h2')].find((h) => h.textContent === title)!
+        const name = document.querySelector('.brand, h1')!
+        return {
+          fonts: [...document.fonts].map((font) => [font.family, font.status]),
+          name: style(name),
+          title: style(heading),
+          text: style(heading.nextElementSibling!),
+          card: box(document.querySelector('main')!),
+          button: { ...box(document.querySelector('.primary')!) },
+          label: style(document.querySelector('.primary')!).fontSize,
+        }
+      }, title)
+    }
+    for (const width of [1280, 360]) {
+      for (const page of [planner, welcome]) await page.setViewportSize({ width, height: 700 })
+      const first = await look(planner, notice.title)
+      expect(first, 'notice at ' + width).toEqual(await look(welcome, notice.title))
+      expect(first.fonts).toEqual([['Inter', 'loaded']])
+    }
+    // The buttons stay in view below a notice longer than the window, clear of what has the focus.
+    const policy = planner.getByRole('link', { name: 'Privacy policy' })
+    for (const height of [600, 800, 940]) {
+      await planner.setViewportSize({ width: 1280, height })
+      await planner.reload()
+      const answer = planner.getByRole('button', { name: notice.agree })
+      await expect(heading(planner, notice.title)).toBeFocused()
+      await expect(answer).toBeInViewport({ ratio: 1 })
+      await planner.keyboard.press('Tab')
+      await expect(policy).toBeFocused()
+      const [link, bar] = [(await policy.boundingBox())!, (await answer.boundingBox())!]
+      expect(link.y + link.height, 'at a height of ' + height).toBeLessThan(bar.y)
+    }
+    await planner.getByRole('button', { name: notice.agree }).click()
+    for (const width of [1280, 360]) {
+      for (const page of [planner, welcome]) await page.setViewportSize({ width, height: 700 })
+      expect(await look(planner, 'Save your first course'), 'steps at ' + width).toEqual(
+        await look(welcome, 'Find a course'),
+      )
+    }
+  })
+
   test('opens once the student agrees on another page of the extension', async () => {
     await open()
     await expect(heading(planner, notice.title)).toBeVisible()
@@ -658,7 +716,7 @@ test.describe('on the website', () => {
   test('keeps the banner while the demo cannot load and says so', async ({ page }) => {
     await page.route('**/api/v1/terms', (route) => route.abort())
     await page.goto('/demo')
-    await expect(page.getByRole('alert')).toContainText('Cannot reach the planner service.')
+    await expect(page.getByRole('alert')).toContainText('The planner service is not answering.')
     await expect(banner(page)).toBeVisible()
     await page.unroute('**/api/v1/terms')
     await page.route('**/api/v1/terms', (route) => route.fulfill({ json: [] }))

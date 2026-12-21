@@ -31,6 +31,7 @@ it('takes every address in the extension from the API base it was built with', a
     legal: 'https://planner.example:8443/legal',
     gradeData: 'https://planner.example:8443/legal#grade-data',
     support: 'https://planner.example:8443/support',
+    update: 'https://planner.example:8443/support#update',
   })
 })
 

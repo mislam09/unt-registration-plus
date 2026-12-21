@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { afterEach, expect, test } from 'vitest'
-import { ServiceError } from '../../shared/api'
+import { afterEach, expect, test, vi } from 'vitest'
+import { offlineMessage, ServiceError } from '../../shared/api'
 import { Failure, useResource } from './ui'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -16,7 +16,10 @@ const settle = () => act(() => new Promise((r) => setTimeout(r, 5)))
 
 const host = document.createElement('div')
 const root = createRoot(host)
-afterEach(() => act(() => root.render(null)))
+afterEach(async () => {
+  await act(() => root.render(null))
+  vi.restoreAllMocks()
+})
 
 test('a slow response for an earlier key never replaces the current one', async () => {
   const pending: Record<string, ReturnType<typeof deferred>> = { a: deferred(), b: deferred() }
@@ -79,6 +82,7 @@ test('a failure keeps the previous value and reports a refused status', async ()
     a: async () => 'A',
     b: () => Promise.reject(new ServiceError('Scheduling is busy. Try again shortly.', 429)),
     c: () => Promise.reject(new TypeError('Failed to fetch')),
+    d: () => Promise.reject(new DOMException('The operation timed out.', 'TimeoutError')),
   }
   function Probe({ id }: { id: string }) {
     const r = useResource(id, outcomes[id])
@@ -91,7 +95,16 @@ test('a failure keeps the previous value and reports a refused status', async ()
   expect(host.textContent).toBe('A | Scheduling is busy. Try again shortly. | 429')
   await act(() => root.render(<Probe id="c" />))
   await settle()
-  expect(host.textContent).toBe('A | Cannot reach the planner service. Check your connection. | -')
+  const silent = 'The planner service is not answering. Try again in a few minutes.'
+  expect(host.textContent).toBe('A | ' + silent + ' | -')
+  await act(() => root.render(<Probe id="d" />))
+  await settle()
+  expect(host.textContent).toBe('A | ' + silent + ' | -')
+  // The student's own connection is at fault only when the browser says so.
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  await act(() => root.render(<Probe id="c" />))
+  await settle()
+  expect(host.textContent).toBe('A | ' + offlineMessage + ' | -')
 })
 test('a failure leaves its advice to try again to its Try again button', async () => {
   await act(() =>

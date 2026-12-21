@@ -1189,7 +1189,15 @@ dialog.drawer {
 .fact {
   color: #555965;
   gap: 6px;
-  flex-wrap: wrap;
+  /* What follows wraps beside the icon, which stays level with the first line. */
+  align-items: flex-start;
+}
+.fact > svg {
+  margin-top: calc((1lh - 14px) / 2);
+}
+.fact > span {
+  flex: 1;
+  min-width: 0;
 }
 .fact svg,
 .match svg,
@@ -1197,20 +1205,11 @@ dialog.drawer {
   width: 14px;
   height: 14px;
 }
-/* The names wrap beside the icon, which stays level with the first line. */
-.people {
-  align-items: flex-start;
-}
-.people > svg {
-  margin-top: calc((1lh - 14px) / 2);
-}
 .instructors {
   display: flex;
-  flex: 1;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  min-width: 0;
 }
 .instructor {
   display: inline-flex;
@@ -1308,6 +1307,10 @@ dialog.drawer {
 }
 .span {
   grid-column: 1/-1;
+}
+/* A message belongs to the field above it. */
+.form-grid .warning {
+  margin: -7px 0 0;
 }
 .preferences .muted {
   margin: 9px 0 16px;

@@ -43,12 +43,13 @@ export function toMinutes(value: string) {
 export type Choice = { course: Course; section: Section; color: number }
 export type Event = Block & { choice?: Choice; meeting?: Meeting }
 export type Positioned = Event & { lane: number; columns: number }
-export function choices(courses: Course[], plan?: Plan): Choice[] {
+/** The sections a plan takes, each with the color its course has in the workspace. */
+export function choices(courses: Course[], plan?: Plan, colors: Record<string, number> = {}): Choice[] {
   if (!plan) return []
-  return courses.flatMap((course, color) =>
+  return courses.flatMap((course) =>
     course.sections
       .filter((s) => plan.classes[course.code]?.includes(s.classNumber))
-      .map((section) => ({ course, section, color: color % 10 })),
+      .map((section) => ({ course, section, color: colors[course.code] ?? 0 })),
   )
 }
 /** Whether a plan has meetings held for only part of the term, so its scores average the term's weeks. */

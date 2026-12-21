@@ -118,7 +118,8 @@ function Planner({
   const count = stale ? scheduled.length : codes.length
   const omitted = (plan?.omitted ?? []).filter((code) => stale || optional.includes(code))
   const unavailable = omitted.flatMap((code) => shown?.unavailable?.[code] ?? [])
-  const items = choices(scheduled, plan)
+  // The last schedules can still have a course that was removed since, which keeps its color there.
+  const items = choices(scheduled, plan, { ...shown?.colors, ...ws.colors })
   const days = classDays(items)
   const credits = creditTotal(summary.filter((c) => !omitted.includes(c.code)))
   const pending = (saved.loading || result.loading) && !shown
@@ -166,7 +167,7 @@ function Planner({
     restoredRow.current = removal.code
   }
   useEffect(() => {
-    // A row removed from the Saved list takes the focus with it, so the focus moves to Undo.
+    // A row removed from My courses takes the focus with it, so the focus moves to Undo.
     if (removed && document.activeElement === document.body) undoButton.current?.focus()
   }, [removed])
   useEffect(() => {
@@ -191,7 +192,7 @@ function Planner({
   }, [ws, courses, saved.loading])
   function dismissUndo() {
     setRemoved(undefined)
-    // The notice takes its buttons away, so the focus moves to the saved courses or the schedule.
+    // The notice takes its buttons away, so the focus moves to My courses or the schedule.
     focusFirstShown(savedTab, '#schedule-title')
   }
   const unplanned = local?.courses.filter((c) => !codes.includes(c.code)).map((c) => c.code) ?? []
@@ -299,6 +300,7 @@ function Planner({
           local={local}
           term={term}
           codes={codes}
+          colors={ws.colors}
           room={courseLimit - ws.codes.length}
           saved={courses}
           savedState={{
@@ -416,8 +418,7 @@ function Planner({
                 ) : (
                   <>
                     <p>
-                      Save a course to generate schedules. You can pin a section or leave the choice
-                      open.
+                      Add a course to generate schedules. You can pin a section or leave the choice open.
                     </p>
                     <button className="primary" onClick={explore}>
                       Explore courses
@@ -436,7 +437,7 @@ function Planner({
                 <Failure message={problem} retry={() => retry(failed!)} />
                 {rejected && (
                   <button className="text" onClick={() => setDialog('reset')}>
-                    Clear saved selections
+                    Clear my courses
                   </button>
                 )}
               </div>
@@ -458,7 +459,7 @@ function Planner({
                   <p key={reason}>{reason}</p>
                 ))}
                 {!shown?.truncated && codes.length > 1 && optional.length < codes.length && (
-                  <p>Mark a saved course optional to see schedules that leave it out.</p>
+                  <p>Mark a course optional to see schedules that leave it out.</p>
                 )}
                 {shown?.busy && (
                   <button className="primary" onClick={() => retry(result)}>
@@ -472,7 +473,7 @@ function Planner({
                     browse(true)
                   }}
                 >
-                  Review saved courses
+                  Review my courses
                 </button>
                 <button className="secondary" onClick={() => setDialog('settings')}>
                   Edit preferences
@@ -554,11 +555,8 @@ function Planner({
       {dialog === 'reset' && (
         <Modal title="Clear this term?" close={close}>
           <div className="dialog-body">
-            {local
-              ? 'Remove every course, pinned section and preference from this schedule. The courses you saved from myUNT stay saved.'
-              : 'Remove saved courses, pinned sections and preferences for ' +
-                term.label +
-                ' on this device.'}
+            Remove every course, pinned section and preference from this schedule.
+            {local && ' The courses you saved from myUNT stay saved.'}
           </div>
           <div className="dialog-actions">
             <button onClick={close}>Cancel</button>

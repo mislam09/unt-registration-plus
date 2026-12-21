@@ -197,6 +197,11 @@ function Panel({ code, options }: { code: string; options?: Options }) {
                 ? reply.error
                 : expanded && gradeSummary(code, grades)}
           </p>
+          {!loading && reply && !reply.ok && reply.update && (
+            <p>
+              <Link href={pages.update}>How to update</Link>
+            </p>
+          )}
           {expanded && (
             <>
               {grades && (

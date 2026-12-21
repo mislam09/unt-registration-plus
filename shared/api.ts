@@ -15,6 +15,9 @@ export class ServiceError extends Error {
   }
 }
 
+/** What to say when a request fails because the browser has no connection. */
+export const offlineMessage = 'You are offline. Reconnect, then try again.'
+
 /** The longest pause, in seconds, that a student may be left waiting for a second attempt. */
 const longestPause = 5
 
@@ -90,9 +93,9 @@ export async function request<T>(
       response.status === 429
         ? 'Scheduling is busy. Try again shortly.'
         : response.status === 422
-          ? 'A course is unavailable this term. Review your saved courses.'
+          ? 'A course is unavailable this term. Review your courses.'
           : response.status === 400
-            ? 'Check your filters, times and saved sections.'
+            ? 'Check your filters, times and sections.'
             : 'The planner service is unavailable.'
     throw new ServiceError(
       typeof problem?.detail === 'string' && response.status < 500 ? problem.detail : hint,
@@ -106,7 +109,9 @@ export async function request<T>(
   if (!shape(answer))
     throw new ServiceError(
       'The planner service sent an answer this version cannot read. ' +
-        (inExtension ? 'Check for an extension update.' : 'Reload the page to update it.'),
+        (inExtension
+          ? 'On Chrome’s extensions page, turn on Developer mode and select Update.'
+          : 'Reload the page to update it.'),
       response.status,
     )
   return answer

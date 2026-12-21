@@ -8,13 +8,14 @@
     <link rel="stylesheet" href="colors.css" />
     <link rel="stylesheet" href="pages.css" />
     <style>
+      /* The card and sizes of the planner's own first screens, in frontend/src/opening.css. */
       body {
         padding: 40px 16px;
         background: var(--soft);
-        font-size: 15px;
       }
       main {
-        max-width: 580px;
+        box-sizing: border-box;
+        max-width: 646px;
         margin: 0 auto;
         padding: 28px 32px;
         border: 1px solid var(--line);
@@ -22,17 +23,34 @@
         background: white;
       }
       h1 {
-        font-size: 22px;
+        font-size: 18px;
+        letter-spacing: -0.62px;
+      }
+      h1 img {
+        width: 33px;
+      }
+      h1 + p {
+        margin-top: 10px;
       }
       h2 {
-        margin-top: 24px;
-        font-size: 18px;
+        margin: 26px 0 12px;
+        font-size: 23px;
+        font-weight: 675;
+        letter-spacing: -0.7px;
       }
       h3 {
-        margin-top: 16px;
-        font-size: 14px;
+        margin-top: 14px;
+        font-size: 15px;
+        letter-spacing: -0.16px;
       }
       section p {
+        font-size: 14px;
+      }
+      li {
+        margin: 10px 0;
+      }
+      .primary {
+        min-height: 40px;
         font-size: 14px;
       }
       @media (max-width: 480px) {

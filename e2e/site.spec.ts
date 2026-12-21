@@ -54,6 +54,20 @@ for (const path of ['/', '/privacy', '/legal', '/support', '/missing', '/4xx', '
           .poll(() => image.evaluate((i: HTMLImageElement) => i.naturalWidth))
           .toBeGreaterThan(0)
       }
+      // The line above the footer starts and ends with the content above it.
+      const edges = (selector: string) =>
+        page
+          .locator(selector)
+          .evaluateAll((all) =>
+            all.map((e) => [e.getBoundingClientRect().left, e.getBoundingClientRect().right]),
+          )
+      const [[brand], [link], [footer]] = await Promise.all([
+        edges('header .brand'),
+        edges('header nav'),
+        edges('footer'),
+      ])
+      expect(footer[0]).toBe(brand[0])
+      if (width === 1280) expect(footer[1]).toBe(link[1])
       const { violations } = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
         .analyze()

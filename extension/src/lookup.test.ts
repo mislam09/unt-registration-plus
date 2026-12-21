@@ -79,7 +79,9 @@ it.each([
   ['an answer without the fields it reads', [() => Response.json({ grades: [] })], 'update'],
   ['a page in place of an answer', [() => new Response('<!doctype html>')], 'update'],
 ] as const)('names %s', async (_, answers, reason) => {
-  expect(await ask(...answers)).toEqual([failed(problems[reason]), answers.length])
+  // Only a failure that an update ends leads to the steps for one.
+  const update = reason === 'update' && { update: true }
+  expect(await ask(...answers)).toEqual([{ ...failed(problems[reason]), ...update }, answers.length])
 })
 
 it('names a lost connection', async () => {

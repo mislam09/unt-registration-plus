@@ -26,6 +26,10 @@ export async function bundle(url, web, out) {
   const icons = [manifest.icons, manifest.action.default_icon].flatMap(Object.values)
   for (const name of new Set([...icons, ...pages])) await cp('extension/' + name, out + '/' + name)
   await cp('shared/colors.css', out + '/colors.css')
+  // The pages use the planner's own font file, whose name Vite ends with a hash of its contents.
+  const font = (await readdir(out + '/assets')).find((name) => name.endsWith('.woff2'))
+  const styles = await readFile('extension/pages.css', 'utf8')
+  await writeFile(out + '/pages.css', styles.replace('assets/inter.woff2', 'assets/' + font))
   await writeFile(out + '/manifest.json', JSON.stringify(manifest, null, 2))
   await build({
     entryPoints: ['background.ts', 'content.tsx', ...scripts].map((name) => 'extension/src/' + name),

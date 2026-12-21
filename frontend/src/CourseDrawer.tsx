@@ -6,6 +6,7 @@ import type { Workspace } from './state'
 import { changeSection } from './state'
 import { creditText } from '../../shared/credits'
 import {
+  byGrade,
   codeMeaning,
   coverageNote,
   listedCodes,
@@ -140,11 +141,11 @@ function Distribution({
   for (const row of rows)
     for (const [key, n] of Object.entries(row.counts)) totals.set(key, (totals.get(key) || 0) + n)
   const sample = rows.reduce((sum, r) => sum + r.sample, 0)
-  const letters = ['A', 'B', 'C', 'D', 'F']
-  const codes = [...totals.keys()]
-  const grades = [...letters, ...codes.filter((g) => listedCodes.has(g) && !letters.includes(g)).sort()]
+  // A chart always has the letters, also those that no student received.
+  const codes = [...new Set(['A', 'B', 'C', 'D', 'F', ...totals.keys()])].sort(byGrade)
+  const grades = codes.filter((g) => listedCodes.has(g))
   // Codes outside UNT's grading list share one bar, and the note below it names each.
-  const others = codes.filter((g) => !listedCodes.has(g)).sort()
+  const others = codes.filter((g) => !listedCodes.has(g))
   const otherCodes = useId()
   // Coverage counts the sections of a whole course, so it does not describe one instructor's grades.
   // Semesters imported before coverage was recorded have none, so a count would leave them out.
@@ -306,7 +307,7 @@ export function CourseDrawer({
   close: () => void
   workspace: Workspace
   update: (ws: Workspace) => void
-  /** Saves the course, or removes it with an undo. */
+  /** Adds the course to the schedule, or removes it with an undo. */
   toggle: (c: Course) => void
   plan?: Plan
   term: Term
@@ -317,12 +318,10 @@ export function CourseDrawer({
   const [grades, setGrades] = useState(false)
   const [focus, setFocus] = useState<string[]>()
   const synthetic = term.kind === 'synthetic'
-  // A course saved from myUNT is already saved and has to be added. A catalog calls that step saving.
-  const captured = term.kind === 'public'
   // Real terms load grade labels with the sections to offer exact instructor name matches.
   const history = useResource(c.code, (signal) => api.grades(c.code, signal), 0, grades || !synthetic)
-  const saved = ws.codes.includes(c.code)
-  const full = !saved && ws.codes.length >= 10
+  const added = ws.codes.includes(c.code)
+  const full = !added && ws.codes.length >= 10
   const selected = plan?.classes[c.code] || []
   const filtered = c.matches.length > 0 && c.matches.length < c.sections.length
   return (
@@ -333,16 +332,16 @@ export function CourseDrawer({
           {creditText(c)} · {c.options.length} {c.options.length === 1 ? 'option' : 'options'}
           {synthetic ? ' · Fictional classes' : ''}
         </p>
-        <button className={saved ? 'secondary' : 'primary'} disabled={full} onClick={() => toggle(c)}>
-          {saved ? (
+        <button className={added ? 'secondary' : 'primary'} disabled={full} onClick={() => toggle(c)}>
+          {added ? (
             <>
               <Check />
-              {captured ? 'Remove from schedule' : 'Remove from saved'}
+              Remove from schedule
             </>
           ) : (
             <>
               <Plus />
-              {captured ? 'Add to schedule' : 'Save course'}
+              Add to schedule
             </>
           )}
         </button>
@@ -391,11 +390,9 @@ export function CourseDrawer({
               {c.sections.length} {c.sections.length === 1 ? 'section' : 'sections'}
             </h4>
             <p className="muted">
-              {saved
+              {added
                 ? 'Pin a section to require it, or exclude it. Pinning an incompatible section replaces the previous pin.'
-                : captured
-                  ? 'Pin a section to add the course with that section. Add the course to exclude sections.'
-                  : 'Pin a section to save the course with that section. Save the course to exclude sections.'}
+                : 'Pin a section to add the course with that section. Add the course to exclude sections.'}
             </p>
             {c.sections.map((s) => {
               const id = s.classNumber,
@@ -444,12 +441,14 @@ export function CourseDrawer({
                   <strong>{times(s, term)}</strong>
                   <div className="fact">
                     <MapPin />
-                    {locations(s)}
-                    {s.meetings.length > 0
-                      ? ' · ' + (knownMode(s) || 'Instruction mode unconfirmed')
-                      : ''}
+                    <span>
+                      {locations(s)}
+                      {s.meetings.length > 0
+                        ? ' · ' + (knownMode(s) || 'Instruction mode unconfirmed')
+                        : ''}
+                    </span>
                   </div>
-                  <div className="fact people">
+                  <div className="fact">
                     <UsersRound />
                     <span className="instructors">
                       {!synthetic && s.instructors.length
@@ -514,7 +513,7 @@ export function CourseDrawer({
                     </button>
                     <button
                       aria-pressed={excluded}
-                      disabled={!saved}
+                      disabled={!added}
                       aria-label={'Exclude section ' + s.number}
                       onClick={() => update(changeSection(ws, c, id, 'excluded'))}
                     >
