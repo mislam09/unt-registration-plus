@@ -570,6 +570,67 @@ test('grade history shows the distribution for the chosen instructor', async ({ 
     'https://example.org/',
   )
 })
+test('grade history combines every semester of the chosen source', async ({ page }) => {
+  const record = (period: string, instructor: string, counts: Record<string, number>) => ({
+    period,
+    instructor,
+    source: 'Test fixture grades',
+    url: 'https://example.com/grades',
+    convention: 'letter',
+    counts,
+    sample: Object.values(counts).reduce((a, b) => a + b, 0),
+  })
+  await page.route('**/api/v1/grades?*', (route) =>
+    route.fulfill({
+      json: {
+        records: [
+          record('2018 Fall', 'Instructor A', { A: 30, B: 10 }),
+          record('2018 Spring', 'Instructor B', { A: 10, C: 10 }),
+          record('2017 Fall', 'Instructor A', { A: 20, F: 20 }),
+          { ...record('2017 Fall', 'Instructor C', { A: 5 }), source: 'Other release' },
+        ],
+        coverage: [],
+      },
+    }),
+  )
+  await courseRow(page, 'CSCE 1030', 'Computer Science I').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Grade history' }).click()
+  const semester = dialog.getByLabel('Semester')
+  const instructor = dialog.getByLabel('Historical instructor')
+  const bar = (grade: string) =>
+    dialog.locator('.bar').filter({ has: page.locator('b', { hasText: grade }) })
+  await expect(semester.locator('option')).toHaveText([
+    'All semesters',
+    'Fall 2018',
+    'Spring 2018',
+    'Fall 2017',
+  ])
+  await instructor.selectOption('Instructor A')
+  await semester.selectOption('All semesters')
+  await expect(
+    dialog.getByText('Historical outcomes for Fall 2017 to Fall 2018 combined.'),
+  ).toBeVisible()
+  await expect(instructor).toHaveValue('Instructor A')
+  await expect(dialog.getByRole('heading', { name: '80 recorded outcomes' })).toBeVisible()
+  await expect(bar('A')).toContainText('62.5%')
+  await instructor.selectOption('')
+  await expect(dialog.getByRole('heading', { name: '100 recorded outcomes' })).toBeVisible()
+  await expect(instructor.locator('option')).toHaveText([
+    'All listed instructors',
+    'Instructor A',
+    'Instructor B',
+  ])
+  await dialog.getByLabel('Grade source').selectOption({ label: 'Other release · letter' })
+  await expect(dialog.getByText('Historical outcomes for Fall 2017.')).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: '5 recorded outcomes' })).toBeVisible()
+  await instructor.selectOption('Instructor C')
+  await semester.selectOption('2018 Spring')
+  await expect(instructor).toHaveValue('')
+  await expect(dialog.getByRole('heading', { name: '20 recorded outcomes' })).toBeVisible()
+  await audit(page)
+})
+
 test('grade history groups codes outside the grading list and says what UNT defines', async ({
   page,
 }) => {
@@ -1199,7 +1260,12 @@ test('offers grade history recorded under an identical instructor name in real t
   )
   await expect(instructor).toHaveValue('Avery Reed')
   await expect(semester).toHaveValue('2018 Fall')
-  await expect(semester.locator('option')).toHaveText(['Fall 2018', 'Spring 2018', 'Fall 2017'])
+  await expect(semester.locator('option')).toHaveText([
+    'All semesters',
+    'Fall 2018',
+    'Spring 2018',
+    'Fall 2017',
+  ])
   await expect(heading(10)).toBeVisible()
   await expect(instructor.locator('option')).toHaveText([
     'All listed instructors',
@@ -1210,6 +1276,10 @@ test('offers grade history recorded under an identical instructor name in real t
   await semester.selectOption('2018 Spring')
   await expect(instructor).toHaveValue('Avery Reed')
   await expect(heading(5)).toBeVisible()
+  await semester.selectOption('All semesters')
+  await expect(instructor).toHaveValue('Avery Reed')
+  await expect(heading(15)).toBeVisible()
+  await expect(dialog.getByRole('note')).toContainText('The counts below cover the chosen semesters.')
 
   await dialog.getByRole('button', { name: 'Sections' }).click()
   await link('002').focus()

@@ -37,9 +37,12 @@ function Bar({
   )
 }
 
+const ALL = 'all'
+
 /**
- * Grade outcomes by semester and recorded instructor. `focus` opens the records of one name,
- * which grade files may spell differently, and takes keyboard focus to say what is shown.
+ * Grade outcomes by semester, or all semesters of one source, and recorded instructor. `focus`
+ * opens the records of one name, which grade files may spell differently, and takes keyboard
+ * focus to say what is shown.
  */
 function Distribution({ records, focus = [] }: { records: History[]; focus?: string[] }) {
   const periods = [...new Set(records.map((r) => r.period))]
@@ -52,6 +55,7 @@ function Distribution({ records, focus = [] }: { records: History[]; focus?: str
     const initial = periods.find(spelling) ?? periods[0]
     return seriesFor(initial, spelling(initial))
   })
+  const [all, setAll] = useState(false)
   const period = series.period
   const [name, setName] = useState(() => spelling(period) ?? '')
   const following = focus.includes(name)
@@ -61,9 +65,16 @@ function Distribution({ records, focus = [] }: { records: History[]; focus?: str
   )
   const note = useRef<HTMLParagraphElement>(null)
   useEffect(() => note.current?.focus(), [])
-  const semester = records.filter((r) => r.period === period)
-  const sources = semester.filter((r, i) => semester.findIndex((s) => sameSeries(s, r)) === i)
-  const cohort = semester.filter((r) => sameSeries(r, series))
+  const shown = (r: History) => all || r.period === period
+  const sources = records.filter(shown).filter((r, i, a) => a.findIndex((s) => sameSeries(s, r)) === i)
+  const cohort = records.filter((r) => shown(r) && sameSeries(r, series))
+  const labels = [...new Set(cohort.map((r) => r.instructor))]
+  const inSeries = periods.filter((p) => records.some((r) => r.period === p && sameSeries(r, series)))
+  const [newest, oldest] = [inSeries[0], inSeries.at(-1)!]
+  const range = all && newest !== oldest
+  const span = range
+    ? periodLabel(oldest) + ' to ' + periodLabel(newest)
+    : periodLabel(all ? newest : period)
   const link = sourceLink(series.url)
   const rows = cohort.filter((r) => !name || r.instructor === name)
   const totals = new Map<string, number>()
@@ -81,24 +92,35 @@ function Distribution({ records, focus = [] }: { records: History[]; focus?: str
       {following && (
         <p className="name-note" role="note" tabIndex={-1} ref={note}>
           Grades are recorded under {where.join(' and under ')}. The counts below cover the chosen
-          semester. The match is by name only, so these records may belong to a different person.
+          {all ? ' semesters' : ' semester'}. The match is by name only, so these records may belong to a
+          different person.
         </p>
       )}
       <p className="muted">
-        Historical outcomes for {periodLabel(period)}. Current sections and instructors may differ.
+        Historical outcomes for {span}
+        {range ? ' combined' : ''}. Current sections and instructors may differ.
       </p>
       <div className="form-grid">
         <label className="span">
           Semester
           <select
-            value={period}
+            value={all ? ALL : period}
             onChange={(e) => {
               const next = e.target.value
+              if (next === ALL) {
+                const has = (label: string) =>
+                  records.some((r) => sameSeries(r, series) && r.instructor === label)
+                setAll(true)
+                setName((following ? focus.find(has) : has(name) && name) || '')
+                return
+              }
               const label = following ? spelling(next) : recorded(name, next) ? name : ''
+              setAll(false)
               setSeries(seriesFor(next, label))
               setName(label ?? '')
             }}
           >
+            <option value={ALL}>All semesters</option>
             {periods.map((p) => (
               <option key={p} value={p}>
                 {periodLabel(p)}
@@ -128,9 +150,9 @@ function Distribution({ records, focus = [] }: { records: History[]; focus?: str
           Historical instructor
           <select value={name} onChange={(e) => setName(e.target.value)}>
             <option value="">All listed instructors</option>
-            {cohort.map((r) => (
-              <option key={r.instructor} value={r.instructor}>
-                {instructorLabel(r.instructor)}
+            {labels.map((label) => (
+              <option key={label} value={label}>
+                {instructorLabel(label)}
               </option>
             ))}
           </select>
