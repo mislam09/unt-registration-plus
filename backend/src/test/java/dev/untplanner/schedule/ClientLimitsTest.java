@@ -255,6 +255,12 @@ class ClientLimitsTest {
         assertThat(ClientLimits.key("0:0:0:0:0:0:0:1")).isEqualTo("0000000000000000/64");
         assertThat(ClientLimits.key("::ffff:198.51.100.7")).isEqualTo("198.51.100.7");
         assertThat(ClientLimits.key("198.51.100.7")).isEqualTo("198.51.100.7");
+        // A 6to4 network belongs to the IPv4 address it embeds, and so does each of its /64s.
+        for (var sixToFour : List.of("2002:c633:6407::1", "2002:C633:6407:5:6:7:8:9")) {
+            assertThat(ClientLimits.key(sixToFour)).isEqualTo("198.51.100.7");
+        }
+        assertThat(SolverSlots.pool(ClientLimits.key("2002:c633:6408::1"))).isEqualTo("198.51.100/24");
+        assertThat(ClientLimits.key("2003:c633:6407::1")).isEqualTo("2003c63364070000/64");
         for (String other : List.of("fe80::1%en0", "2001:db8::g", "1:2:3", "", "a")) {
             assertThat(ClientLimits.key(other)).isEqualTo(other);
         }

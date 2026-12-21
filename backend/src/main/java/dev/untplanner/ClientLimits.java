@@ -7,6 +7,7 @@ import org.springframework.web.ErrorResponseException;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -53,7 +54,8 @@ public final class ClientLimits {
     }
 
     /**
-     * Groups IPv6 clients by /64, the smallest network usually assigned to one subscriber. Other
+     * Groups IPv6 clients by /64, the smallest network usually assigned to one subscriber, and
+     * names a 6to4 client, in 2002::/16, by the IPv4 address its network is derived from. Other
      * values are returned unchanged. Only hex digits, colons and dots are parsed, so this never
      * resolves a host name.
      */
@@ -62,8 +64,12 @@ public final class ClientLimits {
         if (!address.chars().allMatch(c -> c == ':' || c == '.' || HexFormat.isHexDigit(c))) return address;
         try {
             var ip = InetAddress.getByName(address);
-            return ip instanceof Inet6Address
-                    ? HexFormat.of().formatHex(ip.getAddress(), 0, 8) + "/64" : ip.getHostAddress();
+            if (!(ip instanceof Inet6Address)) return ip.getHostAddress();
+            byte[] bytes = ip.getAddress();
+            if (bytes[0] == 0x20 && bytes[1] == 0x02) {
+                return InetAddress.getByAddress(Arrays.copyOfRange(bytes, 2, 6)).getHostAddress();
+            }
+            return HexFormat.of().formatHex(bytes, 0, 8) + "/64";
         } catch (UnknownHostException e) {
             return address;
         }

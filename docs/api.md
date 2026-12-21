@@ -81,10 +81,11 @@ does not support, which get 405, and those that Tomcat rejects itself, such as a
 containing an encoded slash. `/health` is never limited. Scheduling has its own limits,
 described below, so browsing cannot use up an address's scheduling budget, nor scheduling
 its catalog budget. As for scheduling, IPv6 addresses in the same /64 network count as one
-client, and behind a proxy on a loopback or private address the client address comes from
-`X-Forwarded-For`. The header is ignored from other peers. There is no limit on catalog
-requests in flight. A request over the limit, a preflight included, returns 429 with a
-`Retry-After` header in whole seconds and this `application/problem+json` body:
+client, a 6to4 address as the IPv4 address it is derived from, and behind a proxy on a
+loopback or private address the client address comes from `X-Forwarded-For`. The header is
+ignored from other peers. There is no limit on catalog requests in flight. A request over
+the limit, a preflight included, returns 429 with a `Retry-After` header in whole seconds
+and this `application/problem+json` body:
 
 ```json
 {"title":"Too Many Requests","status":429,"detail":"Too many catalog requests from this address. Try again shortly."}
@@ -248,7 +249,8 @@ Each client address may send a burst of 60 scheduling requests, then one per 250
 time its searches run is added up, and a request uses one of these, plus one more each time
 that sum passes another whole 50 ms, so expensive searches delay an address's later
 requests. The burst leaves room for students behind one campus address. IPv6 addresses in
-the same /64 network count as one client. Both scheduling endpoints share these limits.
+the same /64 network count as one client, and a 6to4 address, in `2002::/16`, counts as the
+IPv4 address it is derived from. Both scheduling endpoints share these limits.
 
 Searches run in solver slots shared by all clients, one per processor and at least two. One
 address may have fewer requests in flight than there are slots, three or one less than the
