@@ -7,7 +7,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.web.ErrorResponseException;
 
 import java.util.List;
 
@@ -19,18 +18,17 @@ class DefaultCatalogLimitsTest {
     private static final long INTERVAL = 50_000_000;
     @Autowired CatalogLimits limits;
 
-    private boolean admits(String client) {
+    private boolean admits(String client) throws Exception {
         var request = new MockHttpServletRequest("GET", "/api/v1/terms");
         request.setRemoteAddr(client);
-        try {
-            return limits.preHandle(request, new MockHttpServletResponse(), new Object());
-        } catch (ErrorResponseException refused) {
-            assertThat(refused.getHeaders().getFirst("Retry-After")).isEqualTo("1");
-            return false;
-        }
+        var response = new MockHttpServletResponse();
+        if (limits.preHandle(request, response, new Object())) return true;
+        assertThat(response.getStatus()).isEqualTo(429);
+        assertThat(response.getHeader("Retry-After")).isEqualTo("1");
+        return false;
     }
 
-    private int admitted(String client) {
+    private int admitted(String client) throws Exception {
         int admitted = 0;
         while (admitted < 10_000 && admits(client)) admitted++;
         return admitted;
@@ -52,7 +50,7 @@ class DefaultCatalogLimitsTest {
     }
 
     @Test
-    void theLast4096ClientsAreRemembered() {
+    void theLast4096ClientsAreRemembered() throws Exception {
         assertThat(admitted("first")).isGreaterThanOrEqualTo(300);
         for (int i = 1; i < 4096; i++) assertThat(admits("other " + i)).isTrue();
         // The least recently seen of 4,096 clients is still remembered, so it gets only the

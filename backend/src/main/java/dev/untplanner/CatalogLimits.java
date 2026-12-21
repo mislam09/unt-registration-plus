@@ -3,11 +3,16 @@ package dev.untplanner;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
 /**
@@ -19,6 +24,9 @@ import java.time.Duration;
  */
 @Component
 class CatalogLimits implements HandlerInterceptor, WebMvcConfigurer {
+    private static final byte[] REFUSED = """
+            {"title":"Too Many Requests","status":429,"detail":"Too many catalog requests from this \
+            address. Try again shortly."}""".getBytes(StandardCharsets.UTF_8);
     private final ClientLimits clients;
 
     /** The burst leaves room for students behind one campus address. */
@@ -47,10 +55,21 @@ class CatalogLimits implements HandlerInterceptor, WebMvcConfigurer {
                 .excludePathPatterns("/api/v1/health", "/api/v1/schedules/**");
     }
 
+    /**
+     * Writes the refusal itself rather than throwing it: exception handlers apply only to some
+     * kinds of handler, and for others, such as CORS preflights, Spring would log the exception
+     * and Spring Boot would answer with its own error body.
+     */
     @Override
-    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
+            throws IOException {
         long wait = clients.take(ClientLimits.key(request.getRemoteAddr()));
-        if (wait > 0) throw ClientLimits.busy("Too many catalog requests from this address. Try again shortly.", wait);
-        return true;
+        if (wait == 0) return true;
+        response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
+        response.setHeader(HttpHeaders.RETRY_AFTER, String.valueOf(wait));
+        response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+        response.setContentLength(REFUSED.length);
+        response.getOutputStream().write(REFUSED);
+        return false;
     }
 }

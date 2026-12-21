@@ -1,10 +1,13 @@
 package dev.untplanner;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.jdbc.Sql;
@@ -15,7 +18,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.net.URI;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -45,6 +50,11 @@ class CatalogLimitsTest {
     private ResultActions preview(String client) throws Exception {
         return http.perform(from(client, post("/api/v1/schedules/preview")
                 .contentType(MediaType.APPLICATION_JSON).content(PREVIEW)));
+    }
+
+    private ResultActions preflight(String client) throws Exception {
+        return http.perform(from(client, options(URI.create("/api/v1/courses?term=fixture&q=zz"))
+                .header("Origin", "https://example.org").header("Access-Control-Request-Method", "GET")));
     }
 
     private static MockHttpServletRequestBuilder from(String client, MockHttpServletRequestBuilder request) {
@@ -100,6 +110,18 @@ class CatalogLimitsTest {
         preview("198.51.100.31").andExpect(status().isTooManyRequests());
         for (int i = 0; i < 2; i++) read("198.51.100.31", "/api/v1/terms").andExpect(status().isOk());
         refused(read("198.51.100.31", "/api/v1/terms"), 3600);
+    }
+
+    // Spring answers a CORS preflight with its own handler, which exception handlers do not cover.
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void preflightsCountAndGetTheSameRefusalUnlogged(CapturedOutput output) throws Exception {
+        preflight("198.51.100.50").andExpect(status().isOk());
+        read("198.51.100.50", "/api/v1/terms").andExpect(status().isOk());
+        refused(preflight("198.51.100.50"), 3600);
+        refused(read("198.51.100.50", "/api/v1/terms"), 3600);
+        refused(preflight("198.51.100.50"), 3600);
+        assertThat(output).doesNotContain("TOO_MANY_REQUESTS", "HandlerExceptionResolver");
     }
 
     @Test

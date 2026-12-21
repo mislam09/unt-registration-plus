@@ -28,6 +28,14 @@ class ForwardedCatalogClientTest {
         return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
 
+    private HttpResponse<String> preflight(HttpClient client, String forwardedFor) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/terms"))
+                .timeout(Duration.ofSeconds(5)).header("X-Forwarded-For", forwardedFor)
+                .header("Origin", "https://example.org").header("Access-Control-Request-Method", "GET")
+                .method("OPTIONS", HttpRequest.BodyPublishers.noBody());
+        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
     @Test
     void limitsEachForwardedClientSeparately() throws Exception {
         try (var client = HttpClient.newHttpClient()) {
@@ -47,6 +55,15 @@ class ForwardedCatalogClientTest {
             BROWSER_HEADERS.forEach((name, value) ->
                     assertThat(refused.headers().allValues(name)).containsExactly(value));
             assertThat(refused.headers().allValues("Cache-Control")).containsExactly("no-store");
+            // A CORS preflight gets the same refusal rather than Spring Boot's error body. A token
+            // returns every 50 ms, and an admitted preflight takes it.
+            var preflight = preflight(client, "198.51.100.57");
+            for (int i = 0; preflight.statusCode() == 200 && i < 100; i++) preflight = preflight(client, "198.51.100.57");
+            assertThat(preflight.statusCode()).isEqualTo(429);
+            assertThat(preflight.headers().firstValue("Content-Type"))
+                    .isEqualTo(refused.headers().firstValue("Content-Type"));
+            assertThat(preflight.headers().firstValue("Retry-After")).contains("1");
+            assertThat(preflight.body()).isEqualTo(refused.body());
             assertThat(send(client, "/api/v1/terms", "198.51.100.58").statusCode()).isEqualTo(200);
             // Health checks and scheduling do not draw on the catalog budget.
             assertThat(send(client, "/api/v1/health", "198.51.100.57").statusCode()).isEqualTo(200);
