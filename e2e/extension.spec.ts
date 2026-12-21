@@ -991,8 +991,8 @@ test('signed-out public myUNT class search', async () => {
   const section = words(await link.innerText())
   await link.click()
   const modal = page.frameLocator('iframe[name^=ptModFrame]').first()
-  await expect(modal.getByText('Class Information', { exact: true }).first()).toBeVisible()
-  await expect(modal.locator('#DERIVED_SSR_FL_SSR_SESSION_TRAN')).toHaveText(section)
+  await expect(modal.getByText('Class Information', { exact: true }).first()).toBeVisible(wait)
+  await expect(modal.locator('#DERIVED_SSR_FL_SSR_SESSION_TRAN')).toHaveText(section, wait)
   await modal
     .locator('label:visible')
     .filter({ hasText: /^Class Details$/ })
@@ -1014,7 +1014,7 @@ test('signed-out public myUNT class search', async () => {
   const requirementText = requirementLines.join(' ')
   await expect.poll(hint, wait).toContain('Requirements for 1 section')
   await modal.locator('a[id="#ICCancel"]').click()
-  await expect(page.locator('iframe[name^=ptModFrame]:visible')).toHaveCount(0)
+  await expect(page.locator('iframe[name^=ptModFrame]:visible')).toHaveCount(0, wait)
   await expect.poll(() => ui.count(save), wait).toBe(1)
   await expect.poll(hint, wait).toContain('Requirements for 1 section')
 
@@ -1043,7 +1043,7 @@ test('signed-out public myUNT class search', async () => {
   })
   const [, count, of] = save.exec((await ui.state(save))!.name)!
   await ui.click(save)
-  await expect.poll(ui.status).toContain('Saved on this device')
+  await expect.poll(ui.status, wait).toContain('Saved on this device')
   const view = await popup()
   const { term, course } = (await stored(view))[
     'listing:public-' + shown.term.replace(' ', '-') + ':CSCE 1030'
