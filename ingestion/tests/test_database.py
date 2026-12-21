@@ -258,6 +258,20 @@ def test_grade_import_maps_counts_and_skips_replays(db):
     assert stored_grades(db) == expected
 
 
+def test_codes_outside_the_grading_list_are_stored_as_released(db):
+    other = (("003", "Lee, Jordan", {"A": 4, "WA": 1, "WB": 1, "***": 1}),)
+    data = grade_file(*SECTIONS, *other)
+    report = import_release(db, release_for(data), data)
+    assert report["imported"] == 3
+    assert report["other_codes"] == {"***": 1, "WA": 1, "WB": 1}
+    assert stored_grades(db)[-4:] == [
+        ("003", "Jordan Lee", "***", 1),
+        ("003", "Jordan Lee", "A", 4),
+        ("003", "Jordan Lee", "WA", 1),
+        ("003", "Jordan Lee", "WB", 1),
+    ]
+
+
 def test_team_taught_section_is_stored_once(db):
     team = (("003", "Lee, Jordan", {"A": 3, "B": 2}), ("003", "Park, Sam", {"A": 3, "B": 2}))
     data = grade_file(*SECTIONS, *team)

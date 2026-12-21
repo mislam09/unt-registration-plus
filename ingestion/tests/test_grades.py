@@ -29,11 +29,12 @@ def test_grade_codes_preserved():
     ("rows", "reason"),
     [
         ([("A", "A", 9)], "enrollment_mismatch"),
-        ([("A", "", 10)], "missing_or_unrecognized_grade"),
-        ([("A", "***", 10)], "missing_or_unrecognized_grade"),
+        ([("A", "A", 9), ("A", "", 1)], "blank_grade"),
+        ([("A", "A", 9), ("A", "WA", 2)], "enrollment_mismatch"),
         ([("A", "A", 9), ("B", "B", 1)], "ambiguous_instructor"),
         ([("A", "A", 5), ("A", "A", 5)], "duplicate_grade"),
-        ([("A", "A", 10), ("A", "B", 0)], "missing_or_unrecognized_grade"),
+        ([("A", "WB", 5), ("A", "WB", 5)], "duplicate_grade"),
+        ([("A", "A", 10), ("A", "B", 0)], "zero_count"),
         ([("", "A", 10)], "missing_instructor"),
         ([("Staff", "A", 10)], "missing_instructor"),
         ([("Reed, Avery", "A", 10), ("", "A", 10)], "missing_instructor"),
@@ -44,6 +45,21 @@ def test_excludes_whole_section(rows, reason):
     records, errors = parse(RELEASES[0], sample(rows))
     assert not records
     assert errors == {reason: 1}
+
+
+@pytest.mark.parametrize("code", ["WA", "WB", "AU", "***"])
+def test_keeps_sections_with_codes_outside_the_grading_list(code):
+    # The release uses codes that UNT's grading list does not name, more often in large sections.
+    # Dropping those sections would bias the distribution, so each code counts as released.
+    records, errors = parse(RELEASES[0], sample([("A", "A", 8), ("A", "W", 1), ("A", code, 1)]))
+    assert not errors
+    assert records[0].counts == {"A": 8, "W": 1, code: 1}
+
+
+@pytest.mark.parametrize("code", ["ABCDEF", "A B", "É", "A\tB"])
+def test_rejects_grade_codes_that_cannot_be_stored_as_released(code):
+    with pytest.raises(ValueError, match="invalid grade code on line 2"):
+        parse(RELEASES[0], sample([("A", code, 10)]))
 
 
 def test_excludes_small_groups():
@@ -153,7 +169,7 @@ def test_reads_workbook_terms_and_counts_once_per_section():
 
 @pytest.mark.parametrize(
     ("index", "reason"),
-    [(0, "missing_instructor"), (8, "missing_or_unrecognized_grade")],
+    [(0, "missing_instructor"), (8, "blank_grade")],
 )
 def test_blank_workbook_cell_excludes_the_section(index, reason):
     partial = ROW[:-2] + ["P", 3]

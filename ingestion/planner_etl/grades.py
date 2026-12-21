@@ -18,10 +18,15 @@ from .database import batch, copy_rows, ensure_courses
 log = logging.getLogger(__name__)
 # Hashed into each batch checksum. Bump it when the cohort or name rules change so that a
 # rerun replaces the distributions built under the earlier rules.
-RULES = "3"
+RULES = "4"
 REVISION = "83dfcbae8a8fd0810584264149ebf99a22f258a7"
 REPOSITORY = "jeffw16/unt-grade-distributions"
+# The codes UNT's grading system lists, and WF, which it discontinued in Fall 2018:
+# https://registrar.unt.edu/grades/understand-your-grade-report.html. Sections with other codes
+# are kept, and the import report counts those codes.
 GRADES = {"A", "B", "C", "D", "F", "I", "W", "WF", "P", "NP", "PR", "NPR", "Z"}
+# Any code is stored as released. A blank grade cell is not a code.
+CODE = re.compile(r"[!-~]{1,5}")
 
 
 @dataclass(frozen=True)
@@ -184,10 +189,13 @@ def parse(release: Release, data: bytes) -> tuple[list[Distribution], Counter]:
         if not term or not re.fullmatch(r"[A-Z]{2,8} [0-9]{1,6}[A-Z]?", code):
             raise ValueError(f"invalid term or course on line {line}")
         key = (term, code, row["Session"].strip(), row["Section"].strip())
+        grade = row["Grade"].strip()
+        if grade and not CODE.fullmatch(grade):
+            raise ValueError(f"invalid grade code on line {line}")
         name = display_name(row["Name"])
         labels.setdefault(name.casefold(), name)
         groups[key][name.casefold()].append(
-            (row["Grade"].strip(), int(row[release.count_column]), int(row["Tot Enrl"]))
+            (grade, int(row[release.count_column]), int(row["Tot Enrl"]))
         )
     results = []
     rejected = Counter()
@@ -200,8 +208,10 @@ def parse(release: Release, data: bytes) -> tuple[list[Distribution], Counter]:
             rejected["missing_instructor"] += 1
         elif len(unique) != 1:
             rejected["ambiguous_instructor"] += 1
-        elif not counts.keys() <= GRADES or min(counts.values()) < 1:
-            rejected["missing_or_unrecognized_grade"] += 1
+        elif "" in counts:
+            rejected["blank_grade"] += 1
+        elif min(counts.values()) < 1:
+            rejected["zero_count"] += 1
         elif len(counts) != len(listing):
             rejected["duplicate_grade"] += 1
         elif {total for *_, total in listing} != {sum(counts.values())}:
@@ -220,9 +230,11 @@ def import_release(db: Connection, release: Release, data: bytes) -> dict:
     if not records:
         raise ValueError("no validated grade distributions")
     periods = defaultdict(lambda: {"sections": 0, "outcomes": 0})
+    other = Counter()
     for d in records:
         periods[d.period]["sections"] += 1
         periods[d.period]["outcomes"] += sum(d.counts.values())
+        other.update({grade: n for grade, n in d.counts.items() if grade not in GRADES})
     report = {
         "file": release.filename,
         "source": source.label,
@@ -230,6 +242,7 @@ def import_release(db: Connection, release: Release, data: bytes) -> dict:
         "validated": len(records),
         "multiple_instructors": sum(d.listed > 1 for d in records),
         "excluded": dict(rejected),
+        "other_codes": dict(sorted(other.items())),
         "periods": dict(periods),
     }
     log.info(
