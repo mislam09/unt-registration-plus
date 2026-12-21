@@ -1,0 +1,11 @@
+# Data written by the benchmark scripts, kept as they write it
+benchmarks/*.csv
+benchmarks/*.json
+# Lockfiles
+package-lock.json
+# Build and test output
+dist/
+target/
+coverage/
+playwright-report/
+test-results/
