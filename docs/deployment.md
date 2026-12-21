@@ -2,7 +2,7 @@
 
 One small EC2 instance runs the planner, its proxy (Caddy) and PostgreSQL in containers.
 CloudFront gives it a public HTTPS address without a domain. Everything needed is in
-[infrastructure/aws](../infrastructure/aws): three CloudFormation templates, two scripts that
+[infrastructure/aws](../infrastructure/aws): three CloudFormation templates, three scripts that
 you run on your own computer, and the scripts that they run on the instance.
 
 ```text
@@ -23,19 +23,21 @@ viewer's address last in `X-Forwarded-For`. Everything else was tested only by t
 
 Prices for us-east-2 (Ohio), before tax, read on 21 December 2026, for a month of 730 hours.
 
-| Item                                            | A month                                            |
-| ----------------------------------------------- | -------------------------------------------------- |
-| `t4g.small` instance                            | $12.26, or $0 in the trial below                   |
-| Public IPv4 address, for outbound connections   | $3.65                                              |
-| 20 GB gp3 disk                                  | $1.60                                              |
-| S3: backups and releases of the last 30 days    | about $0.05                                        |
-| CloudFront: first 1 TB and 10 million requests  | $0, then $0.085 a GB and $0.01 per 10,000 requests |
-| Alarms, metrics, Systems Manager, email, budget | $0 within the free allowances                      |
-| **Total**                                       | **about $5.30, or $17.56 without the trial**       |
+| Item                                            | A month                                                                       |
+| ----------------------------------------------- | ----------------------------------------------------------------------------- |
+| `t4g.small` instance                            | $12.26, or $0 in the trial below                                              |
+| Public IPv4 address, for outbound connections   | $3.65                                                                         |
+| 20 GB gp3 disk                                  | $1.60                                                                         |
+| S3: backups and releases of the last 30 days    | about $0.05                                                                   |
+| CloudFront: first 1 TB and 10 million requests  | $0, then $0.085 a GB and $0.01 per 10,000 requests, or $0.0075 for plain HTTP |
+| CloudFront: request bodies sent to the instance | $0.02 a GB from the first, normally below a cent                              |
+| Alarms, metrics, Systems Manager, email, budget | $0 within the free allowances                                                 |
+| **Total**                                       | **about $5.30, or $17.56 without the trial**                                  |
 
 AWS offers every account 750 free `t4g.small` hours a month until 31 December 2027, but its
 pages disagree on whether the Free plan includes them. Check the first days in Billing.
-The instance cannot buy extra CPU credits, so only CloudFront traffic can raise the bill.
+The instance cannot buy extra CPU credits, so only CloudFront traffic can raise the bill. The
+[traffic alarm](#operations) sees HTTPS requests, but not plain HTTP ones.
 
 ## First deployment
 
@@ -118,14 +120,34 @@ built again. On the instance, `deploy.sh`
 3. applies pending migrations as the schema owner in a one-shot container, and stops if one
    fails, with the previous planner still running,
 4. replaces the planner and the proxy, which interrupts service for some seconds, and waits
-   until the planner is healthy.
+   until the planner is healthy. If the new planner does not start, the release prints the end
+   of its log, and **the service stays down until you run `./release.sh --rollback`**.
 
-`./release.sh --rollback` returns to the last healthy revision after a failed deployment, and
-otherwise to the one before the current. The instance keeps the images of two revisions, and the
-bucket those of the last 30 days: `./remote.sh ./deploy.sh --revision SHORT_SHA`. Both change
-only the images. To go back with the settings in `infrastructure/aws` too, check the older
-commit out and run `./release.sh`. Migrations only move forward, so to go back across an
-incompatible one, roll back and then restore the backup named `before-migration`.
+`./release.sh --rollback` returns to the last healthy revision after a release that failed on the
+instance, and otherwise to the one before the current. A release that failed on your own
+computer, while building or uploading, changed nothing and needs no rollback. The instance keeps
+the images of two revisions, and the bucket those of the last 30 days:
+`./remote.sh ./deploy.sh --revision SHORT_SHA`. Both change only the images. To go back with the
+settings in `infrastructure/aws` too, check the older commit out and run `./release.sh`.
+
+### Going back across a migration
+
+Migrations only move forward, so after a rollback the older planner runs on the newer schema. The
+output of the rollback then contains a line such as
+
+```text
+Schema "public" has a version (6) that is newer than the latest available migration (5) !
+```
+
+If the older planner cannot use that schema, searches fail although the health check still
+passes. Then restore the newest backup whose name has the older version, here `schema-5`. The
+release that ran the migration made one just before it. Data imported since then must be imported
+again. The backup named `before-rollback` already has the newer schema.
+
+```sh
+aws s3 ls "s3://$(./provision.sh show bucket)/backups/" --region us-east-2 | grep schema-5- | tail -n 1
+./remote.sh ./restore.sh 20261221T083000Z-schema-5-before-migration.tar     # the name it prints
+```
 
 ### Updating Caddy
 
@@ -143,11 +165,12 @@ volume's name in `compose.yaml` and `deploy.sh` together, release, and restore t
 
 ## Operations
 
-`./remote.sh COMMAND` runs a command as root on the instance and prints up to 24,000 characters
-of its output, which Systems Manager keeps for 30 days. For a shell, install the
+`./remote.sh COMMAND` runs a command as root on the instance and prints the first 24,000
+characters of its output and the first 8,000 of its error output. Systems Manager keeps both for
+30 days. For a shell, install the
 [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)
 and run `aws ssm start-session --region us-east-2 --target "$(./provision.sh show instance)"`.
-There is no SSH.
+The SSH server is switched off.
 
 ```sh
 ./remote.sh ./deploy.sh compose ps
@@ -160,7 +183,7 @@ There is no SSH.
 | System check   | AWS hardware trouble. AWS moves the instance by itself; wait.                             |
 | Instance check | The system does not answer. The alarm restarts the instance, and everything starts again. |
 | CPU credits    | Heavy use has nearly used up the credits. Service continues at a fifth of the speed.      |
-| Traffic        | A flood of requests lasts for hours. Switch the address off if it costs money.            |
+| Traffic        | A flood of HTTPS requests lasts for hours. Switch the address off if it costs money.      |
 | Memory, disk   | Above 90 or 80 percent. Look at `docker stats --no-stream` or `docker system df`.         |
 | Backup         | None for 26 hours, or the instance reports nothing. Read the backup unit's journal.       |
 | Restore check  | The newest backup did not restore. Read the check's journal and make a new backup.        |
@@ -169,8 +192,15 @@ The journals: `./remote.sh journalctl -u unt-registration-plus-backup --no-pager
 `-restore-check`.
 
 `./provision.sh edge off` stops the public address and keeps its name. `./provision.sh edge`
-switches it on again. The traffic alarm needs about 14 requests a second for two hours. A
+switches it on again. The traffic alarm needs about 14 HTTPS requests a second for two hours. A
 flood just below that costs up to $27 a month, which the budget's emails report first.
+
+**No alarm sees a flood of plain `http://` requests.** CloudFront answers those itself with a
+redirect and charges for them, but they never reach the instance. A thousand a second cost about
+$65 a day and use up $100 of credit in less than two days, which closes a Free plan account
+together with the public address. Only the budget's emails report them, up to a day late. So when
+such an email surprises you, look at the distribution's requests under Monitoring in the
+CloudFront console at once, and switch the address off if they are far above normal.
 
 The alarms watch the instance, so none notices a planner that fails while its instance runs, or
 trouble at CloudFront. As an optional step, let any outside uptime service request
@@ -182,11 +212,13 @@ journal to 200 MB or 14 days. No access log is kept, and errors are logged witho
 
 ### Backups
 
-The instance dumps the database at 08:30 UTC every night, before each migration, before each
-restore and after each import. Dumps go to the private, versioned, encrypted bucket and expire
-after 30 days. The instance can add dumps but not delete them. Every Sunday it restores the
-newest one into a scratch database and compares the schema version and the row count of every
-table with those recorded when it was made.
+The instance dumps the database at 08:30 UTC every night, before each deployment, before each
+restore and after each import. A run that it missed while it was off follows at the next start.
+Dumps go to the private, versioned, encrypted bucket and expire after 30 days. The instance can
+add dumps but not delete them. Every Sunday it restores the newest one into a scratch database
+and compares the schema version and the row count of every table with those recorded when it was
+made. A name such as `20261221T083000Z-schema-5-nightly.tar` holds the time in UTC, the schema
+version and the reason.
 
 ```sh
 ./remote.sh ./backup.sh manual
@@ -195,7 +227,9 @@ aws s3 ls "s3://$(./provision.sh show bucket)/backups/" --region us-east-2
 ```
 
 `restore.sh` first restores beside the running database and compares, so a bad dump changes
-nothing. Before switching the service off for longer than 30 days, download a dump.
+nothing. `latest` is the newest dump that holds imported data. It ignores files whose name does
+not have the form above or lies in the future. Before switching the service off for longer than
+30 days, download a dump.
 
 ### Rotating secrets
 
@@ -220,6 +254,9 @@ address stays the same. Service stops from the second command to the last, about
 ./remote.sh ./restore.sh latest
 ./provision.sh edge
 ```
+
+`release.sh` ends by saying that the address still leads to the old instance. The last command
+moves it. Changes that were made only on the instance, such as edits to `.env`, are gone.
 
 If the stacks or the account are gone too, all you need is this repository and a downloaded
 backup:
@@ -317,23 +354,28 @@ aws cloudformation delete-stack --region us-east-2 --stack-name unt-registration
   CloudFront and the instance, requests are plain HTTP on a private connection inside AWS.
 - **Viewer addresses.** The proxy passes on only the last `X-Forwarded-For` entry, the one that
   CloudFront adds. Rate limits therefore count the real viewer, whatever a request claims.
-- **Containers.** They run read-only, with memory limits and without privileges. Only the proxy
-  publishes ports. The planner and PostgreSQL have no way out to the internet, and the proxy
-  has no way to PostgreSQL.
+- **Floods.** The planner limits what each viewer can make it compute, but its proxy must hold
+  every upload, of up to 255 KiB, until it is complete. One client that keeps more than about 800
+  of them unfinished, some 200 MB every 10 seconds, makes the proxy run out of memory and restart,
+  and can repeat that. Only a limit per viewer in front of the instance, such as AWS WAF at extra
+  cost, would prevent it.
+- **Containers.** They run read-only, with memory limits, and neither as root nor with other
+  privileges. Only the proxy publishes ports. The planner and PostgreSQL have no way out to the
+  internet, and the proxy has no way to PostgreSQL.
 - **Database roles.** `planner_app` can only read and serves requests. `planner_ingest` writes
   rows but cannot change the schema. `planner_owner` runs migrations. The superuser has no
   password and is reachable only inside its container. PostgreSQL receives password hashes,
   never passwords.
 - **Secrets.** They are generated, stored as SecureString parameters under
-  `/unt-registration-plus/`, and never printed or put on a command line. Root on the instance can
-  read them, as can AWS administrators, who also see the header secret in the distribution.
+  `/unt-registration-plus/`, and never printed or put on a command line. `deploy.sh compose config`
+  shows `hidden` in their place. Root on the instance can read them, as can AWS administrators, who
+  also see the header secret in the distribution.
 - **Instance role.** It reads those parameters, releases and backups, adds backups and publishes
   metrics. Containers cannot use it: the metadata service requires tokens that expire one network
   hop before them.
 
-To change a planner setting from the [API reference](api.md), such as a rate limit, set it on
-the `app` service in `/opt/unt-registration-plus/compose.override.yaml` on the instance, and
-release again.
+To change a planner setting from the [API reference](api.md), such as a rate limit, add it under
+`environment` of the `app` service in `infrastructure/aws/compose.yaml`, commit and release.
 
 ## Local rehearsal
 
@@ -341,9 +383,9 @@ release again.
 ten minutes, and removes what it created. It needs Docker Engine 27 or later with 4 GB of free
 memory, and a checkout inside a directory that Docker can share. A container with systemd, 2 GB
 of memory and 1 GB of swap plays the instance. The real scripts install Docker in it, release,
-back up, restore, roll back, rotate secrets and rebuild. A small program answers the AWS CLI's calls, a second
-proxy plays CloudFront, and three containers with public addresses play viewers who try to
-spoof theirs.
+back up, restore, roll back, also across an incompatible migration, rotate secrets, restart and
+rebuild. A small program answers the AWS CLI's calls, a second proxy plays CloudFront, and three
+containers with public addresses play viewers who try to spoof theirs.
 
 It does not cover the templates' effect, the role's permissions, the alarms, email, swap and the
 AWS CLI's installation on the instance, the real metadata service, or how fast a `t4g.small` is.
