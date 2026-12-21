@@ -41,6 +41,8 @@ class RequestLogTest {
     @Test
     void countsRealRequestsWithoutSayingWhoAskedForWhat(CapturedOutput output) throws Exception {
         counts.report();
+        // The lines before this one name the working directory, which may hold any of the words below.
+        int started = output.length();
         try (var client = HttpClient.newHttpClient()) {
             send(client, "GET", "/api/v1/terms", "");
             send(client, "GET", "/api/v1/courses?term=private-term&q=PRIVATE%201", "");
@@ -57,7 +59,8 @@ class RequestLogTest {
         // A client can have its answer just before the server counts it.
         for (int i = 0; i < 100 && counts.counted() < 11; i++) Thread.sleep(20);
         counts.report();
-        assertThat(output).containsOnlyOnce("Requests in the last minute: courses 2xx=1, courses/batch 2xx=1, "
+        assertThat(output.toString().substring(started))
+                .containsOnlyOnce("Requests in the last minute: courses 2xx=1, courses/batch 2xx=1, "
                 + "courses/{code} 4xx=1, grades 2xx=1 4xx=1, other API paths 4xx=1, pages 4xx=1, preflights 2xx=1, "
                 + "schedules/preview 2xx=1 4xx=1, terms 2xx=1\n")
                 .doesNotContainIgnoringCase("private").doesNotContain("203.0.113", "abcdefghijklmnop");
