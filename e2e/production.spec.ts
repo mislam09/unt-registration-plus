@@ -472,9 +472,13 @@ test.describe('demo', () => {
 })
 
 test.describe('extension', () => {
-  test('is the release built for this address', async () => {
+  test('is a supported release built for this address', async ({ request }) => {
     const manifest = JSON.parse(await readFile(join(extension, 'manifest.json'), 'utf8'))
-    expect(manifest.version).toBe(packageJson.version)
+    const { minExtensionVersion } = await (await request.get(api + '/meta')).json()
+    const age = `package ${manifest.version}, oldest supported ${minExtensionVersion}`
+    expect(olderThan(manifest.version, minExtensionVersion), age).toBe(false)
+    // The script sets this for the package made from the checkout. Another one may be older.
+    if (process.env.PRODUCTION_VERSION) expect(manifest.version).toBe(process.env.PRODUCTION_VERSION)
     expect(manifest.permissions).toEqual(['storage'])
     for (const { matches } of manifest.content_scripts)
       for (const match of matches) expect(match).toMatch(/^https:\/\/my\.unt\.edu\/psc\//)

@@ -5,8 +5,10 @@
 #
 #   scripts/check-production.sh https://HOST [EXTENSION]
 #
-# EXTENSION is the store package or the folder it was made from, and defaults to the package that
-# "VITE_API_BASE=https://HOST/api/v1 npm run release" writes to dist. It must be built for HOST.
+# EXTENSION is the store package or the folder it was made from, built for HOST. It defaults to the
+# package that "VITE_API_BASE=https://HOST/api/v1 npm run release" writes to dist, which must have the
+# version of the checkout. Name the published package to check that a newer server still works for
+# the students who have it. Its version only has to be one that the server supports.
 #
 # The checks change nothing on the server. A run sends it about 40 API requests one after another, far
 # below the limits for one address (docs/api.md). Screenshots of the pages are left in
@@ -40,11 +42,14 @@ case $PRODUCTION_URL in
   https://* | http://127.0.0.1:*) export PRODUCTION_URL ;;
   *) failed "$1 is neither an https:// address nor http://127.0.0.1:PORT" ;;
 esac
+unset PRODUCTION_VERSION
 if [ -z "$extension" ]; then
-  version=$(node -p 'require("./package.json").version')
-  extension=$PWD/dist/unt-registration-plus-$version.zip
+  PRODUCTION_VERSION=$(node -p 'require("./package.json").version')
+  export PRODUCTION_VERSION
+  extension=$PWD/dist/unt-registration-plus-$PRODUCTION_VERSION.zip
   [ -f "$extension" ] ||
-    failed "$extension is missing; build it with VITE_API_BASE=$PRODUCTION_URL/api/v1 npm run release"
+    failed "$extension is missing; name the published package, or build this one with" \
+      "VITE_API_BASE=$PRODUCTION_URL/api/v1 npm run release"
 fi
 if [ -f "$extension" ]; then
   work=$(mktemp -d)
