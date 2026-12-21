@@ -119,6 +119,7 @@ test.describe('in the extension', () => {
 
     await planner.getByRole('button', { name: 'Agree and turn on' }).click()
     await expect(planner.getByLabel('Academic term')).toHaveValue('public-2027-Spring')
+    await expect(heading(planner, 'Weekly schedule')).toBeFocused()
     expect(await stored()).toMatchObject({ 'data-notice': { version: 1 } })
     await expect.poll(() => requests).toContain('GET /api/v1/terms')
     expect(requests).toContain('GET /api/v1/meta')
@@ -153,6 +154,7 @@ test.describe('in the extension', () => {
 
     await store(listing('CSCE 1030', 1, 9))
     await expect(heading(planner, 'Build your week')).toBeVisible()
+    await expect(heading(planner, 'Weekly schedule')).toBeFocused()
     await planner.getByRole('button', { name: 'Add CSCE 1030' }).click()
     await expect(planner.locator('.agenda-row')).toContainText('CSCE 1030')
     expect(requests.filter((r) => /courses|generate/.test(r))).toEqual([])

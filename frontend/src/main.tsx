@@ -32,7 +32,16 @@ import { OptionBar } from './OptionBar'
 import { AboutDialog } from './AboutDialog'
 import { CourseDrawer } from './CourseDrawer'
 import { ErrorBoundary } from './ErrorBoundary'
-import { Brand, DemoBanner, FirstRun, Message, NoticeGate, ServiceMessages } from './Opening'
+import {
+  Brand,
+  DemoBanner,
+  FirstRun,
+  Message,
+  NoticeGate,
+  ServiceMessages,
+  focusNext,
+  useNextFocus,
+} from './Opening'
 import './styles.css'
 import './opening.css'
 
@@ -118,6 +127,7 @@ function Planner({
   const canRegister = !!items.length && !updating && !failed
   const canCompare = !!plan && !updating
   const close = () => setDialog(null)
+  useNextFocus()
   // Details whose listing is gone stay closed when the course is saved again. The row that opened
   // them goes with the listing.
   useEffect(() => {
@@ -218,7 +228,10 @@ function Planner({
           <select
             aria-label="Academic term"
             value={term.id}
-            onChange={(e) => selectTerm(e.target.value)}
+            onChange={(e) => {
+              focusNext('.term-select select')
+              selectTerm(e.target.value)
+            }}
           >
             {terms.map((t) => (
               <option key={t.id} value={t.id}>

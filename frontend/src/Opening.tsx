@@ -26,10 +26,30 @@ export function Brand({ about }: { about?: () => void }) {
   )
 }
 
+/** Selects what takes the focus from the page that the planner replaces, or is empty. */
+let nextFocus = ''
+
+/** Names what the planner focuses when it opens in place of the focused element. */
+export function focusNext(selector: string) {
+  nextFocus = selector
+}
+
+/** Focuses what `focusNext` named, unless the focus is still on something. */
+export function useNextFocus() {
+  useEffect(() => {
+    if (nextFocus && document.activeElement === document.body)
+      document.querySelector<HTMLElement>(nextFocus)?.focus()
+    nextFocus = ''
+  }, [])
+}
+
 /** A screen before the planner opens. Its heading takes the focus, as it may replace another screen. */
 function Screen({ title, children }: { title: string; children: ReactNode }) {
   const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => heading.current?.focus(), [title])
+  useEffect(() => {
+    heading.current?.focus()
+    focusNext('#schedule-title')
+  }, [title])
   return (
     <main className="opening">
       <Brand />
