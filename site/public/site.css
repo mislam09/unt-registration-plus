@@ -107,8 +107,12 @@ footer {
   padding-block: 14px;
   font-size: 0.94rem;
 }
+/* The line above the footer is as wide as the content, so the side space is outside it. */
 footer {
+  width: calc(100% - 48px);
+  max-width: 1072px;
   margin-top: 72px;
+  padding-inline: 0;
   border-top: 1px solid var(--line);
   color: var(--muted);
 }
