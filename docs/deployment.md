@@ -48,11 +48,13 @@ measurements with the demo term. The planner's Playwright suite, running two tes
 time against one API, sent it 170 catalog reads in 22.6 s from one address, at most 18 in
 any second, and passes with the default limits. A scripted session at a brisk pace, which
 typed two searches at 120 and 250 ms a key, turned the open-sections filter on and off,
-opened each of twelve courses with its grade history, saved six courses and reloaded three
-times, sent 43 reads in under 50 s, at most 22 in any 10 s, and 4.3 reads for each
-scheduling request. The burst covers the busiest 10 s of 13 such sessions at once, and the
-refill about 23 of them without pause, so students behind one campus address with that mix
-of requests reach the scheduling limit first.
+opened each of twelve courses with its grade history, cleared the example plan, saved six
+courses and reloaded three times, sent 43 reads and 10 scheduling requests in about 19 s,
+at most 23 reads in any 10 s. Three runs sent the same requests in 18.9 to 19.1 s. Replayed
+against each limit, those request times show the catalog limit admitting every request of
+15 such sessions starting at the same moment, and of 8 sessions repeated back to back
+without pause for an hour, against 8 and 7 for the scheduling limit, so students behind
+one campus address with that mix of requests reach the scheduling limit first.
 
 The API reference lists the [scheduling](api.md#generate-schedules) and
 [catalog](api.md#catalog-request-limits) limits and the variables that change them, such as
