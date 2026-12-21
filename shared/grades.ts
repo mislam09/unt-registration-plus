@@ -17,15 +17,6 @@ const ordinal = (period: string) => +period.slice(0, 4) * 4 + seasons.indexOf(pe
 /** Sorts grade periods such as "2025 Fall" newest first, with Fall before Summer and Spring. */
 export const newestFirst = (a: string, b: string) => ordinal(b) - ordinal(a)
 
-export function sourceLink(value: string) {
-  try {
-    const url = new URL(value)
-    if (url.protocol === 'https:' && !url.username && !url.password) return url.href
-  } catch {
-    // A missing source link still leaves the credit visible.
-  }
-}
-
 /**
  * The codes UNT's grading system lists, and WF, which UNT discontinued in Fall 2018. The release
  * also uses other codes, which the planner groups as other codes.
@@ -51,13 +42,6 @@ const meanings: Record<string, string> = { WA: 'administrative withdrawal', AU: 
 
 /** What UNT says a code outside its grading list means, without guessing for the others. */
 export const codeMeaning = (code: string) => meanings[code] ?? "not defined in UNT's catalog"
-
-/**
- * Coverage counts leave out sections under five, and UNT's files hold none under five, apart from
- * the 2017–18 file's sections of four (docs/data.md).
- */
-export const underFive =
-  "Sections under five students are not shown or counted. UNT's releases omit them (in 2017–18, those under four)."
 
 const phrases: Record<ExclusionReason, string> = {
   no_grades: 'no grades listed',

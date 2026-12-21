@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import { connect } from 'node:tls'
 import packageJson from '../package.json' with { type: 'json' }
 import { notice, noticeKey, noticeVersion } from '../shared/consent'
-import { periodLabel, sourceLink } from '../shared/grades'
+import { periodLabel } from '../shared/grades'
 import type { Course, History, Meeting, Plan, Preferences, Term } from '../shared/model'
 
 // The builds define this constant, which the checks of API answers read as they load.
@@ -315,7 +315,7 @@ test.describe('API', () => {
       expect(record.sample).toBe(sum(record.counts))
       // Smaller sections are never published (docs/data.md).
       expect(record.sample).toBeGreaterThanOrEqual(5)
-      expect(sourceLink(record.url)).toBeTruthy()
+      expect(new URL(record.url)).toMatchObject({ protocol: 'https:', username: '', password: '' })
     }
     // Both releases were imported, and the shares are those of a class rather than of a mistake.
     expect(new Set(records.map((r) => new URL(r.url).host))).toEqual(
