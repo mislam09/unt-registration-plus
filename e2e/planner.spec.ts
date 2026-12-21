@@ -640,6 +640,7 @@ test('a failed schedule update keeps the last schedules on screen', async ({ pag
   await page.keyboard.press('Escape')
 
   // A message's own advice to try again is left to the button.
+  const heading = page.getByRole('heading', { name: 'Weekly schedule' })
   for (const [failure, message] of [
     [(route: Route) => route.fulfill({ status: 429, body: '' }), 'Scheduling is busy.'],
     [(route: Route) => route.abort(), 'Cannot reach the planner service. Check your connection.'],
@@ -651,9 +652,25 @@ test('a failed schedule update keeps the last schedules on screen', async ({ pag
       await held
       await failure(route)
     })
-    // The notice goes while the planner tries again, so the focus moves to the heading.
+    // The notice goes while the planner tries again, so the focus moves to the heading, whose
+    // focus mark stays clear of the line below it.
     await notice.getByRole('button', { name: 'Try again' }).press('Enter')
-    await expect(page.getByRole('heading', { name: 'Weekly schedule' })).toBeFocused()
+    await expect(heading).toBeFocused()
+    expect(
+      await heading.evaluate((h) => {
+        const style = getComputedStyle(h)
+        const reach =
+          style.outlineStyle === 'none'
+            ? 0
+            : parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset)
+        return {
+          marked: style.outlineStyle !== 'none' || style.textDecorationLine === 'underline',
+          clear:
+            h.getBoundingClientRect().bottom + reach <=
+            h.nextElementSibling!.getBoundingClientRect().top,
+        }
+      }),
+    ).toEqual({ marked: true, clear: true })
     answered()
     await expect(notice).toHaveText(
       'Could not update schedules. ' + message + ' Showing the last results. Try again',

@@ -81,6 +81,12 @@ summary:focus-visible {
   outline: 3px solid #287bba;
   outline-offset: 2px;
 }
+/* A heading that holds the focus while its content reloads keeps clear of the text below it. */
+h1[tabindex='-1']:focus-visible {
+  outline: none;
+  text-decoration: underline 2px #287bba;
+  text-underline-offset: 4px;
+}
 button.icon {
   width: 34px;
   height: 34px;
