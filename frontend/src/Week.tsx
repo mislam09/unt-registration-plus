@@ -170,6 +170,22 @@ function edges(area: HTMLElement) {
   frame.style.setProperty('--bar-y', area.offsetHeight - area.clientHeight + 'px')
 }
 
+/**
+ * Scrolls a focused event sideways as far as the scroll padding asks, clear of the sticky time
+ * axis and the fades. Focus scrolls an event only into the area, which leaves one under the axis
+ * where it is. Vertical scrolling is left to the browser.
+ */
+function reveal(area: HTMLElement, event: HTMLElement) {
+  const style = getComputedStyle(area)
+  const view = area.getBoundingClientRect()
+  const own = event.getBoundingClientRect()
+  const start = view.left + area.clientLeft + (parseFloat(style.scrollPaddingLeft) || 0)
+  const end =
+    view.left + area.clientLeft + area.clientWidth - (parseFloat(style.scrollPaddingRight) || 0)
+  if (own.left < start) area.scrollLeft -= start - own.left
+  else if (own.right > end) area.scrollLeft += Math.min(own.right - end, own.left - start)
+}
+
 const total = (values: (string | number)[]) =>
   values.reduce<number>((sum, value) => sum + parseFloat(String(value)), 0)
 
@@ -394,6 +410,9 @@ export function Week({
           aria-label="Weekly schedule"
           ref={scroll}
           onScroll={(e) => edges(e.currentTarget)}
+          onFocus={(e) => {
+            if (e.target.matches('button.event')) reveal(e.currentTarget, e.target)
+          }}
         >
           <div className="week" style={{ minWidth: widths.reduce((a, b) => a + b, lanes.axis) }}>
             <div className="week-head">

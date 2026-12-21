@@ -626,8 +626,12 @@ footer,
   scrollbar-width: thin;
   scrollbar-color: #c7d5ce transparent;
 }
-/* Above phone widths, where the week usually fits, a fade marks each side with days out of view. */
+/* Above phone widths, where the week usually fits, a fade marks each side with days out of view.
+   Keyboard focus scrolls an event clear of the sticky time axis and of both fades. */
 @media (min-width: 621px) {
+  .calendar-scroll {
+    scroll-padding-inline: 104px 36px;
+  }
   .calendar-frame[data-more~='left']::before,
   .calendar-frame[data-more~='right']::after {
     content: '';
@@ -635,7 +639,7 @@ footer,
     top: 0;
     bottom: var(--bar-y);
     width: 36px;
-    z-index: 4;
+    z-index: 5;
     pointer-events: none;
   }
   .calendar-frame[data-more~='left']::before {
@@ -663,7 +667,7 @@ footer,
   position: sticky;
   top: 0;
   border-bottom: 1px solid var(--line);
-  z-index: 3;
+  z-index: 4;
   flex: none;
 }
 .week-head span {
@@ -712,12 +716,12 @@ footer,
 .axis span:first-child {
   transform: translateY(4px);
 }
-/* A week wider than its space scrolls sideways under the time axis. */
+/* A week wider than its space scrolls sideways under the time axis, even a focused event. */
 :is([data-more~='left'], [data-more~='right']) :is(.axis, .week-head span:first-child) {
   position: sticky;
   left: 0;
   background: white;
-  z-index: 2;
+  z-index: 3;
 }
 .grid-hour {
   position: absolute;
@@ -1664,7 +1668,7 @@ dialog .ranking {
     position: sticky;
     left: 0;
     background: white;
-    z-index: 2;
+    z-index: 3;
   }
 }
 /* Meetings at one time in different parts of the term share a day in lanes. Every line is its own

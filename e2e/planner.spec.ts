@@ -1722,6 +1722,47 @@ test('lanes take the room a week has, and a week without enough marks its hidden
   })
   await audit(page)
 })
+test('keyboard focus in a week scrolled sideways keeps lanes clear of the time axis', async ({
+  page,
+}) => {
+  await lanes(page)
+  await page.setViewportSize({ width: 1024, height: 768 })
+  const area = page.getByRole('region', { name: 'Weekly schedule' })
+  await expect.poll(() => area.evaluate((a) => a.scrollWidth - a.clientWidth)).toBeGreaterThan(0)
+  const events = page.locator('button.event')
+  const count = await events.count()
+  // Where a focused event is drawn, and what is drawn over its left edge.
+  const placement = (event: Locator) =>
+    event.evaluate((e) => {
+      const frame = e.closest('.calendar-frame')!
+      const fade = frame.getAttribute('data-more')!.includes('left') ? 36 : 0
+      const axis = frame.querySelector('.axis')!.getBoundingClientRect()
+      const own = e.getBoundingClientRect()
+      const top = document.elementFromPoint(own.left + 2, own.top + own.height / 2)
+      return { clear: own.left >= axis.right + fade - 1, drawn: e.contains(top) }
+    })
+  await events.last().focus()
+  await area.evaluate((a) => a.scrollTo({ left: a.scrollWidth }))
+  // Moving back through every event after scrolling right brings each beside the axis and fade.
+  for (let i = count - 2; i >= 0; i--) {
+    await page.keyboard.press('Shift+Tab')
+    await expect(events.nth(i)).toBeFocused()
+    await expect
+      .poll(() => placement(events.nth(i)), (await events.nth(i).getAttribute('title'))!)
+      .toEqual({ clear: true, drawn: true })
+  }
+  // Scrolled under the axis, a focused lane and its focus ring stay below the axis.
+  await area.evaluate((a) => a.scrollTo({ left: a.scrollWidth }))
+  const covered = await events.first().evaluate((e) => {
+    const axis = e.closest('.calendar-frame')!.querySelector('.axis')!.getBoundingClientRect()
+    const own = e.getBoundingClientRect()
+    const [left, right] = [Math.max(own.left, axis.left), Math.min(own.right, axis.right)]
+    const top = document.elementFromPoint((left + right) / 2, own.top + own.height / 2)
+    return right - left > 8 && !!top?.closest('.axis')
+  })
+  expect(covered).toBe(true)
+  await audit(page)
+})
 test('only lanes too narrow for the full style use the compact one', async ({ page }) => {
   await partialTerm(page)
   const style = (code: string) =>
