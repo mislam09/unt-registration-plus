@@ -1,5 +1,6 @@
 package dev.untplanner.schedule;
 
+import dev.untplanner.ClientLimits;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.ErrorResponseException;
@@ -158,6 +159,50 @@ class ClientLimitsTest {
         assertThat(limits.acquire("a")).isZero();
         assertThat(limits.acquire("a")).isZero();
         assertThat(limits.acquire("a")).isEqualTo(1);
+    }
+
+    @Test
+    void takesTokensWithoutCountingRequestsInFlight() {
+        long[] now = {0};
+        var limits = new ClientLimits(3, SECOND, 10, () -> now[0]);
+        for (int i = 0; i < 3; i++) assertThat(limits.take("a")).isZero();
+        // A refused request takes no token, so the next one is due a second after the burst.
+        assertThat(limits.take("a")).isEqualTo(1);
+        assertThat(limits.take("a")).isEqualTo(1);
+        assertThat(limits.take("b")).isZero();
+        now[0] += SECOND - 1;
+        assertThat(limits.take("a")).isEqualTo(1);
+        now[0] += 1;
+        assertThat(limits.take("a")).isZero();
+        assertThat(limits.take("a")).isEqualTo(1);
+        now[0] += 3 * SECOND;
+        for (int i = 0; i < 3; i++) assertThat(limits.take("a")).isZero();
+        assertThat(limits.take("a")).isEqualTo(1);
+        // Tokens and admissions draw on one bucket.
+        var both = new ClientLimits(2, 60 * SECOND, 1, 10, () -> 0);
+        assertThat(both.acquire("a")).isZero();
+        assertThat(both.take("a")).isZero();
+        both.release("a");
+        assertThat(both.acquire("a")).isEqualTo(60);
+        assertThat(both.take("a")).isEqualTo(60);
+    }
+
+    @Test
+    void takingForgetsAllButTheMostRecentClients() {
+        var limits = new ClientLimits(1, 60 * SECOND, 2, () -> 0);
+        assertThat(limits.take("a")).isZero();
+        assertThat(limits.take("a")).isEqualTo(60);
+        assertThat(limits.take("b")).isZero();
+        assertThat(limits.take("c")).isZero();
+        assertThat(limits.take("a")).isZero();
+        assertThat(limits.take("c")).isEqualTo(60);
+    }
+
+    @Test
+    void refusalsCarryTheirWaitInRetryAfter() {
+        assertBusy(() -> {
+            throw ClientLimits.busy("Too many requests from this address.", 7);
+        }, "Too many requests from this address.", 7);
     }
 
     @Test

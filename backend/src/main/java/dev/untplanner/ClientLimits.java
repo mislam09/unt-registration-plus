@@ -1,4 +1,8 @@
-package dev.untplanner.schedule;
+package dev.untplanner;
+
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.ErrorResponseException;
 
 import java.net.Inet6Address;
 import java.net.InetAddress;
@@ -12,11 +16,12 @@ import java.util.function.LongSupplier;
 
 /**
  * Per-client admission: a token bucket kept as its next due time, plus a cap on requests in
- * flight. Only the most recently seen buckets and charges are remembered, so memory stays
- * bounded. Counts in flight and waiting are never evicted and are bounded by the server's
- * request threads. Waits run on the system clock; the supplied clock times the buckets.
+ * flight for requests admitted through {@link #acquire}. Only the most recently seen buckets
+ * and charges are remembered, so memory stays bounded. Counts in flight and waiting are never
+ * evicted and are bounded by the server's request threads. Waits run on the system clock; the
+ * supplied clock times the buckets.
  */
-final class ClientLimits {
+public final class ClientLimits {
     /** How long a client counts as charged after tokens were last charged to it. */
     static final long CHARGED_NANOS = 60_000_000_000L;
     private final int burst, concurrent;
@@ -25,13 +30,18 @@ final class ClientLimits {
     private final Map<String,Long> due, charged;
     private final Map<String,Integer> active = new HashMap<>(), waiting = new HashMap<>();
 
-    ClientLimits(int burst, long intervalNanos, int concurrent, int tracked, LongSupplier clock) {
+    public ClientLimits(int burst, long intervalNanos, int concurrent, int tracked, LongSupplier clock) {
         this.burst = burst;
         this.interval = intervalNanos;
         this.concurrent = concurrent;
         this.clock = clock;
         due = recent(tracked);
         charged = recent(tracked);
+    }
+
+    /** Limits only the rate, for requests admitted through {@link #take}. */
+    public ClientLimits(int burst, long intervalNanos, int tracked, LongSupplier clock) {
+        this(burst, intervalNanos, Integer.MAX_VALUE, tracked, clock);
     }
 
     private static Map<String,Long> recent(int tracked) {
@@ -48,7 +58,7 @@ final class ClientLimits {
      * values are returned unchanged. Only hex digits, colons and dots are parsed, so this never
      * resolves a host name.
      */
-    static String key(String address) {
+    public static String key(String address) {
         if (address.indexOf(':') < 0) return address;
         if (!address.chars().allMatch(c -> c == ':' || c == '.' || HexFormat.isHexDigit(c))) return address;
         try {
@@ -61,7 +71,7 @@ final class ClientLimits {
     }
 
     /** Admits a request and returns 0, or returns the whole seconds to wait before retrying. */
-    long acquire(String client) {
+    public long acquire(String client) {
         return acquire(client, 0);
     }
 
@@ -70,7 +80,7 @@ final class ClientLimits {
      * {@code waitNanos} for one of them to finish. At most that limit of requests per client wait
      * at once, and further ones are refused at once.
      */
-    synchronized long acquire(String client, long waitNanos) {
+    public synchronized long acquire(String client, long waitNanos) {
         long deadline = System.nanoTime() + waitNanos;
         boolean queued = false;
         try {
@@ -90,18 +100,27 @@ final class ClientLimits {
         } finally {
             if (queued) waiting.computeIfPresent(client, (key, n) -> n > 1 ? n - 1 : null);
         }
+        long wait = take(client);
+        if (wait == 0) active.merge(client, 1, Integer::sum);
+        return wait;
+    }
+
+    /**
+     * Takes one token from the client's bucket without counting a request in flight, and returns
+     * 0, or returns the whole seconds until a token is free and takes none.
+     */
+    public synchronized long take(String client) {
         long now = clock.getAsLong();
         Long last = due.get(client);
         long next = last != null && last - now > 0 ? last : now;
         long wait = next - now - (burst - 1) * interval;
         if (wait > 0) return (wait + 999_999_999) / 1_000_000_000;
         due.put(client, next + interval);
-        active.merge(client, 1, Integer::sum);
         return 0;
     }
 
     /** Takes further tokens from the client's bucket, which may leave it owing more than its burst. */
-    synchronized void charge(String client, long tokens) {
+    public synchronized void charge(String client, long tokens) {
         if (tokens <= 0) return;
         long now = clock.getAsLong();
         due.compute(client, (key, last) -> (last != null && last - now > 0 ? last : now) + tokens * interval);
@@ -109,13 +128,21 @@ final class ClientLimits {
     }
 
     /** Whether further tokens were charged to the client within the last {@link #CHARGED_NANOS}. */
-    synchronized boolean charged(String client) {
+    public synchronized boolean charged(String client) {
         Long last = charged.get(client);
         return last != null && clock.getAsLong() - last < CHARGED_NANOS;
     }
 
-    synchronized void release(String client) {
+    public synchronized void release(String client) {
         active.computeIfPresent(client, (key, n) -> n > 1 ? n - 1 : null);
         notifyAll();
+    }
+
+    /** A 429 problem response that asks the client to wait the given seconds. */
+    public static ErrorResponseException busy(String detail, long seconds) {
+        var error = new ErrorResponseException(HttpStatus.TOO_MANY_REQUESTS);
+        error.setDetail(detail);
+        error.getHeaders().set(HttpHeaders.RETRY_AFTER, String.valueOf(seconds));
+        return error;
     }
 }

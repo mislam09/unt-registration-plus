@@ -1,12 +1,11 @@
 package dev.untplanner.schedule;
 
+import dev.untplanner.ClientLimits;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.ErrorResponseException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -126,10 +125,10 @@ class ScheduleController {
         String client = ClientLimits.key(address);
         long deadline = System.nanoTime() + slotWait;
         long wait = clients.acquire(client, slotWait);
-        if (wait > 0) throw busy("Too many schedule requests from this address. Try again shortly.", wait);
+        if (wait > 0) throw ClientLimits.busy("Too many schedule requests from this address. Try again shortly.", wait);
         try {
             var held = acquireSlots(clients.charged(client), deadline);
-            if (held == null) throw busy("Scheduling is busy. Try again.", 1);
+            if (held == null) throw ClientLimits.busy("Scheduling is busy. Try again.", 1);
             try {
                 var term = load.get();
                 if (term.courses().size() != count) {
@@ -173,12 +172,5 @@ class ScheduleController {
         if (held.size() == wanted.size()) return held;
         held.forEach(Semaphore::release);
         return null;
-    }
-
-    private static ErrorResponseException busy(String detail, long seconds) {
-        var error = new ErrorResponseException(HttpStatus.TOO_MANY_REQUESTS);
-        error.setDetail(detail);
-        error.getHeaders().set(HttpHeaders.RETRY_AFTER, String.valueOf(seconds));
-        return error;
     }
 }
