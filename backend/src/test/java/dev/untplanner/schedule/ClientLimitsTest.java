@@ -103,32 +103,24 @@ class ClientLimitsTest {
     }
 
     @Test
-    void clientsCountAsChargedForAMinute() {
-        long[] now = {0};
-        var limits = new ClientLimits(100, SECOND, 5, 2, () -> now[0]);
-        for (int i = 0; i < 50; i++) {
-            assertThat(limits.acquire("a")).isZero();
-            limits.release("a");
-        }
-        // Requests alone are not charges, however many tokens they took.
-        assertThat(limits.charged("a")).isFalse();
-        limits.charge("a", 0);
-        assertThat(limits.charged("a")).isFalse();
-        limits.charge("a", 2);
-        assertThat(limits.charged("a")).isTrue();
-        assertThat(limits.charged("b")).isFalse();
-        now[0] += 30 * SECOND;
-        limits.charge("a", 1);
-        now[0] += 60 * SECOND - 1;
-        assertThat(limits.charged("a")).isTrue();
-        now[0] += 1;
-        assertThat(limits.charged("a")).isFalse();
-        // Only the most recently seen charges are remembered.
-        limits.charge("a", 1);
-        limits.charge("b", 1);
-        limits.charge("c", 1);
-        assertThat(limits.charged("a")).isFalse();
-        assertThat(limits.charged("c")).isTrue();
+    void waitsThatEndWithoutAdmissionGiveBackTheirPlaces() throws Exception {
+        var limits = new ClientLimits(100, 1, 1, 10, () -> 0);
+        assertThat(limits.acquire("a")).isZero();
+        for (int i = 0; i < 3; i++) assertThat(limits.acquire("a", 10_000_000)).isEqualTo(1);
+        var interrupted = new FutureTask<>(() -> limits.acquire("a", 10 * SECOND));
+        var thread = new Thread(interrupted);
+        thread.start();
+        while (thread.getState() != Thread.State.TIMED_WAITING && !interrupted.isDone()) Thread.onSpinWait();
+        thread.interrupt();
+        assertThat(interrupted.get(10, SECONDS)).isEqualTo(1);
+        // The client's one waiting place is free again, so a later request waits for the one in flight.
+        var later = new FutureTask<>(() -> limits.acquire("a", 10 * SECOND));
+        thread = new Thread(later);
+        thread.start();
+        while (thread.getState() != Thread.State.TIMED_WAITING && !later.isDone()) Thread.onSpinWait();
+        assertThat(later.isDone()).isFalse();
+        limits.release("a");
+        assertThat(later.get(10, SECONDS)).isZero();
     }
 
     @Test

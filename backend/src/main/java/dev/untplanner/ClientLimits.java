@@ -17,19 +17,17 @@ import java.util.function.LongSupplier;
 /**
  * Per-client admission: a token bucket kept as its next due time, plus a cap on requests in
  * flight for requests admitted through {@link #acquire}. Only the most recently seen buckets
- * and charges are remembered, so memory stays bounded. Counts in flight and waiting are never
- * evicted and are bounded by the server's request threads. Waits run on the system clock; the
- * supplied clock times the buckets.
+ * are remembered, so memory stays bounded. Counts in flight and waiting are never evicted and
+ * are bounded by the server's request threads. Waits run on the system clock; the supplied
+ * clock times the buckets.
  */
 public final class ClientLimits {
-    /** How long a client counts as charged after tokens were last charged to it. */
-    static final long CHARGED_NANOS = 60_000_000_000L;
     /** The most a client can owe, about 73 years, so that due times never overflow. */
     private static final long MAX_OWED = Long.MAX_VALUE / 4;
     private final int burst, concurrent;
     private final long interval;
     private final LongSupplier clock;
-    private final Map<String,Long> due, charged;
+    private final Map<String,Long> due;
     private final Map<String,Integer> active = new HashMap<>(), waiting = new HashMap<>();
 
     public ClientLimits(int burst, long intervalNanos, int concurrent, int tracked, LongSupplier clock) {
@@ -38,7 +36,6 @@ public final class ClientLimits {
         this.concurrent = concurrent;
         this.clock = clock;
         due = recent(tracked);
-        charged = recent(tracked);
     }
 
     /** Limits only the rate, for requests admitted through {@link #take}. */
@@ -136,13 +133,6 @@ public final class ClientLimits {
         long now = clock.getAsLong(), owed = owed(client, now);
         boolean saturated = tokens > (MAX_OWED - owed) / Math.max(1, interval);
         due.put(client, now + (saturated ? Math.max(owed, MAX_OWED) : owed + tokens * interval));
-        charged.put(client, now);
-    }
-
-    /** Whether further tokens were charged to the client within the last {@link #CHARGED_NANOS}. */
-    public synchronized boolean charged(String client) {
-        Long last = charged.get(client);
-        return last != null && clock.getAsLong() - last < CHARGED_NANOS;
     }
 
     public synchronized void release(String client) {

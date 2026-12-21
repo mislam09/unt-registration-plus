@@ -34,13 +34,30 @@ to 200 ms for the first to finish and otherwise returns 429.
 Each address pays rate-limit tokens for its search time, which holds it to about a fifth of
 one slot over time, so about ten addresses sending costly searches could keep both slots
 busy. For a minute after such a charge, an address's searches share one slot, which keeps
-the other free for everyone else. In a one-minute test of a two-slot planner, ten IPv6 /64
-networks each sent a crafted one-second search whenever allowed, while ordinary requests
-came every 0.3 s from changing addresses. After the first 10 s, in which each network ran
-its first search, 1 of 161 ordinary requests got 429, against 65 of 107 without the shared
-slot. An address can still take the free slot once a minute, so about 60 addresses, or a new
-one every second, could keep both slots busy. More processors add slots, and a smaller
-`token-solver-time` lowers each address's share.
+the other free for everyone else. Search time is also added up for each IPv6 /56 and /48
+network, so moving to another /64 does not escape the charge, and a search that only finds
+the free slot stops after 50 ms, so the slot soon frees again whoever holds it.
+
+In one-minute tests of a two-slot planner, ordinary requests came every 0.5 s from one
+address while attackers sent searches whenever allowed, most of them crafted to run until
+the one-second time limit. The table gives how many of the 101 ordinary requests after the
+first 10 s got 429, for each run before and after the network charges and the short searches
+in the free slot.
+
+| Attack                                                                 | Before | After   |
+| ---------------------------------------------------------------------- | ------ | ------- |
+| Ten /64 networks in different /48s, each with two requests at a time   | 0      | 0, 0, 0 |
+| Eight requests at a time, rotating through 64 /64 networks of one /56  | 49, 52 | 0, 0, 0 |
+| The same, rotating through 128 /64 networks                            | 89     | 0, 0, 0 |
+| The same, rotating through 256 /64 networks                            | 92, 98 | 0, 0, 0 |
+| Thirty /64 networks, one request at a time, each search 20 to 40 ms    | 35, 32 | 0, 0, 0 |
+| Eight requests at a time, rotating through 256 IPv4 addresses of a /24 | 95     | 5, 7, 4 |
+
+The searches of 20 to 40 ms were each charged less than one token before, and never counted
+as a charge. IPv4 addresses are not grouped, because many students can share a /24 behind
+campus or carrier address pools, so a new IPv4 address can still run one 50 ms search in the
+free slot each minute. More processors add slots, and a smaller `token-solver-time` lowers
+each address's share and how long a search may hold the free slot.
 
 Catalog and grade reads have a separate budget per address, by default a burst of 300 and
 then one request per 50 ms, five times the scheduling budget. These defaults rest on local

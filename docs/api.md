@@ -222,29 +222,42 @@ limit passes while an empty result is being explained, the result is truncated a
 reasons. At most 480 eligible options are accepted. Leaving out an optional course does not
 count as one. Missing offerings return 422.
 
-Each client address may send a burst of 60 scheduling requests, then one per 250 ms. A
-request uses one of these, plus one more for each whole 50 ms its search ran, so expensive
-searches delay an address's later requests. The burst leaves room for students behind one
-campus address. IPv6 addresses in the same /64 network count as one client. Both scheduling
-endpoints share these limits. Searches run in solver slots shared by all clients, one per
-processor and at least two. One address may have fewer requests in flight than there are
-slots, three or one less than the slots if that is fewer, so it cannot hold every slot. On a
-two-processor host that is one at a time. A request over its address's limit in flight waits
-for one of them to finish and then for a free slot, up to 200 ms in all, so students sharing
-an address, or a planner that replaces a request still running, take turns when searches
-are short. As many requests per address may wait as may run, and further ones are refused at
-once. For a minute after an address is charged for search time, its searches share all but
-one slot with other such addresses, so the last slot stays free for the rest. A request over
-its address's rate, refused, or still waiting after 200 ms returns 429 with a `Retry-After`
-header in seconds. The API keeps request rates and the time of the last charge for the 4,096
-most recently seen clients and counts every request in flight or waiting, in memory only,
-and does not log addresses. Behind a proxy on a loopback or private address, the client address
-comes from `X-Forwarded-For`. The header is ignored from other peers.
+Each client address may send a burst of 60 scheduling requests, then one per 250 ms. The
+time its searches run is added up, and a request uses one of these, plus one more each time
+that sum passes another whole 50 ms, so expensive searches delay an address's later
+requests. The burst leaves room for students behind one campus address. IPv6 addresses in
+the same /64 network count as one client. Both scheduling endpoints share these limits.
+
+Searches run in solver slots shared by all clients, one per processor and at least two. One
+address may have fewer requests in flight than there are slots, three or one less than the
+slots if that is fewer, so it cannot hold every slot. On a two-processor host that is one at
+a time. A request over its address's limit in flight waits for one of them to finish and
+then for a free slot, up to 200 ms in all, so students sharing an address, or a planner that
+replaces a request still running, take turns when searches are short. As many requests per
+address may wait as may run, and as many requests in all may wait for a slot as there are
+slots. Further ones are refused at once.
+
+Each time an address's search time passes another whole 50 ms, the address counts as charged
+for a minute. Search time is also added up for each IPv6 /56 and /48 network, and when one
+of those sums passes another whole 50 ms, every address in the network counts as charged,
+so a subscriber cannot avoid the charge by moving to another /64. Searches from charged
+addresses share all but one slot, and all but one of the places to wait for a slot, with
+each other. The last slot is for the rest, and a search that runs there because the other
+slots are busy stops after 50 ms, so the slot soon frees again whoever holds it. Such a
+search may return provisional plans with `truncated` set while the server is busy.
+
+A request over its address's rate, refused, or still waiting after 200 ms returns 429 with a
+`Retry-After` header in seconds. The API keeps request rates for the 4,096 most recently
+seen clients and search time and charges for the 4,096 most recently seen addresses and
+networks, counts every request in flight or waiting, in memory only, and does not log
+addresses. Behind a proxy on a loopback or private address, the client address comes from
+`X-Forwarded-For`. The header is ignored from other peers.
 
 The properties `planner.schedule.client-burst`, `planner.schedule.client-interval` (for
 example `250ms`), `planner.schedule.client-concurrency` and
 `planner.schedule.tracked-clients` change the per-client limits, and
-`planner.schedule.token-solver-time` the search time charged as one more request.
+`planner.schedule.token-solver-time` the search time charged as one more request, which
+also limits a search in the last slot when it is shorter than the time limit.
 `planner.schedule.solver-slots`, `planner.schedule.slot-wait` and
 `planner.schedule.time-limit` change the solver slots, the wait for an address's earlier
 requests and a slot, and the time limit. The matching `PLANNER_SCHEDULE_*` environment

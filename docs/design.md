@@ -51,11 +51,12 @@ unreachable database returns 503. The two schedule endpoints share one solver.
 `/schedules/generate` loads the requested offerings from the database.
 `/schedules/preview` builds anonymous courses from the request itself and reads no table.
 Request bodies are capped at 256 KiB. Per-client rate limits that charge for search time,
-solver slots sized to the processors, one of which clients recently charged for search time
-cannot take, and a time limit on each search bound the solver's work. Catalog and grade
-reads draw on a separate per-client budget, so one address cannot read without bound and
-browsing never uses up its scheduling budget. Health checks are never limited and ask the
-database at most once a second.
+solver slots sized to the processors, one of which addresses and IPv6 networks recently
+charged for search time cannot take and in which a search runs for at most one charge, a cap
+on requests waiting for a slot and a time limit on each search bound the solver's work.
+Catalog and grade reads draw on a separate per-client budget, so one address cannot read
+without bound and browsing never uses up its scheduling budget. Health checks are never
+limited and ask the database at most once a second.
 
 **Planner.** The planner keeps each term's plan in `localStorage` and asks for new
 schedules as the plan changes. For a catalog term it calls the search, batch and generate

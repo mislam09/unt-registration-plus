@@ -10,33 +10,32 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.concurrent.Semaphore;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 @RestController
 @RequestMapping("/api/v1/schedules")
 class ScheduleController {
+    private static final String ADDRESS = "Too many schedule requests from this address. Try again shortly.",
+            BUSY = "Scheduling is busy. Try again.";
     private final Offerings offerings;
-    /** Every search takes a slot, and one from a recently charged address first takes a shared one. */
-    private final Semaphore slots, shared;
+    private final SolverSlots slots;
     private final ClientLimits clients;
-    private final long slotWait, tokenTime;
-    private final Scheduler.Limits limits;
+    private final long slotWait;
+    /** The time limit, and the shorter one for a search in the reserved slot. */
+    private final Scheduler.Limits limits, brief;
 
     /**
      * The burst leaves room for students behind one campus address. Solver slots default to the
      * processor count, but at least two. One address may have fewer requests in flight than there
      * are slots, so that it cannot hold all of them: by default three, or one less than the slots
      * if that is fewer. Startup fails on settings that break this. A request costs one token from
-     * its address's bucket, plus one for each whole {@code token-solver-time} its search ran.
-     * For a minute after such a charge, the address's searches share all but one slot with other
-     * charged addresses, so the last slot stays free for the rest. A request waits up to
+     * its address's bucket, plus one for each whole {@code token-solver-time} its address's
+     * searches add up to, which also charges the address, as {@link SolverSlots} describes. A
+     * search in the reserved slot stops after {@code token-solver-time}. A request waits up to
      * {@code slot-wait} in all for its address's earlier requests and for a slot.
      */
     ScheduleController(Offerings offerings, @Value("${planner.schedule.client-burst:60}") int burst,
@@ -71,13 +70,13 @@ class ScheduleController {
             throw new IllegalArgumentException("planner.schedule.client-burst times planner.schedule.client-interval"
                     + " is too long");
         }
+        long limit = nanos("time-limit", timeLimit), unit = nanos("token-solver-time", tokenTime);
         this.offerings = offerings;
-        slots = new Semaphore(slotCount);
-        shared = new Semaphore(slotCount - 1);
+        slots = new SolverSlots(slotCount, unit, tracked, System::nanoTime);
         clients = new ClientLimits(burst, intervalNanos, perClient, tracked, System::nanoTime);
         this.slotWait = nanos("slot-wait", slotWait);
-        limits = Scheduler.Limits.timed(nanos("time-limit", timeLimit));
-        this.tokenTime = nanos("token-solver-time", tokenTime);
+        limits = Scheduler.Limits.timed(limit);
+        brief = Scheduler.Limits.timed(Math.min(limit, unit));
     }
 
     private static long nanos(String property, Duration value) {
@@ -139,10 +138,10 @@ class ScheduleController {
         String client = ClientLimits.key(address);
         long deadline = System.nanoTime() + slotWait;
         long wait = clients.acquire(client, slotWait);
-        if (wait > 0) throw ClientLimits.busy("Too many schedule requests from this address. Try again shortly.", wait);
+        if (wait > 0) throw ClientLimits.busy(ADDRESS, wait);
         try {
-            var held = acquireSlots(clients.charged(client), deadline);
-            if (held == null) throw ClientLimits.busy("Scheduling is busy. Try again.", 1);
+            var slot = slots.acquire(client, deadline);
+            if (slot == null) throw ClientLimits.busy(BUSY, 1);
             try {
                 var term = load.get();
                 if (term.courses().size() != count) {
@@ -154,37 +153,18 @@ class ScheduleController {
                 }
                 long started = System.nanoTime();
                 try {
-                    return Scheduler.solve(term.courses(), codes, term.starts(), term.ends(), prefs, limit, limits);
+                    return Scheduler.solve(term.courses(), codes, term.starts(), term.ends(), prefs, limit,
+                            slot == SolverSlots.Slot.RESERVED ? brief : limits);
                 } finally {
-                    clients.charge(client, (System.nanoTime() - started) / tokenTime);
+                    clients.charge(client, slots.charge(client, System.nanoTime() - started));
                 }
             } catch (IllegalArgumentException error) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, error.getMessage());
             } finally {
-                held.forEach(Semaphore::release);
+                slots.release(slot);
             }
         } finally {
             clients.release(client);
         }
-    }
-
-    /**
-     * Takes a slot, first taking a shared one for a charged address, and returns what it took, or
-     * returns null if they were not all free by the deadline.
-     */
-    private List<Semaphore> acquireSlots(boolean charged, long deadline) {
-        var wanted = charged ? List.of(shared, slots) : List.of(slots);
-        var held = new ArrayList<Semaphore>(wanted.size());
-        try {
-            for (var semaphore : wanted) {
-                if (!semaphore.tryAcquire(deadline - System.nanoTime(), TimeUnit.NANOSECONDS)) break;
-                held.add(semaphore);
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-        if (held.size() == wanted.size()) return held;
-        held.forEach(Semaphore::release);
-        return null;
     }
 }
