@@ -13,8 +13,8 @@ This project is unaffiliated with the University of North Texas.
 
 - Docker with Compose v2 or later for PostgreSQL and the packaged demo. The demo needs
   nothing else. When Docker runs in a virtual machine, as with Colima or Docker Desktop,
-  keep the checkout in a directory that the machine shares. Colima shares only the home
-  directory by default. From other directories, bind mounts such as
+  keep the checkout in a directory that the machine shares. With Colima, which shares only
+  the home directory by default, bind mounts from other directories such as
   `-v "$PWD/raw:/data:ro"` arrive empty, and the
   [deployment rehearsal](docs/deployment.md#local-rehearsal) stops when its PostgreSQL
   container exits at startup.

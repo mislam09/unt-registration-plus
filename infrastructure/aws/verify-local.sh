@@ -17,7 +17,7 @@
 set -eu
 cd "$(dirname "$0")"
 here=$(pwd)
-# Docker Desktop and Colima share the home directory, not the system temp directory.
+# Colima shares only the home directory by default, not the system temp directory.
 work=$(mktemp -d "$here/.verify.XXXXXX")
 suffix=$(printf '%s' "${work##*.}" | tr '[:upper:]' '[:lower:]')
 export COMPOSE_PROJECT_NAME="${VERIFY_PROJECT:-planner-deploy-verify}-$suffix"
