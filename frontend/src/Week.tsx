@@ -124,20 +124,23 @@ const laneKey = (e: Positioned, day: string) => [day, e.choice?.section.classNum
 type LaneWidths = Record<string, [number, number]>
 
 /**
- * Minimum day widths: narrow lanes everywhere, at least 62 pixels each, then single-line lanes for
- * the days that need them most, as far as `space` allows without scrolling sideways. Days that
- * hold the same lanes, such as a pair meeting on Tuesday and Thursday, take the same width, so
- * their lanes look alike.
+ * Minimum day widths: 113 pixels or what the day's other events need to show their course codes
+ * whole, and narrow lanes everywhere, at least 62 pixels each. Then single-line lanes for the
+ * days that need them most, as far as `space` allows without scrolling sideways. Days that hold
+ * the same lanes, such as a pair meeting on Tuesday and Thursday, take the same width, so their
+ * lanes look alike.
  */
 function dayWidths(
   columns: { label: string; events: Positioned[] }[],
   term: Term,
   measured: LaneWidths,
+  codes: Record<string, number>,
   space?: number,
 ) {
   const fit = ({ label, events }: (typeof columns)[number], single: boolean) =>
     Math.max(
       113,
+      codes[label] ?? 0,
       ...events
         .filter((e) => e.columns > 1)
         .map((e) => {
@@ -198,6 +201,28 @@ function reveal(area: HTMLElement, event: HTMLElement) {
     view.left + area.clientLeft + area.clientWidth - (parseFloat(style.scrollPaddingRight) || 0)
   if (own.left < start) area.scrollLeft -= start - own.left
   else if (own.right > end) area.scrollLeft += Math.min(own.right - end, own.left - start)
+}
+
+/**
+ * The width each day needs to show the course code of every event outside lanes whole. Wider
+ * text spacing can make that more than the 113 pixels a day takes at least.
+ */
+function codeWidths(area: HTMLElement) {
+  const codes: Record<string, number> = {}
+  for (const event of area.querySelectorAll<HTMLElement>('button.event:not(.lane)')) {
+    const box = event.firstElementChild as HTMLElement
+    const style = getComputedStyle(box)
+    const day = event.closest<HTMLElement>('.day')!.dataset.day!
+    // The button's padding, the box's border and padding.
+    const chrome =
+      event.getBoundingClientRect().width -
+      (box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight))
+    // The code is an inline span, whose box keeps its whole width under an ellipsis.
+    const code = box.querySelector('strong > span')!.getBoundingClientRect().width
+    // A pixel more absorbs rounding and one is the day's left border.
+    codes[day] = Math.max(codes[day] ?? 0, Math.ceil(chrome + code) + 2)
+  }
+  return codes
 }
 
 const total = (values: (string | number)[]) =>
@@ -388,15 +413,19 @@ export function Week({
 }) {
   const { start, end, columns } = layout(items, blocked)
   const scroll = useRef<HTMLDivElement>(null)
-  // The width of the scrolling area and the hour height its lanes need, measured after every
-  // render and whenever a size changes.
+  // The width of the scrolling area, the hour height its lanes need and the widths that show
+  // course codes whole, measured after every render and whenever a size changes.
   const [space, setSpace] = useState<number>()
-  const [fit, setFit] = useState({ widths: {} as LaneWidths, hour: lanes.hour })
+  const [fit, setFit] = useState({
+    widths: {} as LaneWidths,
+    hour: lanes.hour,
+    codes: {} as Record<string, number>,
+  })
   const measure = useEffectEvent(() => {
     const area = scroll.current
     if (!area) return
     setSpace(area.clientWidth)
-    const next = measureLanes(area, fit.widths)
+    const next = { ...measureLanes(area, fit.widths), codes: codeWidths(area) }
     if (JSON.stringify(next) !== JSON.stringify(fit)) setFit(next)
     edges(area)
   })
@@ -404,13 +433,13 @@ export function Week({
   useEffect(() => () => resized.disconnect(), [resized])
   useLayoutEffect(() => {
     measure()
-    // Fonts and text spacing change the lines of each lane without a render.
+    // Fonts and text spacing change the lines of each event without a render.
     resized.disconnect()
     resized.observe(scroll.current!)
-    for (const part of scroll.current!.querySelectorAll('button.lane .event-box > *'))
+    for (const part of scroll.current!.querySelectorAll('button.event .event-box > *'))
       resized.observe(part)
   })
-  const widths = dayWidths(columns, term, fit.widths, space)
+  const widths = dayWidths(columns, term, fit.widths, fit.codes, space)
   const hours = Array.from({ length: (end - start) / 60 }, (_, i) => start + i * 60)
   const untimed = items.filter((c) => !c.section.meetings.length)
   const percent = (minutes: number) => (100 * minutes) / (end - start) + '%'
@@ -448,7 +477,7 @@ export function Week({
                 ))}
               </div>
               {columns.map(({ label, events }, i) => (
-                <div key={label} className="day" style={{ minWidth: widths[i] }}>
+                <div key={label} className="day" data-day={label} style={{ minWidth: widths[i] }}>
                   {hours.map((h) => (
                     <div
                       className="grid-hour"

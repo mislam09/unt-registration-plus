@@ -1563,6 +1563,11 @@ test('a room too long for its column ends in an ellipsis', async ({ page }) => {
     expect(await eventText(event)).toContainEqual({ text: hall.room, state: 'ellipsis' })
   }
 })
+const thirds: Dates[] = [
+  ['2027-01-11', '2027-02-12'],
+  ['2027-02-15', '2027-03-26'],
+  ['2027-03-29', '2027-05-07'],
+]
 /** The text spacing that WCAG 1.4.12 asks content to tolerate. */
 const textSpacing =
   '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; }'
@@ -1574,11 +1579,6 @@ async function lanes(page: Page) {
   const room = { campus: 'Discovery Park', room: 'NTDP B185' }
   const twice = (days: [number, number], start: number, end: number, dates: Dates) =>
     days.map((day) => meeting(day, start, end, dates, room))
-  const thirds: Dates[] = [
-    ['2027-01-11', '2027-02-12'],
-    ['2027-02-15', '2027-03-26'],
-    ['2027-03-29', '2027-05-07'],
-  ]
   await testCatalog(page, [
     course('CSCE 1030', '081', twice([2, 4], 600, 710, firstHalf)),
     course('CSCE 2100', '082', twice([2, 4], 600, 710, secondHalf)),
@@ -1767,6 +1767,32 @@ test('days that hold the same lanes draw them alike', async ({ page }) => {
       await page.setViewportSize({ width, height })
       await expect.poll(differences, width + (spaced ? ' with wider text spacing' : '')).toEqual([])
     }
+  }
+})
+test('days beside crowded lanes keep course codes whole with wider text spacing', async ({ page }) => {
+  const on = (days: number[], start: number, end: number, dates: Dates) =>
+    days.map((day) => meeting(day, start, end, dates))
+  await testCatalog(page, [
+    course('WGST 2100', '501', on([1, 3, 5], 480, 530, thirds[0])),
+    course('MGMT 3820', '502', on([1, 3, 5], 480, 530, thirds[1]), { status: 'Closed' }),
+    course('MUMH 1600', '503', on([1, 3, 5], 480, 530, thirds[2]), { component: 'Laboratory' }),
+    course('MGMT 3830', '504', on([2, 4], 540, 615, [null, null])),
+  ])
+  await page.addStyleTag({ content: textSpacing })
+  // The lanes take the room the week has spare, and the other days keep what their codes need.
+  const ordinary = page.getByRole('button', { name: /^MGMT 3830 · / })
+  await expect(ordinary).toHaveCount(2)
+  for (const [width, height] of [
+    [1440, 900],
+    [1366, 768],
+    [1280, 800],
+    [1024, 768],
+  ]) {
+    await page.setViewportSize({ width, height })
+    for (const event of await ordinary.all())
+      await expect
+        .poll(() => eventText(event), String(width))
+        .toContainEqual({ text: 'MGMT 3830', state: 'whole' })
   }
 })
 test('keyboard focus in a week scrolled sideways keeps lanes clear of the time axis', async ({
