@@ -32,10 +32,10 @@ covers only that origin.
    **Save 2 of 3 options** and a note asks you to review the skipped option in myUNT.
 3. Choose **Open planner**. The myUNT term contains your captured listings. Repeat for other
    courses. After a save, **Open planner** adds that course and reloads an open planner tab
-   in its term instead of opening another tab. The popup's main **Open planner** button only
-   brings the planner forward. Add saved listings to the schedule from Explore. Open the popup
-   to delete a capture or save a new copy from myUNT to refresh it. Reload the planner after
-   deleting a capture.
+   in its term instead of opening another tab. The popup's main **Open planner** button
+   brings an open planner tab forward without changing its term, or opens one if none is
+   open. Add saved listings to the schedule from Explore. Open the popup to delete a capture
+   or save a new copy from myUNT to refresh it. Reload the planner after deleting a capture.
 4. Inspect each linked option in myUNT before registering. A snapshot can go stale. The
    planner never enrolls you or changes your university record.
 
