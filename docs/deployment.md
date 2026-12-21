@@ -164,11 +164,49 @@ not empty, `deploy.sh` prints a warning that names it to standard error.
    ```
 
 2. Connect to the instance with Session Manager, clone the repository and prepare the host.
+   The repository is private, so an anonymous clone fails. Give the instance read access in
+   one of these two ways, and keep the credential off the command line, where the shell
+   history and the process list would record it.
+
+   - A deploy key reads only this repository and suits repeated `git pull`. Create it on the
+     instance, add the public key under the repository's **Settings › Deploy keys** without
+     write access, and clone over SSH. `git clone -c` stores the key's command in the clone's
+     settings for later pulls. When `ssh` asks whether to trust `github.com`, compare the
+     fingerprint with those GitHub publishes. Delete the deploy key on GitHub to revoke it.
+
+     ```sh
+     ssh-keygen -t ed25519 -N '' -C unt-planner-deploy -f ~/.ssh/unt-planner-deploy
+     cat ~/.ssh/unt-planner-deploy.pub
+     git clone -c core.sshCommand='ssh -i ~/.ssh/unt-planner-deploy -o IdentitiesOnly=yes' \
+       git@github.com:mislam09/unt-course-planner.git && cd unt-course-planner
+     ```
+
+   - A fine-grained personal access token limited to this repository, with read-only
+     **Contents** access and a short expiry, such as one day. Read it without echo and hand
+     it to Git through a credential helper that reads the environment, so it reaches neither
+     the history nor the clone's settings. A later `git pull` needs a new token passed the
+     same way.
+
+     ```sh
+     printf 'Token: '; stty -echo; read -r GITHUB_TOKEN; stty echo; echo; export GITHUB_TOKEN
+     git -c credential.helper= \
+       -c credential.helper='!f() { echo username=x-access-token; echo "password=$GITHUB_TOKEN"; }; f' \
+       clone https://github.com/mislam09/unt-course-planner.git && cd unt-course-planner
+     unset GITHUB_TOKEN
+     ```
+
+   Then prepare the host.
 
    ```sh
-   git clone https://github.com/mislam09/unt-course-planner.git && cd unt-course-planner
    sudo infrastructure/aws/bootstrap-ubuntu.sh   # then log out and back in
    ```
+
+   To keep the source and any repository credential off the instance, deploy images built
+   elsewhere with `./deploy.sh --pull`, as described under
+   [Updates and rollback](#updates-and-rollback). That mode builds nothing and reads no Git
+   metadata, so the instance needs only the files in `infrastructure/aws`, copied from a
+   checkout made elsewhere, and the image names in `.env`. The later steps then run in that
+   directory instead, with `./deploy.sh --pull` in place of `./deploy.sh` in step 5.
 
 3. Copy `infrastructure/aws/.env.example` to `infrastructure/aws/.env`, set the hostname and
    RDS endpoint, and run `chmod 600 .env`. `deploy.sh` refuses a settings file that its
@@ -224,9 +262,10 @@ not empty, `deploy.sh` prints a warning that names it to standard error.
 
 ## Updates and rollback
 
-Run `git pull && infrastructure/aws/deploy.sh`. Each deployment runs the migration step
-before replacing the running planner. The step applies all pending migrations in one
-transaction, so if one fails, none of them is applied and the previous container keeps
+Run `git pull && infrastructure/aws/deploy.sh`, passing a new token to `git pull` as in step 2
+of the [first deployment](#first-deployment) if the clone used one. Each deployment runs the
+migration step before replacing the running planner. The step applies all pending migrations
+in one transaction, so if one fails, none of them is applied and the previous container keeps
 serving the schema it was built for. Earlier images stay on the host under their commit
 tags, so `./deploy.sh --revision OLDSHA` rolls back without rebuilding. An older image
 validates against a schema with newer migrations, but Flyway migrations only move forward,
