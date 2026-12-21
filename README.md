@@ -363,8 +363,10 @@ captures skipped, and the deployment rehearsal `infrastructure/aws/verify-local.
   schema through the `migrate` command, checks that validate mode refuses a partly migrated
   one and that every table takes the owner's default privileges. `GradeSourceMigrationTest`
   checks V4 on rows stored under V3, and `GradeCoverageMigrationTest` checks the grade codes
-  V5 admits, that coverage rows cannot hold sections under five and that they withhold
-  enrollment exactly for sections without grades.
+  V5 admits, that coverage has no status for sections under five and refuses a row whose
+  enrollment is under five, and that only rows for sections without grades withhold their
+  enrollment. The importer keeps sections under five out of every count by checking their
+  size before any other reason: `test_grades.py`.
   `test_database.py` in `python -m pytest` imports into the migrated schema and checks that
   a row the schema rejects leaves the previous snapshot in place.
 - **Schedule search.** The optimized solver returns the same ordered plans, scores and
