@@ -1,0 +1,62 @@
+#!/bin/sh
+# Checks a deployed planner from outside, as a student's browser reaches it: HTTPS, the public
+# pages, the API, the demo and the extension with its myUNT test fixtures. Run it after each
+# deployment from a checkout with "npm ci" and "npx playwright install chromium" done.
+#
+#   scripts/check-production.sh https://HOST [EXTENSION]
+#
+# EXTENSION is the store package or the folder it was made from, and defaults to the package that
+# "VITE_API_BASE=https://HOST/api/v1 npm run release" writes to dist. It must be built for HOST.
+#
+# The checks change nothing on the server and stay far below its request limits. Screenshots of the
+# pages are left in test-results/production.
+#
+# To rehearse with a local copy behind Caddy, set PRODUCTION_CA to the file with its root
+# certificate and PRODUCTION_HTTP_URL to its plain HTTP address. A copy without TLS can be checked
+# at http://127.0.0.1:PORT, which skips the HTTPS checks.
+set -eu
+
+failed() {
+  echo "check-production: $*" >&2
+  exit 1
+}
+[ $# -ge 1 ] && [ $# -le 2 ] || failed "usage: $0 https://HOST [EXTENSION]"
+
+# Paths are taken from where the script was called, and everything else runs from the checkout.
+absolute() { printf '%s/%s\n' "$(cd "$(dirname "$1")" && pwd)" "$(basename "$1")"; }
+[ -z "${2:-}" ] || [ -e "$2" ] || failed "$2 does not exist"
+extension=${2:+$(absolute "$2")}
+if [ -n "${PRODUCTION_CA:-}" ]; then
+  [ -f "$PRODUCTION_CA" ] || failed "PRODUCTION_CA is not a file"
+  PRODUCTION_CA=$(absolute "$PRODUCTION_CA")
+  # Node reads extra authorities only from the environment it starts with.
+  export PRODUCTION_CA NODE_EXTRA_CA_CERTS="$PRODUCTION_CA"
+fi
+cd "$(dirname "$0")/.."
+
+PRODUCTION_URL=${1%/}
+case $PRODUCTION_URL in
+  https://* | http://127.0.0.1:*) export PRODUCTION_URL ;;
+  *) failed "$1 is neither an https:// address nor http://127.0.0.1:PORT" ;;
+esac
+if [ -z "$extension" ]; then
+  version=$(node -p 'require("./package.json").version')
+  extension=$PWD/dist/unt-registration-plus-$version.zip
+  [ -f "$extension" ] ||
+    failed "$extension is missing; build it with VITE_API_BASE=$PRODUCTION_URL/api/v1 npm run release"
+fi
+if [ -f "$extension" ]; then
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  trap 'exit 130' INT TERM
+  unzip -q "$extension" -d "$work" || failed "$extension is not a zip package"
+  extension=$work
+fi
+export PRODUCTION_EXTENSION="$extension"
+
+# A planner that has just been replaced needs a few seconds to start.
+curl -fsS -o /dev/null --max-time 10 --retry 6 --retry-delay 5 --retry-all-errors \
+  ${PRODUCTION_CA:+--cacert "$PRODUCTION_CA"} "$PRODUCTION_URL/api/v1/health" ||
+  failed "$PRODUCTION_URL/api/v1/health does not answer"
+
+npx playwright test --config playwright.production.config.ts
