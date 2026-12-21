@@ -432,9 +432,8 @@ captures skipped, and the deployment rehearsal `infrastructure/aws/verify-local.
   revocation fails: `SchemaMigrationTest` in `./mvnw verify`.
 - **Performance.** The solver, import and HTTP measurements in
   [benchmarks](benchmarks/README.md) come from `SchedulerComparisonTest` with a report path
-  and `./benchmarks/run.sh`. The solver tables were measured at `fdf5457` and the import
-  and HTTP figures at `47b85d6`, before date-aware scheduling and the Spring Boot 4
-  upgrade.
+  and `./benchmarks/run.sh`. The solver tables and the import and HTTP figures were
+  measured at `245ef6f` on 2026-12-21.
 
 ### Awaiting external data or credentials
 
@@ -484,9 +483,6 @@ Intended work that is not done yet.
 - **License.** No license has been chosen, so the repository includes none.
 - **Public release review.** The repository stays private until its code, data sources and
   documentation have been reviewed for release.
-- **Benchmark refresh.** The solver tables and the import and HTTP figures are to be measured
-  again at the current revision on an otherwise idle machine, since they predate date-aware
-  scheduling and the Spring Boot 4 upgrade.
 
 ## Documentation
 

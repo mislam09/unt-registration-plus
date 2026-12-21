@@ -234,8 +234,8 @@ explained. In a local test, everything before the first clock reading took a med
 meetings. Reading, parsing and validating the request, turning a preview's groups into
 courses and, for `generate`, loading the offerings happen before the search starts and are
 not counted. In the [measurements](../benchmarks/README.md#schedule-search), synthetic
-searches that are not crafted to defeat the bounds took at most 128 ms, even with the whole
-node budget, and at most 202 ms on a loaded machine. A stopped search sets `truncated` and
+searches that are not crafted to defeat the bounds took at most 158 ms, even with the whole
+node budget, in either of two consecutive runs. A stopped search sets `truncated` and
 returns the best plans found so far. They are provisional, and an empty result does not
 prove infeasibility. If the limit passes while an empty result is being explained, the
 result is truncated and has no reasons. When the shorter limit of a busy server, described
