@@ -319,9 +319,14 @@ function schedule() {
 }
 const observer = new MutationObserver(schedule)
 
+function frameLoaded({ target }: Event) {
+  if (target instanceof HTMLIFrameElement && target.name.startsWith('ptModFrame')) schedule()
+}
+
 function start() {
   on = true
   observer.observe(document.body, changes)
+  document.addEventListener('load', frameLoaded, true)
   schedule()
 }
 
@@ -329,6 +334,7 @@ function pause() {
   on = false
   observer.disconnect()
   detailObserver.disconnect()
+  document.removeEventListener('load', frameLoaded, true)
   viewed = undefined
   clearTimeout(timer)
   timer = 0
@@ -356,14 +362,6 @@ window.addEventListener('focus', () => {
   if (!on) void check()
 })
 window.addEventListener('pageshow', check)
-document.addEventListener(
-  'load',
-  (event) => {
-    if (event.target instanceof HTMLIFrameElement && event.target.name.startsWith('ptModFrame'))
-      schedule()
-  },
-  true,
-)
 window.addEventListener('popstate', schedule)
 window.addEventListener('pagehide', pause)
 void check()
