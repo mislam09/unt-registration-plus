@@ -91,6 +91,26 @@ export function Agenda({
 
 const hidden = (text: string) => <span className="visually-hidden">{text}</span>
 
+const flaggedStatus = (s: Section) => s.status === 'Closed' || s.status === 'Waitlist'
+
+/*
+ * Meetings at one time in different parts of the term share a day in side-by-side lanes, where
+ * each shows its course code, dates and seat status whole. A narrow lane wraps the code and the
+ * dates onto two lines each, a wide one gives each a single line. A meeting too short for the
+ * wrapped lines widens its day's lanes, and one too short even for single lines makes every
+ * hour taller. The pixel heights follow the .lane styles.
+ */
+const lanes = { narrow: 62, wide: 88, hour: 50 }
+function laneHeight(e: Positioned, term: Term, wide: boolean) {
+  if (!e.choice) return 0
+  const dates = e.meeting && partialDates(e.meeting, term) ? 1 + (wide ? 12 : 24) : 0
+  return 8 + (wide ? 14 : 28) + dates + (flaggedStatus(e.choice.section) ? 13 : 0)
+}
+function laneWidth(e: Positioned, term: Term) {
+  const room = ((e.end - e.start) * lanes.hour) / 60
+  return e.columns > 1 && laneHeight(e, term, false) > room ? lanes.wide : lanes.narrow
+}
+
 /**
  * One meeting in the week grid. Its accessible name comes from its content, which keeps every
  * detail as visually hidden text when the event is too short to show it. Every visible word is
@@ -114,14 +134,14 @@ function Event({
   const length = e.end - e.start
   const when = e.meeting ? partialDates(e.meeting, term) : ''
   const place = e.meeting?.room || knownMode(s)
-  const flagged = s.status === 'Closed' || s.status === 'Waitlist'
+  const flagged = flaggedStatus(s)
   // Part-of-term dates take their own line when they do not fit beside the time.
   const extra = when ? 25 : 0
   // From 45 minutes the time has a line, as a single line below 70 and free to wrap once
   // every other line fits.
   const layout = length < 70 ? ' single' : length >= 125 + extra ? ' wraps' : ''
-  // Meetings in different parts of the term can share a time in side-by-side lanes. There a time
-  // may wrap only after its dash and a date never between its month and day.
+  // A lane shows every line that fits its height, so there a time may wrap only after its dash
+  // and dates only beside theirs, which thin spaces keep narrow.
   const lane = e.columns > 1
   const abbreviation = ['Lecture', 'Section'].includes(s.component)
     ? ''
@@ -147,15 +167,20 @@ function Event({
     </>
   )
   return (
-    <button className={'event c' + color} style={style} title={detail} onClick={() => open(course)}>
-      <span className={'event-box ' + s.status.toLowerCase()}>
+    <button
+      className={'event c' + color + (lane ? ' lane' : '')}
+      style={style}
+      title={detail}
+      onClick={() => open(course)}
+    >
+      <span className={'event-box ' + s.status.toLowerCase() + (lane ? ' lane' : '')}>
         <strong>
           <span>{course.code}</span>
           {abbreviation && <small> {abbreviation}</small>}
         </strong>
         {hidden(' · ' + s.component + ' ' + s.number + ' · ' + day)}
         {part(
-          length >= 45,
+          lane || length >= 45,
           'event-when' + layout,
           <>
             {/* Wrapped times break after the dash, never inside "10:40 AM". */}
@@ -165,7 +190,9 @@ function Event({
                 {hidden(' · ')}
                 <span className="event-dates">
                   <CalendarRange />
-                  <span>{lane ? when.replace(/ (?=\d)/g, '\u00a0') : when}</span>
+                  <span>
+                    {lane ? when.replace(/ (?=\d)/g, '\u00a0').replace(' – ', '\u2009–\u2009') : when}
+                  </span>
                 </span>
               </>
             )}
@@ -173,14 +200,14 @@ function Event({
         )}
         {place &&
           part(
-            length >= 70 + extra,
+            lane || length >= 70 + extra,
             'event-room',
             <>
               <MapPin />
               <span>{place}</span>
             </>,
           )}
-        {part(length >= 100 + extra, 'event-people', instructorNames(s))}
+        {part(!lane && length >= 100 + extra, 'event-people', instructorNames(s))}
         {flagged && (
           <>
             {hidden(' · ')}
@@ -204,8 +231,17 @@ export function Week({
   open: (c: Course) => void
 }) {
   const { start, end, columns } = layout(items, blocked)
-  // A day with side-by-side lanes stays wide enough for each lane to show a course code whole.
-  const widths = columns.map(({ events }) => Math.max(113, ...events.map((e) => e.columns * 62)))
+  const widths = columns.map(({ events }) =>
+    Math.max(113, ...events.map((e) => e.columns * laneWidth(e, term))),
+  )
+  const hour = Math.max(
+    lanes.hour,
+    ...columns.flatMap(({ events }) =>
+      events
+        .filter((e) => e.columns > 1)
+        .map((e) => (laneHeight(e, term, laneWidth(e, term) === lanes.wide) * 60) / (e.end - e.start)),
+    ),
+  )
   const hours = Array.from({ length: (end - start) / 60 }, (_, i) => start + i * 60)
   const untimed = items.filter((c) => !c.section.meetings.length)
   const percent = (minutes: number) => (100 * minutes) / (end - start) + '%'
@@ -223,7 +259,7 @@ export function Week({
               </span>
             ))}
           </div>
-          <div className="week-body" style={{ minHeight: hours.length * 50 }}>
+          <div className="week-body" style={{ minHeight: hours.length * hour }}>
             <div className="axis">
               {hours.map((h) => (
                 <span key={h} style={{ top: percent(h - start) }}>

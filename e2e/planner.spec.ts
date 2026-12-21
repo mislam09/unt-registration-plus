@@ -1355,24 +1355,37 @@ test('a room too long for its column ends in an ellipsis', async ({ page }) => {
     expect(await eventText(event)).toContainEqual({ text: hall.room, state: 'ellipsis' })
   }
 })
-test('sessions at one time in different halves show whole course codes in narrow lanes', async ({
-  page,
-}) => {
+/**
+ * Sessions at one time in different parts of the term: two halves at 110 and 50 minutes, one on
+ * a waitlist, and three thirds at 50 minutes with long course codes, one closed.
+ */
+async function lanes(page: Page) {
   const room = { campus: 'Discovery Park', room: 'NTDP B185' }
-  const tuesday = (dates: Dates) => [
-    meeting(2, 600, 710, dates, room),
-    meeting(4, 600, 710, dates, room),
+  const twice = (days: [number, number], start: number, end: number, dates: Dates) =>
+    days.map((day) => meeting(day, start, end, dates, room))
+  const thirds: Dates[] = [
+    ['2027-01-11', '2027-02-12'],
+    ['2027-02-15', '2027-03-26'],
+    ['2027-03-29', '2027-05-07'],
   ]
   await testCatalog(page, [
-    course('CSCE 1030', '081', tuesday(firstHalf)),
-    course('CSCE 2100', '082', tuesday(secondHalf)),
-    course('MATH 1710', '083', [meeting(1, 540, 590, firstHalf), meeting(3, 540, 590, firstHalf)]),
-    course('ENGL 1310', '084', [meeting(1, 540, 590, secondHalf), meeting(3, 540, 590, secondHalf)], {
+    course('CSCE 1030', '081', twice([2, 4], 600, 710, firstHalf)),
+    course('CSCE 2100', '082', twice([2, 4], 600, 710, secondHalf)),
+    course('MATH 1710', '083', twice([1, 3], 540, 590, firstHalf)),
+    course('ENGL 1310', '084', twice([1, 3], 540, 590, secondHalf), {
       component: 'Recitation',
       status: 'Waitlist',
     }),
+    course('WGST 2100', '085', [meeting(5, 480, 530, thirds[0])]),
+    course('MGMT 3820', '086', [meeting(5, 480, 530, thirds[1])], { status: 'Closed' }),
+    course('MUMH 1600', '087', [meeting(5, 480, 530, thirds[2])], { component: 'Laboratory' }),
   ])
-  const long = page.getByRole('button', { name: /^CSCE (1030|2100) · Lecture/ })
+}
+test('sessions at one time in different parts of the term show code, dates and status in lanes', async ({
+  page,
+}) => {
+  await lanes(page)
+  const events = page.locator('button.event')
   for (const [width, height] of [
     [1440, 900],
     [1024, 768],
@@ -1383,29 +1396,66 @@ test('sessions at one time in different halves show whole course codes in narrow
       await page.reload()
       await page.getByRole('button', { name: 'Week', exact: true }).click()
     }
-    await expect(long).toHaveCount(4)
-    for (const event of await page.locator('button.event').all()) {
-      const label = width + ' · ' + (await event.getAttribute('title'))
+    await expect(events).toHaveCount(11)
+    for (const event of await events.all()) {
+      const title = (await event.getAttribute('title'))!
+      const label = width + ' · ' + title
       const shown = await eventText(event)
       expect(
         shown.filter((t) => t.state === 'cut'),
         label,
       ).toEqual([])
-      const code = (await event.getAttribute('title'))!.slice(0, 9)
-      expect(shown.find((t) => t.text === code)?.state, label).toBe('whole')
-      await expect(event).toHaveAccessibleName((await event.getAttribute('title'))!)
-    }
-    // Long sessions show which half of the term they meet in.
-    for (const event of await long.all()) {
-      const dates = (await event.getAttribute('title'))!.match(/(Jan 11|Mar 8) – (Mar 5|May 7)/)![0]
-      const shown = await eventText(event)
-      expect(
-        shown.filter((t) => t.state === 'whole').map((t) => t.text.replace(/\s/g, ' ')),
-        width + ' · ' + dates,
-      ).toContain(dates)
+      // Fifty-minute sessions too show which part of the term they meet in and their seat status.
+      const expected = [
+        title.slice(0, 9),
+        title.match(/\w{3} \d+ – \w{3} \d+/)![0],
+        ...(title.match(/(?<= · )(?:Closed|Waitlist)$/) ?? []),
+      ]
+      const whole = shown.filter((t) => t.state === 'whole').map((t) => t.text.replace(/\s/g, ' '))
+      expect(whole, label).toEqual(expect.arrayContaining(expected))
+      await expect(event).toHaveAccessibleName(title)
+      expect((await event.boundingBox())!.width, label).toBeGreaterThanOrEqual(62)
     }
   }
   await audit(page)
+})
+test('lane course codes break only between subject and number with wider text spacing', async ({
+  page,
+}) => {
+  await lanes(page)
+  await page.setViewportSize({ width: 1024, height: 768 })
+  // The text spacing that WCAG 1.4.12 asks content to tolerate.
+  await page.addStyleTag({
+    content:
+      '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; }',
+  })
+  const events = page.locator('button.event')
+  await expect(events).toHaveCount(11)
+  for (const event of await events.all()) {
+    const title = (await event.getAttribute('title'))!
+    const shown = await eventText(event)
+    expect(
+      shown.filter((t) => t.state === 'cut'),
+      title,
+    ).toEqual([])
+    // The line on which each character of the course code is drawn.
+    const lines = await event.evaluate(
+      (e, code) => {
+        const walker = document.createTreeWalker(e, NodeFilter.SHOW_TEXT)
+        let node = walker.nextNode()
+        while (node && node.textContent !== code) node = walker.nextNode()
+        return [...code].map((_, i) => {
+          const range = document.createRange()
+          range.setStart(node!, i)
+          range.setEnd(node!, i + 1)
+          return Math.round(range.getBoundingClientRect().top)
+        })
+      },
+      title.slice(0, 9),
+    )
+    expect(new Set(lines.slice(0, 4)).size, title).toBe(1)
+    expect(new Set(lines.slice(5)).size, title).toBe(1)
+  }
 })
 test('comparisons, registration lists and exports carry part-of-term dates', async ({ page }) => {
   await partialTerm(page)

@@ -804,7 +804,6 @@ footer,
   min-width: 0;
   border: none;
   z-index: 1;
-  container-type: inline-size;
 }
 .event:focus-visible {
   z-index: 2;
@@ -1617,81 +1616,74 @@ dialog .ranking {
     z-index: 2;
   }
 }
-/* Meetings at one time in different parts of the term share the day in lanes. In a narrow lane
-   each line of an event is its own item: the course code wraps instead of being cut, and the
-   dates follow it as a badge, before the time that the grid already shows. Other lines wrap,
-   icons give way to text and instructors to the name and tooltip, which keep every detail. A
-   line that does not fit the height wraps into a second column. The code fills the first, so
-   the second starts past the box's edge, out of view whole instead of cut through. */
-@container (max-width: 100px) {
-  .event-box {
-    padding: 3px 4px 3px 5px;
-    font-size: 10px;
-    line-height: 1.25;
-    flex-wrap: wrap;
-    align-content: flex-start;
-    gap: 2px 12px;
-  }
-  .event-box > strong,
-  .event-box .event-when {
-    display: contents;
-  }
-  .event-box strong > *,
-  .event-when > :not(.visually-hidden) {
-    flex: none;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .event-box strong > span {
-    width: 100%;
-    font-size: 12px;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-  .event-box small {
-    margin-left: 0;
-  }
-  .event-box strong > *,
-  .event-box > .flag {
-    order: -2;
-  }
-  .event-box .event-dates {
-    order: -1;
-    font-weight: 600;
-    word-spacing: -0.5px;
-    background: rgb(255 255 255 / 60%);
-    border-radius: 3px;
-    padding: 0 2px;
-  }
-  .event-box > :not(strong, .flag, .visually-hidden),
-  .event-box > .event-room > span,
-  .event-when > span:first-child {
-    font-size: inherit;
-    white-space: normal;
-  }
-  .event-box > .flag {
-    display: block;
-    padding: 0 3px;
-  }
-  .event-box svg {
-    display: none;
-  }
-  .event-box > .event-people {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    clip-path: inset(50%);
-  }
+/* Meetings at one time in different parts of the term share a day in lanes, which Week sizes so
+   that each shows its course code, dates and seat status whole. Every line is its own item: the
+   code first, wrapping only between subject and number, then the dates, wrapping only after
+   their dash, and the status. The component, time and room follow while they fit. A line that
+   does not fit the height wraps into a second column. The code fills the first, so the second
+   starts past the box's edge, out of view whole instead of cut through. Icons give way to text
+   and instructors to the name and tooltip, which keep every detail. */
+.event.lane {
+  padding: 2px 3px;
 }
-/* The narrowest lanes leave the time to the grid rather than cut it. */
-@container (max-width: 60px) {
-  .event-when > span:first-child {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    clip-path: inset(50%);
-  }
+.event-box.lane {
+  padding: 2px 3px 2px 4px;
+  font-size: 10px;
+  line-height: 12px;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-content: flex-start;
+  gap: 1px 12px;
+}
+.lane > strong,
+.lane .event-when {
+  display: contents;
+}
+.lane strong > *,
+.lane .event-when > :not(.visually-hidden) {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lane strong > span {
+  order: -4;
+  width: 100%;
+  font-size: 11.5px;
+  line-height: 14px;
+  white-space: normal;
+}
+.lane .event-dates {
+  order: -3;
+  display: block;
+  font-size: 9.5px;
+  font-weight: 600;
+  background: rgb(255 255 255 / 60%);
+  border-radius: 3px;
+  padding: 0 1px;
+}
+.lane .event-dates > span {
+  display: block;
+}
+.event-box.lane > .flag {
+  order: -2;
+  display: block;
+  font-size: inherit;
+  line-height: inherit;
+  padding: 0 3px;
+}
+.lane small {
+  order: -1;
+  margin-left: 0;
+  font-size: 10px;
+}
+.event-box.lane > span,
+.lane .event-when > span:first-child {
+  font-size: inherit;
+  white-space: normal;
+}
+.lane svg {
+  display: none;
 }
 @media (prefers-reduced-motion: reduce) {
   * {
