@@ -5,6 +5,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -14,6 +15,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
+import java.nio.charset.Charset;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -320,11 +323,14 @@ class RequestBodyErrorsTest {
         return post(route, body, "application/json");
     }
 
-    /** Posts without a Content-Type header if {@code type} is null. */
     private HttpResponse<String> post(String route, String body, String type) throws Exception {
+        return post(route, HttpRequest.BodyPublishers.ofString(body), type);
+    }
+
+    /** Posts without a Content-Type header if {@code type} is null. */
+    private HttpResponse<String> post(String route, HttpRequest.BodyPublisher body, String type) throws Exception {
         var uri = URI.create("http://127.0.0.1:" + port + "/api/v1/schedules/" + route);
-        var request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(5))
-                .POST(HttpRequest.BodyPublishers.ofString(body));
+        var request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(5)).POST(body);
         if (type != null) request.header("Content-Type", type);
         try (var client = HttpClient.newHttpClient()) {
             return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
@@ -387,6 +393,24 @@ class RequestBodyErrorsTest {
             assertProblemHeaders(result);
         }
         assertThat(output).doesNotContain("private");
+    }
+
+    /** Bytes that the declared charset cannot decode are not valid JSON, unlike the same body encoded well. */
+    @ParameterizedTest
+    @ValueSource(strings = {"generate", "preview"})
+    void undecodableBodyIsNotJson(String route) throws Exception {
+        String type = "application/json;charset=UTF-32";
+        byte[] bytes = BODIES.get(route).getBytes(Charset.forName("UTF-32BE"));
+        var valid = post(route, HttpRequest.BodyPublishers.ofByteArray(bytes), type);
+        var utf8 = post(route, BODIES.get(route));
+        assertThat(valid.statusCode()).isNotEqualTo(400).isEqualTo(utf8.statusCode());
+        assertThat(valid.body()).isEqualTo(utf8.body());
+        // The closing brace becomes a code unit beyond Unicode.
+        ByteBuffer.wrap(bytes).putInt(bytes.length - 4, 0x7fffffff);
+        var result = post(route, HttpRequest.BodyPublishers.ofByteArray(bytes), type);
+        assertThat(result.statusCode()).isEqualTo(400);
+        assertThat(result.body()).isEqualTo("{\"title\":\"Bad Request\",\"status\":400,\"detail\":\"" + NOT_JSON + "\"}");
+        assertProblemHeaders(result);
     }
 
     /**

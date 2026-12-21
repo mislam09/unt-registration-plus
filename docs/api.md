@@ -293,7 +293,7 @@ detail names one of them.
 
 | Problem | Detail |
 | --- | --- |
-| Not JSON, such as truncated input or characters after the object that are not a JSON value | `The request body is not valid JSON.` |
+| Not JSON, such as truncated input, characters after the object that are not a JSON value, or bytes that the request's charset cannot decode | `The request body is not valid JSON.` |
 | Empty, `null`, not an object, or followed by another JSON value | `The request body must be a single JSON object.` |
 | Beyond a limit of the JSON parser, such as a number of more than 1,000 digits, a field name of more than 50,000 bytes, or arrays and objects nested more than 500 deep | `The request body exceeds a JSON parser limit.` |
 | Required field missing or `null` | `preferences.openOnly is required` |

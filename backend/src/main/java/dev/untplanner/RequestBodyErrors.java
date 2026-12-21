@@ -30,6 +30,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.exc.InputCoercionException;
+import tools.jackson.core.exc.JacksonIOException;
 import tools.jackson.core.exc.StreamConstraintsException;
 import tools.jackson.core.exc.StreamReadException;
 import tools.jackson.databind.DeserializationContext;
@@ -147,6 +148,8 @@ class RequestBodyErrors extends ResponseEntityExceptionHandler implements JsonMa
         if (!(ex.getCause() instanceof JacksonException error)) return UNREADABLE;
         // Raised for a long number or name, or deep nesting, with a path that may stop short of it.
         if (error instanceof StreamConstraintsException) return PARSER_LIMIT;
+        // The body is in memory before parsing, so reading it fails only on bytes its charset cannot decode.
+        if (error instanceof JacksonIOException) return NOT_JSON;
         if (error instanceof StreamReadException read && !(error instanceof InputCoercionException)) {
             // Jackson reports a repeated member as a plain parse error, distinguished only by its message.
             String message = error.getOriginalMessage();
