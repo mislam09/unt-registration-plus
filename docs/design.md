@@ -116,10 +116,11 @@ Pending migrations run in one transaction, so a failure applies none of them.
 
 ## Scheduling
 
-A schedule picks one option for every required course, and for as many optional courses
-as fit, so that no two meetings overlap on a date both are held. Meetings at two different
+A schedule picks one option for every required course and for each optional course it
+includes, so that no two meetings overlap on a date both are held. Meetings at two different
 known campuses also need the travel buffer between them. Every course is required unless
-the request lists it as optional.
+the request lists it as optional. A schedule may leave out optional courses, but plans that
+leave out fewer rank first, so the best plan includes as many as fit.
 
 1. **Eligibility.** Each course's options are filtered by pins, exclusions, unconfirmed
    times, the open-seats setting, blocked times and conflicts inside the option. If a

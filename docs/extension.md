@@ -136,14 +136,14 @@ reveal them. A save on the current page shows a visible confirmation.
 
 A history request sends a public course code. For a captured schedule the browser replaces
 course and section identifiers with request-local ordinals. The solver receives meeting
-intervals, anonymous campus groups, open and preference flags, compatibility and user
-constraints. A dated meeting's dates are sent as day counts from the Monday on or before
-the earliest meeting date. If a date lies more than 400 days after that Monday, the API's
-limit, no day counts are sent and every meeting counts as meeting all term. Instructor
-names, rooms, calendar dates, term, titles and class numbers stay local. The web catalog
-instead uses server-side offering codes. External instructor links open only on request.
-Removing a listing in the popup and clearing its term in the planner are separate actions.
-Uninstalling clears the extension's local data.
+intervals, anonymous campus groups, open and preference flags, whether each course is marked
+optional, compatibility and user constraints. A dated meeting's dates are sent as day
+counts from the Monday on or before the earliest meeting date. If a date lies more than 400
+days after that Monday, the API's limit, no day counts are sent and every meeting counts as
+meeting all term. Instructor names, rooms, calendar dates, term, titles and class numbers
+stay local. The web catalog instead uses server-side offering codes. External instructor
+links open only on request. Removing a listing in the popup and clearing its term in the
+planner are separate actions. Uninstalling clears the extension's local data.
 
 ## Verification
 
