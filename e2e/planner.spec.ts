@@ -409,8 +409,7 @@ test('basic WCAG checks, keyboard focus and course drawer', async ({ page }) => 
   await audit(page)
 })
 test('removing a saved course can be undone with its pins and exclusions', async ({ page }) => {
-  const stored = () =>
-    page.evaluate(() => JSON.parse(localStorage.getItem('planner:v1:demo-2027') ?? 'null'))
+  const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('planner:v1:demo') ?? 'null'))
   const dialog = page.getByRole('dialog')
   await page.getByRole('button', { name: /^CSCE 1030 Computer Science I/ }).click()
   await dialog.getByRole('button', { name: 'Exclude section 001' }).click()
@@ -720,7 +719,7 @@ test('keeps the current schedule visible while new options load', async ({ page 
 })
 test('drops saved courses and sections the catalog no longer lists', async ({ page }) => {
   await page.evaluate(() => {
-    const key = 'planner:v1:demo-2027'
+    const key = 'planner:v1:demo'
     const ws = JSON.parse(localStorage.getItem(key)!)
     ws.codes.push('ZZZZ 9999')
     ws.prefs.pinned.push('99999')
@@ -752,7 +751,7 @@ test('draws every class in the text color of its course', async ({ page }) => {
 })
 test('flags closed sections wherever a schedule lists them', async ({ page }) => {
   await page.evaluate(() => {
-    const key = 'planner:v1:demo-2027'
+    const key = 'planner:v1:demo'
     const ws = JSON.parse(localStorage.getItem(key)!)
     ws.prefs.openOnly = false
     ws.prefs.pinned = ['11103']
@@ -2528,7 +2527,7 @@ test('a first-half session still conflicts with a weekly class and explains aver
   await pin('PSYC 1630', 'General Psychology', '801')
   await expect(
     page.getByRole('button', {
-      name: /^PSYC 1630 · Lecture 801 · Monday · 1:00–3:40 PM · Jan 11 – Mar 5/,
+      name: /^PSYC 1630 · Lecture 801 · Monday · 1:00–3:40 PM · Jul 7 – Aug 29/,
     }),
   ).toBeVisible()
   await expect(page.locator('.schedule-head p')).toHaveText('1 course · 3 credits · 2 class days')
