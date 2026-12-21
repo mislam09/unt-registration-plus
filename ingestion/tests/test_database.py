@@ -1,5 +1,7 @@
 import hashlib
+import json
 import os
+from contextlib import nullcontext
 from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
@@ -7,10 +9,11 @@ from decimal import Decimal
 import psycopg
 import pytest
 
+import planner_etl.__main__
 from planner_etl import grades
 from planner_etl.catalog import Catalog
 from planner_etl.database import connect, import_catalog
-from planner_etl.demo import demo
+from planner_etl.demo import EARLIER_TERM, FIRST_HALF, SECOND_HALF, demo, import_demo
 from planner_etl.grades import Release, import_release, import_releases
 
 
@@ -43,7 +46,75 @@ def test_repeat_and_replacement(db):
     assert import_catalog(db, data)["duplicate"]
     data.courses.pop()
     assert import_catalog(db, data)["imported"] == 35
-    assert db.execute("select count(*) from section where term_id='demo-2027'").fetchone() == (35,)
+    assert db.execute("select count(*) from section where term_id='demo'").fetchone() == (35,)
+
+
+def earlier_demo():
+    """The demo as an earlier importer wrote it, under the name and dates of a real semester."""
+    data = demo().model_dump()
+    data.update(term=EARLIER_TERM, term_label="Spring 2027")
+    moved = date(2027, 1, 11) - data["starts"]
+    meetings = (m for c in data["courses"] for s in c["sections"] for m in s["meetings"])
+    for dated in (data, *meetings):
+        if dated.get("starts"):
+            dated.update(starts=dated["starts"] + moved, ends=dated["ends"] + moved)
+    return Catalog.model_validate(data)
+
+
+def stored_terms(db):
+    """The sections of every term from the demo's source."""
+    return dict(
+        db.execute(
+            """select t.id, count(s.class_number) from term t join import_batch b on b.id=t.batch_id
+            left join section s on s.term_id=t.id where b.source_id='demo' group by t.id"""
+        ).fetchall()
+    )
+
+
+def test_demo_import_replaces_the_term_an_earlier_importer_wrote(db):
+    import_catalog(db, earlier_demo())
+    assert stored_terms(db) == {"demo-2027": 37}
+    first = import_demo(db)
+    assert (first["imported"], first["removed_terms"]) == (37, ["demo-2027"])
+    assert stored_terms(db) == {"demo": 37}
+    for table in ("offering", "section", "meeting", "section_instructor", "option_member"):
+        assert count(db, f"select count(*) from {table} where term_id='demo-2027'") == 0
+    again = import_demo(db)
+    assert (again["duplicate"], again["removed_terms"]) == (True, [])
+    # An earlier importer can still run while a rollback is deployed.
+    import_catalog(db, earlier_demo())
+    again = import_demo(db)
+    assert (again["duplicate"], again["removed_terms"]) == (True, ["demo-2027"])
+    assert stored_terms(db) == {"demo": 37}
+
+
+def test_demo_import_keeps_a_term_of_another_source_with_the_earlier_id(db):
+    other = earlier_demo()
+    other.source = "other"
+    import_catalog(db, other)
+    assert import_demo(db)["removed_terms"] == []
+    assert count(db, "select count(*) from section where term_id='demo-2027'") == 37
+
+
+def test_failed_demo_import_keeps_the_earlier_term(db):
+    import_catalog(db, earlier_demo())
+    newer = demo()
+    newer.collected += timedelta(days=1)
+    import_catalog(db, newer)
+    with pytest.raises(ValueError, match="newer snapshot"):
+        import_demo(db)
+    assert stored_terms(db) == {"demo-2027": 37, "demo": 37}
+
+
+def test_demo_command_reports_the_terms_it_removed(db, monkeypatch, capsys):
+    import_catalog(db, earlier_demo())
+    monkeypatch.setattr(planner_etl.__main__, "connect", lambda: nullcontext(db))
+    monkeypatch.setattr("sys.argv", ["planner_etl", "demo"])
+    planner_etl.__main__.main()
+    report = json.loads(capsys.readouterr().out)
+    assert (report["term"], report["imported"]) == ("demo", 37)
+    assert report["removed_terms"] == ["demo-2027"]
+    assert stored_terms(db) == {"demo": 37}
 
 
 def test_failed_copy_preserves_snapshot(db):
@@ -92,14 +163,14 @@ def test_rows_and_changes(db):
     first = import_catalog(db, data)
     assert first["changes"] == {"added": 37, "removed": 0, "changed": 0}
     assert (first["meetings"], first["instructors"]) == (64, 9)
-    assert count(db, "select count(*) from meeting where term_id='demo-2027'") == 64
-    assert count(db, "select count(*) from section_instructor where term_id='demo-2027'") == 37
-    assert count(db, "select count(*) from option_member where term_id='demo-2027'") == 42
+    assert count(db, "select count(*) from meeting where term_id='demo'") == 64
+    assert count(db, "select count(*) from section_instructor where term_id='demo'") == 37
+    assert count(db, "select count(*) from option_member where term_id='demo'") == 42
     assert db.execute(
         """select m.day, m.start_min, m.end_min, m.room, i.id, i.name from meeting m
         join section_instructor s using (term_id, class_number)
         join instructor i on i.id=s.instructor_id
-        where m.term_id='demo-2027' and m.class_number='11001' order by m.day"""
+        where m.term_id='demo' and m.class_number='11001' order by m.day"""
     ).fetchall() == [
         (2, 570, 650, "E264", "demo:ar", "Avery Reed"),
         (4, 570, 650, "E264", "demo:ar", "Avery Reed"),
@@ -120,8 +191,9 @@ def test_meeting_dates_are_stored_and_their_changes_counted(db):
     data = demo()
     import_catalog(db, data)
     dated = """select class_number, day, starts, ends from meeting
-        where term_id='demo-2027' and starts is not null order by 1, 2"""
-    first, second = (date(2027, 1, 11), date(2027, 3, 5)), (date(2027, 3, 15), date(2027, 5, 7))
+        where term_id='demo' and starts is not null order by 1, 2"""
+    first, second = FIRST_HALF, SECOND_HALF
+    shorter = first[1] - timedelta(days=2)
     assert db.execute(dated).fetchall() == [
         ("19003", 1, *first),
         ("19003", 3, *first),
@@ -129,13 +201,13 @@ def test_meeting_dates_are_stored_and_their_changes_counted(db):
         ("19004", 3, *second),
     ]
     sections = {s.class_number: s for c in data.courses for s in c.sections}
-    sections["19003"].meetings[1].ends = date(2027, 3, 3)
+    sections["19003"].meetings[1].ends = shorter
     for meeting in sections["19004"].meetings:
         meeting.starts = meeting.ends = None
     assert import_catalog(db, data)["changes"] == {"added": 0, "removed": 0, "changed": 2}
     assert db.execute(dated).fetchall() == [
         ("19003", 1, *first),
-        ("19003", 3, first[0], date(2027, 3, 3)),
+        ("19003", 3, first[0], shorter),
     ]
 
 
@@ -143,7 +215,7 @@ def test_credit_ranges_are_stored_and_their_changes_counted(db):
     data = demo()
     import_catalog(db, data)
     stored = """select course_code, credits, credits_max from offering
-        where term_id='demo-2027' and course_code in ('CSCE 1030', 'PHYS 1710') order by 1"""
+        where term_id='demo' and course_code in ('CSCE 1030', 'PHYS 1710') order by 1"""
     assert db.execute(stored).fetchall() == [
         ("CSCE 1030", Decimal("3.0"), None),
         ("PHYS 1710", Decimal("3.0"), Decimal("4.0")),

@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from .catalog import Catalog
 from .database import connect, import_catalog
-from .demo import demo
+from .demo import demo, import_demo
 from .grades import SELECTIONS, import_releases
 
 
@@ -47,10 +47,11 @@ def main():
         if args.validate_only:
             print(json.dumps({"valid": True, **data.summary()}))
             return
+        with connect() as db:
+            result = import_catalog(db, data)
     else:
-        data = demo()
-    with connect() as db:
-        result = import_catalog(db, data)
+        with connect() as db:
+            result = import_demo(db)
     print(json.dumps({**result, "seconds": round(time.perf_counter() - started, 3)}))
 
 

@@ -197,6 +197,18 @@ def replace_term(db: Connection, catalog: Catalog, batch_id: int) -> None:
     )
 
 
+def remove_term(db: Connection, term: str, source: str) -> bool:
+    """Delete a term and its snapshot if this source published it. Say whether it was there."""
+    lock_term(db, term)
+    removed = db.execute(
+        "DELETE FROM term t USING import_batch b WHERE b.id=t.batch_id AND t.id=%s AND b.source_id=%s",
+        (term, source),
+    ).rowcount
+    if removed:
+        log.info("Term %s: removed", term)
+    return bool(removed)
+
+
 def write_offerings(db: Connection, catalog: Catalog) -> None:
     ensure_courses(db, [c.code for c in catalog.courses])
     copy_rows(

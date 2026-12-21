@@ -18,7 +18,7 @@ def test_term_roundtrip():
     assert Catalog.model_validate_json(sample.model_dump_json()) == sample
     assert len(sample.courses) == 12
     assert sample.summary() == {
-        "term": "demo-2027",
+        "term": "demo",
         "courses": 12,
         "sections": 37,
         "meetings": 64,
@@ -33,9 +33,16 @@ def test_term_roundtrip():
     ranges = {(m.starts, m.ends) for c in sample.courses for s in c.sections for m in s.meetings}
     assert ranges == {
         (None, None),
-        (date(2027, 1, 11), date(2027, 3, 5)),
-        (date(2027, 3, 15), date(2027, 5, 7)),
+        (date(3000, 7, 7), date(3000, 8, 29)),
+        (date(3000, 9, 8), date(3000, 10, 31)),
     }
+
+
+def test_demo_term_cannot_pass_for_a_semester():
+    sample = demo()
+    assert (sample.term, sample.term_label) == ("demo", "Demo term (fictional classes)")
+    assert (sample.starts, sample.ends) == (date(3000, 7, 7), date(3000, 10, 31))
+    assert (sample.source, sample.kind) == ("demo", "synthetic")
 
 
 @pytest.mark.parametrize(
@@ -100,14 +107,14 @@ def test_instructor_case_variants_are_consistent():
             "CSCE 1030: duplicate class number 11001",
         ),
         (lambda data: data["courses"][0]["options"].append(["99999"]), "unmatched 99999"),
-        (lambda data: dates(data, "2027-01-11", None), "class 11001: meeting needs both dates"),
-        (lambda data: dates(data, None, "2027-03-05"), "class 11001: meeting needs both dates"),
-        (lambda data: dates(data, "2027-03-05", "2027-01-11"), "class 11001: .* reversed"),
-        (lambda data: dates(data, "2027-01-13", "2027-01-18"), "class 11001: .* no Tuesday"),
+        (lambda data: dates(data, "3000-07-07", None), "class 11001: meeting needs both dates"),
+        (lambda data: dates(data, None, "3000-08-29"), "class 11001: meeting needs both dates"),
+        (lambda data: dates(data, "3000-08-29", "3000-07-07"), "class 11001: .* reversed"),
+        (lambda data: dates(data, "3000-07-09", "3000-07-14"), "class 11001: .* no Tuesday"),
         (lambda data: dates(data, "9999-12-29", "9999-12-31"), "class 11001: .* no Tuesday"),
-        (lambda data: dates(data, "2027-01-04", "2027-03-05"), "class 11001: .* outside the term"),
+        (lambda data: dates(data, "3000-06-30", "3000-08-29"), "class 11001: .* outside the term"),
         (lambda data: dates(data, "9999-12-28", "9999-12-31"), "class 11001: .* outside the term"),
-        (lambda data: dates(data, "2027-03-15", "2027-05-14"), "class 11001: .* outside the term"),
+        (lambda data: dates(data, "3000-09-08", "3000-11-07"), "class 11001: .* outside the term"),
     ],
 )
 def test_errors_identify_the_record(mutation, message):
@@ -201,9 +208,9 @@ def test_adjacent_meetings_and_other_weekdays_do_not_overlap(day, start, end):
 
 def test_part_of_term_dates_are_kept_and_full_term_dates_dropped():
     data = demo().model_dump()
-    dates(data, "2027-01-12", "2027-01-12")
-    assert Catalog.model_validate(data).courses[0].sections[0].meetings[0].ends == date(2027, 1, 12)
-    dates(data, "2027-01-11", "2027-05-07")
+    dates(data, "3000-07-08", "3000-07-08")
+    assert Catalog.model_validate(data).courses[0].sections[0].meetings[0].ends == date(3000, 7, 8)
+    dates(data, "3000-07-07", "3000-10-31")
     assert Catalog.model_validate(data).model_dump_json() == demo().model_dump_json()
 
 
