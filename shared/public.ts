@@ -1,6 +1,7 @@
 import { request } from './api'
 import { periodLabel } from './grades'
-import type { Course, Filters, Meeting, Page, Preferences, Results, Section, Term } from './model'
+import { results } from './shapes'
+import type { Course, Filters, Meeting, Page, Preferences, Section, Term } from './model'
 
 export type Capture = { term: string; course: Course; collected: string }
 export type Collection = { term: Term; courses: Course[] }
@@ -316,7 +317,11 @@ export async function preview(
     excluded: prefs.excluded.map((n) => String(id(n))),
     preferredInstructors: ['preferred'],
   }
-  const result = await request<Results>('/schedules/preview', signal, { groups, preferences, limit: 5 })
+  const result = await request('/schedules/preview', results, signal, {
+    groups,
+    preferences,
+    limit: 5,
+  })
   const courseCode = (label: string) => courses[Number(label.slice(1))]?.code ?? label
   const named = (text: string) => text.replace(/\bC\d+\b/g, courseCode)
   return {

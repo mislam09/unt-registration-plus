@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, request, ServiceError } from './api'
+import type { Preferences } from './model'
+import { list, term } from './shapes'
 
 afterEach(() => vi.unstubAllGlobals())
 it('escapes inputs and omits credentials', async () => {
@@ -23,7 +25,7 @@ describe('error responses', () => {
     })
   const fails = (response: Response) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
-    return expect(request('/terms')).rejects
+    return expect(request('/terms', list(term))).rejects
   }
 
   it('explains each client error family when the service gives no detail', async () => {
@@ -60,10 +62,10 @@ describe('error responses', () => {
   it('lets network failures and timeouts reach the caller unchanged', async () => {
     const offline = new TypeError('Failed to fetch')
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(offline))
-    await expect(request('/terms')).rejects.toBe(offline)
+    await expect(request('/terms', list(term))).rejects.toBe(offline)
     const timeout = new DOMException('The operation timed out.', 'TimeoutError')
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(timeout))
-    await expect(request('/terms')).rejects.toBe(timeout)
+    await expect(request('/terms', list(term))).rejects.toBe(timeout)
   })
   it('posts schedule requests as JSON and returns the parsed body', async () => {
     const results = { plans: [], reasons: ['None fit'], truncated: false }
@@ -91,5 +93,38 @@ describe('error responses', () => {
     const courses = ['CSCE 1030', 'ART 1300', 'HIST 2610']
     await api.solve('demo', courses, ['ART 1300'], preferences, new AbortController().signal)
     expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({ courses, optional: ['ART 1300'] })
+  })
+})
+
+describe('answers', () => {
+  const answer = (body: BodyInit) => {
+    const fetch = vi.fn().mockImplementation(async () => new Response(body))
+    vi.stubGlobal('fetch', fetch)
+    return fetch
+  }
+  const signal = new AbortController().signal
+  const unreadable = new ServiceError(
+    'The planner service sent an answer this version cannot read. Reload the page to update it.',
+    200,
+  )
+
+  it('turns an answer without the promised fields into a message', async () => {
+    // A page of HTML, an answer cut short, an empty body and other JSON.
+    for (const body of ['<!doctype html><p>Back soon</p>', '[{"id":"demo', '', 'null', '{}']) {
+      answer(body)
+      await expect(api.terms(signal), body).rejects.toThrow(unreadable)
+      await expect(api.grades('CSCE 1030'), body).rejects.toThrow(unreadable)
+      await expect(api.search('demo', {}, 0, signal), body).rejects.toThrow(unreadable)
+      await expect(api.batch('demo', ['CSCE 1030'], signal), body).rejects.toThrow(unreadable)
+      await expect(api.solve('demo', [], [], {} as Preferences, signal), body).rejects.toThrow(
+        unreadable,
+      )
+    }
+  })
+  it('lets an answer interrupted by the student or the network reach the caller unchanged', async () => {
+    const interrupted = new DOMException('The operation was aborted.', 'AbortError')
+    const response = { ok: true, status: 200, json: () => Promise.reject(interrupted) }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
+    await expect(api.terms(signal)).rejects.toBe(interrupted)
   })
 })

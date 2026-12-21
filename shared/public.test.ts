@@ -2,12 +2,25 @@
 import { expect, it, vi, afterEach } from 'vitest'
 import { collections, filterLocal, listings, preview, storageKey, validCapture } from './public'
 import type { Capture } from './public'
-import type { Course, Filters, Meeting, Section, Term } from './model'
+import type { Course, Filters, Meeting, Plan, Section, Term } from './model'
 import { initial } from '../frontend/src/state'
 import { readCourse } from '../extension/src/parser'
 import grid from '../extension/fixtures/class-options.html?raw'
 
 afterEach(() => vi.unstubAllGlobals())
+
+/** A plan as the API returns it, for tests that look only at the classes it chose. */
+const plan = (classes: Plan['classes'], omitted?: string[]): Plan => ({
+  classes,
+  penalty: 0,
+  breakdown: { outsideHours: 0, gaps: 0, instructors: 0, days: 0, transfers: 0, longDays: 0 },
+  days: 1,
+  gapMinutes: 0,
+  transfers: 0,
+  longestDay: 50,
+  outsideMinutes: 0,
+  omitted,
+})
 
 it('sends only ordinal references, meeting constraints and preferences', async () => {
   document.body.innerHTML = grid
@@ -20,7 +33,7 @@ it('sends only ordinal references, meeting constraints and preferences', async (
   const fetch = vi.fn().mockResolvedValue(
     Response.json({
       reasons: ['C0 has no eligible section'],
-      plans: [{ classes: { C0: ['4', '5'] } }],
+      plans: [plan({ C0: ['4', '5'] })],
       truncated: false,
     }),
   )
@@ -41,13 +54,7 @@ it('marks optional groups and maps the courses a plan leaves out back to their c
   const respond = (plans: object[], unavailable?: object) => async () =>
     Response.json({ reasons: [], plans, unavailable, truncated: false })
   const fetch = vi.fn<(url: string, init: { body: string }) => Promise<Response>>(
-    respond(
-      [
-        { classes: { C0: ['1'] }, omitted: ['C1'] },
-        { classes: { C1: ['2'] }, omitted: ['C0'] },
-      ],
-      {},
-    ),
+    respond([plan({ C0: ['1'] }, ['C1']), plan({ C1: ['2'] }, ['C0'])], {}),
   )
   vi.stubGlobal('fetch', fetch)
   const prefs = initial({ kind: 'public' } as Term).prefs
@@ -62,7 +69,7 @@ it('marks optional groups and maps the courses a plan leaves out back to their c
   expect(result.unavailable).toEqual({})
   // Reasons for optional courses without an eligible option are keyed and worded by course code.
   fetch.mockImplementation(
-    respond([{ classes: { C0: ['1'] }, omitted: ['C1'] }], {
+    respond([plan({ C0: ['1'] }, ['C1'])], {
       C1: 'C1 has no eligible option. Check open seats.',
     }),
   )
@@ -72,7 +79,7 @@ it('marks optional groups and maps the courses a plan leaves out back to their c
   ).toEqual([false, true])
   expect(closed.unavailable).toEqual({ 'ZZ 2': 'ZZ 2 has no eligible option. Check open seats.' })
   // Requests without optional courses get no omitted or unavailable lists.
-  fetch.mockImplementation(respond([{ classes: { C0: ['1'] } }]))
+  fetch.mockImplementation(respond([plan({ C0: ['1'] })]))
   const plain = await preview(courses, prefs, new AbortController().signal)
   expect(plain.plans[0]).not.toHaveProperty('omitted')
   expect(plain).not.toHaveProperty('unavailable')

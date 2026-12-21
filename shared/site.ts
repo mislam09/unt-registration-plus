@@ -1,6 +1,6 @@
 // Extension pages, workers and content scripts have an extension ID. The website has none, even in a
 // browser where some extension may message it.
-const inExtension = typeof chrome !== 'undefined' && !!chrome.runtime?.id
+export const inExtension = typeof chrome !== 'undefined' && !!chrome.runtime?.id
 
 // The builds set this to a checked address (extension/api-base.mjs). A web build serves the website
 // and the extension's planner alike, so the choice between them is made here at run time.
