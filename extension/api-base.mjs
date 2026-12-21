@@ -1,6 +1,6 @@
 /**
- * The extension's API base. It must be written exactly as the browser normalizes it, so the bundles
- * and the host permission hold the same origin and requests append routes to exactly `/api/v1`.
+ * The extension's API base. It must be written exactly as the browser normalizes it, because requests
+ * append their routes to it as text and the links to the website start from its origin.
  */
 export function apiBase(value = 'http://127.0.0.1:8080/api/v1') {
   const url = new URL(value)

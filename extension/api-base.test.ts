@@ -15,8 +15,8 @@ it('accepts an HTTPS or loopback origin followed by exactly /api/v1', () => {
     'ftp://127.0.0.1/api/v1',
   ])
     expect(() => apiBase(base), base).toThrow('Use HTTPS or a loopback API')
-  // Each of these would put other text between the origin and the routes, or differ from the origin
-  // in the host permission.
+  // Each of these would put other text between the origin and the routes, or is not written as the
+  // browser writes it.
   for (const base of [
     'https://planner.example/api/v1?',
     'https://planner.example/api/v1#',
