@@ -1,0 +1,64 @@
+# One pull request a month for each group. The ignore rules hold the Java, Node.js, Python and
+# PostgreSQL lines that the project is built and tested with.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      npm:
+        patterns: ['*']
+    ignore:
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: maven
+    directory: /backend
+    schedule:
+      interval: monthly
+    groups:
+      maven:
+        patterns: ['*']
+
+  - package-ecosystem: pip
+    directory: /ingestion
+    schedule:
+      interval: monthly
+    groups:
+      python:
+        patterns: ['*']
+
+  - package-ecosystem: docker
+    directories: [/, /ingestion]
+    schedule:
+      interval: monthly
+    groups:
+      images:
+        patterns: ['*']
+    ignore:
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
+      - dependency-name: eclipse-temurin
+        update-types: ['version-update:semver-major']
+      - dependency-name: python
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+
+  - package-ecosystem: docker-compose
+    directories: [/, /infrastructure/aws]
+    schedule:
+      interval: monthly
+    groups:
+      services:
+        patterns: ['*']
+    ignore:
+      - dependency-name: postgres
+        update-types: ['version-update:semver-major']
