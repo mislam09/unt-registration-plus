@@ -13,8 +13,9 @@ import type { Capture } from '../shared/public'
 
 // The release command refuses loopback addresses, so the package under test is built for a public
 // name that this browser resolves to a server in this file. Nothing is intercepted, because
-// Playwright answers preflight requests itself once a route is set.
-const host = 'planner.example.com'
+// Playwright answers preflight requests itself once a route is set. The name lies under the
+// maintainer's own at GitHub, so nobody else can take it.
+const host = 'planner.mislam09.github.io'
 const archive = `unt-registration-plus-${packageJson.version}.zip`
 const run = promisify(execFile)
 
@@ -147,7 +148,13 @@ test.afterAll(async () => {
 })
 
 test('the release command writes nothing without a public HTTPS address', async () => {
-  for (const base of [undefined, '', 'http://127.0.0.1:8080/api/v1', 'https://localhost/api/v1'])
+  for (const base of [
+    undefined,
+    '',
+    'http://127.0.0.1:8080/api/v1',
+    'https://localhost/api/v1',
+    'https://planner.example.com/api/v1',
+  ])
     await expect(release('refused', base), base).rejects.toThrow(
       'Set VITE_API_BASE to the public HTTPS address',
     )
