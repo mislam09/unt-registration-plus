@@ -321,7 +321,9 @@ catalog, historical grades and listings that students save from public myUNT pag
   revocation fails: `SchemaMigrationTest` in `./mvnw verify`.
 - **Performance.** The solver, import and HTTP measurements in
   [benchmarks](benchmarks/README.md) come from `SchedulerComparisonTest` with a report path
-  and `./benchmarks/run.sh`.
+  and `./benchmarks/run.sh`. The solver tables were measured at `fdf5457` and the import
+  and HTTP figures at `47b85d6`. They predate the latest backend changes, including
+  date-aware scheduling and the Spring Boot 4 upgrade, and are due to be re-measured.
 
 ### Awaiting external data or credentials
 

@@ -62,6 +62,9 @@ and [PartTermTest](../backend/src/test/java/dev/untplanner/schedule/PartTermTest
 check the running day, campus-change and long-day totals against the final scoring after
 random placements and removals, with weekly and part-term meetings.
 
+Both tables in this section come from the CSVs committed in `fdf5457`. Later solver changes,
+starting with date-aware scheduling in `8a00d74`, have not been measured.
+
 On an Apple M6 with 12 cores and 32 GiB, macOS 27.2.1 arm64 and OpenJDK 21.0.13.1, all 464
 ordered results and reasons matched and neither solver truncated. 38 inputs have no
 schedule. Each CSV row reports the median of seven timed runs for seeded, varied and campus
@@ -135,6 +138,10 @@ Set up Docker Compose and the [Python environment](../README.md#course-data). Ru
 Compose project on loopback ports 55438 and 18082, builds the packaged app, waits for
 migrations and cleans up on exit. Override ports with `BENCH_DB_PORT` and
 `BENCH_API_PORT`. The run replaces [catalog-results.json](catalog-results.json).
+
+The import, HTTP and SQL figures below come from the run committed in `47b85d6`. They
+predate the Spring Boot 4 upgrade in `0bdd114` and later changes to catalog queries,
+validation and database connection limits, and have not been re-measured since.
 
 The synthetic snapshot has 40 subjects, 1,000 courses, 8,000 sections, 16,000 meetings
 and 200 instructor IDs. On the same Mac, with Colima configured for four CPUs and 5 GiB,
