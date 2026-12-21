@@ -42,6 +42,10 @@ test('planner week view with the demo schedule', async ({ browser }) => {
   await expect(page.locator('.option-bar')).toHaveAttribute('aria-busy', 'false')
   await expect(page.locator('.plan-view')).toHaveAttribute('aria-busy', 'false')
   await expect(page.locator('.event').first()).toBeVisible()
+  // The course list loads apart from the plan. Wait until it lists the demo courses.
+  const courses = page.locator('.course-list')
+  await expect(courses.locator('[data-course="ART 1300"]')).toBeVisible()
+  await expect(courses.getByRole('status')).toHaveCount(0)
   await capture(page, 'planner-week.png')
   await context.close()
 })
