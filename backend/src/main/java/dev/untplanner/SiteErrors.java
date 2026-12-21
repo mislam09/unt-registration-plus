@@ -1,5 +1,6 @@
 package dev.untplanner;
 
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -8,8 +9,12 @@ import org.springframework.core.Ordered;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.ErrorResponse;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.HandlerExceptionResolver;
+import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.ModelAndView;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.view.json.JacksonJsonView;
 
 import java.util.Map;
@@ -20,7 +25,8 @@ import java.util.Map;
  * page asks for whatever Spring did not handle.
  */
 @Component
-class SiteErrors implements HandlerExceptionResolver, ErrorViewResolver, Ordered {
+class SiteErrors implements HandlerExceptionResolver, ErrorViewResolver, HandlerInterceptor, WebMvcConfigurer,
+        Ordered {
     private final SitePages pages;
 
     SiteErrors(SitePages pages) {
@@ -30,6 +36,21 @@ class SiteErrors implements HandlerExceptionResolver, ErrorViewResolver, Ordered
     @Override
     public int getOrder() {
         return HIGHEST_PRECEDENCE;
+    }
+
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(this).addPathPatterns("/error");
+    }
+
+    /**
+     * Tomcat opens /error itself to answer a failed request. A client that asks for that address
+     * would get a 500 without any fault, so for clients the address does not exist.
+     */
+    @Override
+    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+        if (request.getDispatcherType() == DispatcherType.REQUEST) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return true;
     }
 
     @Override
