@@ -2,6 +2,7 @@ import { chromium, expect, test } from '@playwright/test'
 import { mkdir, readFile, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import type { Page } from '@playwright/test'
+import type { Grades } from '../shared/model'
 
 /**
  * Regenerates the README images in docs/images. `npm run screenshots` runs this file after
@@ -59,23 +60,21 @@ test('extension panel on a sanitized myUNT fixture', async () => {
     headless: true,
     args: ['--disable-extensions-except=' + extension, '--load-extension=' + extension],
   })
-  // A synthetic grade series, so the image does not depend on imported grade data.
-  const counts = { A: 8, B: 4, C: 3 }
-  await context.route('**/api/v1/grades*', (route) =>
-    route.fulfill({
-      json: [
-        {
-          period: '2025 Fall',
-          instructor: 'Synthetic Instructor',
-          source: 'Synthetic grade release',
-          url: '',
-          convention: 'Synthetic codes',
-          counts,
-          sample: 15,
-        },
-      ],
-    }),
-  )
+  // A synthetic grade series with its coverage, so the image does not depend on imported data.
+  const series = { source: 'Synthetic grade release', url: '', convention: 'Synthetic codes' }
+  const grades: Grades = {
+    records: [
+      {
+        ...series,
+        period: '2025 Fall',
+        instructor: 'Synthetic Instructor',
+        counts: { A: 8, B: 4, C: 3 },
+        sample: 15,
+      },
+    ],
+    coverage: [{ ...series, period: '2025 Fall', shown: 1, excluded: [] }],
+  }
+  await context.route('**/api/v1/grades*', (route) => route.fulfill({ json: grades }))
   const page = await context.newPage()
   const url = 'https://my.unt.edu/psc/ps/EMPLOYEE/SA/c/SSR_STUDENT_FL.SSR_MD_SP_FL.GBL'
   // Course Information expanded, as a student expands it before saving. Without myUNT's styles a
