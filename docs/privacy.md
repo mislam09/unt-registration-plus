@@ -214,13 +214,16 @@ releases omit them. The project publishes a count of them only in [historical gr
 data](data.md#validation-and-coverage): for each 2017–18 term, the number of the file's
 sections of four across the whole university, which names no course.
 
-That guarantee covers the planner's own figures, not an outside total. Subtracting the
-shown outcomes and the stated enrollment from such a total leaves the students of every
-section whose enrollment the planner does not state: sections under five, sections that
-list no grades and sections that UNT's release leaves out. When that remainder is a single
-section under five, it is that section's size.
-The planner's figures all come from UNT's releases, so the files give the same remainder,
-and the 2017–18 file lists its sections of four outright, with their grades. Sections that
-list no grades are counted without their enrollment, because their students are mostly
-graded in another section of the course. The import report gives only the number of
-sections left out for each reason in each file.
+That guarantee covers the planner's own figures, not outside counts. Subtracting the shown
+outcomes and the stated enrollment from an outside total of a course's enrollment leaves the
+students of every section whose enrollment the planner does not state: sections under five,
+sections that list no grades and sections that UNT's release leaves out. When that remainder
+is a single section under five, it is that section's size. Likewise, subtracting the
+planner's count of a course's sections in a semester, shown and left out, from an outside
+count of them, such as an archived class schedule, leaves the number of its sections under
+five plus any others that UNT's release leaves out. The planner's figures all come from
+UNT's releases, so the files give the same remainders, and the 2017–18 file lists its
+sections of four outright, with their grades. Sections that list no grades are counted
+without their enrollment, because their students are mostly graded in another section of the
+course. The import report gives only the number of sections left out for each reason in each
+file.
