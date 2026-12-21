@@ -287,9 +287,9 @@ not empty, `deploy.sh` prints a warning that names it to standard error.
    in place of `./deploy.sh` once both images are in the registry.
 
 3. Copy `infrastructure/aws/.env.example` to `infrastructure/aws/.env`, set the hostname and
-   RDS endpoint, and run `chmod 600 .env`. `deploy.sh` refuses a settings file that its
-   group or other users can access. Leave the passwords blank to read them from the
-   parameters named there.
+   RDS endpoint, and run `chmod 600 infrastructure/aws/.env` (in the archive layout,
+   `chmod 600 .env`). `deploy.sh` refuses a settings file that its group or other users can
+   access. Leave the passwords blank to read them from the parameters named there.
 
 4. Create the least-privilege roles once, as the RDS master user, with `psql` 15 or later
    (Ubuntu 24.04 installs 16). `planner_owner` owns the schema and is used only by the
