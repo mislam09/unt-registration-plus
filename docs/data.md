@@ -26,7 +26,8 @@ transaction. Identical imports leave stored counts alone. A different file or ru
 replaces the covered semesters for that source only. The import stops if a source's stored
 label or URL differs from the one in grades.py, so changing either takes a database
 migration that updates the stored source. The command logs to stderr and writes a JSON
-report to stdout with source links, section and outcome counts, exclusions and replacements.
+report to stdout with source links, section and outcome counts, exclusions, codes outside
+UNT's grading list and replacements.
 
 ## 2023–25 workbook
 
@@ -42,10 +43,10 @@ from 1231 through 1258.
 The importer uses the codes in the file, following [UNT's term numbering](https://registrar.unt.edu/online-degree-audit/course-information/)
 and published syllabi for [Spring 2023](https://class.unt.edu/anthropology/images/anthropology.unt.edu/files/anthropology/anth_4011_1231-1.pdf)
 and [Fall 2025](https://class.unt.edu/anthropology/resources/anth-4011.pdf).
-`Count ID` holds the count for each grade: in all 32,003 accepted sections, the counts
-sum to `Tot Enrl`. Of the 289 sections excluded because they do not, 275 sum to between
-two and nine times `Tot Enrl` and 14 differ from it by one. The importer excludes cohorts
-with blank or unrecognized codes, including WA, WB and AU, without inferring their meaning.
+`Count ID` holds the count for each grade: in all 32,342 accepted sections, the counts
+sum to `Tot Enrl`. Of the 293 sections excluded because they do not, 279 sum to two to
+nine times `Tot Enrl` and 14 differ from it by one. The workbook's WA, WB and AU codes are
+kept as released, as [Grade codes](#grade-codes) describes.
 
 ## 2017–18 archive
 
@@ -68,22 +69,54 @@ rows. The importer uses the latter. The Fall 2018 file uses Count. Both are deco
 Codes are stored as released. [UNT's grading system](https://registrar.unt.edu/grades/understand-your-grade-report.html)
 lists A, B, C, D, F, P, NP, I, PR, NPR, W and Z and notes that WF was discontinued in Fall
 2018. The planner shows each of these codes with its own bar and groups every other code
-under Other, listing each with its count. The 2023–25 workbook also uses WA, WB and AU, and
-the 2017–18 CSV records one grade as `***`. UNT's 2026–27 catalog calls WA
-[an administrative withdrawal](https://catalog.unt.edu/content.php?catoid=40&navoid=4645),
-and its 2025–26 catalog says that [auditing a course](https://catalog.unt.edu/content.php?catoid=37&navoid=4280#auditing)
+under Other, listing each with its count. In accepted sections, the 2023–25 workbook
+records 228 WA, 108 WB and 8 AU outcomes, and the 2017–18 CSV records one outcome as
+`***`. UNT's catalog calls WA
+[an administrative withdrawal](https://catalog.unt.edu/content.php?catoid=40&navoid=4645)
+and says that [auditing a course](https://catalog.unt.edu/content.php?catoid=37&navoid=4280#auditing)
 earns an AU. The planner shows those meanings. The grading system page does not define WB
 or `***`, nor do those two catalog pages, so the planner shows them as not defined in the
 release.
 
+Rule versions before 4 left out every section with such a code, and large sections carry
+them more often. Of the workbook's sections that enroll 5–29 students, 0.4% list WA, WB or
+AU, against 1.5% of those with 30–99, 3.3% of those with 100–199 and 7.0% of those with 200
+or more. In HIST 2610 in Fall 2025, 4 of 14 sections, with 1,088 of 2,732 students, list
+WA, and one instructor's only section is among them.
+
 ## Validation and coverage
 
-Course, semester, session and section define a cohort within a source. Exclude a section
-when any of its copies has a blank
-or placeholder instructor (such as Staff or TBA), even if another copy names one, and
-sections with unrecognized or zero-count codes, duplicate grades, discrepancies against
-total enrollment or groups under five. Excluded sections are also missing from course
-totals. Keep withdrawals and incomplete grades in the denominator.
+Course, semester, session and section define a cohort within a source. A section is left
+out for the first of these reasons that applies.
+
+| Reason | The section |
+| --- | --- |
+| `no_grades` | lists no grade: every grade cell is blank |
+| `small_group` | enrolls fewer than five students |
+| `missing_instructor` | has a copy with a blank or placeholder instructor, such as Staff or TBA, even if another copy names one |
+| `ambiguous_instructor` | repeats a different grade listing under each instructor |
+| `blank_grade` | lists some grades and leaves other grade cells blank |
+| `zero_count` | gives a grade a count below one |
+| `duplicate_grade` | lists one grade twice |
+| `enrollment_mismatch` | has counts that do not sum to its total enrollment |
+
+Sections under five are checked before every reason except a listing with no grades, so no
+other reason reports their enrollment. Left-out sections are missing from course totals.
+Withdrawals, incomplete grades and codes outside the grading list stay in the denominator.
+
+Sections that list no grades are mostly components whose students are graded in another
+section of the same course. Of the 1,481 course-semesters that have such sections, 1,439
+also have sections with grades, and in 1,192 the sections without grades enroll exactly
+as many students as those with grades. The planner counts them apart from sections with
+grades that are not shown.
+
+For each course and semester, the import records how many sections are shown and how many
+are left out for each reason, with the total enrollment that the release gives for the
+left-out sections. It records no enrollment for sections under five or for sections that
+list no grades. The grade API returns these counts, without any enrollment in a semester
+where the course has a section under five, as [privacy.md](privacy.md#grade-data)
+explains. Semesters imported under an earlier rule version have none until the import runs
+again.
 
 Instructor names are source labels and do not establish identity across terms. `Last,First`
 becomes `First Last`, a suffix such as PhD moves after the name (`Marlowe,PhD,Quentin D`
@@ -91,26 +124,27 @@ becomes `Quentin D Marlowe, PhD`) and all-caps or all-lowercase names are title-
 a file, names that differ only in case share the first spelling. Team-taught sections
 repeat the full grade listing under each instructor. When every copy matches, the section
 is kept once under a combined label such as `Avery Reed; Jordan Lee`, separate from each
-instructor's own sections. Sections whose copies differ are excluded as ambiguous. Grades
-are matched to the course code recorded at the time, so a renumbered course shows no
-history from its earlier code.
+instructor's own sections. Grades are matched to the course code recorded at the time, so a
+renumbered course shows no history from its earlier code.
 
-The pinned files yield the following counts after validation.
+The pinned files yield the following counts after validation. Left out with grades counts
+the sections and students left out for every reason except sections under five and
+sections that list no grades, which the last two columns count.
 
-| Term        | Accepted sections | Team-taught | Recorded outcomes |
-| ----------- | ----------------: | ----------: | ----------------: |
-| Fall 2017   |             4,116 |          68 |           152,300 |
-| Spring 2018 |             4,088 |          83 |           140,664 |
-| Fall 2018   |             4,236 |          70 |           153,774 |
-| Spring 2023 |             4,643 |          71 |           165,770 |
-| Summer 2023 |             1,121 |           7 |            34,988 |
-| Fall 2023   |             4,921 |          63 |           187,201 |
-| Spring 2024 |             4,774 |          58 |           171,777 |
-| Summer 2024 |             1,088 |          12 |            35,204 |
-| Fall 2024   |             4,960 |          67 |           182,599 |
-| Spring 2025 |             4,774 |          74 |           167,622 |
-| Summer 2025 |             1,019 |           9 |            34,794 |
-| Fall 2025   |             4,703 |         116 |           171,354 |
+| Term        | Shown sections | Team-taught | Recorded outcomes | Left out with grades | Their students | Under five | No grades |
+| ----------- | -------------: | ----------: | ----------------: | -------------------: | -------------: | ---------: | --------: |
+| Fall 2017   |          4,117 |          68 |           152,325 |                  124 |          1,606 |        225 |       804 |
+| Spring 2018 |          4,088 |          83 |           140,664 |                   22 |            427 |        196 |       660 |
+| Fall 2018   |          4,236 |          70 |           153,774 |                  122 |          1,066 |          0 |       797 |
+| Spring 2023 |          4,650 |          71 |           166,255 |                   43 |          1,497 |          0 |       591 |
+| Summer 2023 |          1,121 |           7 |            34,988 |                    6 |            185 |          0 |        69 |
+| Fall 2023   |          4,928 |          63 |           187,692 |                   42 |          1,440 |          0 |       640 |
+| Spring 2024 |          4,789 |          59 |           172,767 |                   71 |          2,223 |          0 |       595 |
+| Summer 2024 |          1,091 |          12 |            35,310 |                    3 |             65 |          0 |        88 |
+| Fall 2024   |          5,034 |          69 |           188,656 |                   52 |          1,288 |          0 |       688 |
+| Spring 2025 |          4,845 |          76 |           172,380 |                   58 |          1,491 |          0 |       621 |
+| Summer 2025 |          1,048 |           9 |            36,354 |                   22 |            390 |          0 |        90 |
+| Fall 2025   |          4,836 |         117 |           183,050 |                   53 |          1,245 |          0 |       673 |
 
 All 6,702 Spring 2019 entries in the upstream combined JSON match the Fall 2018 entries
 after dropping the term. Both semester CSVs use term code 1188. Spring 2019 is excluded
