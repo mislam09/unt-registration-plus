@@ -19,7 +19,7 @@ with `application/problem+json`. Problem responses carry `title`, `status` and `
 | GET /courses | Required `term`. Returns `items` and `hasMore`. |
 | GET /courses/{code} | Full offering for `term`, or 404. |
 | GET /courses/batch | Required `term` and up to 16 comma-separated `codes`. Missing courses are omitted. |
-| GET /grades | Required `code`. Counts grouped by period, source, grading convention and historical instructor label. Periods run newest first, with Fall before Summer and Spring. Empty array if unavailable. |
+| GET /grades | Required `code`. Returns `records`, counts grouped by period, source, grading convention and historical instructor label, and `coverage`, the sections shown and left out per period, source and convention. Periods run newest first, with Fall before Summer and Spring. Both are empty arrays if unavailable. |
 
 Search by code, title, class number or instructor using `q`. Optional filters include
 `subject`, `instructor`, `status` (Open, Closed, Waitlist, Unknown), `campus`, `mode`,
@@ -48,6 +48,20 @@ unknown), `instructors` with `id` and `name`, and `meetings`. A meeting has `day
 (`YYYY-MM-DD`) when it is held for only part of the term, such as an eight-week session.
 Both dates are null for a meeting that spans the whole term, whose dates `/terms` reports.
 Search filters ignore meeting dates. Scheduling uses them as described below.
+
+A grade record has `period` (such as `2025 Fall`), `instructor`, `source`, `url`,
+`convention`, `counts` by grade code as released and `sample`, the sum of the counts. Codes
+include withdrawals, incompletes and codes outside UNT's grading system, such as WA, WB and
+AU. A coverage entry has `period`, `source`, `url` and `convention`, `shown`, the number of
+sections the records of that period and series sum, and `excluded`, the sections the import
+left out for each `reason` with their number (`sections`) and enrollment (`students`), in
+the order the import checks the reasons. `students` is null for `no_grades`, sections that
+list no grade, and `small_group`, sections under five students, which are hidden for
+privacy. The other reasons are `missing_instructor`, `ambiguous_instructor`, `blank_grade`,
+`zero_count`, `duplicate_grade` and `enrollment_mismatch`, defined in
+[historical grade data](data.md#validation-and-coverage). A period whose every section was
+left out has a coverage entry with `shown` 0 and no records. A period imported before
+coverage was recorded has records but no coverage entry.
 
 ```sh
 curl -fsS 'http://127.0.0.1:8080/api/v1/courses?term=demo-2027&q=CSCE&day=2&status=Open'

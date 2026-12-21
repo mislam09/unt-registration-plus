@@ -48,9 +48,37 @@ export type History = {
   source: string
   url: string
   convention: string
+  /** Outcomes by grade code as released, including codes outside UNT's grading system. */
   counts: Record<string, number>
   sample: number
 }
+/** Why the grade import left a section out, in the order it checks. */
+export type ExclusionReason =
+  | 'no_grades'
+  | 'small_group'
+  | 'missing_instructor'
+  | 'ambiguous_instructor'
+  | 'blank_grade'
+  | 'zero_count'
+  | 'duplicate_grade'
+  | 'enrollment_mismatch'
+export type Exclusion = {
+  reason: ExclusionReason
+  sections: number
+  /** Enrollment of those sections, or null where withheld: groups under five and sections without grades. */
+  students: number | null
+}
+/** For one course, semester and grade source, the sections shown and the sections left out. */
+export type Coverage = {
+  period: string
+  source: string
+  url: string
+  convention: string
+  shown: number
+  excluded: Exclusion[]
+}
+/** Coverage lists only the semesters imported since the import began recording it. */
+export type Grades = { records: History[]; coverage: Coverage[] }
 export type Preferences = {
   earliest: number
   latest: number

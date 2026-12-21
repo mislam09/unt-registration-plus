@@ -1,4 +1,4 @@
-import type { Course, Filters, History, Page, Preferences, Results, Term } from './model'
+import type { Course, Filters, Grades, Page, Preferences, Results, Term } from './model'
 
 const base =
   location.protocol === 'chrome-extension:'
@@ -43,7 +43,7 @@ export const api = {
     )
   },
   grades: (code: string, signal?: AbortSignal) =>
-    request<History[]>('/grades?' + new URLSearchParams({ code }), signal),
+    request<Grades>('/grades?' + new URLSearchParams({ code }), signal),
   solve: (
     term: string,
     courses: string[],

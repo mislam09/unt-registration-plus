@@ -157,7 +157,7 @@ class HttpContractTest {
         }
         var limit = send("GET", "/api/v1/grades?code=ZZ%201" + "&x=1".repeat(999));
         assertThat(limit.statusCode()).isEqualTo(200);
-        assertThat(limit.body()).isEqualTo("[]");
+        assertThat(limit.body()).isEqualTo("{\"records\":[],\"coverage\":[]}");
         assertThat(output).doesNotContain("private-", "InvalidParameterException", "Parameter [");
     }
 

@@ -42,3 +42,9 @@ INSERT INTO distribution OVERRIDING SYSTEM VALUE VALUES
 INSERT INTO grade_count VALUES (-1,'A',10),(-1,'W',2),(-2,'A',50),
                                (-3,'A',3),(-3,'B',4),(-4,'A',2),(-4,'F',1),(-5,'C',6),
                                (-6,'A',1),(-7,'B',2);
+INSERT INTO grade_coverage VALUES (-2,'2017 Fall','ZZ 1','Historical','shown',1,12),
+    (-2,'2017 Fall','ZZ 1','Historical','enrollment_mismatch',1,40),
+    (-2,'2017 Fall','ZZ 1','Historical','small_group',1,NULL),
+    (-1,'2019 Fall','ZZ 1','Historical','missing_instructor',2,70),
+    (-2,'2018 Fall','ZZ 2','Historical','no_grades',2,NULL),
+    (-2,'2018 Fall','ZZ 2','Historical','small_group',1,NULL);

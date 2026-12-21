@@ -174,7 +174,8 @@ class CatalogTest {
         http.perform(get("/api/v1/courses/{code}"," zz 1").param("term","fixture"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value("ZZ 1"));
         http.perform(get("/api/v1/grades").param("code","zz 1"))
-                .andExpect(jsonPath("$[0].period").value("2017 Fall"));
+                .andExpect(jsonPath("$.records[0].period").value("2017 Fall"))
+                .andExpect(jsonPath("$.coverage[0].period").value("2017 Fall"));
     }
 
     @Test
@@ -256,9 +257,9 @@ class CatalogTest {
     @Test
     void gradeCountsIncludeWithdrawalsAndSource() throws Exception {
         http.perform(get("/api/v1/grades").param("code","ZZ 1"))
-                .andExpect(jsonPath("$[0].sample").value(12))
-                .andExpect(jsonPath("$[0].counts.W").value(2))
-                .andExpect(jsonPath("$[0].source").value("Historical test fixture"));
+                .andExpect(jsonPath("$.records[0].sample").value(12))
+                .andExpect(jsonPath("$.records[0].counts.W").value(2))
+                .andExpect(jsonPath("$.records[0].source").value("Historical test fixture"));
     }
 
     @Test
@@ -271,26 +272,56 @@ class CatalogTest {
                 """);
         db.update("INSERT INTO grade_count VALUES (-8,'A',7),(-9,'B',9),(-10,'P',8)");
         http.perform(get("/api/v1/grades").param("code","ZZ 1"))
-                .andExpect(jsonPath("$[*].period").value(equalTo(List.of(
+                .andExpect(jsonPath("$.records[*].period").value(equalTo(List.of(
                         "2017 Fall", "2017 Summer", "2017 Summer", "2017 Spring"))))
-                .andExpect(jsonPath("$[*].sample").value(equalTo(List.of(12, 7, 8, 9))));
+                .andExpect(jsonPath("$.records[*].sample").value(equalTo(List.of(12, 7, 8, 9))));
     }
 
     @Test
     void gradesOmitSyntheticDataAndSumSectionsPerPeriodAndInstructor() throws Exception {
         http.perform(get("/api/v1/grades").param("code","ZZ 1"))
-                .andExpect(jsonPath("$[*].period").value(equalTo(List.of("2017 Fall"))));
+                .andExpect(jsonPath("$.records[*].period").value(equalTo(List.of("2017 Fall"))))
+                .andExpect(jsonPath("$.coverage[*].period").value(equalTo(List.of("2017 Fall"))));
         http.perform(get("/api/v1/grades").param("code","ZZ 2"))
-                .andExpect(jsonPath("$[*].period").value(
+                .andExpect(jsonPath("$.records[*].period").value(
                         equalTo(List.of("2018 Spring", "2017 Fall", "2017 Fall", "2017 Spring"))))
-                .andExpect(jsonPath("$[*].instructor").value(
+                .andExpect(jsonPath("$.records[*].instructor").value(
                         equalTo(List.of("Example", "Another", "Example", "Example"))))
-                .andExpect(jsonPath("$[1].sample").value(6))
-                .andExpect(jsonPath("$[2].counts").value(equalTo(Map.of("A", 5, "B", 4, "F", 1))))
-                .andExpect(jsonPath("$[2].sample").value(10))
-                .andExpect(jsonPath("$[2].url").value("https://example.org/"))
-                .andExpect(jsonPath("$[2].convention").value("Historical"));
-        http.perform(get("/api/v1/grades").param("code","ZZ 9")).andExpect(jsonPath("$").isEmpty());
+                .andExpect(jsonPath("$.records[1].sample").value(6))
+                .andExpect(jsonPath("$.records[2].counts").value(equalTo(Map.of("A", 5, "B", 4, "F", 1))))
+                .andExpect(jsonPath("$.records[2].sample").value(10))
+                .andExpect(jsonPath("$.records[2].url").value("https://example.org/"))
+                .andExpect(jsonPath("$.records[2].convention").value("Historical"));
+        http.perform(get("/api/v1/grades").param("code","ZZ 9"))
+                .andExpect(jsonPath("$.records").isEmpty()).andExpect(jsonPath("$.coverage").isEmpty());
+    }
+
+    @Test
+    void gradeCoverageListsExclusionsInCheckOrderAndWithholdsPrivateEnrollment() throws Exception {
+        http.perform(get("/api/v1/grades").param("code","ZZ 1"))
+                .andExpect(jsonPath("$.coverage.length()").value(1))
+                .andExpect(jsonPath("$.coverage[0].source").value("Historical test fixture"))
+                .andExpect(jsonPath("$.coverage[0].url").value("https://example.org/"))
+                .andExpect(jsonPath("$.coverage[0].convention").value("Historical"))
+                .andExpect(jsonPath("$.coverage[0].shown").value(1))
+                .andExpect(jsonPath("$.coverage[0].excluded[*].reason").value(
+                        equalTo(List.of("small_group", "enrollment_mismatch"))))
+                .andExpect(jsonPath("$.coverage[0].excluded[*].sections").value(equalTo(List.of(1, 1))))
+                .andExpect(jsonPath("$.coverage[0].excluded[*].students").value(
+                        equalTo(Arrays.asList(null, 40))));
+    }
+
+    @Test
+    void gradeCoverageCoversSemestersWithNoSectionShownAndOnlyThoseRecorded() throws Exception {
+        db.update("INSERT INTO grade_coverage VALUES (-2,'2017 Spring','ZZ 2','Historical','shown',1,5)");
+        http.perform(get("/api/v1/grades").param("code","ZZ 2"))
+                .andExpect(jsonPath("$.coverage[*].period").value(equalTo(List.of("2018 Fall", "2017 Spring"))))
+                .andExpect(jsonPath("$.coverage[*].shown").value(equalTo(List.of(0, 1))))
+                .andExpect(jsonPath("$.coverage[0].excluded[*].reason").value(
+                        equalTo(List.of("no_grades", "small_group"))))
+                .andExpect(jsonPath("$.coverage[0].excluded[*].students").value(
+                        equalTo(Arrays.asList(null, null))))
+                .andExpect(jsonPath("$.coverage[1].excluded").isEmpty());
     }
 
     @Test
@@ -326,8 +357,11 @@ class CatalogTest {
                         "start":660,"end":720,"campus":"Denton","room":"Y","starts":null,"ends":null}]}],\
                         "options":[["200","201"]],"matches":[]}""".formatted(today.plusDays(7), today.plusDays(48))));
         http.perform(get("/api/v1/grades").param("code", "ZZ 1")).andExpect(content().string("""
-                [{"period":"2017 Fall","instructor":"Example","source":"Historical test fixture",\
-                "url":"https://example.org/","convention":"Historical","counts":{"A":10,"W":2},"sample":12}]"""));
+                {"records":[{"period":"2017 Fall","instructor":"Example","source":"Historical test fixture",\
+                "url":"https://example.org/","convention":"Historical","counts":{"A":10,"W":2},"sample":12}],\
+                "coverage":[{"period":"2017 Fall","source":"Historical test fixture","url":"https://example.org/",\
+                "convention":"Historical","shown":1,"excluded":[{"reason":"small_group","sections":1,\
+                "students":null},{"reason":"enrollment_mismatch","sections":1,"students":40}]}]}"""));
         http.perform(get("/api/v1/courses?term=fixture&day=0")).andExpect(status().isBadRequest())
                 .andExpect(content().string("""
                         {"title":"Bad Request","status":400,"detail":"Invalid request content."}"""));

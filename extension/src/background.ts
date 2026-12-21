@@ -29,7 +29,7 @@ async function handle(message: Message): Promise<Reply> {
       await openPlanner(message.term, message.code)
       return { ok: true }
     case 'history':
-      return { ok: true, grades: gradeDetails(await api.grades(message.code)) }
+      return { ok: true, grades: gradeDetails((await api.grades(message.code)).records) }
     case 'saved': {
       const key = listingKey(message.term, message.code)
       const entry: unknown = (await chrome.storage.local.get(key))[key]

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, ExternalLink, MapPin, Pin, Plus, UsersRound, X } from 'lucide-react'
-import type { Course, History, Plan, Term } from '../../shared/model'
+import type { Course, Grades as GradeHistory, History, Plan, Term } from '../../shared/model'
 import { api } from '../../shared/api'
 import type { Workspace } from './state'
 import { changeSection, toggleCourse } from './state'
@@ -144,13 +144,13 @@ function Distribution({ records, focus = [] }: { records: History[]; focus?: str
   )
 }
 
-type Records = { data?: History[]; error?: string; retry: () => void }
+type Records = { data?: GradeHistory; error?: string; retry: () => void }
 
 function Grades({ code, history, focus }: { code: string; history: Records; focus?: string[] }) {
   if (history.error) return <Failure message={history.error} retry={history.retry} />
   if (!history.data) return <p role="status">Loading grade history…</p>
-  if (!history.data.length) return <p>No verified historical grades are available for {code}.</p>
-  return <Distribution key={focus?.join('\n')} records={history.data} focus={focus} />
+  if (!history.data.records.length) return <p>No verified historical grades are available for {code}.</p>
+  return <Distribution key={focus?.join('\n')} records={history.data.records} focus={focus} />
 }
 
 export function CourseDrawer({
@@ -254,7 +254,7 @@ export function CourseDrawer({
                 excluded = ws.prefs.excluded.includes(id)
               const links = new Set(c.options.filter((o) => o.includes(id)).flat())
               const linked = c.sections.filter((x) => x.classNumber !== id && links.has(x.classNumber))
-              const records = synthetic ? undefined : history.data
+              const records = synthetic ? undefined : history.data?.records
               const matches = s.instructors.map((i) => (records ? labelsFor(i.name, records) : []))
               const note = 'name-match-' + id
               return (

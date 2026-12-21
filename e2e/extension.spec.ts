@@ -255,12 +255,18 @@ test('summarizes the newest grade series and links its source only at a safe add
   })
   await context.route('**/api/v1/grades*', (route) =>
     route.fulfill({
-      json: [
-        record('Synthetic release A', url, '2025 Fall', { A: 6, B: 4 }),
-        record('Synthetic release A', url, '2025 Fall', { A: 2, C: 3 }),
-        record('Synthetic release A', url, '2024 Spring', { A: 5 }),
-        record('Synthetic release B', 'https://grades.example/synthetic-b', '2017 Fall', { A: 9, B: 1 }),
-      ],
+      json: {
+        records: [
+          record('Synthetic release A', url, '2025 Fall', { A: 6, B: 4 }),
+          record('Synthetic release A', url, '2025 Fall', { A: 2, C: 3 }),
+          record('Synthetic release A', url, '2024 Spring', { A: 5 }),
+          record('Synthetic release B', 'https://grades.example/synthetic-b', '2017 Fall', {
+            A: 9,
+            B: 1,
+          }),
+        ],
+        coverage: [],
+      },
     }),
   )
   const ui = injected(page)

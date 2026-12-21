@@ -531,12 +531,15 @@ test('grade history shows the distribution for the chosen instructor', async ({ 
   })
   await page.route('**/api/v1/grades?*', (route) =>
     route.fulfill({
-      json: [
-        record('Instructor A', { A: 30, B: 10, C: 5, D: 3, F: 2 }),
-        record('Instructor B', { A: 10, B: 20, C: 10, W: 10 }),
-        { ...record('Instructor A', { P: 15 }), convention: 'Pass/fail' },
-        { ...record('Instructor C', { A: 6 }), source: 'Other release', url: 'https://example.org/' },
-      ],
+      json: {
+        records: [
+          record('Instructor A', { A: 30, B: 10, C: 5, D: 3, F: 2 }),
+          record('Instructor B', { A: 10, B: 20, C: 10, W: 10 }),
+          { ...record('Instructor A', { P: 15 }), convention: 'Pass/fail' },
+          { ...record('Instructor C', { A: 6 }), source: 'Other release', url: 'https://example.org/' },
+        ],
+        coverage: [],
+      },
     }),
   )
   await courseRow(page, 'CSCE 1030', 'Computer Science I').click()
@@ -966,7 +969,9 @@ test('saved listings with unconfirmed instruction modes say so instead of showin
     route.fulfill({ json: { items: courses, hasMore: false } }),
   )
   await page.route('**/api/v1/courses/batch?*', (route) => route.fulfill({ json: courses }))
-  await page.route('**/api/v1/grades?*', (route) => route.fulfill({ json: [] }))
+  await page.route('**/api/v1/grades?*', (route) =>
+    route.fulfill({ json: { records: [], coverage: [] } }),
+  )
   await page.route('**/api/v1/schedules/generate', (route) =>
     route.fulfill({ json: { plans: [plan], reasons: [], truncated: false } }),
   )
@@ -1045,7 +1050,7 @@ test('offers grade history recorded under an identical instructor name in real t
   let lookups = 0
   await page.route('**/api/v1/grades?*', (route) => {
     lookups++
-    return route.fulfill({ json: served })
+    return route.fulfill({ json: { records: served, coverage: [] } })
   })
   // The demo catalog is fictional, so its instructor names are never matched to real records.
   await courseRow(page, 'CSCE 1030', 'Computer Science I').click()
