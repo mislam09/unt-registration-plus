@@ -4,6 +4,7 @@
 [project]
 name = "planner-etl"
 version = "0.1.0"
+description = "Validates and imports the course catalogs and grade records of UNT Registration Plus"
 requires-python = ">=3.13"
 license = "MIT"
 dependencies = [

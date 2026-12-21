@@ -11,6 +11,8 @@
   <groupId>dev.untplanner</groupId>
   <artifactId>planner</artifactId>
   <version>0.1.0</version>
+  <name>UNT Registration Plus API</name>
+  <description>Course search, grade history and schedule generation for UNT Registration Plus, an independent course planner</description>
   <licenses>
     <license>
       <name>MIT</name>
