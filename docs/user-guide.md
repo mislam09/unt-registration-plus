@@ -89,7 +89,7 @@ sections. Remove a pin, allow closed sections or make a course optional to conti
 
 Each saved course shows the date you saved it. Open the course in myUNT and select **Save
 options** again to replace it with current seats and times. Select **Remove** in the extension's
-menu to delete it.
+menu to delete it and take it out of your schedule.
 
 ## Update or remove the extension
 

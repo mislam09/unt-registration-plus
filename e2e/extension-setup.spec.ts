@@ -248,6 +248,120 @@ test('the popup names saved options that it cannot read and can remove them', as
   expect(Object.keys(await stored(view)).sort()).toEqual(['data-notice', keyOf('SAMP 1000')])
 })
 
+/** The sample listing under another code and class number, with an instructor of its own. */
+function saved(code: string, classNumber: string, term = listing.term): Record<string, Capture> {
+  const instructors = [{ id: classNumber + '-0', name: 'Sample Instructor' }]
+  const sections = listing.course.sections.map((s) => ({ ...s, classNumber, instructors }))
+  const course = { ...listing.course, code, sections, options: [[classNumber]] }
+  return { ['listing:public-' + term.replace(' ', '-') + ':' + code]: { ...listing, term, course } }
+}
+const planKey = 'planner:v1:public-2027-Spring'
+/** A plan of these courses that prefers the instructor of each class number and has it pinned. */
+const planOf = (codes: string[], pinned: string[]) => ({
+  codes,
+  optional: codes,
+  option: 0,
+  sample: false,
+  prefs: {
+    pinned,
+    excluded: [],
+    blocked: [],
+    preferredInstructors: pinned.map((n) => n + '-0'),
+    latest: 900,
+  },
+})
+
+test('Remove in the popup also takes the course out of the plan of its term', async () => {
+  const view = await popup()
+  await agree(view).click()
+  await expect(steps(view)).toHaveCount(3)
+  const other = { 'planner:v1:public-2027-Summer': planOf(['SAMP 1000'], ['90009']) }
+  const unread = { [keyOf('SAMP 3000')]: { ...listing, version: 99 } }
+  await store(view, {
+    ...saved('SAMP 1000', '90001'),
+    ...saved('SAMP 2000', '90002'),
+    ...saved('SAMP 1000', '90009', '2027 Summer'),
+    ...unread,
+    ...other,
+    [planKey]: planOf(['SAMP 1000', 'SAMP 2000', 'SAMP 3000'], ['90001', '90002', '90003']),
+  })
+  await view.reload()
+  const remove = async (code: string, row = code + ' · Spring 2027') => {
+    await view
+      .locator('.course')
+      .filter({ hasText: row })
+      .getByRole('button', { name: 'Remove' })
+      .click()
+    await expect(view.locator('.course').filter({ hasText: row })).toHaveCount(0)
+    return stored(view)
+  }
+  // What the plan has from the listing that cannot be read stays, as do the hours.
+  let kept: Record<string, unknown> = await remove('SAMP 1000')
+  expect(kept).not.toHaveProperty([keyOf('SAMP 1000')])
+  expect(kept[planKey]).toMatchObject(planOf(['SAMP 2000', 'SAMP 3000'], ['90002', '90003']))
+  kept = await remove('SAMP 2000')
+  expect(kept[planKey]).toMatchObject(planOf(['SAMP 3000'], ['90003']))
+  // The plan goes with the last listing, even one that cannot be read. Another term keeps its own.
+  await remove('SAMP 3000', 'SAMP 3000 (Spring 2027)')
+  expect(await stored(view)).toEqual({
+    'data-notice': { version: 1 },
+    ...saved('SAMP 1000', '90009', '2027 Summer'),
+    ...other,
+  })
+  expect(requests).toEqual([])
+})
+
+test('courses removed in quick succession all leave the plan', async () => {
+  const view = await popup()
+  await agree(view).click()
+  await expect(steps(view)).toHaveCount(3)
+  const codes = ['SAMP 1000', 'SAMP 2000', 'SAMP 3000', 'SAMP 4000']
+  const numbers = codes.map((_, i) => '9000' + (i + 1))
+  await store(view, Object.assign({}, ...codes.map((code, i) => saved(code, numbers[i]))))
+  await store(view, { [planKey]: planOf(codes, numbers) })
+  await view.reload()
+  await expect(view.locator('.course')).toHaveCount(4)
+  await view.evaluate(() => {
+    for (const button of [...document.querySelectorAll<HTMLElement>('[aria-label^=Remove]')].slice(1))
+      button.click()
+  })
+  await expect(view.locator('.course')).toHaveCount(1)
+  const kept: Record<string, unknown> = await stored(view)
+  const [last] = Object.keys(kept).filter((key) => key.startsWith('listing:'))
+  const code = last.replace(/^.*:/, '')
+  expect(kept[planKey]).toMatchObject(planOf([code], [numbers[codes.indexOf(code)]]))
+})
+
+test('an open planner follows a removal in the popup and does not bring the course back', async () => {
+  // The planner opens its saved courses without the service, which no test here calls.
+  await context.route('**/api/v1/**', (route) => route.abort())
+  const view = await popup()
+  await agree(view).click()
+  await expect(steps(view)).toHaveCount(3)
+  await store(view, { ...saved('SAMP 1000', '90001'), ...saved('SAMP 2000', '90002') })
+  await view.reload()
+  const planner = await context.newPage()
+  await planner.goto(new URL('index.html', view.url()).href)
+  const plan = async () => ((await stored(view)) as Record<string, unknown>)[planKey]
+  await planner.getByRole('button', { name: 'Add 2 saved courses' }).click()
+  await expect.poll(plan).toMatchObject({ codes: ['SAMP 1000', 'SAMP 2000'] })
+
+  await view.getByRole('button', { name: 'Remove SAMP 1000' }).click()
+  await expect(planner.getByRole('button', { name: 'My courses 1' })).toBeVisible()
+  await expect(planner.locator('.course-row')).toHaveCount(1)
+  expect(await plan()).toMatchObject({ codes: ['SAMP 2000'] })
+  await view.getByRole('button', { name: 'Remove SAMP 2000' }).click()
+  await expect(planner.getByRole('heading', { name: 'Save your first course' })).toBeVisible()
+  await expect(steps(view)).toHaveCount(3)
+  expect(await stored(view)).toEqual({ 'data-notice': { version: 1 } })
+
+  // Saved again while the same tab is open, the course starts a new plan.
+  await store(view, saved('SAMP 2000', '90002'))
+  await expect(planner.getByRole('heading', { name: 'Build your week' })).toBeVisible()
+  await expect(planner.getByRole('button', { name: 'Add SAMP 2000' }).first()).toBeVisible()
+  await expect.poll(plan).toMatchObject({ codes: [] })
+})
+
 test('the answer buttons never cover the link that has the focus', async () => {
   const page = await context.newPage()
   const url = (await welcome()).url()
