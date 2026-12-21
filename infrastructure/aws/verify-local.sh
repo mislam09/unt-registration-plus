@@ -253,8 +253,8 @@ import json, sys
 services = json.load(sys.stdin)["services"]
 memory = {name: int(service["mem_limit"]) >> 20 for name, service in services.items()}
 total = {name: int(service.get("memswap_limit", service["mem_limit"])) >> 20 for name, service in services.items()}
-# 450 MB is an estimate for Ubuntu, Docker and the Systems Manager agent. Of the one-shot
-# services only one runs at a time.
+# 450 MB is an estimate for Ubuntu, Docker and Systems Manager. Of the one-shot services only
+# one runs at a time.
 always = sum(total[name] for name in ("db", "app", "proxy"))
 worst = always + max(total["migrate"], total["ingest"], total["metadata-check"]) + 450
 if set(services) != {"db", "app", "proxy", "migrate", "ingest", "metadata-check"} or worst > 2800:
@@ -630,7 +630,8 @@ ok
 echo "Deployment guards"
 check "deploy.sh compose config shows no secret"
 succeeds ./remote.sh ./deploy.sh compose --profile '*' config
-[ "$(grep -c 'POSTGRES_PASSWORD: hidden' "$work/last.log")" = 3 ] || failed "$(grep PASSWORD "$work/last.log")"
+[ "$(sed -n 's/.*POSTGRES_PASSWORD: //p' "$work/last.log" | tr '\n' ' ')" = 'hidden hidden hidden ' ] ||
+  failed "$(grep PASSWORD "$work/last.log")"
 for value in "$owner_password" "$app_password" "$ingest_password" "$origin_secret"; do
   if grep -qF "$value" "$work/last.log"; then failed "printed one"; fi
 done
@@ -815,7 +816,8 @@ unit restore-check || failed "the check does not recover"
 ok
 check "files that someone added under a later name do not count as the newest"
 # They stay for the rebuild below, which restores the latest backup.
-echo planted >"$bucket/99991231T235959Z-schema-$schema-nightly.tar"
+future=99991231T235959Z
+echo planted >"$bucket/$future-schema-$schema-nightly.tar"
 echo planted >"$bucket/zz.tar"
 unit restore-check || failed "the check took one"
 ok

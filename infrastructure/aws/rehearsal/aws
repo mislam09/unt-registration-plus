@@ -162,8 +162,8 @@ def cloudformation():
         path.write_text(json.dumps(stack))
         if name.endswith("-edge"):
             # What the stand-in distribution sends to which origin. Nothing once it is off.
-            secret = parameters["OriginSecret"] if parameters["Enabled"] == "true" else "off"
-            (state / "distribution" / "origin-secret").write_text(secret)
+            expected = parameters["OriginSecret"] if parameters["Enabled"] == "true" else "off"
+            (state / "distribution" / "origin-secret").write_text(expected)
             (state / "distribution" / "origin").write_text(parameters["InstanceDnsName"])
     elif action == "describe-stacks":
         if not path.exists():

@@ -149,8 +149,8 @@ edge)
     if [ "$slot" = A ]; then slot=B; else slot=A; fi
   fi
   edge_parameters() {
-    printf 'InstanceId=%s\nInstanceDnsName=%s\nSecurityGroupId=%s\nOriginSlot=%s\nOriginSecret=%s\nEnabled=%s\n' \
-      "$instance" "$dns" "$own_group" "${slot:-A}" "$secret" "$enabled"
+    printf '%s=%s\n' InstanceId "$instance" InstanceDnsName "$dns" SecurityGroupId "$own_group" \
+      OriginSlot "${slot:-A}" OriginSecret "$secret" Enabled "$enabled"
   }
   echo "provision: a new VPC origin and distribution take about 15 minutes"
   edge_parameters | deploy_stack edge
