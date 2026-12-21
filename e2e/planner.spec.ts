@@ -432,6 +432,19 @@ test('removing a saved course can be undone with its pins and exclusions', async
   await page.getByRole('button', { name: 'Dismiss removal notice' }).press('Enter')
   await expect(page.getByRole('button', { name: /^Undo/ })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Saved 4' })).toBeFocused()
+
+  // On a phone the schedule view hides the saved courses, so dismissing moves the focus to the
+  // schedule's heading instead.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: 'Schedule', exact: true }).click()
+  await page.getByRole('button', { name: 'List', exact: true }).click()
+  await page.locator('.agenda-row', { hasText: 'HIST 2610' }).click()
+  await dialog.getByRole('button', { name: 'Remove from saved' }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: 'Undo removing HIST 2610' })).toBeFocused()
+  await expect(page.getByRole('button', { name: /^Saved/ })).toBeHidden()
+  await page.getByRole('button', { name: 'Dismiss removal notice' }).press('Enter')
+  await expect(page.getByRole('heading', { name: 'Weekly schedule' })).toBeFocused()
 })
 test('a section with unconfirmed times says why it cannot be pinned', async ({ page }) => {
   await page.getByLabel('Find courses').fill('ART 1300')
