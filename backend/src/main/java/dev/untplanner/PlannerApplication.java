@@ -5,11 +5,13 @@ import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.env.MapPropertySource;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 import java.util.Arrays;
 import java.util.Map;
 
 @SpringBootApplication
+@EnableScheduling
 public class PlannerApplication {
     /** {@code java -jar planner.jar migrate} applies pending migrations and exits without serving. */
     public static void main(String[] args) {
