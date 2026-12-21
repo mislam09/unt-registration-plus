@@ -1,8 +1,11 @@
-import { expect, test as base } from '@playwright/test'
-import type { APIResponse, Page, Response } from '@playwright/test'
+import { chromium, expect, test as base } from '@playwright/test'
+import type { APIResponse, Page, Request, Response } from '@playwright/test'
+import { readdir, readFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 import { connect } from 'node:tls'
 import packageJson from '../package.json' with { type: 'json' }
-import { sourceLink } from '../shared/grades'
+import { notice, noticeKey, noticeVersion } from '../shared/consent'
+import { periodLabel, sourceLink } from '../shared/grades'
 import type { Course, History, Meeting, Plan, Preferences, Term } from '../shared/model'
 
 // The builds define this constant, which the checks of API answers read as they load.
@@ -12,17 +15,17 @@ const { olderThan, version } = await import('../shared/version')
 
 const site = new URL(process.env.PRODUCTION_URL!)
 const secure = site.protocol === 'https:'
+const extension = resolve(process.env.PRODUCTION_EXTENSION || 'dist/extension')
 const api = '/api/v1'
 const extensionOrigin = 'chrome-extension://' + 'abcdefghijklmnop'.repeat(2)
-// A course that the grade import covers.
+// A course that the grade import covers and the myUNT fixtures show.
 const course = 'CSCE 1030'
 
 /**
  * Collects what a visitor's browser would report: script errors, blocked content, failed requests
  * and requests to other hosts.
  */
-function watch(page: Page) {
-  const problems: string[] = []
+function watch(page: Page, problems: string[] = []) {
   page.on('pageerror', (error) => problems.push(String(error)))
   page.on('console', (message) => {
     if (message.type() === 'error') problems.push(message.text())
@@ -89,6 +92,40 @@ function overlap(a: Meeting, b: Meeting) {
     !apart(a.starts, b.ends) &&
     !apart(b.starts, a.ends)
   )
+}
+
+/**
+ * The panel on myUNT. It sits in a closed shadow root, which locators cannot enter, so this reads the
+ * accessibility tree of the whole page and clicks where a control is drawn.
+ */
+function panel(page: Page) {
+  const session = page.context().newCDPSession(page)
+  async function nodes(role: string) {
+    const { nodes } = await (await session).send('Accessibility.getFullAXTree')
+    return nodes
+      .filter((n) => !n.ignored && n.role?.value === role)
+      .map((n) => ({
+        name: String(n.name?.value ?? ''),
+        node: n.backendDOMNodeId!,
+        url: n.properties?.find((p) => p.name === 'url')?.value.value,
+      }))
+  }
+  const buttons = async (name: RegExp) => (await nodes('button')).filter((b) => name.test(b.name))
+  return {
+    text: async () => (await nodes('StaticText')).map((t) => t.name).join(' '),
+    /** Where each link with this name leads. */
+    links: async (name: string) =>
+      (await nodes('link')).filter((l) => l.name === name).map((l) => l.url),
+    async click(name: RegExp) {
+      await expect.poll(async () => (await buttons(name)).length, String(name)).toBe(1)
+      const [{ node: backendNodeId }] = await buttons(name)
+      const devtools = await session
+      await devtools.send('DOM.scrollIntoViewIfNeeded', { backendNodeId })
+      const { quads } = await devtools.send('DOM.getContentQuads', { backendNodeId })
+      const [x1, y1, , , x3, y3] = quads[0]
+      await page.mouse.click((x1 + x3) / 2, (y1 + y3) / 2)
+    },
+  }
 }
 
 test.describe('HTTPS', () => {
@@ -413,4 +450,125 @@ test.describe('demo', () => {
         await page.screenshot({ path: info.outputPath(`demo-${size}-${view}.png`) })
       }
     })
+})
+
+test.describe('extension', () => {
+  test('is the release built for this address', async () => {
+    const manifest = JSON.parse(await readFile(join(extension, 'manifest.json'), 'utf8'))
+    expect(manifest.version).toBe(packageJson.version)
+    expect(manifest.permissions).toEqual(['storage'])
+    for (const { matches } of manifest.content_scripts)
+      for (const match of matches) expect(match).toMatch(/^https:\/\/my\.unt\.edu\/psc\//)
+    // The API admits the extension across origins, so installing it asks for no other address.
+    if (secure) expect(manifest.host_permissions ?? []).toEqual([])
+    const files = (await readdir(extension, { recursive: true })).filter((f) =>
+      /\.(js|json|html)$/.test(f),
+    )
+    const bases = new Set<string>()
+    for (const file of files)
+      for (const [address] of (await readFile(join(extension, file), 'utf8')).matchAll(
+        /https?:\/\/[\w.:-]+\/api\/v1|https?:\/\/127\.0\.0\.1/g,
+      ))
+        bases.add(address)
+    expect([...bases].filter((b) => !(b + '/').startsWith(site.origin + '/'))).toEqual([])
+    expect([...bases]).toContain(site.origin + api)
+  })
+
+  test('shows grades, saves options and builds a schedule once the student agrees', async ({}, info) => {
+    const context = await chromium.launchPersistentContext('', {
+      channel: 'chromium',
+      headless: true,
+      viewport: { width: 1366, height: 844 },
+      args: [
+        '--disable-extensions-except=' + extension,
+        '--load-extension=' + extension,
+        ...(process.env.PRODUCTION_CA ? ['--ignore-certificate-errors'] : []),
+      ],
+    })
+    try {
+      const directory = 'https://my.unt.edu/psc/ps_4/EMPLOYEE/SA/c/SSR_STUDENT_FL.'
+      const search = directory + 'SSR_CLSRCH_ES_FL.GBL'
+      const detail = directory + 'SSR_MD_SP_FL.GBL'
+      // Fixtures stand in for myUNT, and nothing but the planner's own address is reached.
+      const requests: Request[] = []
+      const others: string[] = []
+      await context.route(/^https?:/, async (route) => {
+        const request = route.request()
+        const url = new URL(request.url())
+        if (url.origin === site.origin) {
+          requests.push(request)
+          return route.continue()
+        }
+        const fixture = { [search]: 'search', [detail]: 'class-options' }[url.href]
+        if (!fixture) {
+          if (url.pathname !== '/favicon.ico') others.push(url.href)
+          return route.abort()
+        }
+        const body = await readFile('extension/fixtures/' + fixture + '.html', 'utf8')
+        return route.fulfill({
+          contentType: 'text/html',
+          body: '<!doctype html><html lang="en"><body><main>' + body + '</main></body></html>',
+        })
+      })
+      const answered = async (route: string) => {
+        const match = () => requests.find((r) => new URL(r.url()).pathname === api + route)
+        await expect.poll(() => !!match(), 'a request to ' + route).toBe(true)
+        const response = (await match()!.response())!
+        expect(response.status()).toBe(200)
+        return response
+      }
+
+      const page = await context.newPage()
+      const ui = panel(page)
+      // The popup and the planner, from the moment each opens.
+      const problems: string[] = []
+      context.on('page', (opened) => void watch(opened, problems))
+      await page.goto(search)
+      const listing = await page.locator('main').innerHTML()
+      // The panel would appear within a fraction of a second.
+      await page.waitForTimeout(1500)
+      expect(await page.locator('main').innerHTML()).toBe(listing)
+      expect(requests.map((r) => r.url())).toEqual([])
+
+      const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))
+      const popup = await context.newPage()
+      await popup.goto(new URL('popup.html', worker.url()).href)
+      const stored = () => popup.evaluate(() => chrome.storage.local.get(null))
+      await popup.getByRole('button', { name: notice.agree }).click()
+      await expect.poll(async () => (await stored())[noticeKey]).toEqual({ version: noticeVersion })
+
+      await page.goto(search)
+      await ui.click(/grades?( history)?\b.*CSCE 1030/i)
+      const { records } = await (await answered('/grades')).json()
+      await expect.poll(ui.text).toContain(periodLabel(records[0].period))
+      expect(await ui.links('Source: UNT public records')).toEqual([site.origin + '/legal#grade-data'])
+      await page.screenshot({ path: info.outputPath('extension-grades.png') })
+
+      await page.goto(detail)
+      await ui.click(/^Save 3 options$/)
+      await expect
+        .poll(async () => Object.keys(await stored()))
+        .toContain('listing:public-2027-Spring:CSCE 1030')
+      const opened = context.waitForEvent('page')
+      await ui.click(/^Open planner\b/)
+      const planner = await opened
+      const term = planner.getByLabel('Academic term')
+      await expect(term).toHaveValue('public-2027-Spring')
+      await expect(term.locator('option', { hasText: /demo|fictional/i })).toHaveCount(0)
+      await expect(planner.locator('.event').first()).toBeVisible()
+      const preview = await answered('/schedules/preview')
+      expect((await preview.json()).plans.length).toBeGreaterThan(0)
+      // Schedules are built from times alone.
+      expect(preview.request().postData()).not.toMatch(/CSCE|9000\d|Sample|2027/)
+      for (const width of [1366, 375]) {
+        await planner.setViewportSize({ width, height: 844 })
+        expect(await sideways(planner)).toBe(0)
+        await planner.screenshot({ path: info.outputPath(`extension-planner-${width}.png`) })
+      }
+      expect(problems).toEqual([])
+      expect(others).toEqual([])
+    } finally {
+      await context.close()
+    }
+  })
 })
