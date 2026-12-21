@@ -163,3 +163,4 @@ exactly when the grid shows ranges, and every meeting carries the range when eve
 shows the same one. It also compares the course credits, description, instruction mode
 and one section's requirements with the public tabs. The test depends on the active term
 and course availability. A change in those conditions may require a different public example.
+It last passed on 2026-12-20 with the extension built from `b8fba52`.
