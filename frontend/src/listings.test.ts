@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Course } from '../../shared/model'
-import { byTerm, choice, openingTerm, savedDate, savedTerm } from './listings'
+import { byTerm, choice, newest, openingTerm, savedDate, savedTerm } from './listings'
 
 const course = (code: string) => ({ code, sections: [], options: [] }) as unknown as Course
 const capture = (term: string, code: string, collected: string) => ({
@@ -19,6 +19,8 @@ it('groups listings by term, the newest saved first, with the time each was save
     ['public-2027-Summer', ['HIST 2610', 'MATH 1710']],
     ['public-2027-Spring', ['CSCE 1030']],
   ])
+  expect(groups.map((g) => g.name)).toEqual(['Summer 2027', 'Spring 2027'])
+  expect(newest(groups[0])).toEqual({ code: 'HIST 2610', at: '2026-12-20T10:00:00.000Z' })
   expect(groups[0].savedAt).toEqual({
     'HIST 2610': '2026-12-20T10:00:00.000Z',
     'MATH 1710': '2026-12-01T10:00:00.000Z',

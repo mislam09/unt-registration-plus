@@ -16,7 +16,7 @@ import { inExtension, pages } from '../../shared/site'
 import type { Course, Term } from '../../shared/model'
 import { choices, classDays } from './calendar'
 import { creditTotal } from '../../shared/credits'
-import { choice, choiceKey, openingTerm, readListings, savedTerm } from './listings'
+import { choice, choiceKey, newest, openingTerm, readListings, savedTerm } from './listings'
 import type { Listings } from './listings'
 import { openExtensionStore, webStore } from './storage'
 import type { Store } from './storage'
@@ -652,18 +652,23 @@ function SavedTerms({ store, saved }: { store: Store; saved: Listings[] }) {
   const terms = [...saved.map((s) => s.term), ...catalogs]
   const [asked] = useState(() => new URLSearchParams(location.search).get('term'))
   const [chosen, setChosen] = useState(() => openingTerm(saved, asked, store.read(choiceKey)))
+  const [seen, setSeen] = useState(() => (saved[0] ? newest(saved[0]).at : ''))
   const found = terms.find((t) => t.id === chosen)
   // A term of the service can open only once the service has named it.
   const awaited = !found && service.loading && !!chosen && !savedTerm(chosen)
   const term = found ?? (awaited ? undefined : saved[0]?.term)
   const opened = term?.id
+  const elsewhere = saved.find((s) => s.term.id !== opened)
+  const arrived = opened && elsewhere && newest(elsewhere).at > seen ? elsewhere : undefined
   useEffect(() => {
     // The planner stays in its term when a course of another one is saved.
     if (opened) setChosen(opened)
     if (opened && opened === asked) void store.write(choiceKey, choice(opened))
   }, [opened, asked, store])
+  const markSeen = () => saved[0] && setSeen(newest(saved[0]).at)
   function choose(id: string) {
     setChosen(id)
+    markSeen()
     void store.write(choiceKey, choice(id))
   }
   if (awaited)
@@ -675,14 +680,30 @@ function SavedTerms({ store, saved }: { store: Store; saved: Listings[] }) {
     )
   if (!term) return <FirstRun catalogs={catalogs} open={choose} />
   return (
-    <Planner
-      key={term.id}
-      term={term}
-      terms={terms}
-      store={store}
-      local={saved.find((s) => s.term.id === term.id)}
-      selectTerm={choose}
-    />
+    <>
+      <Message
+        text={arrived && newest(arrived).code + ' saved for ' + arrived.name + '.'}
+        dismiss={markSeen}
+      >
+        <button
+          className="text"
+          onClick={() => {
+            focusNext('#schedule-title')
+            choose(arrived!.term.id)
+          }}
+        >
+          Open {arrived?.name}
+        </button>
+      </Message>
+      <Planner
+        key={term.id}
+        term={term}
+        terms={terms}
+        store={store}
+        local={saved.find((s) => s.term.id === term.id)}
+        selectTerm={choose}
+      />
+    </>
   )
 }
 

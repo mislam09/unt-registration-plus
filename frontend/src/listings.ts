@@ -1,3 +1,4 @@
+import { periodLabel } from '../../shared/grades'
 import { collections, listingKey, listings, termId, unreadable } from '../../shared/public'
 import type { Capture, Unreadable } from '../../shared/public'
 import type { Course, Term } from '../../shared/model'
@@ -5,6 +6,8 @@ import type { Course, Term } from '../../shared/model'
 /** One term's courses saved from myUNT, the newest first. */
 export type Listings = {
   term: Term
+  /** The semester alone, such as "Spring 2027". */
+  name: string
   courses: Course[]
   /** The time each course was saved, by its code. */
   savedAt: Record<string, string>
@@ -19,6 +22,7 @@ export function byTerm(saved: Capture[], unread: Unreadable[] = []): Listings[] 
     const prefix = listingKey(own[0].term, '')
     return {
       term,
+      name: periodLabel(own[0].term),
       courses,
       savedAt: Object.fromEntries(own.map((c) => [c.course.code, c.collected])),
       unread: unread.filter((u) => u.key.startsWith(prefix)).map((u) => u.key.slice(prefix.length)),
@@ -31,6 +35,11 @@ export async function readListings() {
   const all = await chrome.storage.local.get<Record<string, unknown>>(null)
   const unread = unreadable(all)
   return { saved: byTerm(listings(all), unread), unread }
+}
+
+/** The course of a term that was saved last, and when. */
+export function newest({ courses: [{ code }], savedAt }: Listings) {
+  return { code, at: savedAt[code] }
 }
 
 /** A listing is marked once it is more than this many days old. */
@@ -64,10 +73,9 @@ export const choice = (term: string, now = new Date()) => ({ term, at: now.toISO
 export function openingTerm(saved: Listings[], asked: string | null, kept: unknown) {
   if (asked) return asked
   const { term, at } = (kept ?? {}) as Partial<ReturnType<typeof choice>>
-  const newest = saved[0]
-  const last = newest && newest.savedAt[newest.courses[0].code]
+  const last = saved[0] && newest(saved[0]).at
   if (typeof term === 'string' && typeof at === 'string' && !(last > at)) return term
-  return newest?.term.id
+  return saved[0]?.term.id
 }
 
 /** Whether a term's id is that of saved listings. Any other term comes from the service. */
