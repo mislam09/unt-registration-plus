@@ -20,8 +20,10 @@ covers only that origin.
    explains, and the summary says how many of that period's sections with grades are not
    shown and why, and that sections under five are not counted. A newer semester whose
    sections with grades were all left out is named in the summary, with the reasons in the
-   expanded text. The planner's Grade history tab lists every semester and source. On the
-   class options it also shows whether that course and term are saved on this device. Open
+   expanded text. That text counts one release of each such semester: the newest grades'
+   source when it covers the semester, otherwise the source that sorts first. The planner's
+   Grade history tab lists every semester and source. On the class options it also shows
+   whether that course and term are saved on this device. Open
    the native title link to see the class options. Expand **Course Information** to include
    credits and the course description. A section link opens **Class Information**. Visit
    **Class Details** for its instruction mode and **Enrollment Information** for its

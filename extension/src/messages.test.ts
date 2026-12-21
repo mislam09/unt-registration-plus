@@ -433,3 +433,54 @@ it('notes newer semesters in which every section with grades was left out', () =
       'Public grade records',
   )
 })
+
+it('counts one series for each newer semester that more than one release covers', () => {
+  const older = row('2018 Fall', 'Letter grades', { A: 7, B: 3 })
+  const release = (source: string, convention: string, excluded: Coverage['excluded']): Coverage => ({
+    source,
+    url: '',
+    convention,
+    period: '2025 Fall',
+    shown: 0,
+    excluded,
+  })
+  const another = release('Another copy', 'Recent codes', [
+    { reason: 'enrollment_mismatch', sections: 2, students: 120 },
+  ])
+  // The newest record's series counts when it covers the semester, though another sorts first.
+  const own = gradeDetails(
+    history(
+      [older],
+      [
+        another,
+        release('Public grade records', 'Letter grades', [
+          { reason: 'missing_instructor', sections: 1, students: 11 },
+        ]),
+      ],
+    ),
+  )
+  expect(own?.coverage[1]).toBe(
+    'For Fall 2025, 1 of 1 section (11 students) not shown: no instructor named.',
+  )
+  // Otherwise the series whose source sorts first counts.
+  const first = gradeDetails(
+    history(
+      [older],
+      [
+        release('Recent release', 'Recent codes', [
+          { reason: 'enrollment_mismatch', sections: 3, students: 191 },
+        ]),
+        another,
+      ],
+    ),
+  )
+  expect(first).toMatchObject({
+    newer: 'no grades shown for Fall 2025',
+    coverage: [
+      'No count of left-out sections was recorded for Fall 2018.',
+      'For Fall 2025, 2 of 2 sections (120 students) not shown: grade totals that do not match ' +
+        'enrollment.',
+      underFive,
+    ],
+  })
+})

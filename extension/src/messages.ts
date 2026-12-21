@@ -10,7 +10,7 @@ import {
   sourceLink,
   underFive,
 } from '../../shared/grades'
-import type { Grades as GradeHistory } from '../../shared/model'
+import type { Coverage, Grades as GradeHistory } from '../../shared/model'
 
 export type Message =
   | { type: 'history'; code: string }
@@ -98,10 +98,17 @@ const byAge = <T extends { period: string }>(list: T[]) =>
 const sentences = ({ text, items, ungraded }: NonNullable<ReturnType<typeof coverageNote>>) =>
   [text + (items.length ? ' ' + items.join('; ') + '.' : ''), ungraded].filter(Boolean).join(' ')
 
+const bySeries = (a: Coverage, b: Coverage) =>
+  a.source.localeCompare(b.source) ||
+  a.url.localeCompare(b.url) ||
+  a.convention.localeCompare(b.convention)
+
 /**
  * The newest period with grades shown, or, when the import left out every section of the course,
- * the newest period with coverage, which has no outcomes. Newer periods of any source, in which
- * every section was left out, are summed into one note.
+ * the newest period with coverage, which has no outcomes. Newer periods, in which every section
+ * was left out, are summed into one note. Releases of one semester count the same sections, so
+ * the note counts one series for each period: the newest record's when it covers that period,
+ * otherwise the one whose source, link and convention sort first.
  */
 export function gradeDetails({ records, coverage }: GradeHistory): Grades | null {
   const slots = records.length ? byAge(records) : byAge(coverage)
@@ -121,8 +128,13 @@ export function gradeDetails({ records, coverage }: GradeHistory): Grades | null
   if (others.length)
     shares.push(['Other', (100 * others.reduce((total, g) => total + counts.get(g)!, 0)) / sample])
   const note = coverageNote(coverage.filter((c) => c.period === newest.period && sameSeries(c, newest)))
-  const later = byAge(coverage.filter((c) => newestFirst(c.period, newest.period) < 0))
-  const periods = [...new Set(later.map((c) => c.period))]
+  const periods = [...new Set(coverage.map((c) => c.period))]
+    .filter((p) => newestFirst(p, newest.period) < 0)
+    .sort(newestFirst)
+  const later = periods.map((p) => {
+    const releases = coverage.filter((c) => c.period === p)
+    return releases.find((c) => sameSeries(c, newest)) ?? releases.sort(bySeries)[0]
+  })
   const laterNote = coverageNote(later)
   return {
     period: newest.period,
