@@ -1,0 +1,193 @@
+/**
+ * Class options pages for the store images: four courses that a student might plan together. The
+ * course codes and titles are UNT's. The sections, class numbers, seats and instructors are invented.
+ */
+type Section = {
+  classNumber: number
+  /** As myUNT writes it, or "None" for a class without meeting times. */
+  times: string
+  room: string
+  instructor: string
+  /** Open seats and capacity. */
+  seats: [number, number]
+}
+
+export type ClassPage = {
+  code: string
+  title: string
+  units: number
+  description: string
+  components: string
+  sections: Record<string, Section>
+  /** The section numbers of each option, such as a lecture and its lab. */
+  options: string[][]
+}
+
+const section = (
+  classNumber: number,
+  times: string,
+  room: string,
+  instructor: string,
+  ...seats: [number, number]
+): Section => ({ classNumber, times, room, instructor, seats })
+
+export const classPages: ClassPage[] = [
+  {
+    code: 'CSCE 1030',
+    title: 'COMPUTER SCIENCE I',
+    units: 3,
+    description:
+      '1030. Computer Science I. 3 hours. Design and test small programs using functions, control ' +
+      'flow, arrays and files.',
+    components: 'Lecture, Laboratory',
+    sections: {
+      '001': section(90114, 'Tuesday Thursday 9:30AM to 10:50AM', 'NTDP B142', 'Merrowby,Tobin', 14, 90),
+      '002': section(90115, 'Monday Wednesday 1:00PM to 2:20PM', 'NTDP B155', 'Foxgrove,Linnea', 22, 90),
+      '301': section(90121, 'Monday 11:00AM to 12:50PM', 'NTDP F218', 'Larkmoor,Ansel', 5, 30),
+      '302': section(90122, 'Friday 10:00AM to 11:50AM', 'NTDP F218', 'Larkmoor,Ansel', 9, 30),
+      '303': section(90123, 'Friday 1:00PM to 2:50PM', 'NTDP F204', 'Dunhollow,Maren', 3, 30),
+      '304': section(90124, 'Thursday 2:30PM to 4:20PM', 'NTDP F204', 'Dunhollow,Maren', 11, 30),
+    },
+    options: [
+      ['001', '301'],
+      ['001', '302'],
+      ['002', '303'],
+      ['002', '304'],
+    ],
+  },
+  {
+    code: 'MATH 1710',
+    title: 'CALCULUS I',
+    units: 4,
+    description:
+      '1710. Calculus I. 4 hours. Limits, derivatives, integrals and their uses in one variable.',
+    components: 'Lecture, Recitation',
+    sections: {
+      '110': section(
+        90236,
+        'Monday Wednesday Friday 10:00AM to 10:50AM',
+        'GAB 105',
+        'Willowmere,Petra',
+        18,
+        75,
+      ),
+      '201': section(90241, 'Tuesday 2:00PM to 2:50PM', 'GAB 317', 'Dunhollow,Maren', 6, 25),
+      '120': section(90237, 'Monday Wednesday 9:00AM to 10:20AM', 'GAB 105', 'Brackwater,Odell', 7, 75),
+      '202': section(90242, 'Thursday 11:30AM to 12:20PM', 'GAB 317', 'Dunhollow,Maren', 8, 25),
+    },
+    options: [
+      ['110', '201'],
+      ['120', '202'],
+    ],
+  },
+  {
+    code: 'ENGL 1310',
+    title: 'COLLEGE WRITING I',
+    units: 3,
+    description: '1310. College Writing I. 3 hours. Practice in drafting, revising and using sources.',
+    components: 'Lecture',
+    sections: {
+      '004': section(
+        90352,
+        'Monday Wednesday Friday 11:00AM to 11:50AM',
+        'LANG 209',
+        'Foxgrove,Linnea',
+        4,
+        25,
+      ),
+      '011': section(90359, 'Tuesday Thursday 2:00PM to 3:20PM', 'LANG 311', 'Merrowby,Tobin', 9, 25),
+    },
+    options: [['004'], ['011']],
+  },
+  {
+    code: 'HIST 2610',
+    title: 'UNITED STATES HISTORY TO 1865',
+    units: 3,
+    description:
+      '2610. United States History to 1865. 3 hours. From the first peoples to the Civil War.',
+    components: 'Lecture',
+    sections: {
+      '002': section(90417, 'Tuesday Thursday 12:30PM to 1:50PM', 'WH 121', 'Brackwater,Odell', 31, 120),
+      '005': section(90420, 'Monday Wednesday 3:30PM to 4:50PM', 'WH 122', 'Willowmere,Petra', 12, 60),
+    },
+    options: [['002'], ['005']],
+  },
+]
+
+const field = (id: string, value: string) => `<span id="${id}">${value}</span>`
+const fact = (label: string, id: string, value: string) =>
+  `<dt>${label}</dt><dd>${field(id, value)}</dd>`
+
+/** One row of the class options, with the ids that myUNT gives the parts of its grid. */
+function row({ sections }: ClassPage, option: string[], index: number) {
+  const parts = option.map((number) => ({ number, ...sections[number] }))
+  const open = parts.every(({ seats }) => seats[0] > 0)
+  const lines = (name: string, value: (part: (typeof parts)[number]) => string) =>
+    parts
+      .map(
+        (part, i) => `<div>${field(`SSR_CLSRCH_F_WK_SSR_${name}_${i + 1}$${index}`, value(part))}</div>`,
+      )
+      .join('')
+  const links = parts.map(
+    ({ number, classNumber }, i) =>
+      `<div><a id="SSR_CLSRCH_F_WK_SSR_CMPNT_DESCR_${i + 1}$${index}">` +
+      `Section ${number} - Class Nbr ${classNumber}</a></div>`,
+  )
+  const cells = [
+    String(index + 1),
+    field(`SSR_DER_CS_GRP_SSR_DESCR$${index}`, open ? 'Open' : 'Closed'),
+    links.join(''),
+    lines('MTG_DT_LONG', () => '01/11/2027 - 05/07/2027'),
+    lines('MTG_SCHED_L', (part) => part.times),
+    lines('MTG_LOC_LONG', (part) => part.room),
+    lines('INSTR_LONG', (part) => part.instructor),
+    lines('DESCR50', ({ seats }) => `Open Seats ${seats[0]} of ${seats[1]}`),
+  ]
+  return `<tr id="SSR_CLS_DTLS_VW$0_row_${index}">${cells.map((cell) => `<td>${cell}</td>`).join('')}</tr>`
+}
+
+const headings = ['Option', 'Status', 'Class', 'Meeting Dates', 'Days and Times', 'Room', 'Instructor']
+
+/**
+ * The page as the extension reads it, with Course Information expanded. It has myUNT's fields and
+ * none of its design, so it is named as a sample.
+ */
+export const classPage = (page: ClassPage) => `<!doctype html>
+<html lang="en">
+  <head>
+    <style>
+      body { margin: 0; padding: 26px 32px; font: 14px/1.45 sans-serif; color: #222 }
+      header { display: flex; align-items: baseline; gap: 12px; font-size: 21px; font-weight: 600 }
+      header p { margin: 0 0 0 auto; font-size: 13px; font-weight: 400; color: #666 }
+      h2 { margin: 18px 0 8px; font-size: 16px }
+      dl { display: grid; grid-template-columns: 120px 1fr; gap: 6px 0; margin: 0 0 18px }
+      dt { color: #666 }
+      dd { margin: 0 }
+      table { width: 100%; margin-top: 18px; border-collapse: collapse; font-size: 13px }
+      th { padding: 6px 12px 6px 0; text-align: left; color: #666; font-weight: 600 }
+      td { padding: 11px 12px 11px 0; border-top: 1px solid #ddd; vertical-align: top; white-space: nowrap }
+      td div + div { margin-top: 6px }
+    </style>
+  </head>
+  <body>
+    <header>
+      ${field('SSR_CRSE_INFO_V_SSS_SUBJ_CATLG', page.code)}
+      ${field('SSR_CRSE_INFO_V_COURSE_TITLE_LONG', page.title)}
+      <p>Sample class page</p>
+    </header>
+    <div>${field('TERM_VAL_TBL_DESCR', '2027 Spring')}</div>
+    <div class="psc_collapsible">
+      <h2 class="ps_header-group"><a role="button" aria-expanded="true">Course Information</a></h2>
+      <dl>
+        ${fact('Description', 'SSR_CRSE_INFO_V_DESCRLONG', page.description)}
+        ${fact('Units', 'SSR_CLSRCH_F_WK_UNITS_RANGE', page.units.toFixed(2))}
+        ${fact('Grading', 'SSR_CLSRCH_F_WK_SSR_GRAD_BASIS_LNG', 'Graded')}
+        ${fact('Components', 'SSR_CLSRCH_F_WK_SSR_COMPONENT_LONG', page.components)}
+      </dl>
+    </div>
+    <table>
+      <thead><tr>${[...headings, 'Seats'].map((name) => `<th>${name}</th>`).join('')}</tr></thead>
+      <tbody>${page.options.map((option, i) => row(page, option, i)).join('')}</tbody>
+    </table>
+  </body>
+</html>`
