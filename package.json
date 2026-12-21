@@ -11,6 +11,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node extension/build.mjs",
+    "release": "tsc --noEmit && node extension/release.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "icons": "node extension/icons.mjs",
