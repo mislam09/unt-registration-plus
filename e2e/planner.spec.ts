@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { readFile } from 'node:fs/promises'
 
@@ -939,63 +939,58 @@ test('closing the drawer after pinning from the calendar keeps keyboard focus', 
   ).toBe(true)
 })
 
-// Two eight-week courses meet at overlapping times on the same days, and one course spans the term.
-async function partialTerm(page: Page) {
-  const term = {
-    id: 'test-2027',
-    label: 'Spring 2027',
-    starts: '2027-01-11',
-    ends: '2027-05-07',
-    source: 'Test catalog',
-    kind: 'official',
-    collected: '2026-12-19',
-  }
-  type Dates = readonly [string | null, string | null]
-  const place = { campus: 'Denton', room: 'GAB 105' }
-  const meeting = (day: number, start: number, end: number, [starts, ends]: Dates) => ({
-    day,
-    start,
-    end,
-    ...place,
-    starts,
-    ends,
-  })
-  const course = (code: string, number: string, meetings: ReturnType<typeof meeting>[]) => ({
-    code,
-    title: 'Test course ' + number,
-    credits: 3,
-    description: '',
-    prerequisites: '',
-    corequisites: '',
-    sections: [
-      {
-        classNumber: '5' + number,
-        number,
-        component: 'Lecture',
-        mode: 'In person',
-        status: 'Open',
-        seats: 5,
-        capacity: 30,
-        timing: 'scheduled',
-        instructors: [{ id: 'test:' + number, name: 'Instructor ' + number }],
-        meetings,
-      },
-    ],
-    options: [['5' + number]],
-    matches: [],
-  })
-  const first: Dates = ['2027-01-11', '2027-03-05'],
-    second: Dates = ['2027-03-08', '2027-05-07']
-  const courses = [
-    course('MATH 1100', '081', [meeting(2, 600, 710, first), meeting(4, 600, 710, first)]),
-    course('ENGL 1310', '082', [meeting(2, 630, 750, second), meeting(4, 630, 750, second)]),
-    course('HIST 2610', '001', [
-      meeting(1, 540, 590, [null, null]),
-      meeting(3, 540, 590, [term.starts, term.ends]),
-    ]),
-    course('BIOL 1710', '083', [meeting(5, 540, 590, first)]),
-    course('CHEM 1410', '084', [meeting(3, 640, 810, [null, null])]),
-  ]
+const testTerm = {
+  id: 'test-2027',
+  label: 'Spring 2027',
+  starts: '2027-01-11',
+  ends: '2027-05-07',
+  source: 'Test catalog',
+  kind: 'official',
+  collected: '2026-12-19',
+}
+type Dates = readonly [string | null, string | null]
+const firstHalf: Dates = ['2027-01-11', '2027-03-05'],
+  secondHalf: Dates = ['2027-03-08', '2027-05-07']
+const meeting = (
+  day: number,
+  start: number,
+  end: number,
+  [starts, ends]: Dates,
+  place = { campus: 'Denton', room: 'GAB 105' },
+) => ({ day, start, end, ...place, starts, ends })
+type Meeting = ReturnType<typeof meeting>
+const course = (
+  code: string,
+  number: string,
+  meetings: Meeting[],
+  { component = 'Lecture', status = 'Open' } = {},
+) => ({
+  code,
+  title: 'Test course ' + number,
+  credits: 3,
+  description: '',
+  prerequisites: '',
+  corequisites: '',
+  sections: [
+    {
+      classNumber: '5' + number,
+      number,
+      component,
+      mode: 'In person',
+      status,
+      seats: 5,
+      capacity: 30,
+      timing: 'scheduled',
+      instructors: [{ id: 'test:' + number, name: 'Instructor ' + number }],
+      meetings,
+    },
+  ],
+  options: [['5' + number]],
+  matches: [],
+})
+
+/** Serves a test term whose only schedule takes one section of every course, all saved. */
+async function testCatalog(page: Page, courses: ReturnType<typeof course>[]) {
   const plan = {
     classes: Object.fromEntries(courses.map((c) => [c.code, [c.sections[0].classNumber]])),
     penalty: 0,
@@ -1006,7 +1001,7 @@ async function partialTerm(page: Page) {
     longestDay: 150,
     outsideMinutes: 0,
   }
-  await page.route('**/api/v1/terms', (route) => route.fulfill({ json: [term] }))
+  await page.route('**/api/v1/terms', (route) => route.fulfill({ json: [testTerm] }))
   await page.route('**/api/v1/courses?*', (route) =>
     route.fulfill({ json: { items: courses, hasMore: false } }),
   )
@@ -1028,6 +1023,20 @@ async function partialTerm(page: Page) {
     courses.map((c) => c.code),
   )
   await page.reload()
+}
+
+// Two eight-week courses meet at overlapping times on the same days, and one course spans the term.
+async function partialTerm(page: Page) {
+  await testCatalog(page, [
+    course('MATH 1100', '081', [meeting(2, 600, 710, firstHalf), meeting(4, 600, 710, firstHalf)]),
+    course('ENGL 1310', '082', [meeting(2, 630, 750, secondHalf), meeting(4, 630, 750, secondHalf)]),
+    course('HIST 2610', '001', [
+      meeting(1, 540, 590, [null, null]),
+      meeting(3, 540, 590, [testTerm.starts, testTerm.ends]),
+    ]),
+    course('BIOL 1710', '083', [meeting(5, 540, 590, firstHalf)]),
+    course('CHEM 1410', '084', [meeting(3, 640, 810, [null, null])]),
+  ])
 }
 test('meetings for part of the term show their dates side by side in each view', async ({ page }) => {
   await partialTerm(page)
@@ -1141,6 +1150,72 @@ test('short meetings show their time like full-term ones and name every detail',
       }
     })
   expect(time).toEqual({ text: '10:40\u00a0AM–1:30\u00a0PM', lines: 2, whole: true })
+})
+/**
+ * How each text shown in a calendar event appears: whole, out of view, or shortened by a drawn
+ * ellipsis. Anything else is cut, so that it could read as a different value.
+ */
+const eventText = (event: Locator) =>
+  event.evaluate((e) => {
+    const shown: { text: string; state: 'whole' | 'hidden' | 'ellipsis' | 'cut' }[] = []
+    const walker = document.createTreeWalker(e, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.textContent!.trim()
+      const parent = node.parentElement!
+      const ancestors: Element[] = []
+      for (let a: Element | null = parent; a && a !== e; a = a.parentElement) ancestors.push(a)
+      if (!text || ancestors.some((a) => getComputedStyle(a).clipPath !== 'none')) continue
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      const rects = [...range.getClientRects()].filter((r) => r.width > 0)
+      if (!rects.length) continue
+      const own = {
+        left: Math.min(...rects.map((r) => r.left)),
+        right: Math.max(...rects.map((r) => r.right)),
+        top: Math.min(...rects.map((r) => r.top)),
+        bottom: Math.max(...rects.map((r) => r.bottom)),
+      }
+      // Lines may extend a pixel or two past their box and glyphs a pixel past their advance.
+      const clip = { left: -Infinity, right: Infinity, top: -Infinity, bottom: Infinity }
+      for (const a of ancestors) {
+        const style = getComputedStyle(a)
+        if (style.display === 'contents' || style.overflow === 'visible') continue
+        const box = a.getBoundingClientRect()
+        clip.left = Math.max(clip.left, box.left - 1)
+        clip.right = Math.min(clip.right, box.right + 1)
+        clip.top = Math.max(clip.top, box.top - 2)
+        clip.bottom = Math.min(clip.bottom, box.bottom + 2)
+      }
+      const style = getComputedStyle(parent)
+      const ellipsis =
+        style.textOverflow === 'ellipsis' &&
+        !style.display.includes('flex') &&
+        parent.scrollWidth > parent.clientWidth
+      const state =
+        own.left >= clip.right || own.top >= clip.bottom
+          ? 'hidden'
+          : own.left >= clip.left &&
+              own.right <= clip.right &&
+              own.top >= clip.top &&
+              own.bottom <= clip.bottom
+            ? 'whole'
+            : ellipsis && own.top >= clip.top && own.bottom <= clip.bottom
+              ? 'ellipsis'
+              : 'cut'
+      shown.push({ text, state })
+    }
+    return shown
+  })
+test('a room too long for its column ends in an ellipsis', async ({ page }) => {
+  const hall = { campus: 'Denton', room: 'Environmental Education Science and Technology 130' }
+  await testCatalog(page, [course('ENGL 1310', '001', [meeting(2, 600, 710, [null, null], hall)])])
+  const event = page.getByRole('button', { name: /^ENGL 1310 · Lecture 001 · Tuesday · / })
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    if (width < 680) await page.getByRole('button', { name: 'Week', exact: true }).click()
+    await expect(event).toHaveAccessibleName(new RegExp(' · ' + hall.room + ' · '))
+    expect(await eventText(event)).toContainEqual({ text: hall.room, state: 'ellipsis' })
+  }
 })
 test('comparisons, registration lists and exports carry part-of-term dates', async ({ page }) => {
   await partialTerm(page)

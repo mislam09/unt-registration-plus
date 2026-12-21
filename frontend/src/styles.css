@@ -882,6 +882,19 @@ button.event:hover:not(:disabled) {
 .event-room svg {
   width: 12px;
   height: 12px;
+  flex: none;
+}
+/* The text sits in its own element, because a flex container's text-overflow never reaches an
+   anonymous text item. A room too long for the column ends in an ellipsis instead of reading as
+   a shorter room number. */
+.event-dates > span,
+.event-room > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.event-room > span {
+  white-space: nowrap;
 }
 .busy span {
   color: #51645c;

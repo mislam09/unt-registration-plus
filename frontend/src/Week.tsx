@@ -162,7 +162,7 @@ function Event({
                 {hidden(' · ')}
                 <span className="event-dates">
                   <CalendarRange />
-                  {when}
+                  <span>{when}</span>
                 </span>
               </>
             )}
@@ -174,7 +174,7 @@ function Event({
             'event-room',
             <>
               <MapPin />
-              {place}
+              <span>{place}</span>
             </>,
           )}
         {part(length >= 100 + extra, '', instructorNames(s))}
