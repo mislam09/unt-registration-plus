@@ -1,11 +1,14 @@
 """A term of fictional classes for the public demo, local development and browser tests."""
 
+import logging
 from datetime import date
 
 from psycopg import Connection
 
 from .catalog import Catalog
 from .database import import_catalog, remove_term
+
+log = logging.getLogger(__name__)
 
 # The year and the months match no semester, so no date reads as one of a real class.
 STARTS, ENDS = date(3000, 7, 7), date(3000, 10, 31)
@@ -248,4 +251,7 @@ def import_demo(db: Connection) -> dict:
     data = demo()
     with db.transaction():
         removed = remove_term(db, EARLIER_TERM, data.source)
-        return {**import_catalog(db, data), "removed_terms": [EARLIER_TERM] if removed else []}
+        report = import_catalog(db, data)
+    if removed:
+        log.info("Term %s: removed", EARLIER_TERM)
+    return {**report, "removed_terms": [EARLIER_TERM] if removed else []}

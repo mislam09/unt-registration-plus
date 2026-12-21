@@ -1,5 +1,6 @@
 import hashlib
 import json
+import logging
 import os
 from contextlib import nullcontext
 from dataclasses import replace
@@ -71,11 +72,13 @@ def stored_terms(db):
     )
 
 
-def test_demo_import_replaces_the_term_an_earlier_importer_wrote(db):
+def test_demo_import_replaces_the_term_an_earlier_importer_wrote(db, caplog):
+    caplog.set_level(logging.INFO)
     import_catalog(db, earlier_demo())
     assert stored_terms(db) == {"demo-2027": 37}
     first = import_demo(db)
     assert (first["imported"], first["removed_terms"]) == (37, ["demo-2027"])
+    assert caplog.messages[-1] == "Term demo-2027: removed"
     assert stored_terms(db) == {"demo": 37}
     for table in ("offering", "section", "meeting", "section_instructor", "option_member"):
         assert count(db, f"select count(*) from {table} where term_id='demo-2027'") == 0
@@ -96,14 +99,17 @@ def test_demo_import_keeps_a_term_of_another_source_with_the_earlier_id(db):
     assert count(db, "select count(*) from section where term_id='demo-2027'") == 37
 
 
-def test_failed_demo_import_keeps_the_earlier_term(db):
+def test_failed_demo_import_keeps_the_earlier_term(db, caplog):
+    caplog.set_level(logging.INFO)
     import_catalog(db, earlier_demo())
     newer = demo()
     newer.collected += timedelta(days=1)
     import_catalog(db, newer)
+    caplog.clear()
     with pytest.raises(ValueError, match="newer snapshot"):
         import_demo(db)
     assert stored_terms(db) == {"demo-2027": 37, "demo": 37}
+    assert caplog.messages == []
 
 
 def test_demo_command_reports_the_terms_it_removed(db, monkeypatch, capsys):

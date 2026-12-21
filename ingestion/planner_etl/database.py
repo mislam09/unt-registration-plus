@@ -204,8 +204,6 @@ def remove_term(db: Connection, term: str, source: str) -> bool:
         "DELETE FROM term t USING import_batch b WHERE b.id=t.batch_id AND t.id=%s AND b.source_id=%s",
         (term, source),
     ).rowcount
-    if removed:
-        log.info("Term %s: removed", term)
     return bool(removed)
 
 
