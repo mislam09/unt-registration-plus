@@ -223,7 +223,7 @@ planner's count of a course's sections in a semester, shown and left out, from a
 count of them, such as an archived class schedule, leaves the number of its sections under
 five plus any others that UNT's release leaves out. The planner's figures all come from
 UNT's releases, so the files give the same remainders, and the 2017–18 file lists its
-sections of four outright, with their grades. Sections that list no grades are counted
+sections of four outright, most with their grades. Sections that list no grades are counted
 without their enrollment, because their students are mostly graded in another section of the
 course. The import report gives only the number of sections left out for each reason in each
 file.
