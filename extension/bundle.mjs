@@ -17,13 +17,14 @@ export async function bundle(url, web, out) {
   // These are the files the extension's pages use. Anything added for the website alone stays out.
   for (const name of ['index.html', 'assets', 'mark.svg', 'THIRD-PARTY-NOTICES.txt'])
     await cp(web + '/' + name, out + '/' + name, { recursive: true })
-  // Each page beside the manifest has a script of its name in src.
-  const pages = (await readdir('extension')).filter((name) => /\.(html|css)$/.test(name))
+  // Each page beside the manifest has a script of its name in src. The pattern and the manifest's own
+  // list of icons leave out what Finder and editors put there, which Git may not show.
+  const pages = (await readdir('extension')).filter((name) => /^[\w-]+\.(html|css)$/.test(name))
   const scripts = pages
     .filter((name) => name.endsWith('.html'))
     .map((name) => name.slice(0, -5) + '.tsx')
-  for (const name of ['icons', ...pages])
-    await cp('extension/' + name, out + '/' + name, { recursive: true })
+  const icons = [manifest.icons, manifest.action.default_icon].flatMap(Object.values)
+  for (const name of new Set([...icons, ...pages])) await cp('extension/' + name, out + '/' + name)
   await cp('shared/colors.css', out + '/colors.css')
   await writeFile(out + '/manifest.json', JSON.stringify(manifest, null, 2))
   await build({

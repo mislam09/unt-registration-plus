@@ -1,6 +1,6 @@
 import { chromium, expect, test } from '@playwright/test'
 import { execFile } from 'node:child_process'
-import { access, mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { access, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -187,8 +187,25 @@ test('the package holds the license terms and asks only for storage and class se
   ).toEqual(['Read and change your data on my.unt.edu'])
 })
 
-test('building the same source again gives the same bytes', async () => {
-  const again = await release('again', `https://${host}/api/v1`)
+test('building the same source again gives the same bytes, whatever else lies beside it', async () => {
+  // Finder, editors and copies leave files with such names, and Git may ignore them.
+  const paths = [
+    'icons/.release-test',
+    'icons/release-test.png~',
+    '.#release-test.html',
+    'release test.html',
+    '._release-test.css',
+  ].map((name) => join('extension', name))
+  let again: string
+  try {
+    for (const path of paths) await writeFile(path, 'stray')
+    again = await release('again', `https://${host}/api/v1`)
+  } finally {
+    for (const path of paths) await rm(path, { force: true })
+  }
+  const listed = async (out: string) =>
+    (await run('unzip', ['-Z1', join(out, archive)])).stdout.trim().split('\n')
+  expect(await listed(again)).toEqual(await listed(join(directory, 'store')))
   expect(await readFile(join(again, archive))).toEqual(await readFile(join(directory, 'store', archive)))
 })
 
