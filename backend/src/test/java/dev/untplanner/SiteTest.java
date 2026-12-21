@@ -183,9 +183,12 @@ class SiteTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"/missing", "/private-missing/page?private-query=1", "/index.html", "/privacy.html",
-            "/api", "/META-INF/MANIFEST.MF", "/site/index.html"})
-    void unknownPathsGetAPage(String path) throws Exception {
+            "/api", "/META-INF/MANIFEST.MF", "/site/index.html", "/WEB-INF/private-file", "/http:/private-host",
+            "/assets/..;/private-file"})
+    @ExtendWith(OutputCaptureExtension.class)
+    void unknownPathsGetAPageAndAreNotLogged(String path, CapturedOutput output) throws Exception {
         isErrorPage(send("GET", path, "Accept", BROWSER), 404, "Page not found");
+        assertThat(output).doesNotContain("private-", "INF/");
     }
 
     @Test

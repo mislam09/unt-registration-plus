@@ -12,6 +12,7 @@ import org.springframework.boot.web.server.WebServerFactoryCustomizer;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.web.servlet.resource.ResourceHandlerUtils;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -19,7 +20,7 @@ import java.nio.charset.StandardCharsets;
 /**
  * Answers the requests that Tomcat refuses before Spring sees them, such as one with a malformed
  * address. Browsers get the website's error page and API clients a problem body, in place of
- * Tomcat's own page, and nothing that was sent reaches the log.
+ * Tomcat's own page. Nothing that was sent reaches the log.
  */
 @Component
 class RefusedRequests implements WebServerFactoryCustomizer<TomcatServletWebServerFactory> {
@@ -27,10 +28,12 @@ class RefusedRequests implements WebServerFactoryCustomizer<TomcatServletWebServ
 
     RefusedRequests(SitePages pages, LoggingSystem logging) {
         this.pages = pages;
-        // At INFO these quote the first malformed address, host or cookie after each start. The
-        // privacy policy says that no log holds a request.
+        // The privacy policy says that no log holds a request. At INFO the first two quote the first
+        // malformed address, host or cookie after each start. The last warns with every path that
+        // could lead out of the folder of files.
         logging.setLogLevel(Http11Processor.class.getName(), LogLevel.WARN);
         logging.setLogLevel(Cookie.class.getName(), LogLevel.WARN);
+        logging.setLogLevel(ResourceHandlerUtils.class.getName(), LogLevel.ERROR);
     }
 
     @Override
