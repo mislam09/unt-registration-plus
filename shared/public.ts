@@ -3,7 +3,14 @@ import { periodLabel } from './grades'
 import { results } from './shapes'
 import type { Course, Filters, Meeting, Page, Preferences, Section, Term } from './model'
 
-export type Capture = { term: string; course: Course; collected: string }
+/**
+ * The form in which listings are saved. Raise it with any change that an installed release could not
+ * read, and keep reading the forms before it.
+ */
+export const listingVersion = 1
+
+/** Listings saved before they had a version have the first form. */
+export type Capture = { term: string; course: Course; collected: string; version?: number }
 export type Collection = { term: Term; courses: Course[] }
 
 export function termId(term: string) {
@@ -16,6 +23,11 @@ export function listingKey(term: string, code: string) {
 
 export function storageKey(capture: Capture) {
   return listingKey(capture.term, capture.course.code)
+}
+
+/** The listing as it goes into storage, marked with the form it has. */
+export function versioned(capture: Capture): Capture {
+  return { ...capture, version: listingVersion }
 }
 
 export const coursePattern = /^[A-Z]{2,8} \d{1,6}[A-Z]?$/
@@ -33,7 +45,7 @@ const whole = (value: unknown) => Number.isInteger(value) && (value as number) >
 
 // A listing holds only these fields, so nothing else a sender adds is stored or read back.
 const fields = {
-  capture: ['term', 'course', 'collected'],
+  capture: ['term', 'course', 'collected', 'version'],
   course: [
     'code',
     'title',
@@ -124,6 +136,7 @@ export function validCapture(value: unknown): value is Capture {
   if (
     !only(capture, fields.capture) ||
     !only(c, fields.course) ||
+    !(capture.version === undefined || capture.version === listingVersion) ||
     !match(termPattern, capture.term) ||
     !match(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/, capture.collected) ||
     Number.isNaN(Date.parse(capture.collected)) ||
@@ -165,17 +178,49 @@ export function validCapture(value: unknown): value is Capture {
   )
 }
 
-/** Valid saved listings, newest first. Malformed entries are skipped rather than failing every reader. */
-export function listings(all: Record<string, unknown>): Capture[] {
+type Stored = Record<string, unknown>
+
+const readable = (key: string, entry: unknown): entry is Capture =>
+  validCapture(entry) && key === storageKey(entry)
+
+/** Saved listings, newest first. The ones that cannot be read are left to `unreadable`. */
+export function listings(all: Stored): Capture[] {
   return Object.entries(all)
-    .flatMap(([key, c]) => (validCapture(c) && key === storageKey(c) ? [c] : []))
+    .flatMap(([key, entry]) => (readable(key, entry) ? [entry] : []))
     .sort((a, b) => b.collected.localeCompare(a.collected))
 }
 
-export async function captures(): Promise<Capture[]> {
-  if (location.protocol !== 'chrome-extension:') return []
-  return listings(await chrome.storage.local.get(null))
+/** A saved listing that cannot be read. Removing `key` from storage removes it. */
+export type Unreadable = { key: string; label: string }
+
+/**
+ * Saved listings that this release cannot read, such as those of a later release after a rollback.
+ * Their contents are unknown, so each is named by its key.
+ */
+export function unreadable(all: Stored): Unreadable[] {
+  return Object.entries(all).flatMap(([key, entry]) => {
+    if (!key.startsWith('listing:') || readable(key, entry)) return []
+    const [, year, season, code] = /^listing:public-(\d{4})-([A-Za-z]+):(.+)$/.exec(key) ?? []
+    const known = coursePattern.test(code) && termPattern.test(year + ' ' + season)
+    return [{ key, label: known ? `${code} (${season} ${year})` : 'a course' }]
+  })
 }
+
+/** What to tell the student about listings that cannot be read, or '' when there are none. */
+export function unreadableMessage(items: Unreadable[]) {
+  if (!items.length) return ''
+  const labels = items.map((item) => item.label)
+  const last = labels.pop()
+  const named = labels.length ? labels.join(', ') + ' and ' + last : last
+  return `This version cannot read the saved options for ${named}. Save them again from myUNT.`
+}
+
+const stored = async (): Promise<Stored> =>
+  location.protocol === 'chrome-extension:' ? chrome.storage.local.get(null) : {}
+
+export const captures = async () => listings(await stored())
+
+export const unreadableCaptures = async () => unreadable(await stored())
 
 export function collections(saved: Capture[]) {
   const terms = new Map<string, Collection>()

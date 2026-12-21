@@ -1,6 +1,19 @@
 // @vitest-environment jsdom
 import { expect, it, vi, afterEach } from 'vitest'
-import { collections, filterLocal, listings, preview, storageKey, validCapture } from './public'
+import {
+  captures,
+  collections,
+  filterLocal,
+  listingVersion,
+  listings,
+  preview,
+  storageKey,
+  unreadable,
+  unreadableCaptures,
+  unreadableMessage,
+  validCapture,
+  versioned,
+} from './public'
 import type { Capture } from './public'
 import type { Course, Filters, Meeting, Plan, Section, Term } from './model'
 import { initial } from '../frontend/src/state'
@@ -210,6 +223,66 @@ it('skips malformed or misfiled listings instead of failing every reader', () =>
       'planner:term': 'demo-2027',
     }),
   ).toEqual([capture, older])
+})
+it('reads listings saved with this version or before listings had one', () => {
+  document.body.innerHTML = grid
+  const older = readCourse(document)!
+  const current = versioned(older)
+  expect(older).not.toHaveProperty('version')
+  expect(current).toEqual({ ...older, version: listingVersion })
+  for (const listing of [older, current]) {
+    const all = { [storageKey(listing)]: listing }
+    expect(listings(all)).toEqual([listing])
+    expect(unreadable(all)).toEqual([])
+  }
+  for (const version of [0, listingVersion + 1, String(listingVersion), null, [listingVersion]])
+    expect(validCapture({ ...older, version }), JSON.stringify(version)).toBe(false)
+})
+it('names every saved listing it cannot read and ignores other stored values', () => {
+  document.body.innerHTML = grid
+  const capture = versioned(readCourse(document)!)
+  const key = 'listing:public-2027-Spring:MATH 1710'
+  const all = {
+    [storageKey(capture)]: capture,
+    // A later release's listing, one filed under another course, and a key of no known form.
+    [key]: { ...capture, version: listingVersion + 1 },
+    'listing:public-2026-Fall:CSCE 1040': capture,
+    'listing:damaged': null,
+    'data-notice': { version: 1 },
+    'planner:term': 'demo-2027',
+  }
+  expect(listings(all)).toEqual([capture])
+  expect(unreadable(all)).toEqual([
+    { key, label: 'MATH 1710 (Spring 2027)' },
+    { key: 'listing:public-2026-Fall:CSCE 1040', label: 'CSCE 1040 (Fall 2026)' },
+    { key: 'listing:damaged', label: 'a course' },
+  ])
+})
+it('says in one message which saved options to save again', () => {
+  const items = ['MATH 1710 (Spring 2027)', 'CSCE 1040 (Fall 2026)', 'a course'].map((label) => ({
+    key: label,
+    label,
+  }))
+  expect(unreadableMessage([])).toBe('')
+  expect(unreadableMessage(items.slice(0, 1))).toBe(
+    'This version cannot read the saved options for MATH 1710 (Spring 2027). Save them again from myUNT.',
+  )
+  expect(unreadableMessage(items)).toBe(
+    'This version cannot read the saved options for MATH 1710 (Spring 2027), CSCE 1040 (Fall 2026) ' +
+      'and a course. Save them again from myUNT.',
+  )
+})
+it('reads saved listings only in the extension', async () => {
+  document.body.innerHTML = grid
+  const capture = versioned(readCourse(document)!)
+  const get = vi.fn(async () => ({ [storageKey(capture)]: capture, 'listing:damaged': {} }))
+  vi.stubGlobal('chrome', { storage: { local: { get } } })
+  expect(await captures()).toEqual([])
+  expect(await unreadableCaptures()).toEqual([])
+  expect(get).not.toHaveBeenCalled()
+  vi.stubGlobal('location', { protocol: 'chrome-extension:' })
+  expect(await captures()).toEqual([capture])
+  expect(await unreadableCaptures()).toEqual([{ key: 'listing:damaged', label: 'a course' }])
 })
 it('accepts meeting dates only as an ordered pair of real dates that include the weekday', () => {
   document.body.innerHTML = grid

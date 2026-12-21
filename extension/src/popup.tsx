@@ -1,22 +1,40 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { periodLabel } from '../../shared/grades'
-import { captures, storageKey } from '../../shared/public'
-import type { Capture } from '../../shared/public'
+import { captures, storageKey, unreadableCaptures, unreadableMessage } from '../../shared/public'
+import type { Capture, Unreadable } from '../../shared/public'
+import { ClassSearch, Heading, Notice, Steps, Title, useConsent, useFocusNext } from './first-use'
 import { send } from './messages'
 
+/** A saved course. One that cannot be read has no `onOpen`. */
+function Course(props: { name: string; onOpen?: () => void; onRemove: () => void }) {
+  const { name, onOpen, onRemove } = props
+  useFocusNext()
+  return (
+    <div className="course">
+      {onOpen ? <button onClick={onOpen}>{name}</button> : <span>{name}</span>}
+      <button aria-label={'Remove ' + name} onClick={onRemove}>
+        Remove
+      </button>
+    </div>
+  )
+}
+
 function Popup() {
-  const [list, setList] = useState<Capture[]>([])
+  const agreed = useConsent()
+  const [saved, setSaved] = useState<{ list: Capture[]; unread: Unreadable[] }>()
   const [error, setError] = useState('')
+  async function load() {
+    const [list, unread] = await Promise.all([captures(), unreadableCaptures()])
+    setSaved({ list, unread })
+  }
   useEffect(() => {
-    captures()
-      .then(setList)
-      .catch(() => setError('Could not read saved listings.'))
+    load().catch(() => setError('Could not read saved listings.'))
   }, [])
-  async function remove(item: Capture) {
+  async function remove(key: string) {
     try {
-      await chrome.storage.local.remove(storageKey(item))
-      setList(await captures())
+      await chrome.storage.local.remove(key)
+      await load()
     } catch {
       setError('Could not remove this listing.')
     }
@@ -26,38 +44,46 @@ function Popup() {
     if (result.ok) window.close()
     else setError(result.error)
   }
+  const planner = (className?: string) => (
+    <button className={className} onClick={() => open()}>
+      Open planner <span aria-hidden="true">↗</span>
+    </button>
+  )
+  const ready = agreed !== undefined && (saved || error)
   return (
     <>
-      <h1>
-        <img src="mark.svg" alt="" width="28" />
-        UNT Registration Plus
-      </h1>
-      <button className="primary" onClick={() => open()}>
-        Open planner <span aria-hidden="true">↗</span>
-      </button>
-      <h2>Saved from myUNT</h2>
-      {!list.length && <p>Open a course in public class search, then save its visible options here.</p>}
-      {list.map((item) => (
-        <div key={storageKey(item)}>
-          <button onClick={() => open(item)}>
-            {item.course.code} · {periodLabel(item.term)}
-          </button>
-          <button aria-label={'Remove ' + item.course.code} onClick={() => remove(item)}>
-            Remove
-          </button>
-        </div>
-      ))}
-      {error && <p role="alert">{error}</p>}
-      <a
-        href="https://my.unt.edu/psc/ps/EMPLOYEE/SA/c/NUI_FRAMEWORK.PT_LANDINGPAGE.GBL"
-        target="_blank"
-        rel="noreferrer"
-      >
-        Public class search <span aria-hidden="true">↗</span>
-      </a>
-      <small>
-        Independent of UNT. Saved options stay in this browser. Verify seats before registering.
-      </small>
+      <Title />
+      {!!saved?.unread.length && agreed && (
+        <>
+          <p>{unreadableMessage(saved.unread)}</p>
+          {saved.unread.map(({ key, label }) => (
+            <Course key={key} name={label} onRemove={() => remove(key)} />
+          ))}
+        </>
+      )}
+      {!ready ? null : !agreed ? (
+        <Notice onDecline={() => window.close()} />
+      ) : saved?.list.length === 0 ? (
+        <>
+          <Steps />
+          {planner()}
+        </>
+      ) : (
+        <>
+          {planner('primary')}
+          <Heading>Saved from myUNT</Heading>
+          {saved?.list.map((item) => (
+            <Course
+              key={storageKey(item)}
+              name={item.course.code + ' · ' + periodLabel(item.term)}
+              onOpen={() => open(item)}
+              onRemove={() => remove(storageKey(item))}
+            />
+          ))}
+          <ClassSearch />
+        </>
+      )}
+      {agreed && error && <p role="alert">{error}</p>}
     </>
   )
 }
