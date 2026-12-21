@@ -63,8 +63,9 @@
       <p>
         Opening grades or a course’s details sends the course code to this project’s server. Opening the
         planner asks the server for its terms and any service message. In a term from the server’s own
-        catalog, your searches and the courses, classes and instructors you choose are sent too. The demo
-        on this website uses such a term.
+        catalog, the planner also sends your searches, the courses, classes and instructors you choose,
+        which courses you marked optional, and your schedule preferences. The demo on this website uses
+        such a term.
       </p>
       <p>
         Building a schedule from saved options sends their meeting times and relative dates, which
@@ -111,7 +112,12 @@
 
       <h2>How to delete your data</h2>
       <ul>
-        <li>One saved course: select <b>Remove</b> beside it in the extension’s popup.</li>
+        <li>
+          One saved course: select <b>Remove</b> beside it in the extension’s popup, which deletes its
+          saved options. The term’s plan keeps the course’s code and any class numbers and instructors
+          you chose for it until you next open that term in the planner with another course saved, or
+          remove the extension.
+        </li>
         <li>
           Everything the extension keeps: remove the extension from Chrome. Its saved options, plans,
           preferences and your answer to the notice go with it.

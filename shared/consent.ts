@@ -34,8 +34,9 @@ export const notice = {
       text:
         'Opening grades or a course’s details sends the course code to this project’s server. Opening ' +
         'the planner asks the server for its terms and any service message. In a term from the ' +
-        'server’s own catalog, your searches and the courses, classes and instructors you choose are ' +
-        'sent too. An instructor link searches Rate My Professors for that name when you select it.',
+        'server’s own catalog, the planner also sends your searches, the courses, classes and ' +
+        'instructors you choose, which courses you marked optional, and your schedule preferences. An ' +
+        'instructor link searches Rate My Professors for that name when you select it.',
     },
     {
       heading: 'What a schedule sends',
