@@ -10,7 +10,8 @@
   </parent>
   <groupId>dev.untplanner</groupId>
   <artifactId>planner</artifactId>
-  <version>0.1.0</version>
+  <!-- The API's version, as in /api/v1. The release's version is in package.json. -->
+  <version>1</version>
   <name>UNT Registration Plus API</name>
   <description>Course search, grade history and schedule generation for UNT Registration Plus, an independent course planner</description>
   <licenses>

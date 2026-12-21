@@ -1,10 +1,12 @@
 import { build } from 'esbuild'
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import packageJson from '../package.json' with { type: 'json' }
 import { apiBase } from './api-base.mjs'
 
 const out = 'dist/extension'
 const url = apiBase(process.env.VITE_API_BASE || undefined)
 const manifest = JSON.parse(await readFile('extension/manifest.json', 'utf8'))
+manifest.version = packageJson.version
 manifest.host_permissions = [url.origin + '/*']
 await rm(out, { recursive: true, force: true })
 await mkdir(out, { recursive: true })
@@ -21,6 +23,7 @@ await build({
   target: 'chrome120',
   jsx: 'automatic',
   define: {
+    __VERSION__: JSON.stringify(packageJson.version),
     'import.meta.env.VITE_API_BASE': JSON.stringify(url.href),
     'process.env.NODE_ENV': '"production"',
   },

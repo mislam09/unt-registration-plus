@@ -2,6 +2,7 @@ import { chromium, expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import type { BrowserContext, CDPSession, Page } from '@playwright/test'
+import packageJson from '../package.json' with { type: 'json' }
 import type { Capture } from '../shared/public'
 
 const extension = resolve('dist/extension')
@@ -915,6 +916,7 @@ test('offers a calendar export for each schedule whose meetings all have dates',
 test('goes by one name in Chrome and in its popup', async () => {
   const view = await popup()
   const manifest = await view.evaluate(() => chrome.runtime.getManifest())
+  expect(manifest.version).toBe(packageJson.version)
   expect(manifest.name).toBe('UNT Registration Plus')
   expect(manifest.action?.default_title).toBe('UNT Registration Plus')
   await expect(view).toHaveTitle('UNT Registration Plus')

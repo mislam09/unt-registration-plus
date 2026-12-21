@@ -137,12 +137,12 @@ checkout can be that checkout's database.
 ./scripts/test-db.sh
 cd backend
 ./mvnw verify
-java -jar target/planner-0.1.0.jar
+java -jar target/planner-1.jar
 ```
 
 `./scripts/test-db.sh` starts the Compose PostgreSQL and creates the `planner_test`
 database. The jar serves the API on `127.0.0.1:8080`. Set `PORT` to use another port, as
-in `PORT=8081 java -jar target/planner-0.1.0.jar`. Check `GET /api/v1/health` for database
+in `PORT=8081 java -jar target/planner-1.jar`. Check `GET /api/v1/health` for database
 readiness. This jar serves only the API and answers 404 at `/`, because only the Docker
 build bundles the planner into it. For the planner in development, run `npm run dev` as
 described under [Browser planner](#browser-planner). It forwards API requests to the port
