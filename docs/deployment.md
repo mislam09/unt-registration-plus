@@ -291,6 +291,16 @@ instead, as described [below](#registry-images). An older image validates agains
 with newer migrations, but Flyway migrations only move forward, so roll back across an
 incompatible schema change by restoring an RDS snapshot taken before the deployment.
 
+The first deployment with migration V5, which adds grade coverage, needs two more steps.
+Grades imported before it leave out every section with a code such as WA and have no
+coverage counts, so run the grade import again with
+`./deploy.sh compose --profile tools run --rm ingest grades --release all`. Until it runs,
+the grade history says for each semester that no count of left-out sections was recorded.
+`/api/v1/grades` now returns an object with `records` and `coverage` instead of the records
+array, which earlier extension builds cannot read, so rebuild the extension as in step 7
+and reload it, and reload any planner tab left open across the deployment. Rolling back
+past this revision needs the matching earlier extension build.
+
 To apply an image's migrations without deploying it, name the image:
 `PLANNER_IMAGE=unt-planner-app:SHA ./deploy.sh compose --profile tools run --rm migrate`.
 Without `PLANNER_IMAGE` the command uses the deployed image, whose migrations are already
