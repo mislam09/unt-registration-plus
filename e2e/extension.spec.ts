@@ -356,16 +356,15 @@ test('says why there are no grades, asks once more by itself and then again on r
     problem(503),
     problem(502),
   )
-  await result('Grades are unavailable right now. Try again in a few minutes.', 1, (route) =>
-    route.abort(),
-  )
+  const lost = (route: Route) => route.abort()
+  await result('Grades are unavailable right now. Try again in a few minutes.', 2, lost, lost)
   await result(
     'Update UNT Registration Plus to see grades: restart Chrome, then reload this page.',
     1,
     (route) => route.fulfill({ json: { grades: [] } }),
   )
   await context.setOffline(true)
-  await result('You are offline. Reconnect, then try again.', 1, (route) => route.abort())
+  await result('You are offline. Reconnect, then try again.', 1, lost)
   await context.setOffline(false)
   await expect.poll(async () => (await ui.state(grades))?.expanded).toBe(false)
   expect(await ui.links()).toEqual([])
@@ -390,6 +389,20 @@ test('says why there are no grades, asks once more by itself and then again on r
   expect((await ui.links()).map((l) => l.text)).toEqual(['Source: UNT public records'])
   await expect(page.locator('a[id^=PTS_LIST_TITLE]')).toHaveText('CSCE 1030')
   await expect(page.getByText('2 Class Options Available')).toBeVisible()
+})
+
+test('shows grades after an answer that the extension may not read', async () => {
+  // The answer of the service's proxy while the service restarts fails like a lost request.
+  const answers = [
+    (route: Route) => route.abort(),
+    (route: Route) => route.fulfill({ json: { records: [], coverage: [] } }),
+  ]
+  await context.route('**/api/v1/grades*', (route) => answers.shift()!(route))
+  await fixture(search, 'search')
+  const ui = injected(page)
+  await ui.click(grades)
+  await expect.poll(ui.status).toBe('No grades to show for CSCE 1030.')
+  expect(answers).toEqual([])
 })
 
 test('says so when it can read none of the class options', async () => {

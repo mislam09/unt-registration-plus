@@ -18,10 +18,24 @@ function problem(error: unknown) {
   return error.status >= 500 ? 'unavailable' : 'update'
 }
 
+/**
+ * A proxy answers for the service while it restarts. The extension may not read such an answer, so
+ * the request fails like one that reached nothing, and is sent once more a second later.
+ */
+async function grades(code: string) {
+  try {
+    return await api.grades(code)
+  } catch (error) {
+    if (!(error instanceof TypeError) || !navigator.onLine) throw error
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+    return api.grades(code)
+  }
+}
+
 /** A course's grades from the service, or the reason why it gave none. */
 export async function lookUp(code: string): Promise<Reply> {
   try {
-    return { ok: true, grades: gradeDetails(await api.grades(code)) }
+    return { ok: true, grades: gradeDetails(await grades(code)) }
   } catch (error) {
     return { ok: false, error: problems[problem(error)] }
   }

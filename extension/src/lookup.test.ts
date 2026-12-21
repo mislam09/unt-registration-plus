@@ -20,6 +20,10 @@ const lost = () => {
   throw new TypeError('Failed to fetch')
 }
 
+const late = () => {
+  throw new DOMException('The operation timed out.', 'TimeoutError')
+}
+
 /** Looks up a course while the service answers with these responses, and counts the requests. */
 async function ask(...answers: (() => Response)[]) {
   const fetch = vi.fn(async () => answers.shift()!())
@@ -39,12 +43,16 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('asks a busy service once more and then shows its grades', async () => {
+// While the service restarts, its proxy answers without leave for the extension to read the answer.
+it.each([
+  ['a busy service', refusal(429)],
+  ['a service whose answer it may not read', lost],
+])('asks %s once more and then shows its grades', async (_, first) => {
   const shares = [
     ['A', 75],
     ['B', 25],
   ]
-  expect(await ask(refusal(429), () => Response.json({ ...answer, added: 'later' }))).toEqual([
+  expect(await ask(first, () => Response.json({ ...answer, added: 'later' }))).toEqual([
     { ok: true, grades: { period: '2025 Fall', students: 4, shares } },
     2,
   ])
@@ -59,7 +67,8 @@ it.each([
   ['a service that stays busy', [refusal(429), refusal(429)], 'busy'],
   ['a service that stays down', [refusal(503), refusal(502)], 'unavailable'],
   ['a failing service', [refusal(500)], 'unavailable'],
-  ['a service that cannot be reached', [lost], 'unavailable'],
+  ['a service that cannot be reached', [lost, lost], 'unavailable'],
+  ['a service that takes too long', [late], 'unavailable'],
   ['a refused request', [refusal(400)], 'update'],
   ['a route that is gone', [refusal(404)], 'update'],
   ['an answer without the fields it reads', [() => Response.json({ grades: [] })], 'update'],
