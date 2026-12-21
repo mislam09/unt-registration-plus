@@ -17,7 +17,8 @@ nothing to the page, and the extension calls no API.
 ## What the extension reads
 
 The content script runs in the top frame of two class search pages on `my.unt.edu`. It selects
-them by address, so it reads the same fields whether or not the student has signed in:
+them by address and then by the course list or class options grid they show, so it reads the same
+fields whether or not the student has signed in:
 
 - on search results, the course code of each result;
 - on class options, the term, course code and title, and for each option its class and section
