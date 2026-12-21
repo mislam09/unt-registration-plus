@@ -6,7 +6,7 @@ from collections import defaultdict
 import psycopg
 from psycopg import Connection
 
-from .catalog import Catalog
+from .catalog import Catalog, Instructor, Section
 
 log = logging.getLogger(__name__)
 
@@ -97,22 +97,22 @@ def compare(previous: dict[str, tuple], current: dict[str, tuple]) -> dict:
     }
 
 
+Sections = list[tuple[str, Section]]
+
+
 def import_catalog(db: Connection, catalog: Catalog) -> dict:
+    """Replace the catalog's term with this snapshot in one transaction.
+
+    A replay of the snapshot the term already holds changes nothing. The report counts the
+    sections added, removed or changed since the term's previous snapshot.
+    """
     checksum = hashlib.sha256(catalog.model_dump_json().encode()).hexdigest()
     sections = [(c.code, s) for c in catalog.courses for s in c.sections]
-    credits = {c.code: (c.credits, c.credits_max) for c in catalog.courses}
     report = catalog.summary()
     term = catalog.term
     with db.transaction():
-        db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", ("term:" + term,))
-        previous = db.execute(
-            """SELECT b.source_id, b.collected_on, b.checksum FROM term t
-            JOIN import_batch b ON b.id=t.batch_id WHERE t.id=%s""",
-            (term,),
-        ).fetchone()
-        if previous and (previous[0] != catalog.source or previous[1] > catalog.collected):
-            raise ValueError("term belongs to another source or a newer snapshot")
-        if previous and previous[2] == checksum:
+        lock_term(db, term)
+        if holds_snapshot(db, catalog, checksum):
             log.info("Term %s already holds this snapshot", term)
             return {**report, "imported": 0, "duplicate": True}
         batch_id, _ = batch(
@@ -125,106 +125,12 @@ def import_catalog(db: Connection, catalog: Catalog) -> dict:
             catalog.collected,
             len(sections),
         )
-        changes = compare(
-            stored_sections(db, term),
-            {
-                s.class_number: (
-                    code,
-                    s.number,
-                    s.component,
-                    s.mode,
-                    s.status,
-                    s.seats,
-                    s.capacity,
-                    s.timing,
-                    *credits[code],
-                    sorted(
-                        (m.day, m.start, m.end, m.campus, m.room, m.starts, m.ends)
-                        for m in s.meetings
-                    ),
-                    sorted(f"{catalog.source}:{i.id}" for i in s.instructors),
-                )
-                for code, s in sections
-            },
-        )
-
-        db.execute("DELETE FROM term WHERE id=%s", (term,))
-        db.execute(
-            "INSERT INTO term VALUES (%s,%s,%s,%s,%s)",
-            (term, catalog.term_label, catalog.starts, catalog.ends, batch_id),
-        )
-        ensure_courses(db, [c.code for c in catalog.courses])
-        copy_rows(
-            db,
-            """COPY offering (term_id,course_code,title,credits,credits_max,description,
-            prerequisites,corequisites) FROM STDIN""",
-            (
-                (
-                    term,
-                    c.code,
-                    c.title,
-                    c.credits,
-                    c.credits_max,
-                    c.description,
-                    c.prerequisites,
-                    c.corequisites,
-                )
-                for c in catalog.courses
-            ),
-        )
-        copy_rows(
-            db,
-            "COPY section FROM STDIN",
-            (
-                (
-                    term,
-                    code,
-                    s.class_number,
-                    s.number,
-                    s.component,
-                    s.mode,
-                    s.status,
-                    s.seats,
-                    s.capacity,
-                    s.timing,
-                )
-                for code, s in sections
-            ),
-        )
-        copy_rows(
-            db,
-            "COPY meeting FROM STDIN",
-            (
-                (term, s.class_number, m.day, m.start, m.end, m.campus, m.room, m.starts, m.ends)
-                for _, s in sections
-                for m in s.meetings
-            ),
-        )
-        names = {f"{catalog.source}:{i.id}": i.name for _, s in sections for i in s.instructors}
-        db.execute(
-            """INSERT INTO instructor SELECT * FROM unnest(%s::text[], %s::text[])
-            ON CONFLICT (id) DO UPDATE SET name = excluded.name""",
-            (list(names), list(names.values())),
-        )
-        copy_rows(
-            db,
-            "COPY section_instructor FROM STDIN",
-            (
-                (term, s.class_number, f"{catalog.source}:{i.id}")
-                for _, s in sections
-                for i in s.instructors
-            ),
-        )
-        copy_rows(
-            db,
-            "COPY option_member FROM STDIN",
-            (
-                (term, c.code, n, number)
-                for c in catalog.courses
-                for n, option in enumerate(c.options, 1)
-                for number in option
-            ),
-        )
+        changes = compare(stored_sections(db, term), snapshot_sections(catalog, sections))
+        replace_term(db, catalog, batch_id)
+        write_offerings(db, catalog)
+        write_sections(db, term, sections)
+        write_instructors(db, catalog, sections)
+        write_options(db, catalog)
     log.info(
         "Term %s: imported %d sections (%d added, %d removed, %d with changed section fields, "
         "credits, meetings or instructor assignments)",
@@ -233,3 +139,144 @@ def import_catalog(db: Connection, catalog: Catalog) -> dict:
         *changes.values(),
     )
     return {**report, "imported": len(sections), "duplicate": False, "changes": changes}
+
+
+def lock_term(db: Connection, term: str) -> None:
+    """Hold the term's lock until the transaction ends, so imports of one term run in turn."""
+    db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", ("term:" + term,))
+
+
+def holds_snapshot(db: Connection, catalog: Catalog, checksum: str) -> bool:
+    """Whether the term already holds this snapshot.
+
+    Raises ValueError if the term belongs to another source or holds a snapshot collected
+    after this one.
+    """
+    previous = db.execute(
+        """SELECT b.source_id, b.collected_on, b.checksum FROM term t
+        JOIN import_batch b ON b.id=t.batch_id WHERE t.id=%s""",
+        (catalog.term,),
+    ).fetchone()
+    if previous and (previous[0] != catalog.source or previous[1] > catalog.collected):
+        raise ValueError("term belongs to another source or a newer snapshot")
+    return bool(previous) and previous[2] == checksum
+
+
+def instructor_id(catalog: Catalog, instructor: Instructor) -> str:
+    """Instructor IDs are scoped to their source."""
+    return f"{catalog.source}:{instructor.id}"
+
+
+def snapshot_sections(catalog: Catalog, sections: Sections) -> dict[str, tuple]:
+    """The snapshot's sections in the form that stored_sections reads them back."""
+    credits = {c.code: (c.credits, c.credits_max) for c in catalog.courses}
+    return {
+        s.class_number: (
+            code,
+            s.number,
+            s.component,
+            s.mode,
+            s.status,
+            s.seats,
+            s.capacity,
+            s.timing,
+            *credits[code],
+            sorted((m.day, m.start, m.end, m.campus, m.room, m.starts, m.ends) for m in s.meetings),
+            sorted(instructor_id(catalog, i) for i in s.instructors),
+        )
+        for code, s in sections
+    }
+
+
+def replace_term(db: Connection, catalog: Catalog, batch_id: int) -> None:
+    """Delete the term, and with it every row of its previous snapshot, and insert it anew."""
+    db.execute("DELETE FROM term WHERE id=%s", (catalog.term,))
+    db.execute(
+        "INSERT INTO term VALUES (%s,%s,%s,%s,%s)",
+        (catalog.term, catalog.term_label, catalog.starts, catalog.ends, batch_id),
+    )
+
+
+def write_offerings(db: Connection, catalog: Catalog) -> None:
+    ensure_courses(db, [c.code for c in catalog.courses])
+    copy_rows(
+        db,
+        """COPY offering (term_id,course_code,title,credits,credits_max,description,
+        prerequisites,corequisites) FROM STDIN""",
+        (
+            (
+                catalog.term,
+                c.code,
+                c.title,
+                c.credits,
+                c.credits_max,
+                c.description,
+                c.prerequisites,
+                c.corequisites,
+            )
+            for c in catalog.courses
+        ),
+    )
+
+
+def write_sections(db: Connection, term: str, sections: Sections) -> None:
+    copy_rows(
+        db,
+        "COPY section FROM STDIN",
+        (
+            (
+                term,
+                code,
+                s.class_number,
+                s.number,
+                s.component,
+                s.mode,
+                s.status,
+                s.seats,
+                s.capacity,
+                s.timing,
+            )
+            for code, s in sections
+        ),
+    )
+    copy_rows(
+        db,
+        "COPY meeting FROM STDIN",
+        (
+            (term, s.class_number, m.day, m.start, m.end, m.campus, m.room, m.starts, m.ends)
+            for _, s in sections
+            for m in s.meetings
+        ),
+    )
+
+
+def write_instructors(db: Connection, catalog: Catalog, sections: Sections) -> None:
+    """Upsert the instructors, whose latest name wins across terms, and assign them."""
+    names = {instructor_id(catalog, i): i.name for _, s in sections for i in s.instructors}
+    db.execute(
+        """INSERT INTO instructor SELECT * FROM unnest(%s::text[], %s::text[])
+        ON CONFLICT (id) DO UPDATE SET name = excluded.name""",
+        (list(names), list(names.values())),
+    )
+    copy_rows(
+        db,
+        "COPY section_instructor FROM STDIN",
+        (
+            (catalog.term, s.class_number, instructor_id(catalog, i))
+            for _, s in sections
+            for i in s.instructors
+        ),
+    )
+
+
+def write_options(db: Connection, catalog: Catalog) -> None:
+    copy_rows(
+        db,
+        "COPY option_member FROM STDIN",
+        (
+            (catalog.term, c.code, n, number)
+            for c in catalog.courses
+            for n, option in enumerate(c.options, 1)
+            for number in option
+        ),
+    )
