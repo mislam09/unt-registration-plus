@@ -178,9 +178,23 @@ project obtained through a public information request to the UNT Registrar. Spri
 through Fall 2025 come from UNT's response to
 [a request by Grades LLC](https://foia.grades.llc/schools/unt/requests/2e79c251), which
 hosts the published copy. The files hold grade counts per course section, not records of
-individual students, and the importer excludes sections with fewer than five grades.
-Sections with five or more grades are shown as released, even when every student in a
+individual students, and the importer excludes sections that enroll fewer than five
+students. Sections of five or more are shown as released, even when every student in a
 section received the same grade. Someone who knows that a person took such a section can
 then infer that person's grade, as they could from UNT's own release.
 Instructor names are labels from the source. See [historical grade data](data.md) for the
 pinned files and import rules.
+
+The planner and the grade API also say, for each course and semester, how many sections
+were left out and why, so that a student knows what a distribution omits. For sections
+under five they give only how many there are. That count says no more than that each such
+section enrolled between one and four students, and no other reason can include such a
+section, because the importer checks size before every reason except a listing with no
+grades. Their enrollment is never shown, and neither is the enrollment of sections that list
+no grades, which can also be under five. The other reasons come with the left-out sections'
+total enrollment as released, each section at least five. That total is withheld too in any
+semester where the course has a section under five. Otherwise someone who knew the course's
+total enrollment for that semester from elsewhere could subtract the shown outcomes and the
+stated totals and be left with the size of the hidden sections, or of the one hidden section.
+The database stores those totals, and the API leaves them out of such a semester. The
+import report gives only the number of sections left out for each reason in each file.
