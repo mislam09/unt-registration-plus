@@ -98,7 +98,8 @@ reads them.
 | `section_instructor` | `term_id`, `class_number`, `instructor_id`                | The instructors of each section.                                                                                                                                                                                             |
 | `option_member`      | `term_id`, `course_code`, `option_number`, `class_number` | The class numbers that make up each option of a course.                                                                                                                                                                      |
 | `distribution`       | generated `id`                                            | One grade cohort from a batch: semester, course, section, session, instructor label and grading convention, unique by semester, course, session and section within the batch and indexed by course and semester.             |
-| `grade_count`        | `distribution_id`, `grade`                                | A positive count for one grade code of one to five capital letters.                                                                                                                                                          |
+| `grade_count`        | `distribution_id`, `grade`                                | A positive count for one grade code, stored as released: one to five visible ASCII characters.                                                                                                                               |
+| `grade_coverage`     | `batch_id`, `period`, `course_code`, `status`             | For one course and semester of a grade batch, the sections shown or excluded for one reason: grading convention, section count and enrollment, withheld (null) for groups under five and sections without grades.            |
 
 Seats and capacity may be unknown. Known values are not negative, and seats never exceed a
 known capacity. A section's course and term must name an offering, and meetings, instructor
@@ -106,11 +107,13 @@ links and option members belong to their section. Option members reference the s
 through its course as well, so one option cannot combine classes of different courses.
 Deleting a term removes its offerings and, through them, its sections, meetings,
 instructor links and options; a catalog import replaces a term this way. Courses,
-instructors, sources and batches remain. Deleting a grade cohort removes its counts.
+instructors, sources and batches remain. Deleting a grade cohort removes its counts. A grade
+import replaces a source's cohorts and coverage rows for the semesters it covers.
 
 Pending migrations run in one transaction, so a failure applies none of them.
 
-- **V1** creates the tables above without the columns that later migrations add.
+- **V1** creates the tables above, apart from `grade_coverage`, without the columns that
+  later migrations add.
 - **V2** adds the meeting dates `starts` and `ends`. Both are set or both are null, null
   means the whole term, and `starts` may not follow `ends`.
 - **V3** adds `credits_max` for variable credits. Null means fixed credits; otherwise it is
@@ -118,6 +121,11 @@ Pending migrations run in one transaction, so a failure applies none of them.
 - **V4** changes no structure. It updates the label of one grade source and the URL of the
   other in databases imported before it, because the importer refuses a source whose stored
   label or URL differs from its own.
+- **V5** lets `grade_count` store any code of one to five visible ASCII characters, such as
+  WA or `***`, where V1 allowed capital letters only, and adds `grade_coverage`. A course and
+  semester without coverage rows was imported before V5; import the grades again to record
+  them. Like every table, `grade_coverage` takes the owner's default privileges, so the
+  app's role reads it and the importer's role writes its rows.
 
 ## Scheduling
 

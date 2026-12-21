@@ -531,25 +531,25 @@ Production defaults are listed in the [API reference](api.md).
 It then checks that follow-up commands use the deployed images, HTTPS search and schedule
 generation, that the planner container's configuration holds only `planner_app`'s
 credentials and selects validate mode, that every migration was installed by
-`planner_owner`, that `planner_app` can read meeting dates and credit ranges, TLS on every
-application session, the table privileges of both roles against the table above, that
-`planner_app` cannot insert, that neither role can execute a function `planner_owner`
-creates, that `planner_ingest` can neither create tables nor update Flyway's history, that
-no password, old or new, appears in the server log or `pg_stat_statements` although both
-recorded `roles.sql` and the log recorded `rotate-role.sql`, that plaintext connections are
-refused, that the Compose network has IPv6 enabled, that the planner container publishes no
-port, that a client rotating `X-Forwarded-For` through Caddy still gets 429 for scheduling
-after its burst of 30, that spoofed public and private `X-Forwarded-For` values do not reset
-the limit, that a client in another container on the Compose network, connecting to Caddy
-over IPv4, still gets 200 and so has its own limit, that the browser headers appear once
-each on 200, 404, Tomcat's own 400, 429 and Caddy's own 413 responses, that a client whose
-scheduling burst is used up still gets 200 for a course search, that the same client
-rotating `X-Forwarded-For` gets 429 for searches once it has had 30 catalog reads and
-spoofed values do not reset that limit, that its health check still succeeds, that the
-health check answers within 5 s while 100 connections each send a request body one byte
-every 2 s, that the browser headers appear once each on the 429 for a search, and that the
-planner page keeps the planner's policy. It removes the project, its volumes and the copied
-images on exit.
+`planner_owner`, that `planner_app` can read meeting dates, credit ranges and grade
+coverage, TLS on every application session, the table privileges of both roles against the
+table above, that `planner_app` cannot insert, that neither role can execute a function
+`planner_owner` creates, that `planner_ingest` can neither create tables nor update Flyway's
+history, that no password, old or new, appears in the server log or `pg_stat_statements`
+although both recorded `roles.sql` and the log recorded `rotate-role.sql`, that plaintext
+connections are refused, that the Compose network has IPv6 enabled, that the planner
+container publishes no port, that a client rotating `X-Forwarded-For` through Caddy still
+gets 429 for scheduling after its burst of 30, that spoofed public and private
+`X-Forwarded-For` values do not reset the limit, that a client in another container on the
+Compose network, connecting to Caddy over IPv4, still gets 200 and so has its own limit,
+that the browser headers appear once each on 200, 404, Tomcat's own 400, 429 and Caddy's own
+413 responses, that a client whose scheduling burst is used up still gets 200 for a course
+search, that the same client rotating `X-Forwarded-For` gets 429 for searches once it has
+had 30 catalog reads and spoofed values do not reset that limit, that its health check still
+succeeds, that the health check answers within 5 s while 100 connections each send a request
+body one byte every 2 s, that the browser headers appear once each on the 429 for a search,
+and that the planner page keeps the planner's policy. It removes the project, its volumes
+and the copied images on exit.
 
 Nothing has run against AWS yet. The rehearsal does not cover `bootstrap-ubuntu.sh` on a
 real instance, Let's Encrypt certificate issuance, the RDS CA bundle and `verify-full`

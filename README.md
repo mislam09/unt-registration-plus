@@ -347,14 +347,17 @@ captures skipped.
   the per-address limit on every read endpoint, separate from the scheduling limits, with
   forwarded and IPv6 clients, unlimited health checks, the 429 response and its headers,
   and the startup checks on its settings.
-- **Database schema.** Flyway migrations V1–V4 create the normalized schema described in
+- **Database schema.** Flyway migrations V1–V5 create the normalized schema described in
   [design](docs/design.md#database-schema), and `./mvnw verify` applies them to
   `planner_test` before its database tests run. `DatabaseTest` checks that an option cannot
   pair sections of different courses, that meeting dates are both set or both null and in
   order, that a section keeps one meeting per weekday and start time across date ranges,
   and the limits on credit ranges. `SchemaMigrationTest` applies the migrations to an empty
-  schema through the `migrate` command and checks that validate mode refuses a partly
-  migrated one, and `GradeSourceMigrationTest` checks V4 on rows stored under V3.
+  schema through the `migrate` command, checks that validate mode refuses a partly migrated
+  one and that every table takes the owner's default privileges. `GradeSourceMigrationTest`
+  checks V4 on rows stored under V3, and `GradeCoverageMigrationTest` checks the grade codes
+  V5 admits and that coverage rows withhold enrollment exactly for groups under five and
+  sections without grades.
   `test_database.py` in `python -m pytest` imports into the migrated schema and checks that
   a row the schema rejects leaves the previous snapshot in place.
 - **Schedule search.** The optimized solver returns the same ordered plans, scores and

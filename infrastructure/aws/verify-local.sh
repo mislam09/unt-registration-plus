@@ -435,9 +435,10 @@ check "migrations ran as planner_owner"
   count(*) filter (where installed_by <> 'planner_owner') = 0 from flyway_schema_history")" = t ] ||
   failed "schema history lists another installer"
 echo ok
-check "planner_app reads meeting dates and credit ranges"
+check "planner_app reads dates, credit ranges and grade coverage"
 psql_as planner_app "$app_password" -At -c "select count(starts), count(ends) from meeting" \
-  -c "select count(credits_max) from offering" >/dev/null
+  -c "select count(credits_max) from offering" \
+  -c "select count(students) from grade_coverage" >/dev/null
 echo ok
 check "planner_app sessions use TLS"
 [ "$(psql_as planner_app "$app_password" -At -c \

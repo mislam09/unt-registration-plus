@@ -100,6 +100,19 @@ class SchemaMigrationTest {
         assertThat(publicPrivileges("offering")).containsExactly("DELETE", "INSERT", "SELECT", "TRUNCATE", "UPDATE");
     }
 
+    /** The deployed roles get their table privileges only through the owner's defaults. */
+    @Test
+    void everyMigratedTableTakesTheDefaultPrivileges() {
+        db.execute("create schema " + PROBE);
+        db.execute("alter default privileges in schema " + PROBE + " grant select on tables to public");
+        PlannerApplication.migrate(inProbe()).close();
+        var tables = db.queryForList("""
+                select relname from pg_class where relnamespace = ?::regnamespace and relkind = 'r'
+                and relname <> 'flyway_schema_history' order by 1""", String.class, PROBE);
+        assertThat(tables).contains("distribution", "grade_count", "grade_coverage");
+        for (var table : tables) assertThat(publicPrivileges(table)).as(table).containsExactly("SELECT");
+    }
+
     /** Adds a migration after the last real one that fails once it has created a table. */
     private String[] withFailingMigration() throws IOException {
         Files.writeString(failing.resolve("V900__fails.sql"), "create table probe_failed (id int);\nselect 1 / 0;\n");
