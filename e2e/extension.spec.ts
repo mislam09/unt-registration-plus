@@ -26,16 +26,16 @@ test.afterEach(async () => {
   await context?.close()
 })
 
-async function fixture(url: string, file: string, edit = (body: string) => body) {
+async function fixture(url: string, file: string, edit = (body: string) => body, target = page) {
   const body = edit(await readFile('extension/fixtures/' + file + '.html', 'utf8'))
-  await page.unroute(url)
-  await page.route(url, (route) =>
+  await target.unroute(url)
+  await target.route(url, (route) =>
     route.fulfill({
       contentType: 'text/html',
       body: '<!doctype html><html lang="en"><body><main>' + body + '</main></body></html>',
     }),
   )
-  await page.goto(url)
+  await target.goto(url)
 }
 
 async function popup() {
@@ -847,11 +847,21 @@ test('schedules first- and second-half sections at the same time through preview
 })
 
 test('never injects outside the supported page paths', async () => {
+  const hosts = (target: Page) =>
+    target.evaluate(() =>
+      [...document.querySelectorAll('*')]
+        .map((e) => e.localName)
+        .filter((n) => n.startsWith('unt-planner')),
+    )
   await fixture(directory + 'UNSUPPORTED.GBL', 'class-options')
   await expect(page.locator('tr')).toHaveCount(3)
-  await page.waitForTimeout(400)
-  const names = await page.evaluate(() => [...document.querySelectorAll('*')].map((e) => e.localName))
-  expect(names.filter((name) => name.startsWith('unt-planner'))).toEqual([])
+  // The same page at a supported path, loaded afterwards in another tab, gets its panel. The
+  // extension would have reached the unsupported page, which finished loading first, by then.
+  const supported = await context.newPage()
+  await fixture(detail, 'class-options', undefined, supported)
+  await expect.poll(() => injected(supported).count('Save 3 options')).toBe(1)
+  expect(await hosts(supported)).not.toEqual([])
+  expect(await hosts(page)).toEqual([])
 })
 
 const classInfo = directory + 'SSR_STUDENT_FL.SSR_CRSE_INFO_FL.GBL'
