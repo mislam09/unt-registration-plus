@@ -10,7 +10,7 @@ import {
   supported,
   validMessage,
 } from './messages'
-import { readCourse } from './parser'
+import { readOptions } from './parser'
 import grid from '../fixtures/class-options.html?raw'
 import { unverifiedCampus } from '../../shared/public'
 import type { Coverage, History } from '../../shared/model'
@@ -64,7 +64,7 @@ describe('a message the worker does not answer', () => {
 
 describe('saved listings', () => {
   document.body.innerHTML = grid
-  const capture = readCourse(document)!
+  const capture = readOptions(document).capture!
   const course = capture.course
   const section = course.sections[1]
   const listing = (patch: object) => ({ ...capture, course: { ...course, ...patch } })

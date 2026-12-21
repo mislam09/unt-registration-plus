@@ -52,16 +52,18 @@ class RequestLogTest {
             send(client, "GET", "/api/v1/grades?private-name=1", "");
             send(client, "GET", "/api/v1/private-path", "");
             send(client, "GET", "/private-page", "");
+            // The address that Tomcat's error pages use. Asking for it is no fault of the server.
+            send(client, "GET", "/error", "");
             send(client, "OPTIONS", "/api/v1/schedules/preview", "");
             send(client, "POST", "/api/v1/schedules/preview", PREVIEW);
             send(client, "POST", "/api/v1/schedules/preview", PREVIEW);
         }
         // A client can have its answer just before the server counts it.
-        for (int i = 0; i < 100 && counts.counted() < 11; i++) Thread.sleep(20);
+        for (int i = 0; i < 100 && counts.counted() < 12; i++) Thread.sleep(20);
         counts.report();
         assertThat(output.toString().substring(started))
                 .containsOnlyOnce("Requests in the last minute: courses 2xx=1, courses/batch 2xx=1, "
-                + "courses/{code} 4xx=1, grades 2xx=1 4xx=1, other API paths 4xx=1, pages 4xx=1, preflights 2xx=1, "
+                + "courses/{code} 4xx=1, grades 2xx=1 4xx=1, other API paths 4xx=1, pages 4xx=2, preflights 2xx=1, "
                 + "schedules/preview 2xx=1 4xx=1, terms 2xx=1\n")
                 .doesNotContainIgnoringCase("private").doesNotContain("203.0.113", "abcdefghijklmnop");
     }

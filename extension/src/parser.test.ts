@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it } from 'vitest'
 import {
-  readCourse,
   readOptions,
   searchRows,
   meetings,
@@ -65,7 +64,7 @@ describe('public PeopleSoft pages', () => {
   })
   it('preserves linked options and deduplicates shared components', () => {
     document.body.innerHTML = grid
-    const data = readCourse(document)!
+    const data = readOptions(document).capture!
     expect(data.term).toBe('2027 Spring')
     expect(data.course.options).toEqual([
       ['90001', '90002'],
@@ -93,25 +92,28 @@ describe('public PeopleSoft pages', () => {
   })
   it('treats "None" as asynchronous only in the UNT Internet Course room', () => {
     document.body.innerHTML = grid.replaceAll('>UNT Internet Course<', '>NTDP F218<')
-    expect(readCourse(document)!.course.sections[0]).toMatchObject({ timing: 'unknown', meetings: [] })
+    expect(readOptions(document).capture!.course.sections[0]).toMatchObject({
+      timing: 'unknown',
+      meetings: [],
+    })
     document.body.innerHTML = grid.replaceAll('>UNT Internet Course<', '>UNT Internet Course<br />TBA<')
-    expect(readCourse(document)!.course.sections[0].timing).toBe('unknown')
+    expect(readOptions(document).capture!.course.sections[0].timing).toBe('unknown')
     // A shared component read differently in two rows makes the listing inconsistent.
     document.body.innerHTML = grid.replace('>UNT Internet Course<', '>NTDP F218<')
-    expect(readCourse(document)).toBeNull()
+    expect(readOptions(document).capture).toBeNull()
   })
   it('ignores changed row counters and never saves a partially parsed bundle', () => {
     document.body.innerHTML = grid
       .replaceAll('win4div', 'win57div')
       .replaceAll('$294$$', '$902$$')
       .replace('Section 301', 'Bad 301')
-    expect(readCourse(document)?.course.options).toEqual([
+    expect(readOptions(document).capture?.course.options).toEqual([
       ['90001', '90003'],
       ['90004', '90005'],
     ])
     expect(readOptions(document).unread).toBe(1)
     document.getElementById('TERM_VAL_TBL_DESCR')!.remove()
-    expect(readCourse(document)).toBeNull()
+    expect(readOptions(document).capture).toBeNull()
   })
   it('counts a visible option without a readable class link beside readable ones', () => {
     const read = (edit: (row: Element) => void) => {
@@ -187,7 +189,7 @@ describe('public PeopleSoft pages', () => {
       'Sample,\u0007Instructor\u007f<br />\u001bExample,Teacher'
     document.getElementById('SSR_CLSRCH_F_WK_SSR_MTG_LOC_LONG_2$0')!.textContent = 'NTDP\u0085F218'
     document.getElementById('SSR_CRSE_INFO_V_COURSE_TITLE_LONG')!.textContent = 'COMPUTER\u0000SCIENCE I'
-    const capture = readCourse(document)!
+    const capture = readOptions(document).capture!
     const section = capture.course.sections.find((s) => s.classNumber === '90002')!
     expect(capture.course.title).toBe('COMPUTER SCIENCE I')
     expect(section.instructors.map((i) => i.name)).toEqual(['Instructor Sample', 'Teacher Example'])
@@ -201,13 +203,15 @@ describe('public PeopleSoft pages', () => {
     extra.id = 'SSR_CLSRCH_F_WK_SSR_MTG_SCHED_L_1$999$$3'
     extra.textContent = 'Friday 8:00AM to 9:00AM'
     span.after(extra)
-    const section = readCourse(document)!.course.sections.find((s) => s.classNumber === '90004')!
+    const section = readOptions(document).capture!.course.sections.find(
+      (s) => s.classNumber === '90004',
+    )!
     expect(section.meetings.map((m) => m.day)).toEqual([2, 4, 5])
     extra.textContent = 'Monday 8:00AM to 9:00AM'
     document.getElementById('SSR_CLSRCH_F_WK_SSR_MTG_LOC_LONG_1$3')!.innerHTML =
       'NTDP E264<br />NTDP F218'
     expect(
-      readCourse(document)!.course.sections.find((s) => s.classNumber === '90004')!.meetings,
+      readOptions(document).capture!.course.sections.find((s) => s.classNumber === '90004')!.meetings,
     ).toEqual([
       { day: 2, start: 640, end: 720, room: 'NTDP E264', campus: 'Discovery Park', ...spring },
       { day: 4, start: 640, end: 720, room: 'NTDP E264', campus: 'Discovery Park', ...spring },
@@ -232,8 +236,8 @@ describe('public PeopleSoft pages', () => {
   it("gives each component its own date field, else the row's single date field", () => {
     document.body.innerHTML = grid
     const dates = (n: string) =>
-      readCourse(document)!
-        .course.sections.find((s) => s.classNumber === n)!
+      readOptions(document)
+        .capture!.course.sections.find((s) => s.classNumber === n)!
         .meetings.map((m) => [m.day, m.starts, m.ends])
     expect(dates('90002')).toEqual([[1, '2027-01-11', '2027-05-07']])
     const span = document.getElementById('SSR_CLSRCH_F_WK_SSR_MTG_DT_LONG_1$88$$3')!
@@ -298,7 +302,7 @@ describe('public PeopleSoft pages', () => {
   })
   it("keeps no single row's status, seats, instructors or mode for a component the rows disagree on", () => {
     const read = () => {
-      const s = readCourse(document)!.course.sections.find((s) => s.classNumber === '92101')!
+      const s = readOptions(document).capture!.course.sections.find((s) => s.classNumber === '92101')!
       return [s.status, s.seats, s.capacity, s.mode, s.instructors.map((i) => i.name)]
     }
     const rows = (
@@ -436,7 +440,7 @@ describe('visible course and class information', () => {
 
   it('keeps course units separate from component units and retains details after closing', () => {
     document.body.innerHTML = grid
-    const capture = readCourse(document)!
+    const capture = readOptions(document).capture!
     const closed = readFacts(document, [tab(details)], capture, noFacts())
     expect(closed).toMatchObject({ units: null, description: null })
     const toggle = document.querySelector('[aria-expanded]')!
@@ -459,7 +463,7 @@ describe('visible course and class information', () => {
 
   it('rejects other course codes, sections, oversized fields and unrelated tabs', () => {
     document.body.innerHTML = grid
-    const capture = readCourse(document)!
+    const capture = readOptions(document).capture!
     for (const html of [
       enrollment.replace('CSCE 1030', 'CSCE 1030A'),
       enrollment.replace('90002', '90001'),

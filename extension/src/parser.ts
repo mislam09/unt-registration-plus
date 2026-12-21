@@ -248,8 +248,6 @@ export function readOptions(doc: Document): {
   return { code, capture, unread, rows }
 }
 
-export const readCourse = (doc: Document) => readOptions(doc).capture
-
 /**
  * Course facts read during one page view. Requirements and instruction modes come from class
  * details and are kept by class number, with the section number the detail showed.

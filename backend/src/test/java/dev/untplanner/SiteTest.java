@@ -184,11 +184,20 @@ class SiteTest {
     @ParameterizedTest
     @ValueSource(strings = {"/missing", "/private-missing/page?private-query=1", "/index.html", "/privacy.html",
             "/api", "/META-INF/MANIFEST.MF", "/site/index.html", "/WEB-INF/private-file", "/http:/private-host",
-            "/assets/..;/private-file"})
+            "/assets/..;/private-file", "/error", "/%65rror;private-name=1?private-query=1"})
     @ExtendWith(OutputCaptureExtension.class)
     void unknownPathsGetAPageAndAreNotLogged(String path, CapturedOutput output) throws Exception {
         isErrorPage(send("GET", path, "Accept", BROWSER), 404, "Page not found");
         assertThat(output).doesNotContain("private-", "INF/");
+    }
+
+    /** The server opens this address itself after a failure, which it would report to a client as a 500. */
+    @ParameterizedTest
+    @CsvSource({"GET, */*", "GET, application/json", "GET, text/html", "HEAD, */*", "POST, application/json"})
+    void theAddressOfTheErrorPageIsUnknownToEveryClient(String method, String accept) throws Exception {
+        var result = send(method, "/error", "Accept", accept);
+        if (method.equals("HEAD")) assertThat(result.statusCode()).isEqualTo(404);
+        else isErrorPage(result, 404, "Page not found");
     }
 
     @Test
