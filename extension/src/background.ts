@@ -2,8 +2,10 @@ import { api } from '../../shared/api'
 import { listingKey, storageKey, termId, validCapture } from '../../shared/public'
 import { accepts, gradeDetails, listingLimit, savedListing, validMessage } from './messages'
 import type { Message, Reply } from './messages'
+import { welcomeOnInstall } from './setup'
 
 void chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
+welcomeOnInstall()
 
 // Reusing one planner tab avoids two tabs of the same term saving over each other. The tab
 // reloads to read new listings; its selections are already stored on every change.
