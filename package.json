@@ -1,7 +1,7 @@
 {
   "name": "unt-course-planner",
   "version": "1.0.0",
-  "description": "UNT Registration Plus, an independent course planner and Chrome extension for University of North Texas students",
+  "description": "UNT Registration Plus, a course planner and Chrome extension for University of North Texas students",
   "private": true,
   "license": "MIT",
   "type": "module",
