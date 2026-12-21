@@ -12,7 +12,7 @@ STARTS, ENDS = date(3000, 7, 7), date(3000, 10, 31)
 
 MAIN = "Denton"
 PARK = "Discovery Park"
-# Eight-week sessions on either side of a week without classes.
+# Eight-week sessions with a week between them.
 FIRST_HALF = (STARTS, date(3000, 8, 29))
 SECOND_HALF = (date(3000, 9, 8), ENDS)
 # The id of this term while it was named after a real semester and had that semester's dates.
