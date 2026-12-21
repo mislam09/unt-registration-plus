@@ -12,15 +12,33 @@ import {
 } from './messages'
 import { readOptions } from './parser'
 import grid from '../fixtures/class-options.html?raw'
+import manifest from '../manifest.json'
 import { unverifiedCampus } from '../../shared/public'
 import type { Coverage, History } from '../../shared/model'
 
-it('limits adapters to known PeopleSoft search pages', () => {
-  const url = 'https://my.unt.edu/psc/ps_4/EMPLOYEE/SA/c/SSR_STUDENT_FL.SSR_MD_SP_FL.GBL'
-  expect(supported(url)).toBe(true)
-  expect(supported(url.replace('ps_4', 'ps'))).toBe(true)
-  expect(supported(url.replace('my.unt.edu', 'my.unt.edu.example.com'))).toBe(false)
-  expect(supported(url.replace('MD_SP', 'ENROLL'))).toBe(false)
+describe('the pages the extension runs on', () => {
+  const page = (host: string, site: string, component: string) =>
+    `https://${host}/psc/${site}/EMPLOYEE/SA/c/SSR_STUDENT_FL.${component}.GBL`
+  // Search results, then class options as myUNT opens them signed out and signed in.
+  const components = ['SSR_CLSRCH_ES_FL', 'SSR_MD_SP_FL', 'SSR_MD_CRSEINFO_FL']
+
+  it.each(components)('accepts %s on myUNT only', (component) => {
+    expect(supported(page('my.unt.edu', 'ps', component))).toBe(true)
+    expect(supported(page('my.unt.edu', 'ps_42', component) + '?Action=U&MD=Y')).toBe(true)
+    expect(supported(page('my.unt.edu.example.com', 'ps', component))).toBe(false)
+    expect(supported(page('my.unt.edu', 'ps', component).replace('https:', 'http:'))).toBe(false)
+  })
+
+  it('refuses every other myUNT page', () => {
+    for (const component of ['SSR_MD_ENROLL_FL', 'SSR_CRSE_INFO_FL', 'SSR_CLSRCH_MAIN_FL', 'SSR_MD_FL'])
+      expect(supported(page('my.unt.edu', 'ps', component))).toBe(false)
+  })
+
+  it('are the same in the manifest', () => {
+    expect(manifest.content_scripts.flatMap((script) => script.matches)).toEqual(
+      components.map((component) => page('my.unt.edu', 'ps*', component) + '*'),
+    )
+  })
 })
 it('rejects unexpected commands and invalid identifiers', () => {
   expect(validMessage({ type: 'history', code: 'CSCE 1030' })).toBe(true)

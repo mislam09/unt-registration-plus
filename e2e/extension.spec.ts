@@ -11,6 +11,8 @@ const extension = resolve('dist/extension')
 const directory = 'https://my.unt.edu/psc/ps_4/EMPLOYEE/SA/c/'
 const detail = directory + 'SSR_STUDENT_FL.SSR_MD_SP_FL.GBL'
 const search = directory + 'SSR_STUDENT_FL.SSR_CLSRCH_ES_FL.GBL'
+// Signed in, myUNT opens class options at this address and swaps in its other class pages there.
+const signedIn = directory + 'SSR_STUDENT_FL.SSR_MD_CRSEINFO_FL.GBL'
 let context: BrowserContext
 let page: Page
 
@@ -1090,6 +1092,30 @@ test('schedules first- and second-half sections at the same time through preview
   await scheduled.click()
   await expect(planner.getByRole('checkbox', { name: 'Optional CSCE 1040' })).toBeChecked()
   await expect(planner.locator('.omitted')).toHaveText('Optional course not scheduled: CSCE 1040')
+})
+
+test('shows the panel at the signed-in address only while class options are on the page', async () => {
+  await fixture(signedIn, 'class-options')
+  const ui = injected(page)
+  await expect.poll(() => ui.count('Save 3 options')).toBe(1)
+  const main = page.locator('main')
+  const swap = (body: string) => main.evaluate((node, html) => void (node.innerHTML = html), body)
+  const options = (await readFile('extension/fixtures/class-options.html', 'utf8')).trim()
+
+  // The menu beside the options replaces them with the student's own classes at the same address.
+  await swap(
+    '<h1>View My Classes</h1><table><tr id="STDNT_ENRL_SSVW$0_row_0"><td>MATH 1710</td>' +
+      '<td>Section 100 - Class Nbr 90999</td><td>Enrolled</td></tr></table>',
+  )
+  await expect.poll(() => hosts(page)).toEqual([])
+  await swap(options)
+  await expect.poll(() => ui.count('Save 3 options')).toBe(1)
+
+  await ui.click('Save 3 options')
+  await expect.poll(async () => (await ui.read('[role=status]'))[0]?.text).toBe('Saved on this device.')
+  const view = await popup()
+  expect(Object.keys(await stored(view))).toEqual(['listing:public-2027-Spring:CSCE 1030'])
+  await view.close()
 })
 
 test('never injects outside the supported page paths', async () => {
