@@ -281,9 +281,11 @@ slot as there are such slots. The last slot is for the rest, and goes to the fir
 waiting requests. A search that runs there because the other slots are busy stops after
 50 ms, so the slot soon frees again whoever holds it. Uncharged addresses in one IPv4 /24 or
 IPv6 /48 network may together have at most an eighth of the server's request threads waiting
-for a slot, 8 by default, and at most half of them, 32 by default, may wait in all, so that
-neither one address pool nor a few can hold every thread while health checks and catalog
-reads wait. Requests that would have to wait beyond these limits are refused at once.
+for a slot, 8 by default, so one address pool cannot hold them all. Requests that would have
+to wait beyond these limits are refused at once. Requests from eight or more pools can still
+hold every request thread, each for up to 200 ms, and health checks and catalog reads then
+wait for a thread as well. There is no limit on all waiting requests, because requests from
+enough address pools would fill it and have ordinary scheduling requests refused at once.
 
 A request over its address's rate, refused, or still waiting after 200 ms returns 429 with a
 `Retry-After` header in seconds. A request that would be refused at once gets the same
@@ -304,14 +306,15 @@ that much every two seconds. That time also limits a search in the last slot whe
 shorter than the time limit. `planner.schedule.solver-slots`, `planner.schedule.slot-wait`
 and `planner.schedule.time-limit` change the solver slots, the wait for an address's earlier
 requests and a slot, and the time limit, and `server.tomcat.threads.max`, 64 by default, the
-request threads and so the waiting limits. The matching environment variables, such as
-`PLANNER_SCHEDULE_SOLVER_SLOTS` and `SERVER_TOMCAT_THREADS_MAX`, work too. The service does
-not start unless there are at least two solver slots, requests in flight per address are at
-least one and fewer than the solver slots, the burst and the tracked clients are at least
-one, the client interval and the slot wait are not negative, the time limit and the charged
-search time are positive, and every duration, and the burst times the client interval, is
-under about 292 years, the most nanoseconds a signed 64-bit count can hold. An address can
-owe at most about 73 years of requests, however long its searches.
+request threads and so the waiting limit per address pool. The matching environment
+variables, such as `PLANNER_SCHEDULE_SOLVER_SLOTS` and `SERVER_TOMCAT_THREADS_MAX`, work
+too. The service does not start unless there are at least two solver slots, requests in
+flight per address are at least one and fewer than the solver slots, the burst and the
+tracked clients are at least one, the client interval and the slot wait are not negative,
+the time limit and the charged search time are positive, and every duration, and the burst
+times the client interval, is under about 292 years, the most nanoseconds a signed 64-bit
+count can hold. An address can owe at most about 73 years of requests, however long its
+searches.
 
 ## Preview saved public listings
 
