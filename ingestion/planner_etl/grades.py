@@ -390,11 +390,15 @@ def import_release(db: Connection, release: Release, data: bytes) -> dict:
                 for period, course, *rest in tallies
             ),
         )
-    log.info("%s: imported %d sections, replaced %d", release.filename, len(records), replaced)
     return {**report, "imported": len(records), "replaced": replaced}
 
 
 def import_releases(db: Connection, files: list[tuple[Release, bytes]]) -> list[dict]:
     """Import every release in one transaction, so a failure keeps the earlier data."""
     with db.transaction():
-        return [import_release(db, release, data) for release, data in files]
+        reports = [import_release(db, release, data) for release, data in files]
+    for report in reports:
+        if report["imported"]:
+            counts = report["imported"], report["replaced"]
+            log.info("%s: imported %d sections, replaced %d", report["file"], *counts)
+    return reports

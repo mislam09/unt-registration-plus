@@ -10,17 +10,19 @@ from .catalog import Catalog, Instructor, Section
 
 log = logging.getLogger(__name__)
 
+CONNECT_SECONDS = 5
+
 
 def connect(**overrides) -> Connection:
     if url := os.getenv("DATABASE_URL"):
-        return psycopg.connect(url, connect_timeout=5, **overrides)
+        return psycopg.connect(url, connect_timeout=CONNECT_SECONDS, **overrides)
     settings = {
         "host": os.getenv("DB_HOST", "127.0.0.1"),
         "port": int(os.getenv("DB_PORT", "5437")),
         "dbname": os.getenv("DB_NAME", "planner"),
         "user": os.getenv("DB_USER", "planner"),
         "password": os.getenv("POSTGRES_PASSWORD", "planner-local"),
-        "connect_timeout": 5,
+        "connect_timeout": CONNECT_SECONDS,
     }
     return psycopg.connect(**settings | overrides)
 
@@ -195,6 +197,16 @@ def replace_term(db: Connection, catalog: Catalog, batch_id: int) -> None:
         "INSERT INTO term VALUES (%s,%s,%s,%s,%s)",
         (catalog.term, catalog.term_label, catalog.starts, catalog.ends, batch_id),
     )
+
+
+def remove_term(db: Connection, term: str, source: str) -> bool:
+    """Delete a term and its snapshot if this source published it. Say whether it was there."""
+    lock_term(db, term)
+    removed = db.execute(
+        "DELETE FROM term t USING import_batch b WHERE b.id=t.batch_id AND t.id=%s AND b.source_id=%s",
+        (term, source),
+    ).rowcount
+    return bool(removed)
 
 
 def write_offerings(db: Connection, catalog: Catalog) -> None:

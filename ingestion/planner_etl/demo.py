@@ -1,14 +1,25 @@
-"""A fictional semester for local development and browser tests."""
+"""A term of fictional classes for the public demo, local development and browser tests."""
 
+import logging
 from datetime import date
 
+from psycopg import Connection
+
 from .catalog import Catalog
+from .database import import_catalog, remove_term
+
+log = logging.getLogger(__name__)
+
+# The year and the months match no semester, so no date reads as one of a real class.
+STARTS, ENDS = date(3000, 7, 7), date(3000, 10, 31)
 
 MAIN = "Denton"
 PARK = "Discovery Park"
-# Eight-week sessions on either side of a spring break.
-FIRST_HALF = (date(2027, 1, 11), date(2027, 3, 5))
-SECOND_HALF = (date(2027, 3, 15), date(2027, 5, 7))
+# Eight-week sessions with a week between them.
+FIRST_HALF = (STARTS, date(3000, 8, 29))
+SECOND_HALF = (date(3000, 9, 8), ENDS)
+# The id of this term while it was named after a real semester and had that semester's dates.
+EARLIER_TERM = "demo-2027"
 PEOPLE = {
     "ar": "Avery Reed",
     "mc": "Mina Chen",
@@ -224,9 +235,23 @@ def demo() -> Catalog:
         kind="synthetic",
         label="Synthetic catalog",
         collected="2026-12-19",
-        term="demo-2027",
-        term_label="Spring 2027",
-        starts="2027-01-11",
-        ends="2027-05-07",
+        term="demo",
+        term_label="Demo term (fictional classes)",
+        starts=STARTS,
+        ends=ENDS,
         courses=courses,
     )
+
+
+def import_demo(db: Connection) -> dict:
+    """Import the demo and remove the term an earlier importer wrote for it, in one transaction.
+
+    The report lists the removed term, so a database that never held one reports none.
+    """
+    data = demo()
+    with db.transaction():
+        removed = remove_term(db, EARLIER_TERM, data.source)
+        report = import_catalog(db, data)
+    if removed:
+        log.info("Term %s: removed", EARLIER_TERM)
+    return {**report, "removed_terms": [EARLIER_TERM] if removed else []}

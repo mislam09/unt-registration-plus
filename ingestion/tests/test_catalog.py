@@ -1,13 +1,16 @@
 import json
+import os
 import subprocess
 import sys
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
+import psycopg
 import pytest
 from pydantic import ValidationError
 
+from planner_etl.__main__ import reason
 from planner_etl.catalog import Catalog, Instructor, Meeting, Section, display_name
 from planner_etl.demo import FIRST_HALF, SECOND_HALF, demo
 
@@ -17,7 +20,7 @@ def test_term_roundtrip():
     assert Catalog.model_validate_json(sample.model_dump_json()) == sample
     assert len(sample.courses) == 12
     assert sample.summary() == {
-        "term": "demo-2027",
+        "term": "demo",
         "courses": 12,
         "sections": 37,
         "meetings": 64,
@@ -32,9 +35,16 @@ def test_term_roundtrip():
     ranges = {(m.starts, m.ends) for c in sample.courses for s in c.sections for m in s.meetings}
     assert ranges == {
         (None, None),
-        (date(2027, 1, 11), date(2027, 3, 5)),
-        (date(2027, 3, 15), date(2027, 5, 7)),
+        (date(3000, 7, 7), date(3000, 8, 29)),
+        (date(3000, 9, 8), date(3000, 10, 31)),
     }
+
+
+def test_demo_term_cannot_pass_for_a_semester():
+    sample = demo()
+    assert (sample.term, sample.term_label) == ("demo", "Demo term (fictional classes)")
+    assert (sample.starts, sample.ends) == (date(3000, 7, 7), date(3000, 10, 31))
+    assert (sample.source, sample.kind) == ("demo", "synthetic")
 
 
 @pytest.mark.parametrize(
@@ -54,7 +64,7 @@ def test_term_roundtrip():
         ("SMITH III, JOHN", "John Smith III"),
         ("o'neil, mary-kate", "Mary-Kate O'Neil"),
         ("McDonald, Ian", "Ian McDonald"),
-        ("Islam, Md", "Md Islam"),
+        ("Marlowe, Md", "Md Marlowe"),
     ],
 )
 def test_names(raw, expected):
@@ -62,7 +72,7 @@ def test_names(raw, expected):
 
 
 def test_names_dont_determine_identity():
-    assert Instructor(id="1", name="Smith, Lee") != Instructor(id="2", name="Lee Smith")
+    assert Instructor(id="1", name="Marlowe, Lee") != Instructor(id="2", name="Lee Marlowe")
 
 
 def test_placeholder_instructors_are_dropped():
@@ -99,14 +109,14 @@ def test_instructor_case_variants_are_consistent():
             "CSCE 1030: duplicate class number 11001",
         ),
         (lambda data: data["courses"][0]["options"].append(["99999"]), "unmatched 99999"),
-        (lambda data: dates(data, "2027-01-11", None), "class 11001: meeting needs both dates"),
-        (lambda data: dates(data, None, "2027-03-05"), "class 11001: meeting needs both dates"),
-        (lambda data: dates(data, "2027-03-05", "2027-01-11"), "class 11001: .* reversed"),
-        (lambda data: dates(data, "2027-01-13", "2027-01-18"), "class 11001: .* no Tuesday"),
+        (lambda data: dates(data, "3000-07-07", None), "class 11001: meeting needs both dates"),
+        (lambda data: dates(data, None, "3000-08-29"), "class 11001: meeting needs both dates"),
+        (lambda data: dates(data, "3000-08-29", "3000-07-07"), "class 11001: .* reversed"),
+        (lambda data: dates(data, "3000-07-09", "3000-07-14"), "class 11001: .* no Tuesday"),
         (lambda data: dates(data, "9999-12-29", "9999-12-31"), "class 11001: .* no Tuesday"),
-        (lambda data: dates(data, "2027-01-04", "2027-03-05"), "class 11001: .* outside the term"),
+        (lambda data: dates(data, "3000-06-30", "3000-08-29"), "class 11001: .* outside the term"),
         (lambda data: dates(data, "9999-12-28", "9999-12-31"), "class 11001: .* outside the term"),
-        (lambda data: dates(data, "2027-03-15", "2027-05-14"), "class 11001: .* outside the term"),
+        (lambda data: dates(data, "3000-09-08", "3000-11-07"), "class 11001: .* outside the term"),
     ],
 )
 def test_errors_identify_the_record(mutation, message):
@@ -122,18 +132,84 @@ def dates(data, *values):
     data["courses"][0]["sections"][0]["meetings"][0].update(starts=starts, ends=ends)
 
 
+def cli(*arguments, **settings):
+    """Run the importer as a command, with these settings in place of any for the database."""
+    names = ("DATABASE_URL", "DB_HOST", "DB_PORT", "PGSSLMODE")
+    kept = {name: value for name, value in os.environ.items() if name not in names}
+    return subprocess.run(
+        [sys.executable, "-m", "planner_etl", *arguments],
+        capture_output=True,
+        text=True,
+        cwd=Path(__file__).parents[1],
+        env=kept | settings,
+        check=False,
+    )
+
+
+def test_cli_says_why_the_database_refused_a_connection():
+    # Port 1 is reserved, so nothing listens on it.
+    result = cli("demo", DB_HOST="127.0.0.1", DB_PORT="1")
+    assert result.returncode == 1
+    assert "Database import failed (connection): connection to server at " in result.stderr
+    assert "port 1 failed: Connection refused" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("settings", "cause"),
+    [
+        ({"DB_HOST": "db.invalid"}, "failed to resolve host 'db.invalid': "),
+        ({"DB_HOST": "127.0.0.1", "PGSSLMODE": ""}, 'invalid sslmode value: ""\n'),
+        ({"DB_HOST": "127.0.0.1", "PGSSLMODE": "on"}, 'invalid sslmode value: "on"\n'),
+        ({"DB_HOST": "127.0.0.1", "DB_PORT": "99999"}, 'invalid port number: "99999"\n'),
+    ],
+)
+def test_cli_quotes_the_setting_that_prevents_a_connection(settings, cause):
+    result = cli("demo", **settings)
+    assert result.returncode == 1
+    assert "Database import failed (connection): " + cause in result.stderr
+
+
+INVALID = "the connection settings are invalid"
+UNRESOLVED = "the host name did not resolve"
+
+
+@pytest.mark.parametrize(
+    ("url", "cause"),
+    [
+        ("postgresql//planner:hidden@db/planner", INVALID),
+        ("postgresql://planner:hid den@db/planner", INVALID),
+        ("postgresql://planner:hidden@127.0.0.1/planner?sslmode=hidden", INVALID),
+        ("postgresql://planner:x@hidden@db.invalid/planner", UNRESOLVED),
+        ("postgresql://planner:hidden/x@db/planner", UNRESOLVED),
+        ("postgresql://planner:hidden@db.invalid/planner", UNRESOLVED),
+    ],
+)
+def test_cli_never_repeats_a_malformed_database_url(url, cause):
+    result = cli("demo", DATABASE_URL=url)
+    assert result.returncode == 1
+    assert f"Database import failed (connection): {cause}\n" in result.stderr
+    assert "hid" not in result.stderr
+    assert "Traceback" not in result.stderr
+
+
+def test_cli_never_repeats_a_url_given_as_the_host():
+    result = cli("demo", DB_HOST="postgresql://planner:hidden@db.invalid/planner")
+    assert result.returncode == 1
+    assert f"Database import failed (connection): {UNRESOLVED}\n" in result.stderr
+    assert "hid" not in result.stderr
+
+
+def test_a_server_that_does_not_answer_is_named_as_the_cause():
+    timeout = psycopg.errors.ConnectionTimeout("connection timeout expired")
+    assert reason(timeout) == "the server did not answer within 5 seconds"
+
+
 def test_cli_rejects_dates_at_the_calendar_limit(tmp_path):
     data = json.loads(demo().model_dump_json())
     data["courses"][0]["sections"][0]["meetings"][0].update(starts="9999-12-31", ends="9999-12-31")
     path = tmp_path / "term.json"
     path.write_text(json.dumps(data))
-    result = subprocess.run(
-        [sys.executable, "-m", "planner_etl", "catalog", str(path), "--validate-only"],
-        capture_output=True,
-        text=True,
-        cwd=Path(__file__).parents[1],
-        check=False,
-    )
+    result = cli("catalog", str(path), "--validate-only")
     assert result.returncode == 1
     assert "class 11001: meeting dates include no Tuesday" in result.stderr
     assert "Validation failed: 1 total" in result.stderr
@@ -167,9 +243,9 @@ def test_adjacent_meetings_and_other_weekdays_do_not_overlap(day, start, end):
 
 def test_part_of_term_dates_are_kept_and_full_term_dates_dropped():
     data = demo().model_dump()
-    dates(data, "2027-01-12", "2027-01-12")
-    assert Catalog.model_validate(data).courses[0].sections[0].meetings[0].ends == date(2027, 1, 12)
-    dates(data, "2027-01-11", "2027-05-07")
+    dates(data, "3000-07-08", "3000-07-08")
+    assert Catalog.model_validate(data).courses[0].sections[0].meetings[0].ends == date(3000, 7, 8)
+    dates(data, "3000-07-07", "3000-10-31")
     assert Catalog.model_validate(data).model_dump_json() == demo().model_dump_json()
 
 

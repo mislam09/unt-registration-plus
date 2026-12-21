@@ -1,6 +1,7 @@
 import argparse
 import json
 import logging
+import os
 import sys
 import time
 from pathlib import Path
@@ -9,8 +10,8 @@ import psycopg
 from pydantic import ValidationError
 
 from .catalog import Catalog
-from .database import connect, import_catalog
-from .demo import demo
+from .database import CONNECT_SECONDS, connect, import_catalog
+from .demo import demo, import_demo
 from .grades import SELECTIONS, import_releases
 
 
@@ -47,11 +48,36 @@ def main():
         if args.validate_only:
             print(json.dumps({"valid": True, **data.summary()}))
             return
+        with connect() as db:
+            result = import_catalog(db, data)
     else:
-        data = demo()
-    with connect() as db:
-        result = import_catalog(db, data)
+        with connect() as db:
+            result = import_demo(db)
     print(json.dumps({**result, "seconds": round(time.perf_counter() - started, 3)}))
+
+
+def reason(error: psycopg.Error) -> str:
+    """What the server, or the library that could not reach it, gave as the cause.
+
+    The library quotes settings that it cannot use. From a malformed URL these can include the
+    password, so such a message is replaced by one that quotes nothing.
+    """
+    if error.diag.message_primary:
+        return error.diag.message_primary
+    if isinstance(error, psycopg.errors.ConnectionTimeout):
+        return f"the server did not answer within {CONNECT_SECONDS} seconds"
+    message = str(error)
+    from_url = os.getenv("DATABASE_URL") or "://" in message
+    if message and (message.startswith("connection failed: ") or not from_url):
+        first = message.splitlines()[0]
+        return first.removeprefix("connection failed: ").removeprefix("connection is bad: ")
+    if message.startswith("failed to resolve host "):
+        return "the host name did not resolve"
+    if isinstance(error, psycopg.ProgrammingError) or message.startswith(
+        "connection is bad: invalid "
+    ):
+        return "the connection settings are invalid"
+    return "check the database settings, the service and the schema"
 
 
 if __name__ == "__main__":
@@ -65,7 +91,6 @@ if __name__ == "__main__":
             f"Validation failed: {len(issues)} total" + (", 10 shown" if len(issues) > 10 else "")
         )
     except psycopg.Error as error:
-        detail = error.diag.message_primary or "check the service and schema"
-        sys.exit(f"Database import failed ({error.sqlstate or 'connection'}): {detail}")
+        sys.exit(f"Database import failed ({error.sqlstate or 'connection'}): {reason(error)}")
     except (ValueError, OSError) as error:
         sys.exit(str(error))
