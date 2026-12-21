@@ -134,6 +134,13 @@ describe('part-of-term meetings', () => {
       'ZZ 1030 · Lecture · 001 · #001 · Fri · 9:00–9:50 AM',
     ])
   })
+  it('marks the course list of the demo catalog as fictional', () => {
+    expect(classList([full], { ...term, kind: 'synthetic' }).split('\n')).toEqual([
+      'Spring 2027 · Test catalog',
+      'Demo catalog. These class numbers are fictional. Do not use them for registration.',
+      'ZZ 1030 · Lecture · 001 · #001 · Fri · 9:00–9:50 AM',
+    ])
+  })
   it("offers a calendar file when every chosen meeting has dates, its own or the term's", () => {
     const captured = { ...term, kind: 'public', starts: '', ends: '' } as Term
     expect(calendarReady([eight, later, full], term)).toBe(true)

@@ -91,10 +91,14 @@ export function calendarFile(items: Choice[], term: Term) {
   return [...lines, 'END:VCALENDAR', ''].map(fold).join('\r\n')
 }
 
+/** The registration warning for the demo catalog, repeated in its course list. */
+export const fictional = 'These class numbers are fictional. Do not use them for registration.'
+
 export function classList(items: Choice[], term: Term) {
   const credits = listedCredits(items)
   return [
     term.label + ' · ' + term.source,
+    ...(term.kind === 'synthetic' ? ['Demo catalog. ' + fictional] : []),
     ...items.map(({ course: c, section: s }, i) =>
       [c.code, credits[i], s.component, s.number, '#' + s.classNumber, times(s, term)]
         .filter(Boolean)

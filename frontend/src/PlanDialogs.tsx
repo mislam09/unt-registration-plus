@@ -4,7 +4,7 @@ import type { Plan, Term, Course } from '../../shared/model'
 import { choices, duration, partTerm } from './calendar'
 import type { Choice } from './calendar'
 import { listedCredits } from '../../shared/credits'
-import { calendarFile, calendarReady, classList, saveFile } from './export'
+import { calendarFile, calendarReady, classList, fictional, saveFile } from './export'
 import { Modal } from './ui'
 import { SessionDates, StatusFlag } from './Week'
 
@@ -134,6 +134,7 @@ export function Registration({
   const numbers = items.map((c) => c.section.classNumber).join(', ')
   const credits = listedCredits(items)
   const calendar = calendarReady(items, term)
+  const synthetic = term.kind === 'synthetic'
   async function copy() {
     try {
       await navigator.clipboard.writeText(numbers)
@@ -145,8 +146,8 @@ export function Registration({
   return (
     <Modal title="Registration list" close={close}>
       <div className="dialog-body">
-        {term.kind === 'synthetic' ? (
-          <p className="warning">These class numbers are fictional. Do not use them for registration.</p>
+        {synthetic ? (
+          <p className="warning">{fictional}</p>
         ) : (
           <p>
             Check linked sections, prerequisites and current availability in myUNT. You must complete

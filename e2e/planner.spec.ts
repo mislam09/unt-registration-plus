@@ -50,6 +50,12 @@ test('search, inspect, pin, save, compare and persist a new plan', async ({ page
   const download = page.waitForEvent('download')
   await dialog.getByRole('button', { name: 'Calendar' }).click()
   expect((await download).suggestedFilename()).toBe('schedule.ics')
+  const list = page.waitForEvent('download')
+  await dialog.getByRole('button', { name: 'Course list' }).click()
+  expect((await readFile((await (await list).path())!, 'utf8')).split('\n').slice(0, 2)).toEqual([
+    'Spring 2027 · Synthetic catalog',
+    'Demo catalog. These class numbers are fictional. Do not use them for registration.',
+  ])
 })
 test('filters, empty results and recoverable failures', async ({ page }) => {
   await page.getByRole('button', { name: 'Filters' }).click()
