@@ -81,6 +81,17 @@ export type Coverage = {
 }
 /** Coverage lists only the semesters imported since the import began recording it. */
 export type Grades = { records: History[]; coverage: Coverage[] }
+/** An instructor's grades in one course, summed over the newest grade release. */
+export type TaughtCourse = Pick<History, 'counts' | 'sample' | 'source' | 'url' | 'convention'> & {
+  code: string
+  title: string | null
+  /** The newest period with these grades, such as "2025 Fall", and how many periods have some. */
+  latest: string
+  semesters: number
+}
+/** Courses are newest first. A name without grade records has none. */
+export type InstructorGrades = { name: string; courses: TaughtCourse[] }
+export type Instructors = { instructors: InstructorGrades[] }
 export type Preferences = {
   earliest: number
   latest: number

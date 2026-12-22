@@ -5,12 +5,15 @@ import type {
   Grades,
   History,
   Instructor,
+  InstructorGrades,
+  Instructors,
   Meeting,
   Meta,
   Page,
   Plan,
   Results,
   Section,
+  TaughtCourse,
   Term,
 } from './model'
 import { versionPattern } from './version'
@@ -120,6 +123,27 @@ export const grades = fields<Grades>({
       convention: text,
       shown: number,
       excluded: list(fields<Exclusion>({ reason: text, sections: number, students: maybe(number) })),
+    }),
+  ),
+})
+
+export const instructors = fields<Instructors>({
+  instructors: list(
+    fields<InstructorGrades>({
+      name: text,
+      courses: list(
+        fields<TaughtCourse>({
+          code: text,
+          title: maybe(text),
+          latest: text,
+          semesters: number,
+          counts: map(number),
+          sample: number,
+          source: text,
+          url: maybe(text),
+          convention: text,
+        }),
+      ),
     }),
   ),
 })
