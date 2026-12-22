@@ -41,8 +41,8 @@ Course results show, in each row:
 - who **taught recently**, with each instructor's average. If the course was last taught more than two
   years ago, the row names the semester instead. Open the course to see who teaches it this term.
 
-Select **Grades** for the whole list: every instructor, with their grades by semester. The planner's
-**Grade history** tab shows the older semesters as well. A course without records says **No grades
+Select **Grades** for the whole list of instructors, then an instructor for their grades by semester.
+In the planner, open a course and select **Grade history** for the older semesters as well. A course without records says **No grades
 yet**.
 
 - The average counts an A as 4, B as 3, C as 2, D as 1 and F as 0. It needs five of these grades. W,
@@ -59,8 +59,8 @@ yet**.
 ## Compare instructors
 
 Select a course's title to open its class options. The panel above them lists the instructors of
-these options, the highest average first: the options they teach, average GPA, grades, students, and
-when they last taught the course with the average of that semester. The last row is the whole course.
+these options, the highest average first: average GPA, grades, students, when they last taught the
+course with the average of that semester, and the options they teach. The last row is the whole course.
 
 - Select an instructor to see each semester.
 - Select the numbers under **Options** to go to the first of these options.
@@ -86,7 +86,7 @@ open classes until you clear its Open Classes filter, so a saved class that fill
 the list.
 
 myUNT shows the first 50 options of a long list. Select its button for the others, such as **Display
-35 More**, to see and save them too.
+35 More**, to see and save them too. Until then, **Save all shown** stands in place of **Save all**.
 
 To have more details in the planner, open them before or after you save:
 
@@ -103,16 +103,17 @@ Repeat for each course. You can plan up to ten at a time.
 ## Build a schedule
 
 Select **Open planner** in the panel. An empty schedule starts with all your saved courses. Once it has
-courses, the button adds the one whose page you are on.
+courses, the button adds the one whose page you are on. When you open the planner from the popup, select
+**Add all** under **Saved courses**, or add the ones you want from that list.
 
-The website's planner opens with an example schedule. Search for a course and add it from the list, or
-select **Start my own**, to begin yours.
+The website's planner opens with an example schedule. To begin yours, search under **Explore** and add a
+course from the list, or select **Start my own**.
 
 The planner shows up to five schedules, best first, and updates them as you change something.
 
 - **Look through them** with the arrows above the calendar, or select **Compare schedules** to see
   their instructor averages, days, gaps, longest days and campus changes side by side. Select one there
-  to see the times of its classes. When more than five fit, the line below the number says so, as in
+  to see the times of its classes, then **Use schedule** to show it in the calendar. When more than five fit, the line below the number says so, as in
   "best of 16 or more".
 - **See who teaches.** Courses and classes name their instructors with their average GPA. The
   **Instructor average** of a schedule is the mean of these averages. Of two schedules that meet your
@@ -126,8 +127,9 @@ The planner shows up to five schedules, best first, and updates them as you chan
 - **Make a course optional** under **In schedule** when you would take it only if it fits. The
   planner names the optional courses it left out.
 - **Set your preferences.** Under **Preferences**, choose the hours you like, add your busy times, set
-  the travel time between campuses, or ask for fewer gaps, more free days, shorter days or the
-  instructors you prefer, who are listed with their averages.
+  the travel time between campuses, or ask for fewer gaps, more free days, fewer campus changes, shorter
+  days or the instructors you prefer, who are listed with their averages. Then select **Apply
+  preferences**.
 
 A lecture stays with its lab or recitation, as myUNT pairs them. Eight-week sessions can share a
 time when they meet in different halves of the term. Travel time applies between rooms at two
@@ -154,7 +156,7 @@ sections. Remove a pin, turn off **Only use open sections** or make a course opt
 
 ## Update or remove saved courses
 
-Each saved course shows the date of its seats and times. Open the course in myUNT to bring the
+Each saved course says when its seats and times were read, such as **Saved today**. Open the course in myUNT to bring the
 saved options on the page up to date. The website's planner shows one date for all of its classes,
 the day they were read from UNT class search. Select **Check myUNT** beside this date to look up the
 current seats and times.

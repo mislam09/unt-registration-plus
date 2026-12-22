@@ -64,7 +64,7 @@ The [user guide](docs/user-guide.md) covers each step.
   2023 through Fall 2025. They cover sections of five or more students.
 - The average GPA counts an A as 4, B as 3, C as 2, D as 1 and F as 0. It uses the semesters since
   Spring 2023, or the older ones for a course without newer grades.
-- Each saved course shows the date of its seats and times. Open it in myUNT to update them.
+- Each saved course says when its seats and times were read. Open it in myUNT to update them.
 - Online classes, lessons and research without set times fit every schedule. A class whose time is
   still to be announced is left out.
 
