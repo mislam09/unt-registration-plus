@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { readdir, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import { planMadeUpTerm } from './made-up-term'
 
 // The development server sends no policy and injects styles inline, so this serves the
 // production bundle from `npm run build` under the policy that the API sends with every response.
@@ -45,7 +46,7 @@ test('the production bundle runs without content security policy violations', as
     (url) => !url.pathname.startsWith('/api/'),
     async (route) => {
       const { pathname } = new URL(route.request().url())
-      const path = join(bundle, pathname === '/demo' ? 'index.html' : pathname)
+      const path = join(bundle, pathname === '/planner' ? 'index.html' : pathname)
       if (!(await isFile(path))) return route.fulfill({ status: 404 })
       return route.fulfill({ path, headers: { 'Content-Security-Policy': policy } })
     },
@@ -59,8 +60,9 @@ test('the production bundle runs without content security policy violations', as
   const violations = () =>
     page.evaluate(() => (window as unknown as { violations: string[] }).violations)
 
-  await page.goto('/demo')
-  await expect(page.getByRole('heading', { name: 'Weekly schedule' })).toBeVisible()
+  await planMadeUpTerm(page.context())
+  await page.goto('/planner')
+  await expect(page.getByRole('heading', { name: 'Example schedule' })).toBeVisible()
   await expect(page.locator('.event').first()).toBeVisible()
   expect(await violations()).toEqual([])
   // An inline style element shows that the policy is enforced and that violations are recorded.
@@ -79,7 +81,7 @@ test('the production bundle runs without content security policy violations', as
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Pin section 001' }).click()
   await dialog.getByRole('button', { name: 'Grade history' }).click()
-  await expect(dialog.getByText(/ students at UNT · |No grade history/)).toBeVisible()
+  await expect(dialog.getByText(/ students · |No grade history/)).toBeVisible()
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'List', exact: true }).click()
   await expect(page.locator('.agenda-row').first()).toBeVisible()

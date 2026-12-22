@@ -1803,6 +1803,12 @@ dialog .ranking {
     font-size: 12px;
   }
 }
+/* A phone or tablet has no room for the link, and its browsers have no Chrome extensions. */
+@media (max-width: 1000px) {
+  .extension-link {
+    display: none;
+  }
+}
 @media (max-width: 620px) {
   .app-header {
     display: grid;
@@ -1819,10 +1825,6 @@ dialog .ranking {
   .brand img {
     width: 28px;
     height: 28px;
-  }
-  /* A phone has no room for the link, and its Chrome has no extensions. */
-  .extension-link {
-    display: none;
   }
   .top-actions {
     grid-column: 2;

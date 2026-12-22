@@ -261,7 +261,7 @@ const planOf = (codes: string[], pinned: string[]) => ({
   codes,
   optional: codes,
   option: 0,
-  sample: false,
+  example: false,
   prefs: {
     pinned,
     excluded: [],

@@ -88,7 +88,6 @@ const record = {
 }
 const answers: Record<string, unknown> = {
   '/api/v1/meta': { apiVersion: 1, minExtensionVersion: '1.0.0', notice: null },
-  '/api/v1/terms': [],
   '/api/v1/grades': { records: [record], coverage: [] },
   '/api/v1/schedules/preview': { plans: [plan], reasons: [], truncated: false },
 }

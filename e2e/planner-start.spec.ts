@@ -4,10 +4,12 @@ import AxeBuilder from '@axe-core/playwright'
 import { resolve } from 'node:path'
 import { notice } from '../shared/consent'
 import { extensionArgs } from './launch'
+import { madeUpTerm, planMadeUpTerm } from './made-up-term'
 import { spaceText } from './spacing'
+import type { Term } from '../shared/model'
 import type { Capture } from '../shared/public'
 
-/** How the planner opens: in the extension from `dist/extension`, and as the website's demo. */
+/** How the planner opens: in the extension from `dist/extension`, and on the website. */
 
 async function audit(page: Page) {
   const results = await new AxeBuilder({ page })
@@ -126,8 +128,7 @@ test.describe('in the extension', () => {
     await expect(planner.getByLabel('Academic term')).toHaveValue('public-2027-Spring')
     await expect(heading(planner, 'Weekly schedule')).toBeFocused()
     expect(await stored()).toMatchObject({ 'data-notice': { version: 1 } })
-    await expect.poll(() => requests).toContain('GET /api/v1/terms')
-    expect(requests).toContain('GET /api/v1/meta')
+    await expect.poll(() => requests).toContain('GET /api/v1/meta')
   })
 
   test('looks like the welcome page and keeps its answer within reach', async () => {
@@ -210,26 +211,21 @@ test.describe('in the extension', () => {
     await audit(planner)
     await planner.setViewportSize({ width: 360, height: 740 })
     expect(await fits(planner)).toBe(true)
-    // The service offers the demo, which is left to the website.
-    await expect.poll(() => requests).toContain('GET /api/v1/terms')
+    await expect(planner.getByRole('link', { name: 'See an example schedule' })).toHaveAttribute(
+      'href',
+      /^http.*\/planner$/,
+    )
     await expect(planner.getByRole('button')).toHaveCount(0)
-    await expect(planner.getByText(/demo/i)).toHaveCount(0)
 
     await store(listing('CSCE 1030', 1, 9))
     await expect(heading(planner, 'Build your week')).toBeVisible()
     await expect(heading(planner, 'Weekly schedule')).toBeFocused()
     await planner.getByRole('button', { name: 'Add CSCE 1030' }).click()
     await expect(planner.locator('.agenda-row')).toContainText('CSCE 1030')
-    expect(requests.filter((r) => /courses|generate/.test(r))).toEqual([])
+    expect(requests.filter((r) => /terms|courses|generate/.test(r))).toEqual([])
   })
 
-  test('shows saved courses at once, in the term saved last, without the demo', async () => {
-    let answer = () => {}
-    const held = new Promise<void>((resolve) => (answer = resolve))
-    await context.route('**/api/v1/terms', async (route) => {
-      await held
-      await route.continue()
-    })
+  test('shows saved courses in the term saved last', async () => {
     await agree()
     await store({
       ...listing('CSCE 1030', 1, 9, { collected: daysAgo(2) }),
@@ -238,10 +234,6 @@ test.describe('in the extension', () => {
     await open()
     await expect(planner.getByLabel('Academic term')).toHaveValue('public-2027-Summer')
     await expect(planner.locator('.course-row')).toHaveCount(1)
-    const answered = planner.waitForResponse('**/api/v1/terms')
-    answer()
-    const offered: { kind: string }[] = await (await answered).json()
-    expect(offered.some((t) => t.kind === 'synthetic')).toBe(true)
     await expect(terms(planner)).toHaveText(['Summer 2027 · myUNT', 'Spring 2027 · myUNT'])
 
     // The chosen term opens next time, until a course of another term is saved.
@@ -254,7 +246,6 @@ test.describe('in the extension', () => {
     await expect(planner.getByLabel('Academic term')).toHaveValue('public-2027-Spring')
     await planner.reload()
     await expect(planner.getByLabel('Academic term')).toHaveValue('public-2027-Summer')
-    expect(JSON.stringify(await stored())).not.toContain('demo')
   })
 
   test('works without the service', async () => {
@@ -505,8 +496,8 @@ test.describe('in the extension', () => {
         sample: false,
         prefs: { pinned: ['90092'], excluded: [], blocked: [], preferredInstructors: [], latest: 900 },
       }
-      for (const [id, sample] of Object.entries({ 'public-2027-Spring': false, 'demo-2027': true }))
-        localStorage.setItem('planner:v1:' + id, JSON.stringify({ ...plan, sample }))
+      for (const id of ['public-2027-Spring', 'demo-2027'])
+        localStorage.setItem('planner:v1:' + id, JSON.stringify(plan))
     })
     await open()
     await expect(planner.locator('.event')).toHaveCount(1)
@@ -518,7 +509,7 @@ test.describe('in the extension', () => {
         codes: ['HIST 2610'],
         prefs: { pinned: ['90092'], latest: 900 },
       })
-    // The demo's plan and the old form of the chosen term go, as the extension opens neither.
+    // The plan of its former demo term and the old form of the chosen term go.
     expect(await planner.evaluate(() => Object.keys(localStorage))).toEqual([])
     expect(JSON.stringify(await stored())).not.toContain('demo')
 
@@ -587,118 +578,186 @@ test.describe('in the extension', () => {
     await expect(heading(planner, 'Build your week')).toBeVisible()
   })
 
-  test('lists a real catalog of the service beside the saved terms', async () => {
-    const catalog = {
-      id: 'test-2027',
-      label: 'Fall 2027',
-      starts: '2027-08-23',
-      ends: '2027-12-10',
-      source: 'Test catalog',
-      kind: 'official',
-      collected: '2026-12-19',
-    }
-    await context.route('**/api/v1/terms', (route) =>
-      route.fulfill({ json: [{ ...catalog, id: 'demo', kind: 'synthetic' }, catalog] }),
-    )
-    await context.route('**/api/v1/courses?*', (route) =>
-      route.fulfill({ json: { items: [], hasMore: false } }),
-    )
+  test('leaves the terms of the service to the website', async () => {
+    // An earlier release could keep one as the chosen term and plan it.
+    const served = { term: 'spring-2027', at: new Date(Date.now() + 86400000).toISOString() }
     await agree()
+    await store({ 'planner:term': served })
     await open()
-    await planner.getByRole('button', { name: 'Browse Fall 2027' }).click()
-    await expect(planner.getByLabel('Academic term')).toHaveValue('test-2027')
-    await expect(terms(planner)).toHaveText(['Fall 2027'])
-    await planner.reload()
-    await expect(planner.getByLabel('Academic term')).toHaveValue('test-2027')
-    await store(listing('CSCE 1030', 1, 9))
-    await expect(terms(planner)).toHaveText(['Spring 2027 · myUNT', 'Fall 2027'])
-    await expect(planner.getByLabel('Academic term')).toHaveValue('test-2027')
+    await expect(heading(planner, 'Save your first course')).toBeVisible()
+    await store({
+      ...listing('CSCE 1030', 1, 9),
+      ...listing('HIST 2610', 2, 9, { collected: daysAgo(1), term: '2027 Summer' }),
+    })
+    for (const query of ['', '?term=spring-2027']) {
+      await open(query)
+      await expect(planner.getByLabel('Academic term')).toHaveValue('public-2027-Spring')
+      await expect(terms(planner)).toHaveText(['Spring 2027 · myUNT', 'Summer 2027 · myUNT'])
+    }
+    await planner.getByRole('button', { name: 'Add CSCE 1030' }).click()
+    await expect(planner.locator('.event')).toHaveCount(1)
+    // What only a term of the service has: an example, a scope, one day for all seats and this link.
+    await expect(planner.getByRole('button', { name: 'Start my own' })).toHaveCount(0)
+    await expect(planner.getByText('Seats as of')).toHaveCount(0)
+    await expect(planner.getByRole('link', { name: 'Chrome extension' })).toHaveCount(0)
 
-    // Chosen again after that course was saved, it opens next time, once the service names it.
-    await planner.getByLabel('Academic term').selectOption('public-2027-Spring')
-    await planner.getByLabel('Academic term').selectOption('test-2027')
+    // The student's own choice takes the place of the one kept before.
+    await planner.getByLabel('Academic term').selectOption('public-2027-Summer')
     await planner.reload()
-    await expect(planner.getByLabel('Academic term')).toHaveValue('test-2027')
-    // Without the service, the saved term opens and the choice stays for the next time.
-    await context.route('**/api/v1/terms', (route) => route.abort())
-    await planner.reload()
-    await expect(planner.getByLabel('Academic term')).toHaveValue('public-2027-Spring')
-    expect((await stored())['planner:term']).toMatchObject({ term: 'test-2027' })
+    await expect(planner.getByLabel('Academic term')).toHaveValue('public-2027-Summer')
+    expect((await stored())['planner:term']).toMatchObject({ term: 'public-2027-Summer' })
+    expect(requests.filter((r) => /terms|courses|generate/.test(r))).toEqual([])
   })
 })
 
 test.describe('on the website', () => {
-  const banner = (page: Page) => page.getByRole('complementary', { name: 'Demo' })
-  /** The banner's words at the top of the open dialog, and whether they are on screen above its title. */
-  const demoLine = (page: Page) =>
-    page.locator('dialog[open]').evaluate((dialog) => {
-      const line = getComputedStyle(dialog.querySelector('.dialog-shell')!, '::before')
-      const top = dialog.getBoundingClientRect().top
-      const title = dialog.querySelector('.dialog-head')!.getBoundingClientRect().top
-      return { words: line.content, shown: top >= 0 && title - top >= 20 && line.display === 'block' }
-    })
-  const repeated = { words: '"Demo with fictional classes"', shown: true }
+  test.beforeEach(({ context }) => planMadeUpTerm(context))
 
-  test('opens the demo alone, with a banner in every view and width', async ({ page }) => {
-    // The service may hold a real catalog as well, which the demo page leaves out.
-    await page.route('**/api/v1/terms', async (route) => {
-      const response = await route.fetch()
-      const demo = (await response.json()).find((t: { kind: string }) => t.kind === 'synthetic')
-      const label = 'Demo term (fictional classes)'
-      const real = { ...demo, id: 'real-2027', label: 'Spring 2027', kind: 'official' }
-      await route.fulfill({ response, json: [real, { ...demo, label }] })
+  /**
+   * The service with terms of UNT beside the made-up one, whose classes stand in for theirs. An older
+   * service leaves out what `more` adds.
+   */
+  async function realTerms(page: Page, more: Partial<Term>) {
+    const made = await madeUpTerm(page.request)
+    const { example, scope: _, ...plain } = made
+    const real = { ...plain, kind: 'official', source: 'UNT class search', collected: '2026-12-22' }
+    const spring = { ...real, id: 'spring-2027', label: 'Spring 2027', starts: '2027-01-11' }
+    const fall = { ...real, id: 'fall-2027', label: 'Fall 2027', starts: '2027-08-23' }
+    await page.route('**/api/v1/terms', (route) =>
+      route.fulfill({ json: [made, spring, { ...fall, ...(more.scope && { example }), ...more }] }),
+    )
+    const known = (text: string) => text.replace(/(spring|fall)-2027/, made.id)
+    await page.route(/\/api\/v1\/(courses|schedules)/, (route) => {
+      const { url, postData } = { url: route.request().url(), postData: route.request().postData() }
+      return route.continue({ url: known(url), ...(postData && { postData: known(postData) }) })
     })
-    await page.goto('/demo')
+  }
+  const scope = 'UNT’s most-taken undergraduate courses'
+
+  test('opens the newest term of UNT with its example and says what it covers', async ({ page }) => {
+    await realTerms(page, { scope })
+    await page.goto('/planner')
     await expect(page.locator('.event').first()).toBeVisible()
-    await expect(terms(page)).toHaveText(['Demo term (fictional classes)'])
-    await expect(banner(page)).toContainText('Demo with fictional classes')
-    await expect(banner(page).getByRole('link')).toHaveAttribute('href', '/')
-    for (const width of [320, 360, 768, 1024, 1440]) {
+    await expect(terms(page)).toHaveText(['Fall 2027', 'Spring 2027'])
+    await expect(page.getByLabel('Academic term')).toHaveValue('fall-2027')
+    await expect(heading(page, 'Example schedule')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'My courses 4' })).toBeVisible()
+    await expect(page.getByText(/demo|fictional|sample/i)).toHaveCount(0)
+
+    // The list says once what it covers. Every view with seats says which day they are of.
+    const note = page.locator('.list-note')
+    await expect(note).toContainText(scope)
+    await expect(note).toContainText('Seats as of December 22, 2026')
+    const current = { name: 'Check myUNT' }
+    await expect(note.getByRole('link', current)).toHaveAttribute('href', /^https:\/\/my\.unt\.edu\//)
+    await expect(page.locator('footer')).toContainText('Seats as of December 22, 2026')
+    await page.locator('.course-link').first().click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.locator('.dialog-body')).toContainText('Seats as of December 22, 2026.')
+    await expect(dialog.getByRole('link', current)).toHaveAttribute('href', /^https:\/\/my\.unt\.edu\//)
+    await page.keyboard.press('Escape')
+
+    // What the planner lacks can still be planned with the extension.
+    await page.getByLabel('Find courses').fill('no such course')
+    const hint = page.locator('.course-list .hint')
+    await expect(hint).toContainText('The planner covers ' + scope + '.')
+    await expect(hint.getByRole('link', { name: 'Chrome extension' })).toHaveAttribute('href', '/')
+    await audit(page)
+  })
+
+  test('starts empty in a term without an example, scope or section dates', async ({ page }) => {
+    await realTerms(page, {})
+    await page.goto('/planner')
+    await expect(heading(page, 'Build your week')).toBeVisible()
+    await expect(heading(page, 'Weekly schedule')).toBeVisible()
+    await expect(page.getByRole('button', { name: /example/i })).toHaveCount(0)
+    await expect(page.locator('.list-note')).toContainText('UNT class search')
+    await page.getByLabel('Find courses').fill('no such course')
+    const hint = page.locator('.course-list .hint p').first()
+    await expect(hint).toHaveText('Try a different course code or clear your filters.')
+    // Each term keeps its own plan.
+    await page.getByRole('button', { name: 'Reset search' }).click()
+    await page.getByRole('button', { name: 'Add BIOL 1710' }).click()
+    await expect(page.getByRole('button', { name: 'My courses 1' })).toBeVisible()
+    await page.getByLabel('Academic term').selectOption('spring-2027')
+    await expect(page.getByRole('button', { name: 'My courses 0' })).toBeVisible()
+  })
+
+  test('replaces the example with a schedule of the student’s own', async ({ page }) => {
+    await page.goto('/planner')
+    const own = page.getByRole('button', { name: 'Start my own' })
+    const search = page.getByLabel('Find courses')
+    for (const width of [1366, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      await expect(heading(page, 'Example schedule')).toBeVisible()
+      await audit(page)
+      // Nothing of the student's own is lost, so it asks for no confirmation.
+      await own.click()
+      await expect(search).toBeFocused()
+      await expect(page.getByRole('button', { name: /^My courses/ })).toHaveText('My courses 0')
+      await expect(own).toHaveCount(0)
+      await page.reload()
+      await expect(heading(page, 'Weekly schedule')).toBeVisible()
+      await expect(heading(page, 'Build your week')).toBeVisible()
+      await audit(page)
+      await page.getByRole('button', { name: 'Load example schedule' }).click()
+    }
+    // Looking through its schedules keeps it an example, and the first change makes it the student's.
+    await page.setViewportSize({ width: 1366, height: 844 })
+    await page.getByRole('button', { name: 'Next schedule' }).click()
+    await expect(page.locator('.arrows')).toContainText('Schedule 2')
+    await page.reload()
+    await expect(page.locator('.arrows')).toContainText('Schedule 2')
+    await expect(heading(page, 'Example schedule')).toBeVisible()
+    await page.getByRole('button', { name: 'Add BIOL 1710' }).click()
+    await expect(heading(page, 'Weekly schedule')).toBeVisible()
+    await expect(own).toHaveCount(0)
+    await page.reload()
+    await expect(page.getByRole('button', { name: 'My courses 5' })).toBeVisible()
+    await expect(heading(page, 'Weekly schedule')).toBeVisible()
+  })
+
+  test('asks once for what a first visit shows', async ({ page }) => {
+    const asked: string[] = []
+    page.on('request', (request) => {
+      const { pathname, searchParams } = new URL(request.url())
+      if (!pathname.startsWith('/api/')) return
+      const count = searchParams.getAll('code').length
+      asked.push(pathname.replace('/api/v1/', '') + (count > 1 ? ' of ' + count : ''))
+    })
+    await page.goto('/planner')
+    await expect(page.locator('.event').first()).toBeVisible()
+    await expect(page.locator('.past-grades').first()).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    // The grades of the four courses in the example, and one summary for the list of twelve.
+    const once = ['courses', 'courses/batch', 'grades/summary of 12', 'meta', 'schedules/generate']
+    expect(asked.filter((path) => path !== 'instructors').sort()).toEqual(
+      [...once, ...Array(4).fill('grades'), 'terms'].sort(),
+    )
+    expect(asked.filter((path) => path === 'instructors').length).toBeLessThanOrEqual(1)
+  })
+
+  test('leads to the extension and fits every width', async ({ page }) => {
+    await page.goto('/planner')
+    await expect(page.locator('.event').first()).toBeVisible()
+    const lead = page.locator('.app-header').getByRole('link', { name: 'Chrome extension' })
+    await expect(lead).toHaveAttribute('href', '/')
+    for (const width of [320, 360, 620, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 800 })
+      await expect(lead).toBeVisible({ visible: width > 1000 })
       const views = width <= 900 ? [/^Courses/, 'Schedule', 'Week', 'List'] : ['Week', 'List']
       for (const name of views) {
         await page.getByRole('button', { name, exact: true }).click()
-        await expect(banner(page), width + ' ' + name).toBeInViewport({ ratio: 1 })
+        expect(await fits(page), width + ' ' + name).toBe(true)
       }
-      const height = (await banner(page).boundingBox())!.height
-      expect(height, String(width)).toBeLessThanOrEqual(36)
-      expect(await fits(page), String(width)).toBe(true)
+      await expect(page.getByRole('button', { name: 'Start my own' })).toBeInViewport({ ratio: 1 })
       await audit(page)
-    }
-    // Course details cover the banner, as other dialogs can on a small screen, so they repeat it.
-    for (const [width, height] of [
-      [320, 568],
-      [360, 740],
-      [700, 800],
-      [900, 600],
-      [1024, 800],
-    ]) {
-      const size = width + '×' + height
-      await page.setViewportSize({ width, height })
-      if (width <= 900) await page.getByRole('button', { name: /^Courses/ }).click()
-      await page.locator('.course-link').first().click()
-      expect(await demoLine(page), size).toEqual(repeated)
-      expect(await fits(page), size).toBe(true)
-      await audit(page)
-      await page.keyboard.press('Escape')
-      await page.getByRole('button', { name: 'Registration list' }).click()
-      if (width <= 620 || height <= 620) expect(await demoLine(page), size).toEqual(repeated)
-      else {
-        const [above, below] = [banner(page), page.getByRole('dialog')].map((e) => e.boundingBox())
-        const { y, height } = (await above)!
-        expect((await below)!.y, size).toBeGreaterThanOrEqual(y + height)
-      }
-      await page.keyboard.press('Escape')
     }
   })
 
   test('cuts the name of the term short rather than the name of the app', async ({ page }) => {
-    await page.route('**/api/v1/terms', async (route) => {
-      const response = await route.fetch()
-      const [demo] = await response.json()
-      await route.fulfill({ response, json: [{ ...demo, label: 'Demo term (fictional classes)' }] })
-    })
-    await page.goto('/demo')
+    expect((await madeUpTerm(page.request)).label).toBe('Demo term (fictional classes)')
+    await page.goto('/planner')
     const layout = () =>
       page.locator('.app-header').evaluate((header) => {
         const text = document.createRange()
@@ -713,7 +772,7 @@ test.describe('on the website', () => {
           room: term.width >= 100,
         }
       })
-    const widths = [320, 480, 620, 621, 640, 700, 900, 901, 1024, 1180, 1181, 1366]
+    const widths = [320, 480, 620, 621, 640, 700, 900, 901, 1000, 1001, 1180, 1181, 1366]
     const right = { whole: true, apart: true, beside: true, room: true }
     for (const spacing of ['', ' with wider text spacing']) {
       if (spacing) await spaceText(page)
@@ -725,15 +784,16 @@ test.describe('on the website', () => {
     }
   })
 
-  test('keeps the banner while the demo cannot load and says so', async ({ page }) => {
+  test('says when the planner cannot load or has no classes', async ({ page }) => {
     await page.route('**/api/v1/terms', (route) => route.abort())
-    await page.goto('/demo')
+    await page.goto('/planner')
     await expect(page.getByRole('alert')).toContainText('The planner service is not answering.')
-    await expect(banner(page)).toBeVisible()
     await page.unroute('**/api/v1/terms')
     await page.route('**/api/v1/terms', (route) => route.fulfill({ json: [] }))
     await page.getByRole('button', { name: 'Try again' }).click()
-    await expect(page.getByRole('alert')).toContainText('The demo has no classes at the moment.')
+    await expect(page.getByRole('alert')).toContainText(
+      'The Schedule Planner has no classes at the moment.',
+    )
     await audit(page)
   })
 
@@ -751,7 +811,7 @@ test.describe('on the website', () => {
         for (const e of document.querySelectorAll('[role=alert]')) report(e.textContent!)
       }).observe(document, { childList: true, subtree: true })
     })
-    await page.goto('/demo')
+    await page.goto('/planner')
     await expect(page.locator('.event').first()).toBeVisible({ timeout: 10000 })
     expect(refused).toBe(2)
     expect(alerts).toEqual([])
@@ -761,7 +821,7 @@ test.describe('on the website', () => {
     await page.route('**/api/v1/meta', (route) =>
       route.fulfill({ json: { apiVersion: 1, minExtensionVersion: '99', notice: 'Back at 5 pm.' } }),
     )
-    await page.goto('/demo')
+    await page.goto('/planner')
     await expect(page.getByRole('status').filter({ hasText: 'Back at 5 pm.' })).toBeVisible()
     await expect(page.getByText('Update the extension.')).toHaveCount(0)
   })
@@ -777,7 +837,7 @@ test.describe('on the website', () => {
         },
       })
     })
-    await page.goto('/demo')
+    await page.goto('/planner')
     const failure = page.getByRole('alert')
     await expect(failure.getByRole('heading', { name: 'The planner stopped' })).toBeVisible()
     await expect(failure.getByRole('link', { name: 'Report a problem' })).toHaveAttribute(
