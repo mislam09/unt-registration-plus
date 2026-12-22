@@ -298,7 +298,7 @@ describe('public PeopleSoft pages', () => {
       readOptions(document).capture!.course.sections.find((s) => s.classNumber === classNumber)!
     // The page pads the building code to five characters and ends "None" with a line break.
     field('MTG_LOC_LONG_2$0', 'Env&nbsp;&nbsp; 110')
-    expect(read('90002').meetings.map((m) => [m.room, m.campus])).toEqual([['Env 110', 'Denton']])
+    expect(read('90002').meetings.map((m) => [m.room, m.campus])).toEqual([['ENV 110', 'Denton']])
     for (const row of [0, 1]) field('MTG_SCHED_L_1$134$$' + row, 'None<br>')
     expect(read('90001')).toMatchObject({ timing: 'async', mode: 'Online' })
     // A class with two patterns has a line for each of them.

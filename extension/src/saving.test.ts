@@ -219,6 +219,18 @@ describe('what only class details show', () => {
     expect(sectionOf(saved(), lab)!.requirements).toBe('Majors only')
   })
 
+  it('stays with a class whose room was saved as the page writes it', async () => {
+    const [meeting] = sectionOf(page, lab)!.meetings
+    const placed = (room: string, patch: object = {}) =>
+      partOf(edited(lab, { meetings: [{ ...meeting, room }], ...patch }), [first])
+    data[key] = at(18, placed('Gab 105', { mode: 'In person' }))
+    await choose(at(20, placed('GAB 105')), first)
+    expect(sectionOf(saved(), lab)).toMatchObject({
+      mode: 'In person',
+      meetings: [{ ...meeting, room: 'GAB 105' }],
+    })
+  })
+
   it('takes the place of what was saved once a detail shows something else', async () => {
     await choose(partOf(edited(lab, { mode: 'In person', requirements: 'Majors only' }), [first]))
     const again = edited(lab, { mode: 'Hybrid', requirements: 'Seniors only' })

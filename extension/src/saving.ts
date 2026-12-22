@@ -4,6 +4,7 @@ import { listingKey, listings, storageKey, validCapture, versioned } from '../..
 import type { Capture } from '../../shared/public'
 import type { Credits } from '../../shared/credits'
 import type { Section } from '../../shared/model'
+import { roomName } from './buildings'
 import { sameWeek } from './meetings'
 import { listingLimit, optionKey, optionLimit, partOf, tooMany } from './messages'
 import type { Chosen } from './messages'
@@ -121,9 +122,16 @@ export function combined(
 const chosenOf = (listing: Capture | undefined): Chosen | null =>
   listing ? { options: listing.course.options, collected: listing.collected } : null
 
+/** A section with its rooms as they are read now. Version 1.0.0 saved them as the page writes them. */
+const withRooms = (section: Section): Section => ({
+  ...section,
+  meetings: section.meetings.map((m) => ({ ...m, room: m.room && roomName(m.room) })),
+})
+
 async function savedAt(key: string): Promise<Capture | undefined> {
   const entry: unknown = (await chrome.storage.local.get(key))[key]
-  return validCapture(entry) && storageKey(entry) === key ? entry : undefined
+  if (!validCapture(entry) || storageKey(entry) !== key) return undefined
+  return { ...entry, course: { ...entry.course, sections: entry.course.sections.map(withRooms) } }
 }
 
 async function store(listing: Capture) {

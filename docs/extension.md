@@ -110,7 +110,8 @@ fields and editable text, and never drives a myUNT control.
   class, and in any other room, or without one, a class arranged with its instructor, such as lessons
   or research. Both fit every schedule. TBA and text that cannot be read mean an unknown time, and
   schedules leave such a class out.
-- **Rooms.** "No Facility Assigned", "None" and TBA mean that a class has no room yet.
+- **Rooms.** "No Facility Assigned", "None" and TBA mean that a class has no room yet. Building codes
+  are in capitals, as on signs. myUNT writes both "Gab 105" and "GAB 105".
 - **Dates.** A section keeps the date range the grid shows, also without set times, and so does each
   of its meetings. A component without dates borrows the row's when all of the row's date fields
   agree. An unreadable range, or one without the meeting's weekday, leaves the meeting undated, and it
