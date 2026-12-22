@@ -147,7 +147,8 @@ test('the extension from a class page to a registration list', async () => {
   await setDates()
   await said('Saved seats from 12/21/2026')
   await page.evaluate(() => scrollTo(0, 0))
-  await whole(page.getByText('Sample class page'), page.locator('tr[id$="_row_0"]'))
+  // The lower edge falls between the third option and the fourth.
+  await whole(page.getByText('Sample class page'), page.locator('tbody tr:nth-child(-n + 3)'))
   await capture(page, 'store/1-class-options.png')
   await capture(page, 'extension-panel.png')
   await saveAll(first)

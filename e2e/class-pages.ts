@@ -284,14 +284,15 @@ export const classPage = (page: ClassPage) => `<!doctype html>
     <meta charset="utf-8" />
     <style>${frame}
       h2 { margin: 10px 0 6px; font-size: 16px }
-      dl { display: grid; grid-template-columns: 90px 1fr 90px 2fr; gap: 4px 0; margin: 0 0 12px }
+      dl { display: grid; grid-template-columns: 90px 1fr 70px 1fr 100px 2fr; gap: 4px 0; margin: 0 0 10px }
       dd:first-of-type { grid-column: 2 / -1 }
       dt { color: #666 }
       dd { margin: 0 }
-      table { width: 100%; margin-top: 12px; border-collapse: collapse; font-size: 13px }
+      table { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: 13px }
       th { padding: 6px 12px 6px 0; text-align: left; color: #666; font-weight: 600 }
       td { padding: 11px 12px 11px 0; border-top: 1px solid #ddd; vertical-align: top; white-space: nowrap }
       td div + div { margin-top: 6px }
+      td:nth-child(7) { min-width: 150px }
     </style>
   </head>
   <body>

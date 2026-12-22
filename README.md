@@ -4,7 +4,7 @@ A Chrome extension for planning a semester at the University of North Texas. It 
 by instructor in myUNT class search, saves the sections you choose and builds weekly schedules that
 fit together. You then register in myUNT with the class numbers it lists.
 
-![A sample class page with the extension's panel above the class options. A table lists the instructors and the whole course with their average GPA, a bar of the grades, the number of students and the latest semester. Below it, each option has a Save button, its instructors' averages and how it fits other saved courses.](docs/images/extension-panel.png)
+![A sample class page with the extension's panel above the class options. A table lists the instructors and the whole course with their average GPA, a bar of the grades, the number of students, the latest semester and the options each one teaches. Below it, each option has a Save button, its instructors' averages and how it fits other saved courses.](docs/images/extension-panel.png)
 
 _The extension on a sample class page. The classes, instructors and grades are fictional._
 
