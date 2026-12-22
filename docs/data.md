@@ -170,8 +170,15 @@ other way around. When the course's newest release does not have the same name, 
 name decide when one of the two has no middle name and nobody else fits: no other label in the
 course and no other instructor listed for it. Grades in other courses follow the same rule, and a
 name without its middle name counts there only when one of these courses is in the same subject. A
-combined label, another middle name or a different spelling does not match. Grades are filed under
-the course code used at the time, so a renumbered course starts a new history.
+combined label, another middle name or a different spelling does not match.
+
+### Courses with a new code
+
+The database keeps each grade under the course code of its time. Some courses have moved to
+another subject since then, with the same number and title, such as `HMGT 2460` to `NUTR 2460`.
+[renamed-courses.json](../backend/src/main/resources/renamed-courses.json) lists them. The API adds the
+grades under the old code to the new one, and the planner and the extension say so beside the grades. A
+course with any other change of code starts a new history.
 
 ### Which sections are counted
 
