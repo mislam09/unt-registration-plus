@@ -99,15 +99,12 @@ export const choice = (term: string, now = new Date()) => ({ term, at: now.toISO
 
 /**
  * The term to open: the one the address asks for, else the student's last choice, else the one whose
- * listing was saved last. Saving a course after choosing a term is the later word on what to plan.
+ * listing was saved last. Saving a course after choosing a term is the later word on what to plan. A
+ * term without saved courses, which an earlier release could keep as the choice, counts as none.
  */
 export function openingTerm(saved: Listings[], asked: string | null, kept: unknown) {
-  if (asked) return asked
   const { term, at } = (kept ?? {}) as Partial<ReturnType<typeof choice>>
   const last = saved[0] && newest(saved[0]).at
-  if (typeof term === 'string' && typeof at === 'string' && !(last > at)) return term
-  return saved[0]?.term.id
+  const wanted = typeof at === 'string' && !(last > at) ? [asked, term] : [asked]
+  return wanted.find((id) => saved.some((s) => s.term.id === id)) ?? saved[0]?.term.id
 }
-
-/** Whether a term's id is that of saved listings. Any other term comes from the service. */
-export const savedTerm = (id: string) => id.startsWith(termId(''))

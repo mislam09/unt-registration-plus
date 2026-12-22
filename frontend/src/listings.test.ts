@@ -1,15 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Course, Term } from '../../shared/model'
-import {
-  byTerm,
-  choice,
-  leftOut,
-  newest,
-  openingTerm,
-  optionCount,
-  savedDate,
-  savedTerm,
-} from './listings'
+import { byTerm, choice, leftOut, newest, openingTerm, optionCount, savedDate } from './listings'
 
 const course = (code: string) => ({ code, sections: [], options: [] }) as unknown as Course
 const capture = (term: string, code: string, collected: string) => ({
@@ -56,7 +47,7 @@ it('counts the options, which only a listing from myUNT has the student choose',
   const options = (n: number) => ({ options: Array(n).fill(['1']) }) as Course
   expect(optionCount(options(1), { kind: 'public' } as Term)).toBe('1 saved option')
   expect(optionCount(options(2), { kind: 'public' } as Term)).toBe('2 saved options')
-  expect(optionCount(options(2), { kind: 'synthetic' } as Term)).toBe('2 options')
+  expect(optionCount(options(2), { kind: 'official' } as Term)).toBe('2 options')
 })
 
 it('counts the saved options that have a class which is not open', () => {
@@ -87,12 +78,6 @@ it('names the courses of each term whose listings cannot be read', () => {
   expect(groups.map((g) => g.unread)).toEqual([[], ['MATH 1710', '']])
 })
 
-it('tells terms of saved listings from those of the service', () => {
-  const [group] = byTerm([capture('2027 Spring', 'CSCE 1030', '2026-12-19T10:00:00.000Z')])
-  expect(savedTerm(group.term.id)).toBe(true)
-  expect(savedTerm('fall-2027')).toBe(false)
-})
-
 it('opens the term asked for, then the last choice, unless a course was saved since', () => {
   const saved = byTerm([
     capture('2027 Fall', 'HIST 2610', '2027-04-02T10:00:00.000Z'),
@@ -103,10 +88,12 @@ it('opens the term asked for, then the last choice, unless a course was saved si
   expect(openingTerm(saved, null, chosen('2027-04-03T10:00:00Z'))).toBe('public-2027-Spring')
   expect(openingTerm(saved, null, chosen('2027-04-01T10:00:00Z'))).toBe('public-2027-Fall')
   expect(openingTerm(saved, 'public-2027-Spring', undefined)).toBe('public-2027-Spring')
-  // A term of the service's catalog can be chosen before anything is saved.
-  expect(openingTerm([], null, chosen('2027-04-01T10:00:00Z'))).toBe('public-2027-Spring')
-  // Earlier versions kept the id alone, which may name the demo.
+  // Earlier versions kept the id alone, or a term of the service, which has no saved courses.
   expect(openingTerm(saved, null, 'demo-2027')).toBe('public-2027-Fall')
+  const served = choice('spring-2027', new Date('2027-04-03T10:00:00Z'))
+  expect(openingTerm(saved, null, served)).toBe('public-2027-Fall')
+  expect(openingTerm(saved, 'spring-2027', chosen('2027-04-03T10:00:00Z'))).toBe('public-2027-Spring')
+  expect(openingTerm([], 'spring-2027', served)).toBeUndefined()
   expect(openingTerm([], null, null)).toBeUndefined()
 })
 

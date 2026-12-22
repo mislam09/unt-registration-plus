@@ -3,7 +3,6 @@ import type { ReactNode } from 'react'
 import { ArrowUpRight, X } from 'lucide-react'
 import { api } from '../../shared/api'
 import { acceptNotice, notice, readConsent, subscribeConsent } from '../../shared/consent'
-import type { Term } from '../../shared/model'
 import { classSearch, inExtension, pages } from '../../shared/site'
 import { olderThan, version } from '../../shared/version'
 import { useResource } from './ui'
@@ -120,7 +119,7 @@ export function NoticeGate({ children }: { children: ReactNode }) {
 }
 
 /** What a student sees before anything is saved. Saving a course opens the planner in its place. */
-export function FirstRun({ catalogs, open }: { catalogs: Term[]; open: (id: string) => void }) {
+export function FirstRun() {
   return (
     <Screen title="Save your first course">
       <p>Your weekly schedule starts with the class options you save from myUNT.</p>
@@ -138,11 +137,9 @@ export function FirstRun({ catalogs, open }: { catalogs: Term[]; open: (id: stri
         <a className="primary" href={classSearch} target="_blank" rel="noreferrer">
           Open class search <ArrowUpRight />
         </a>
-        {catalogs.map((term) => (
-          <button key={term.id} className="secondary" onClick={() => open(term.id)}>
-            Browse {term.label}
-          </button>
-        ))}
+        <a className="secondary" href={pages.planner} target="_blank" rel="noreferrer">
+          See an example schedule <ArrowUpRight />
+        </a>
       </div>
     </Screen>
   )

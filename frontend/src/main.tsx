@@ -16,7 +16,7 @@ import { inExtension, pages } from '../../shared/site'
 import type { Course, Term } from '../../shared/model'
 import { choices, classDays, undatedSections } from './calendar'
 import { creditTotal } from '../../shared/credits'
-import { choice, choiceKey, newest, openingTerm, readListings, savedTerm } from './listings'
+import { choice, choiceKey, newest, openingTerm, readListings } from './listings'
 import type { Listings } from './listings'
 import { removeListing } from './removal'
 import { openExtensionStore, webStore } from './storage'
@@ -646,10 +646,7 @@ function Website() {
 
 const listingPrefix = 'listing:'
 
-/**
- * The extension's planner. What the student saved opens at once, and the service's own terms join the
- * menu when they arrive. Its demo is left to the website.
- */
+/** The extension's planner, for the courses that the student saved from myUNT. */
 function Extension() {
   const opened = useResource('opened', async () => ({
     store: await openExtensionStore(),
@@ -700,17 +697,11 @@ function Extension() {
 }
 
 function SavedTerms({ store, saved }: { store: Store; saved: Listings[] }) {
-  const service = useResource('terms', (signal) => api.terms(signal))
-  const catalogs = service.data?.filter((t) => t.kind !== 'synthetic') ?? []
-  const terms = [...saved.map((s) => s.term), ...catalogs]
   const [asked] = useState(() => new URLSearchParams(location.search).get('term'))
   const [chosen, setChosen] = useState(() => openingTerm(saved, asked, store.read(choiceKey)))
   const [seen, setSeen] = useState(() => (saved[0] ? newest(saved[0]).at : ''))
-  const found = terms.find((t) => t.id === chosen)
-  // A term of the service can open only once the service has named it.
-  const awaited = !found && service.loading && !!chosen && !savedTerm(chosen)
-  const term = found ?? (awaited ? undefined : saved[0]?.term)
-  const opened = term?.id
+  const listings = saved.find((s) => s.term.id === chosen) ?? saved[0]
+  const opened = listings?.term.id
   const elsewhere = saved.find((s) => s.term.id !== opened)
   const arrived = opened && elsewhere && newest(elsewhere).at > seen ? elsewhere : undefined
   useEffect(() => {
@@ -724,14 +715,7 @@ function SavedTerms({ store, saved }: { store: Store; saved: Listings[] }) {
     markSeen()
     void store.write(choiceKey, choice(id))
   }
-  if (awaited)
-    return (
-      <main className="startup">
-        <Brand />
-        <p role="status">Loading your term…</p>
-      </main>
-    )
-  if (!term) return <FirstRun catalogs={catalogs} open={choose} />
+  if (!listings) return <FirstRun />
   return (
     <>
       <Message
@@ -749,11 +733,11 @@ function SavedTerms({ store, saved }: { store: Store; saved: Listings[] }) {
         </button>
       </Message>
       <Planner
-        key={term.id}
-        term={term}
-        terms={terms}
+        key={opened}
+        term={listings.term}
+        terms={saved.map((s) => s.term)}
         store={store}
-        local={saved.find((s) => s.term.id === term.id)}
+        local={listings}
         selectTerm={choose}
       />
     </>
