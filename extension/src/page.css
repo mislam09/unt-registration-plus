@@ -328,7 +328,7 @@ tr.opens:hover {
 .still .chevron {
   visibility: hidden;
 }
-/* In a long table the whole course stays in view under the instructors, one pixel lower than the list
+/* In a long table the whole course stays in view under the instructors, two pixels lower than the list
    ends. With a zoom such as 125%, a strip of the row behind it would show below it otherwise. */
 .whole td {
   position: sticky;

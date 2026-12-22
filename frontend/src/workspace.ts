@@ -56,8 +56,6 @@ export type Schedules = Results & {
   /** The preferences they were made with. */
   prefs: Preferences
   colors: Workspace['colors']
-  /** The content of each course's listing, as `Listings` numbers it. */
-  contents: (number | undefined)[]
 }
 
 /**
@@ -99,13 +97,7 @@ export function usePlannerWorkspace(term: Term, store: Store, local?: Listings) 
         : local
           ? await preview(selectedLocal, prefs, signal, optional)
           : await api.solve(term.id, codes, optional, prefs, signal)
-      return {
-        ...schedules,
-        courses: local ? selectedLocal : courses,
-        prefs,
-        colors: ws.colors,
-        contents,
-      }
+      return { ...schedules, courses: local ? selectedLocal : courses, prefs, colors: ws.colors }
     },
     80,
     consistent || !codes.length,
