@@ -1852,6 +1852,9 @@ summary {
 .compare-line small {
   display: block;
 }
+.compare-line + .muted {
+  margin-top: 14px;
+}
 .compare-line p {
   margin: 0;
   line-height: inherit;
