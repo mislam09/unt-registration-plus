@@ -129,8 +129,9 @@ async function openSearch(page: Page) {
 /** Opens a course in the search results and saves these sections with the credits of the course. */
 async function save(page: Page, { code, sections }: (typeof courses)[number]) {
   const ui = injected(page)
+  const options = page.locator('tr[id^="SSR_CLS_DTLS_VW$"]')
   const title = page.locator('a[id^="PTS_LIST_TITLE$"]').filter({ hasText: code })
-  await ask(page, () => title.click(), page.locator('tr[id^="SSR_CLS_DTLS_VW$"]'))
+  await ask(page, () => title.click(), options)
   await expect.poll(ui.status, slow).toContain('Grades from ')
   // The page shows the credits when its course information is open.
   const information = page.locator('a#SSR_CLSRCH_F_WK_SSR_GROUP_BOX_3')
@@ -140,11 +141,17 @@ async function save(page: Page, { code, sections }: (typeof courses)[number]) {
   await information.click()
   await units.waitFor({ state: 'hidden' })
   await settled(page)
+  await expect.poll(() => ui.count(/^Save option \d+,/), slow).toBe(await options.count())
+  // The search lists open classes only, so a section that has filled up since is not there.
+  const open = []
   for (const section of sections) {
     const button = new RegExp(`^Save option \\d+, .*\\b${section}$`)
+    if (!(await ui.count(button))) continue
     await ui.click(button)
     await expect.poll(async () => (await ui.state(button))?.pressed).toBe(true)
+    open.push(section)
   }
+  expect(open, `open sections of ${code} among ${sections.join(', ')}`).not.toEqual([])
 }
 
 /** Scrolls the class page until the panel comes this far below myUNT's header, and returns its place. */
