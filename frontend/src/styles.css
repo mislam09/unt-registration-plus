@@ -1007,8 +1007,9 @@ footer,
   gap: 3px;
   font-size: 11px;
   font-weight: 650;
+  --flag: #fde8e4;
   color: #8a2c22;
-  background: #fde8e4;
+  background: var(--flag);
   border-radius: 4px;
   padding: 0 5px;
   line-height: 1.6;
@@ -1019,8 +1020,8 @@ footer,
   height: 11px;
 }
 .flag:is(.waitlist, .started) {
+  --flag: #fff1d6;
   color: #704614;
-  background: #fff1d6;
 }
 /* Leads to classes below the visible part of the week. */
 .later {
@@ -1124,6 +1125,41 @@ button.event:hover:not(:disabled) {
 /* Short events keep one line for the time and show dates beside it only when they fit. */
 .event-when.single {
   max-height: 1lh;
+}
+/* A short event has no line of its own for a flag, which stands beside the course code. A column too
+   narrow for its word shows the sign alone, as the word wraps out of view. */
+.event-box:not(.lane):has(> .event-when.single):has(> .flag) {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(19px, 1fr);
+  align-content: safe center;
+  align-items: center;
+  column-gap: 6px;
+}
+.event-box:not(.lane):has(> .flag) > .event-when.single {
+  grid-column: 1 / -1;
+  /* The time takes the whole line and leaves the columns to the code and the flag. */
+  width: 0;
+  min-width: 100%;
+}
+.event-box:not(.lane):has(> .event-when.single) > .flag {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  height: 17px;
+  padding: 0;
+  background: none;
+}
+.event-box:not(.lane):has(> .event-when.single) > .flag > * {
+  background: var(--flag);
+  border-radius: 4px;
+}
+.event-box:not(.lane):has(> .event-when.single) > .flag > svg {
+  box-sizing: content-box;
+  padding: 3px 4px;
+}
+.event-box:not(.lane):has(> .event-when.single) > .flag > span {
+  margin-left: -4px;
+  padding: 0 5px 0 3px;
 }
 /* Tall events have a spare line, so a narrow column wraps the time after its dash. */
 .event-when.wraps > span:first-child {

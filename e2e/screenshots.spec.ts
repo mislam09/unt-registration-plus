@@ -235,7 +235,7 @@ test.describe('on the website', () => {
     await page.goto('/')
     await planned(page)
     await expect(page.getByRole('heading', { name: 'Example schedule' })).toBeVisible()
-    await page.getByRole('button', { name: /^(My courses|In schedule)/ }).click()
+    await page.getByRole('button', { name: /^In schedule/ }).click()
     await whole(page.locator('.event'))
     await capture(page, 'planner-week.png')
   })

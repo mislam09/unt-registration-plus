@@ -90,7 +90,7 @@ export function usePlannerWorkspace(term: Term, store: Store, local?: Listings) 
   const courses = codes.flatMap((code) => loaded.filter((c) => c.code === code))
   // Solve only once the saved courses are known to exist with their pinned sections.
   const consistent = !!local || (!!saved.data && reconcile(ws, saved.data).ws === ws)
-  // A previous schedule must use the same course sections, blocked times and colors it was solved with.
+  // A previous schedule must use the same course sections, busy times and colors it was solved with.
   const result = useResource<Schedules>(
     JSON.stringify([key, optional, prefs]),
     async (signal) => {

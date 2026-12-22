@@ -152,7 +152,7 @@ export type Results = {
   plans: Plan[]
   reasons: string[]
   /**
-   * Why each optional course without an eligible section is left out of every plan, by course
+   * Why each optional course without a section that can be used is left out of every plan, by course
    * code, present when the request had optional courses.
    */
   unavailable?: Record<string, string>

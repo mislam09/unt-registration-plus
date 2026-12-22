@@ -99,7 +99,7 @@ counts from the Monday on or before the earliest meeting; if a count would pass 
 sent and every meeting counts as meeting all term.
 
 The request also says which sections go together and which groups are optional. It carries the
-schedule preferences: the preferred hours, blocked times, travel time between campuses, whether
+schedule preferences: the preferred hours, busy times, travel time between campuses, whether
 closed sections may be used and the ranking choices. Pinned and excluded sections are listed by
 their numbers in the request.
 

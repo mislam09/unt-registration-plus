@@ -126,8 +126,8 @@ function Planner({
   const { prefs } = ws
   const failed = saved.error ? saved : result.error ? result : undefined
   // These mean that the service refused the saved courses or sections themselves: 422 for a course
-  // that it no longer lists. Any other failure, such as a busy or unreachable service, leaves the last
-  // schedules on screen.
+  // that it no longer lists and 400 for a pinned section, among others. Any other failure, such as a
+  // busy or unreachable service, leaves the last schedules on screen.
   const rejected = [400, 413, 422].includes(failed?.status ?? 0)
   if (rejected && result.previous) result.discardPrevious()
   const previous = result.previous?.plans.length ? result.previous : undefined
@@ -272,8 +272,8 @@ function Planner({
     setSelected(true)
     browse(true)
   }
-  // The courses are not kept by the browser, so the one that the service no longer lists is dropped
-  // with a notice before the schedules are made again.
+  // The courses are not kept by the browser, so what the service no longer lists is dropped with a
+  // notice before the schedules are made again.
   function updateCourses() {
     retry(saved)
     result.retry()
@@ -557,8 +557,8 @@ function Planner({
                 {rejected ? (
                   <Refusal
                     message={problem}
-                    outdated={failed!.status === 422}
-                    update={updateCourses}
+                    unlisted={failed!.status === 422}
+                    update={local || failed!.status === 413 ? undefined : updateCourses}
                     review={review}
                     preferences={() => setDialog('settings')}
                     clear={() => setDialog('reset')}
@@ -710,16 +710,17 @@ function Planner({
 /** What the service says about courses or sections that it refuses, with what the student can change. */
 function Refusal({
   message,
-  outdated,
+  unlisted,
   update,
   review,
   preferences,
   clear,
 }: {
   message: string
-  /** Whether a course is no longer listed, which loading the courses again settles. */
-  outdated: boolean
-  update: () => void
+  /** Whether a course is no longer listed, which only `update` or a new schedule settles. */
+  unlisted: boolean
+  /** Loads the courses again and drops what is no longer listed, such as a pinned section. */
+  update?: () => void
   review: () => void
   preferences: () => void
   clear: () => void
@@ -727,13 +728,14 @@ function Refusal({
   return (
     <>
       <p role="alert">{message}</p>
-      {outdated ? (
+      {update && (
         <button className="primary" onClick={update}>
           Update courses
         </button>
-      ) : (
+      )}
+      {!unlisted && (
         <>
-          <button className="primary" onClick={review}>
+          <button className={update ? 'secondary' : 'primary'} onClick={review}>
             Review courses
           </button>
           <button className="secondary" onClick={preferences}>

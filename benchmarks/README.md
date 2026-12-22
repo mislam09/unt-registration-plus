@@ -29,7 +29,7 @@ the same ordered plans, scores and reasons from both. All 664 inputs match.
 
 - **Seeded**: 3–6 courses with 3–5 options of two meetings each.
 - **Varied**: 2–5 courses with linked labs, shared meeting times, closed and asynchronous
-  sections, pins, exclusions, blocked times and varied preferences.
+  sections, pins, exclusions, busy times and varied preferences.
 - **Campuses**: 3–5 courses of 3–6 sections at three campuses or an unknown one, with the
   campus-change and long-day penalties on.
 - **Gaps**: 3–6 courses of 2–5 sections with short and long meetings on two days, where one course

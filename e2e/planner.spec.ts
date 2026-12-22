@@ -344,7 +344,7 @@ test('an event opens the details at its own section', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Grade history' }).click()
   expect(await dialog.locator('.dialog-body').evaluate((e) => e.scrollTop)).toBe(0)
 })
-test('blocked time disqualifies the pinned lecture of the example', async ({ page }) => {
+test('a busy time rules out the pinned lecture of the example', async ({ page }) => {
   await page.getByRole('button', { name: 'Preferences' }).click()
   await page.getByLabel('From', { exact: true }).fill('09:00')
   await expect(page.getByLabel('Until', { exact: true })).toHaveValue('13:00')
@@ -440,9 +440,9 @@ test('the keyboard reaches the schedule before the list of courses', async ({ pa
     expect(new URL(page.url()).hash).toBe('')
   }
 })
-test('optional courses without an eligible section say why they are left out', async ({ page }) => {
+test('optional courses that cannot be scheduled say why they are left out', async ({ page }) => {
   await keepExample(page)
-  // Blocking Monday 9:00 AM to 1:00 PM rules out the pinned CSCE 1030 lecture and ART 1300's only
+  // A busy Monday from 9:00 AM to 1:00 PM rules out the pinned CSCE 1030 lecture and ART 1300's only
   // section with confirmed times.
   await page.getByRole('button', { name: 'Preferences' }).click()
   await page.getByLabel('From', { exact: true }).fill('09:00')
@@ -476,7 +476,7 @@ test('optional courses without an eligible section say why they are left out', a
   await page.getByRole('checkbox', { name: 'Optional ART 1300' }).check()
   await expect(notice).toHaveText(['Optional courses not scheduled: ART 1300, CSCE 1030', art, csce])
 
-  // With every course optional and none eligible, marking another cannot help.
+  // With every course optional and none that can be scheduled, marking another cannot help.
   for (const code of ['MATH 1710', 'ENGL 1310', 'HIST 2610']) {
     await page.getByRole('button', { name: 'Remove ' + code }).click()
   }
@@ -1520,8 +1520,10 @@ for (const [status, detail, message] of [
     await expect(board.getByRole('alert')).toHaveText(message ?? detail)
     await expect(events).toHaveCount(0)
     await expect(register).toBeDisabled()
-    // The same request would be refused again, so there is no Try again.
+    // The same request would be refused again, so there is no Try again. A pinned section can be gone
+    // from the term, which loading the courses again settles.
     await expect(board.locator('.empty').getByRole('button')).toHaveText([
+      ...(status === 400 ? ['Update courses'] : []),
       ...['Review courses', 'Edit preferences', 'Clear schedule'],
     ])
     await audit(page)
@@ -1569,6 +1571,43 @@ test('a course that the term dropped meanwhile leaves the plan with Update cours
   await register.click()
   await expect(page.getByRole('dialog').locator('.compare-line').first()).toBeVisible()
   await expect(page.getByRole('dialog')).not.toContainText('HIST 2610')
+})
+test('a pinned class that the term dropped meanwhile leaves the plan with Update courses', async ({
+  page,
+}) => {
+  await expect(page.locator('.event')).toHaveCount(11)
+  const board = page.locator('.schedule-board')
+  // A new catalog without this pinned class came after the page had loaded its courses.
+  const gone = '13002'
+  await page.route('**/api/v1/courses/batch?*', async (route) => {
+    const response = await route.fetch()
+    const courses: { sections: { classNumber: string }[] }[] = await response.json()
+    const json = courses.map((c) => ({
+      ...c,
+      sections: c.sections.filter((s) => s.classNumber !== gone),
+    }))
+    await route.fulfill({ response, json })
+  })
+  const detail = 'Pinned section ' + gone + ' is not listed for these courses. Unpin to continue.'
+  await page.route('**/api/v1/schedules/generate', async (route) => {
+    if (!route.request().postDataJSON().preferences.pinned.includes(gone)) return route.fallback()
+    await route.fulfill({ status: 400, json: { status: 400, detail } })
+  })
+  await page.getByRole('button', { name: 'Preferences' }).click()
+  await page.getByLabel('Keep more days free').check()
+  await page.getByRole('button', { name: 'Apply preferences' }).click()
+  await expect(board.getByRole('alert')).toHaveText(detail)
+  const buttons = board.locator('.empty').getByRole('button')
+  await expect(buttons).toHaveText([
+    ...['Update courses', 'Review courses', 'Edit preferences', 'Clear schedule'],
+  ])
+  await buttons.first().press('Enter')
+  await expect(page.locator('.notice')).toContainText('Class ' + gone + ' is no longer listed for')
+  await expect(page.locator('#schedule-title')).toBeFocused()
+  await expect(board.getByRole('alert')).toHaveCount(0)
+  // The course stays, with a class that is still listed.
+  await expect(page.locator('.event').first()).toBeVisible()
+  await expect(page.getByRole('button', { name: /^In schedule/ })).toContainText('4')
 })
 test('a failed update hides the busy notice of the schedules it keeps', async ({ page }) => {
   let busy = true
