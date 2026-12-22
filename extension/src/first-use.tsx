@@ -86,7 +86,8 @@ export function Steps() {
         </li>
         <li>Pick a term, then search for a course such as CSCE 1030.</li>
         <li>
-          Open a course, select <b>Save options</b>, then <b>Open planner</b>.
+          Open a course, compare its instructors and select <b>Save</b> beside each option you want. Then
+          select <b>Open planner</b> to build your week.
         </li>
       </ol>
       <ClassSearch className="primary" />
