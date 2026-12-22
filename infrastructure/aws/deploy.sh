@@ -7,8 +7,11 @@
 #                                     after a failed deployment, else the one before the current
 #   ./deploy.sh import ARGS           run the importer, then back up the result:
 #                                     ./deploy.sh import grades --release all
-#                                     ./deploy.sh import catalog NAME, a file under imports/ in
-#                                     the bucket
+#                                     ./deploy.sh import catalog spring-2027, a catalog that the
+#                                     deployed revision holds in ingestion/catalogs
+#                                     ./deploy.sh import catalog NAME.json, a file under imports/
+#                                     in the bucket
+#                                     ./deploy.sh import remove TERM
 #   ./deploy.sh compose ARGS          run docker compose with the deployed settings:
 #                                     ./deploy.sh compose logs app proxy
 #                                     "compose config" shows "hidden" in place of the secrets
@@ -68,9 +71,14 @@ import)
   REVISION=$(deployed_revision)
   [ -n "$REVISION" ] || fail "deploy a revision first"
   export REVISION
+  file=
   if [ "${1:-}" = catalog ]; then
-    file=${2:-}
-    case $file in '' | */*) fail "import catalog needs the name of a file under imports/ in the bucket" ;; esac
+    case ${2:-} in
+    '' | */*) fail "import catalog needs a published catalog, such as spring-2027, or a file under imports/ in the bucket, such as term.json" ;;
+    *.json) file=$2 ;;
+    esac
+  fi
+  if [ -n "$file" ]; then
     data=$(mktemp -d "$state/import.XXXXXX")
     trap 'rm -rf "$data"' EXIT
     chmod 755 "$data"
