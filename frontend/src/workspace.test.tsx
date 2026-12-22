@@ -247,15 +247,19 @@ test('orders schedules that rank alike by grades and keeps the one that the stud
   await page.close()
 })
 
-test('keeps the first schedule when the student pins a class in it, and shows the best one otherwise', async () => {
-  const page = await openPlanner(({ pinned, fewerDays }) =>
-    pinned.length ? [2, 1, 0] : fewerDays ? [1, 0, 2] : [0, 1, 2],
+test('keeps the first schedule when the student pins or excludes a class, and shows the best one otherwise', async () => {
+  const page = await openPlanner(({ pinned, excluded, fewerDays }) =>
+    pinned.length || excluded.length ? [2, 1, 0] : fewerDays ? [1, 0, 2] : [0, 1, 2],
   )
   await page.giveGrades()
   await page.shows([ada, ravi, mina], 0)
   await page.pin([0])
   await page.shows([mina, ravi, ada], 2)
   await page.pin([])
+  await page.shows([ada, ravi, mina], 0)
+  await page.pin([], { excluded: [page.planner().ws.codes[0] + 1] })
+  await page.shows([mina, ravi, ada], 2)
+  await page.pin([], { excluded: [] })
   await page.shows([ada, ravi, mina], 0)
   await page.pin([], { fewerDays: true })
   await page.shows([ravi, ada, mina], 0)
