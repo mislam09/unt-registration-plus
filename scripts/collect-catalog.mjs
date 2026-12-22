@@ -161,6 +161,15 @@ const read = (page, details = {}) =>
     return { capture: classPages.withFacts(capture, facts), rows, unread, rest, details: facts.sections }
   }, details)
 
+/** The session of each option, which the parser does not read. */
+const readSessions = (page) =>
+  page.locator(rows).evaluateAll((rows) =>
+    rows.map((row) => ({
+      classes: [...row.textContent.matchAll(/Class Nbr (\d+)/g)].map(([, number]) => number),
+      session: row.querySelector('[id^="SSR_DER_CS_GRP_SESSION_CODE"]')?.textContent.trim(),
+    })),
+  )
+
 /** Opens the details of the classes that meet on dates of their own, which the list does not show. */
 async function readDates(page) {
   let { capture, details } = await read(page)
@@ -284,7 +293,7 @@ async function readCache(browser, parser) {
     if (about.offered) {
       await page.goto(pathToFileURL(file(code, '.mhtml')).href)
       await page.evaluate(parser)
-      Object.assign(about, await read(page, about.details))
+      Object.assign(about, await read(page, about.details), { sessions: await readSessions(page) })
     }
     courses.push(about)
   }
