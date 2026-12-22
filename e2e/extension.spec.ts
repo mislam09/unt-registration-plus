@@ -655,6 +655,59 @@ test('keeps eight-week dates from the listing in the planner and its calendar ex
   expect(calendar).toContain('RRULE:FREQ=WEEKLY;COUNT=8;BYDAY=TH')
 })
 
+test('takes classes without set times into schedules with their dates', async () => {
+  // Section 081 is arranged with its instructor, and 082 meets online in the weeks before the term.
+  const grid = await readFile('extension/fixtures/class-sessions.html', 'utf8')
+  const [head, full, first, second] = grid.split(/(?=<tr id="SSR_CLS_DTLS_VW)/)
+  const row = (html: string, times: string, room: string, dates: string) =>
+    html
+      .replace(/>[A-Z][a-z]+day [^<]*</, `>${times}<`)
+      .replace('>NTDP B185<', `>${room}<`)
+      .replace(/>\d\d\/\d\d\/\d{4}[^<]*</, `>${dates}<`)
+  const body = [
+    head,
+    full,
+    row(first, 'None', 'None', '03/15/2027&nbsp;- 05/07/2027'),
+    row(second, 'None', 'UNT Internet Course', '12/14/2026&nbsp;- 01/08/2027'),
+  ].join('')
+  await tools.serve(
+    page,
+    detail,
+    `<!doctype html><html lang="en"><body><main>${body}</main></body></html>`,
+  )
+  await saveAll()
+  const { sections } = (await stored(context))[listing].course
+  expect(sections.map((s) => [s.number, s.timing, s.starts, s.ends])).toEqual([
+    ['001', 'scheduled', '2027-01-11', '2027-05-07'],
+    ['081', 'arranged', '2027-03-15', '2027-05-07'],
+    ['082', 'async', '2026-12-14', '2027-01-08'],
+  ])
+  const opened = context.waitForEvent('page')
+  await injected(page).click('Open planner')
+  const planner = await opened
+  const dialog = planner.getByRole('dialog')
+  const section = (number: string) => dialog.locator('.section-row', { hasText: 'Section ' + number })
+  const course = planner.getByRole('button', { name: /^CSCE 1030 COMPUTER SCIENCE I / })
+  await course.click()
+  await expect(section('081')).toContainText('No set time · Mar 15 – May 7')
+  await expect(section('081')).toContainText('No set room')
+  await expect(section('082')).toContainText('Asynchronous · Dec 14 – Jan 8')
+  await expect(section('001')).not.toContainText(/Dec|Jan|Mar|May/)
+  for (const [number, dates] of [
+    ['081', 'Mar 15 – May 7'],
+    ['082', 'Dec 14 – Jan 8'],
+  ]) {
+    await dialog.getByRole('button', { name: 'Pin section ' + number }).click()
+    await dialog.getByRole('button', { name: 'Close' }).click()
+    await expect(planner.locator('.async button')).toHaveText(`CSCE 1030 · ${number} · ${dates}`)
+    await planner.getByRole('button', { name: 'Registration list' }).click()
+    await expect(dialog.locator('.compare-line')).toContainText(`Section ${number} · ${dates}`)
+    await dialog.getByRole('button', { name: 'Done' }).click()
+    await course.click()
+    await dialog.getByRole('button', { name: 'Pin section ' + number }).click()
+  }
+})
+
 test('offers a calendar export for each schedule whose meetings all have dates', async () => {
   // A saved listing without readable dates leaves its captured term without dates.
   await fixture(detail, 'class-options', (body) =>

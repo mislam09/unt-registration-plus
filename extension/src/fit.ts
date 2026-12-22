@@ -17,7 +17,7 @@ function overlap(a: Meeting, b: Meeting) {
   return validDates({ day: a.day, starts: starts.at(-1)!, ends: ends[0] })
 }
 
-/** The meetings of an option, and whether a class in it has no set times. */
+/** The meetings of an option, and whether a class in it has no known times. */
 function timesOf(option: string[], sections: Map<string, Section>) {
   const classes = option.flatMap((number) => sections.get(number) ?? [])
   return {
@@ -33,7 +33,7 @@ const allTimes = ({ course }: Capture) => {
 
 /**
  * How each option of a listing fits the saved options of the other courses. Null without another
- * course, and for an option without set times that overlaps none of the times it has.
+ * course, and for an option without known times that overlaps none of the times it has.
  */
 export function fitsOf(capture: Capture, others: Capture[]): (Fit | null)[] {
   const saved = others.map((other) => ({ code: other.course.code, options: allTimes(other) }))

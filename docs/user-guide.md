@@ -114,7 +114,11 @@ schedules, best first, and updates them as you change something.
 A lecture stays with its lab or recitation, as myUNT pairs them. Eight-week sessions can share a
 time when they meet in different halves of the term. Travel time applies between rooms at two
 different campuses: Denton, Discovery Park, Frisco or Inspire Park. A room elsewhere shows "Campus
-unverified". A class without a confirmed time, such as TBA, is left out of schedules.
+unverified".
+
+Online classes, lessons and research without set times fit every schedule and stand under **No fixed
+time**, with their dates when they do not run all term. A class whose time is still to be announced is
+left out of schedules.
 
 If no schedule fits, the planner names the courses that clash or the rule that removed their
 sections. Remove a pin, allow closed sections or make a course optional to continue.

@@ -1,5 +1,5 @@
 import { distinctNames } from '../../shared/instructors'
-import type { Section } from '../../shared/model'
+import type { Section, Timing } from '../../shared/model'
 import type { Capture } from '../../shared/public'
 import { meetings, spanOf } from './meetings'
 
@@ -69,9 +69,10 @@ function parseSection(row: Element, link: HTMLAnchorElement): Reading | null {
   const own = field('MTG_DT_LONG').join('\n')
   const dates = own || (new Set(rowDates).size === 1 ? rowDates[0] : '')
   const blocks = meetings(schedule, rooms.join('\n'), dates)
-  // myUNT lists asynchronous online components as "None" in the UNT Internet Course room.
-  const online =
-    schedule === 'None' && rooms.length > 0 && rooms.every((r) => r === 'UNT Internet Course')
+  // myUNT lists a class without set times as "None", an online one in the UNT Internet Course room.
+  const online = rooms.filter((r) => r === 'UNT Internet Course').length
+  const without: Timing =
+    schedule !== 'None' || (online && online < rooms.length) ? 'unknown' : online ? 'async' : 'arranged'
   const availability = field('DESCR50').join(' ')
   const seats = /^Open Seats (\d+) of (\d+)$/.exec(availability)
   const status = classStatus(row)
@@ -99,11 +100,7 @@ function parseSection(row: Element, link: HTMLAnchorElement): Reading | null {
             : 'Unknown',
     seats: seats ? +seats[1] : null,
     capacity: seats ? +seats[2] : null,
-    timing: blocks.length
-      ? 'scheduled'
-      : online || /^asynchronous$/i.test(schedule)
-        ? 'async'
-        : 'unknown',
+    timing: blocks.length ? 'scheduled' : /^asynchronous$/i.test(schedule) ? 'async' : without,
     ...spanOf(dates),
     meetings: blocks,
     instructors: names.map((name, i) => ({ id: classNumber + '-' + i, name })),

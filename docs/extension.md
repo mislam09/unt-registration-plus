@@ -73,9 +73,9 @@ The averages come from `shared/instructors.ts`, which the planner uses as well.
 
 **Fit** (`fit.ts`). "Overlaps MATH 1710" means that an option overlaps every saved option of that
 course, and "Overlaps some MATH 1710 options" that it leaves at least one free. Two meetings overlap
-when they share a weekday, a time and a date, as in the scheduler, without travel time. When a saved
-class has no set times, the text says that the option fits the classes with set times. An option
-without set times of its own gets a text only if the times it has overlap. The worker makes the
+when they share a weekday, a time and a date, as in the scheduler, without travel time. When the
+times of a saved class are not known, the text says that the option fits the classes with set times.
+An option whose own times are not known gets a text only if the times it has overlap. The worker makes the
 comparison, so the script on the page gets the answer without the listings behind it. A page with
 more options than one listing holds is compared in parts.
 
@@ -123,7 +123,9 @@ fields and editable text, and never drives a myUNT control.
 - **Times.** Each line of days belongs to the line with a time below it. A pattern without a time is
   left out, and the others keep their rooms. Patterns of one class that overlap become one meeting from
   the earlier start to the later end. "None" in the UNT Internet Course room means an asynchronous
-  class. TBA, and "None" in any other room, mean an unknown time.
+  class, and in any other room, or without one, a class arranged with its instructor, such as lessons
+  or research. Both fit every schedule. TBA and text that cannot be read mean an unknown time, and
+  schedules leave such a class out.
 - **Rooms.** "No Facility Assigned", "None" and TBA mean that a class has no room yet.
 - **Dates.** A section keeps the date range the grid shows, also without set times, and so does each
   of its meetings. A component without dates borrows the row's when all of the row's date fields

@@ -127,7 +127,7 @@ function validSection(s: Section) {
     ['Open', 'Closed', 'Waitlist', 'Unknown'].includes(s.status) &&
     (s.seats === null || whole(s.seats)) &&
     (s.capacity === null || whole(s.capacity)) &&
-    ['scheduled', 'async', 'unknown'].includes(s.timing) &&
+    ['scheduled', 'async', 'arranged', 'unknown'].includes(s.timing) &&
     validRange(s) &&
     Array.isArray(s.meetings) &&
     s.meetings.length <= 12 &&
@@ -367,7 +367,8 @@ export async function preview(
       id: id(section.classNumber),
       preferred: section.instructors.some((i) => prefs.preferredInstructors.includes(i.id)),
       open: section.status === 'Open',
-      timing: section.timing,
+      // The scheduler knows one kind of section without set times that fits every schedule.
+      timing: section.timing === 'arranged' ? 'async' : section.timing,
       times: section.meetings.map((meeting) => {
         const { day, start, end, campus } = meeting
         // An unverified building may stand beside the previous room, so it gets no hard buffer.

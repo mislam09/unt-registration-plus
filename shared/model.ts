@@ -16,6 +16,11 @@ export type Meeting = Block & {
   ends: string | null
 }
 export type Instructor = { id: string; name: string }
+/**
+ * How a section is held: at the times of its meetings, online without set times, or as arranged with
+ * its instructor, as lessons and research are. The times of an 'unknown' one are not confirmed.
+ */
+export type Timing = 'scheduled' | 'async' | 'arranged' | 'unknown'
 export type Section = {
   classNumber: string
   number: string
@@ -25,7 +30,7 @@ export type Section = {
   status: 'Open' | 'Closed' | 'Waitlist' | 'Unknown'
   seats: number | null
   capacity: number | null
-  timing: 'scheduled' | 'async' | 'unknown'
+  timing: Timing
   /** The inclusive ISO dates of a section saved from myUNT, which one without set times has as well. */
   starts?: string | null
   ends?: string | null

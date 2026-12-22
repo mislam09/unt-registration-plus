@@ -8,11 +8,16 @@ import { gpaText, shortNames } from '../../shared/instructors'
 import { taughtBy } from './records'
 import type { AverageOf } from './records'
 
+const withoutTimes = {
+  async: 'Asynchronous',
+  arranged: 'No set time',
+  unknown: 'Time unconfirmed',
+  scheduled: 'Time unconfirmed',
+}
+
 export function times(s: Section, term: Term) {
-  if (!s.meetings.length) {
-    const timing = s.timing === 'async' ? 'Asynchronous' : 'Time unconfirmed'
-    return [timing, sectionDates(s, term)].filter(Boolean).join(' · ')
-  }
+  if (!s.meetings.length)
+    return [withoutTimes[s.timing], sectionDates(s, term)].filter(Boolean).join(' · ')
   const patterns = new Map<string, string[]>()
   for (const m of s.meetings) {
     const time = [range(m), partialDates(m, term)].filter(Boolean).join(' · ')
@@ -35,7 +40,9 @@ export function locations(s: Section) {
   const mode = knownMode(s)
   if (s.timing === 'async' || /online|internet|web|remote/i.test(mode))
     return mode || 'Instruction mode unconfirmed'
-  return (mode ? mode + ' · ' : '') + 'Location to be announced'
+  return (
+    (mode ? mode + ' · ' : '') + (s.timing === 'arranged' ? 'No set room' : 'Location to be announced')
+  )
 }
 
 /** Seat status for sections a student could not simply enroll in. Text, not just color. */

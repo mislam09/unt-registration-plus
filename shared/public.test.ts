@@ -423,12 +423,23 @@ it('accepts the dates of a section', () => {
   }
   const [online, timed] = [0, 1]
   expect(valid(online, { starts: '2026-12-14', ends: '2027-01-08' })).toBe(true)
+  expect(valid(online, { timing: 'arranged' })).toBe(true)
   for (const patch of [
     { starts: '2027-01-08', ends: '2026-12-14' },
     { starts: '2026-12-14', ends: null },
     { starts: 'December 14', ends: '2027-01-08' },
+    { timing: 'arranged' },
   ])
     expect(valid(timed, patch), JSON.stringify(patch)).toBe(false)
+})
+it('sends a class without set times as one that fits every schedule', async () => {
+  const arranged: Section = { ...section('701', 'In person', []), timing: 'arranged' }
+  const unknown: Section = { ...section('702', 'In person', []), timing: 'unknown' }
+  const body = JSON.parse(await sent([course('ZZ 1', [arranged, unknown])]))
+  expect(body.groups[0].slots.map((slot: { timing: string }) => slot.timing)).toEqual([
+    'async',
+    'unknown',
+  ])
 })
 it('filters only locally captured sections', () => {
   document.body.innerHTML = grid

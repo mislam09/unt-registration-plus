@@ -117,12 +117,13 @@ describe('part-of-term meetings', () => {
       section: { ...choice('ZZ 1060', '410', []).section, timing, ...dates },
     })
     expect(times(held('async').section, term)).toBe('Asynchronous · Dec 14 – Jan 8')
+    expect(times(held('arranged').section, term)).toBe('No set time · Dec 14 – Jan 8')
     expect(times(held('unknown').section, term)).toBe('Time unconfirmed · Dec 14 – Jan 8')
     expect(sectionDates(held('async').section, term)).toBe('Dec 14 – Jan 8')
     // One that runs all term, or whose dates nobody gave, needs none.
     const { starts, ends } = term
     expect(times(held('async', { starts, ends }).section, term)).toBe('Asynchronous')
-    expect(times(held('async', {}).section, term)).toBe('Asynchronous')
+    expect(times(held('arranged', {}).section, term)).toBe('No set time')
     expect(classList([held('async')], term).split('\n')[2]).toBe(
       'ZZ 1060 · Lecture 410 · #410 · Asynchronous · Dec 14 – Jan 8',
     )

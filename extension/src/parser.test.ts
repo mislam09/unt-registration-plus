@@ -94,7 +94,7 @@ describe('public PeopleSoft pages', () => {
   it('treats "None" as asynchronous only in the UNT Internet Course room', () => {
     document.body.innerHTML = grid.replaceAll('>UNT Internet Course<', '>NTDP F218<')
     expect(readOptions(document).capture!.course.sections[0]).toMatchObject({
-      timing: 'unknown',
+      timing: 'arranged',
       meetings: [],
     })
     document.body.innerHTML = grid.replaceAll('>UNT Internet Course<', '>UNT Internet Course<br />TBA<')
@@ -102,6 +102,24 @@ describe('public PeopleSoft pages', () => {
     // A shared component read differently in two rows makes the listing inconsistent.
     document.body.innerHTML = grid.replace('>UNT Internet Course<', '>NTDP F218<')
     expect(readOptions(document).capture).toBeNull()
+  })
+  it('tells a class without set times from one whose times are not there yet', () => {
+    // Lessons and research have "None" for their days for good, with a room or without a room field.
+    const timing = (schedule: string, room: string | null) => {
+      document.body.innerHTML = grid
+        .replaceAll(/(MTG_SCHED_L_1\$134\$\$[01]"[^>]*>)None/g, '$1' + schedule)
+        .replaceAll('>UNT Internet Course<', '>' + room + '<')
+      if (room === null)
+        for (const cell of document.querySelectorAll('span[id*="MTG_LOC_LONG_1$"]')) cell.remove()
+      const { capture } = readOptions(document)
+      expect(validCapture(capture)).toBe(true)
+      return capture!.course.sections[0].timing
+    }
+    expect(timing('None', null)).toBe('arranged')
+    expect(timing('None', 'None')).toBe('arranged')
+    expect(timing('None', 'UNT Internet Course')).toBe('async')
+    for (const schedule of ['TBA', 'To be Announced', '', 'Monday', 'By appointment'])
+      expect(timing(schedule, 'None'), schedule).toBe('unknown')
   })
   it('keeps the dates of every class, also of one without set times', () => {
     // An online class of the three weeks before the term, as myUNT lists it.

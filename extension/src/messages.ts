@@ -47,7 +47,7 @@ export type CourseLine = Totals & {
 
 /**
  * How an option fits the other courses saved in its term: those with which every saved option
- * overlaps and those with which only some do. `unsure` says that a class without set times leaves
+ * overlaps and those with which only some do. `unsure` says that a class without known times leaves
  * the answer open.
  */
 export type Fit = { overlaps: string[]; some: string[]; unsure: boolean }

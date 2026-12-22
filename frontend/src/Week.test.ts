@@ -26,6 +26,9 @@ it('names rooms, then a confirmed mode, and never shows the raw unconfirmed mode
   expect(locations(section('Online', 'unknown'))).toBe('Online')
   expect(locations(section('Unconfirmed', 'async'))).toBe('Instruction mode unconfirmed')
   expect(locations(section('Unconfirmed', 'unknown'))).toBe('Location to be announced')
+  // Lessons and research have no room in myUNT for good.
+  expect(locations(section('Unconfirmed', 'arranged'))).toBe('No set room')
+  expect(locations(section('In person', 'arranged'))).toBe('In person · No set room')
 })
 
 it('shortens a name to its last name and never to what follows it', () => {
