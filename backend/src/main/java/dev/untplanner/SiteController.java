@@ -48,7 +48,7 @@ class SiteController {
     /** Sets the header as text, since a query may hold characters that a URI does not accept. */
     private static ResponseEntity<Void> moved(String path, HttpServletRequest request) {
         String query = request.getQueryString();
-        return ResponseEntity.status(HttpStatus.PERMANENT_REDIRECT)
+        return ResponseEntity.status(HttpStatus.PERMANENT_REDIRECT).cacheControl(CacheControl.noCache())
                 .header(HttpHeaders.LOCATION, query == null ? path : path + "?" + query).build();
     }
 }
