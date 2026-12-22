@@ -215,7 +215,8 @@ class CatalogTest {
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {"english|210 211", "English 1310|210", "english 2|211", "ENGL|210 211",
             "math|212", "stats|212", "math stats|212", "probability statistics|212", "history|213 214", "us history|213",
-            "history reed|213", "music history|214", "us 1865|213", "eng%|", "nglish|", "english history|"})
+            "u.s. history|213", "U.S. History|213", ".|", "history reed|213", "music history|214", "us 1865|213",
+            "eng%|", "nglish|", "english history|"})
     void theNameOfASubjectFindsItsCourses(String q, String classes) throws Exception {
         db.batchUpdate(
                 "insert into course values ('ENGL 1310','ENGL','1310'), ('ENGL 1320','ENGL','1320'),"

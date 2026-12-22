@@ -329,7 +329,9 @@ export function filterLocal(courses: Course[], given: Filters, offset: number): 
   for (const [key, value] of Object.entries(given))
     if (value?.trim()) filters[key as keyof Filters] = value.trim()
   const contains = (text: string, query = '') => text.toLowerCase().includes(query.toLowerCase())
-  const words = [...new Set(filters.q?.toLowerCase().split(/\s+/))].slice(0, 8).map(wordTest)
+  // Without periods, "U.S." is the word "us".
+  const typed = filters.q?.toLowerCase().replaceAll('.', '').split(/\s+/).filter(Boolean)
+  const words = [...new Set(typed)].slice(0, 8).map(wordTest)
   const result: Course[] = []
   for (const course of courses) {
     if (filters.subject && course.code.split(' ')[0] !== filters.subject.toUpperCase()) continue
@@ -339,7 +341,8 @@ export function filterLocal(courses: Course[], given: Filters, offset: number): 
       const text = [course.title, course.code, course.code.replace(' ', ''), names, section.classNumber]
         .join(' ')
         .toLowerCase()
-      if (!contains(text, filters.q) && !words.every((has) => has(course, text))) return false
+      if (!contains(text, filters.q) && !(words.length && words.every((has) => has(course, text))))
+        return false
       if (filters.status && section.status !== filters.status) return false
       if (filters.mode && section.mode.toLowerCase() !== filters.mode.toLowerCase()) return false
       if (!contains(names, filters.instructor)) return false

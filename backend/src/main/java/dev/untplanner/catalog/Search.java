@@ -44,10 +44,10 @@ public record Search(
         return value.chars().anyMatch(Character::isISOControl);
     }
 
-    /** The first eight different words of {@code q} in lower case. */
+    /** The first eight different words of {@code q} in lower case and without periods, so "U.S." is "us". */
     List<String> words() {
-        return Arrays.stream(q.toLowerCase(Locale.ROOT).split("[\\s\\p{Z}]+")).filter(word -> !word.isEmpty())
-                .distinct().limit(8).toList();
+        return Arrays.stream(q.toLowerCase(Locale.ROOT).replace(".", "").split("[\\s\\p{Z}]+"))
+                .filter(word -> !word.isEmpty()).distinct().limit(8).toList();
     }
 
     int size() {
