@@ -22,10 +22,10 @@ The extension is not in the Chrome Web Store yet. Until it is, add it to Chrome 
 
 ## What it does
 
-- **Shows past grades.** Every course in the search results shows its average GPA, its grades and
-  who taught it lately.
-- **Compares instructors.** A course's page lists its instructors with their average GPA, grades,
-  number of students, latest semester and a link to reviews.
+- **Shows past grades.** Course results show the average GPA, the grades and who taught the course
+  last.
+- **Compares instructors.** A course's page lists its instructors with their options, average GPA,
+  grades, number of students, latest semester and a link to reviews.
 - **Saves class options.** **Save** beside an option keeps its sections, times, rooms, instructors
   and seats. Each option shows whether it fits the courses you saved before.
 - **Builds schedules.** The planner finds up to five schedules without time conflicts and shows the

@@ -30,17 +30,22 @@ myUNT shows up to 50 results for one search. A subject with a course number keep
 
 ## See past grades
 
-Every course in the results shows, in its row:
+Course results show, in each row:
 
-- its **average GPA** and the number of students behind it;
-- a bar with the share of each grade, which names the shares when you point at it;
-- who taught it **lately**, with each instructor's average.
+- the **average GPA** and the number of students behind it;
+- a bar with the share of each grade. The key above the list names its colors, and pointing at the bar
+  lists the shares;
+- who taught the course **lately**, with each instructor's average. If that was more than two years
+  ago, the row names the semester instead.
 
-Select **Grades** for the whole list: every instructor, with their grades by semester. The planner's
-**Grade history** tab shows the older semesters as well.
+A course without records says **No grades yet**. Select **Grades** for the whole list: every
+instructor, with their grades by semester. The planner's **Grade history** tab shows the older
+semesters as well.
 
 - The average counts an A as 4, B as 3, C as 2, D as 1 and F as 0. It needs five of these grades. W,
   for a withdrawal, is in the bar and not in the average.
+- A course graded mostly in another way, such as pass or fail, shows the largest share in place of an
+  average, for example **98% P**. Grades other than A to F and W are gray in the bar.
 - Records cover Fall 2017, Spring and Fall 2018, and every semester from Spring 2023 through
   Fall 2025.
 - They count sections of five or more students.
@@ -51,11 +56,12 @@ Select **Grades** for the whole list: every instructor, with their grades by sem
 ## Compare instructors
 
 Select a course's title to open its class options. The panel above them lists the instructors of
-these options, the highest average first: average GPA, grades, students, and when they last taught
-the course with the average of that semester. The last row is the whole course.
+these options, the highest average first: the options they teach, average GPA, grades, students, and
+when they last taught the course with the average of that semester. The last row is the whole course.
 
 - Select an instructor to see each semester.
-- An instructor without recent grades in the course shows their average in other courses. Select them
+- Select the numbers under **Options** to go to the first of these options.
+- An instructor new to the course shows their average in other courses when there is one. Select them
   to see which.
 - **Reviews** searches Rate My Professors for the name.
 
@@ -92,6 +98,8 @@ schedules, best first, and updates them as you change something.
   instructors, days, gaps, the longest day and campus changes side by side.
 - **See who teaches.** Courses and classes name their instructors with their average GPA. The
   **Instructor average** of a schedule is the mean of these averages.
+- **See what is left out.** A course says how many of its saved options have a class that is not open.
+  To use them too, select **Open-sections setting**.
 - **Require or rule out a section.** Open a course, which shows the grades beside each section's
   instructor, then select **Pin** or **Exclude** beside the section.
 - **Make a course optional** under **My courses** when you would take it only if it fits. The
