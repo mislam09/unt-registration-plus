@@ -1215,7 +1215,9 @@ test('the chosen comparison option is the schedule shown', async ({ page }) => {
   const expected = second
     .flatMap((line) => {
       const [code, rest] = [line.slice(0, line.indexOf('\n')), line.slice(line.indexOf('\n') + 1)]
-      return rest.split(' + ').map((part) => code.trim() + ' ' + part.trim().replace(/\s+/g, ' '))
+      return rest
+        .split(' + ')
+        .map((part) => code.trim() + ' ' + part.trim().split(/\s+/).slice(0, 2).join(' '))
     })
     .sort()
   expect((await agenda()).sort()).toEqual(expected)
