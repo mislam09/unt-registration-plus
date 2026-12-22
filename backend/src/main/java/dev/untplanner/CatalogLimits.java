@@ -30,9 +30,12 @@ class CatalogLimits implements HandlerInterceptor, WebMvcConfigurer {
             again shortly."}""".getBytes(StandardCharsets.UTF_8);
     private final ClientLimits clients;
 
-    /** The burst leaves room for students behind one campus address. */
+    /**
+     * Hundreds of students can share one campus address, and each page they open on myUNT sends one or
+     * two requests.
+     */
     CatalogLimits(@Value("${planner.catalog.client-burst:300}") int burst,
-                  @Value("${planner.catalog.client-interval:50ms}") Duration interval,
+                  @Value("${planner.catalog.client-interval:25ms}") Duration interval,
                   @Value("${planner.catalog.tracked-clients:4096}") int tracked) {
         if (burst < 1) throw new IllegalArgumentException("planner.catalog.client-burst must be at least 1");
         if (!interval.isPositive()) {

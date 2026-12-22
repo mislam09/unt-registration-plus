@@ -342,14 +342,14 @@ clients seen most recently. [Design](design.md#sharing-the-server) explains the 
 
 ### Catalog request limits
 
-An address may send a burst of 300 requests, then one every 50 ms. This covers every route except
+An address may send a burst of 300 requests, then one every 25 ms. This covers every route except
 `/health`, which has no limit, and the two schedule routes. A request counts even when it is
 invalid.
 
 | Property                          | Default | Meaning                          |
 | --------------------------------- | ------- | -------------------------------- |
 | `planner.catalog.client-burst`    | 300     | Requests in a burst              |
-| `planner.catalog.client-interval` | `50ms`  | Time that earns one more request |
+| `planner.catalog.client-interval` | `25ms`  | Time that earns one more request |
 | `planner.catalog.tracked-clients` | 4096    | Addresses kept in memory         |
 
 ### Schedule request limits

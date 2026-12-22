@@ -166,8 +166,8 @@ networks of that /48 each ran a search of about 100 ms every 30 s. With twenty-f
 whole /48 was charged, and 254 of 693 were refused.
 
 **Catalog reads.** A scripted student at a brisk pace searched, filtered, opened twelve courses with
-their grades, saved six and reloaded three times. That took 43 catalog reads and 10 schedule requests
-in 19 s. By those times, the catalog limit admits 15 such students who start at the same moment
+their grades, saved six and reloaded three times. That took 47 catalog reads and 10 schedule requests
+in 19 s. By those times, the catalog limit admits 21 such students who start at the same moment
 behind one address, and the schedule limit 8.
 
 ## Catalog, import and HTTP
