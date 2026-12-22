@@ -3,7 +3,7 @@ import { captures, termId, unverifiedCampus } from '../../shared/public'
 import { days } from './calendar'
 import type { Choice } from './calendar'
 import { listedCredits } from '../../shared/credits'
-import { times } from './Week'
+import { timesAndCampus } from './Week'
 
 /**
  * An iCalendar TEXT value. Line breaks of any kind become an escaped newline, tabs become spaces
@@ -143,7 +143,14 @@ export function classList(items: Choice[], term: Term, saved?: Record<string, st
     term.label + ' · ' + term.source,
     registrationNote(term),
     ...items.map(({ course: c, section: s }, i) =>
-      [c.code, credits[i], s.component + ' ' + s.number, '#' + s.classNumber, times(s, term), dates[i]]
+      [
+        c.code,
+        credits[i],
+        s.component + ' ' + s.number,
+        '#' + s.classNumber,
+        timesAndCampus(s, term),
+        dates[i],
+      ]
         .filter(Boolean)
         .join(' · '),
     ),

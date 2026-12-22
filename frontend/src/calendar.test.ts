@@ -137,6 +137,12 @@ describe('part-of-term meetings', () => {
       'ZZ 1060 · Lecture 410 · #410 · No set times · Dec 14 – Jan 8',
     )
   })
+  it('names a campus away from the main one in the list of classes', () => {
+    const frisco = choice('ZZ 1070', '501', [meeting(2, 600, 710, { ...whole, campus: 'Frisco' })])
+    expect(classList([frisco], term).split('\n')[2]).toBe(
+      'ZZ 1070 · Lecture 501 · #501 · Tue · 10:00–11:50 AM · Frisco',
+    )
+  })
   it('tells a class before or after the term from one that is held in it', () => {
     const winter = { starts: '2026-12-14', ends: '2027-01-08' }
     expect(outsideTerm(winter, term)).toBe(true)
