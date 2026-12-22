@@ -272,15 +272,13 @@ Resources:
       # packets it sends, whether or not CloudFront's own count arrives. A refused request takes
       # one packet of at most 1,500 bytes, the grades for a page of myUNT fewer than ten, a first
       # visit to the planner about 160 and one to the home page about 300. So a few hundred visits an
-      # hour reach this level too, and the request count tells them from a flood. A whole month of
-      # refused requests at this level would cost about $27, or $32 in Europe.
-      # RequestsAlarm also sees the plain HTTP requests, which CloudFront answers itself with a
-      # redirect.
+      # hour reach this level too, and the request count tells them from a flood. RequestsAlarm also
+      # sees the plain HTTP requests, which CloudFront answers itself with a redirect.
       AlarmDescription: >-
         The instance has sent more than 50,000 packets an hour for two hours. About 14 refused
         requests a second cause that, and so do a few hundred first visits to the website an hour.
-        docs/deployment.md says under Floods how to tell them apart and how to switch the public
-        address off.
+        docs/deployment.md says under Floods what to look at and how to switch the public address
+        off.
       Namespace: AWS/EC2
       MetricName: NetworkPacketsOut
       Dimensions:
@@ -300,10 +298,8 @@ Resources:
       # extension sends one for a page of search results, with all its courses, and one or two for
       # a page of class options. So a thousand students would each have to open at least ten pages
       # of results and twenty of class options in one hour.
-      # An hour at this level costs at most $0.06. A whole month costs about $27, or $20 for plain
-      # HTTP, and in Europe $32 or $24. A thousand requests a second pass it within a minute and
-      # cost $2.70 to $4.32 an hour. The count is ten to fifteen minutes old, so the message comes
-      # after about a quarter of an hour.
+      # A thousand requests a second pass it within a minute. The count is ten to fifteen minutes
+      # old, so the message comes after about a quarter of an hour.
       AlarmDescription: >-
         More than 50,000 requests at the public address in one hour, plain HTTP ones included,
         or the instance cannot read their count. Requests past CloudFront's free allowance cost
