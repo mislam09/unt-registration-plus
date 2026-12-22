@@ -145,7 +145,8 @@ sections. Remove a pin, allow closed sections or make a course optional to conti
 
 Each saved course shows the date of its seats and times. Open the course in myUNT to bring the
 saved options on the page up to date. The website's planner shows one date for all of its classes,
-the day they were read from UNT class search.
+the day they were read from UNT class search. Select **Check myUNT** beside this date to look up the
+current seats and times.
 
 Select **Saved** beside an option to remove it, or **Remove** in the popup to delete the course.
 Removing its last option deletes it too. A deleted course leaves your schedule.
