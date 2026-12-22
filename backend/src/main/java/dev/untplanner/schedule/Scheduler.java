@@ -234,7 +234,7 @@ public final class Scheduler {
             var bundles = new ArrayList<List<Section>>();
             var times = new ArrayList<List<Meeting>>();
             var rejected = EnumSet.noneOf(Rejection.class);
-            for (List<String> numbers : c.options()) {
+            for (List<String> numbers : pins.isEmpty() ? within(c.options(), sections, starts, ends) : c.options()) {
                 List<Section> bundle = numbers.stream().map(sections::get).toList();
                 var meetings = bundle.stream().flatMap(s -> s.meetings().stream()).map(dated).toList();
                 Rejection rejection = rejection(numbers, pins, bundle, meetings);
@@ -291,6 +291,19 @@ public final class Scheduler {
             throw new IllegalArgumentException((one ? "Pinned section " : "Pinned sections ") + String.join(", ", missing)
                     + (one ? " is" : " are") + " not listed for these courses. Unpin to continue.");
         }
+    }
+
+    /**
+     * The options without a class that is over before the span or begins after it, or all if none is
+     * left. A session before the term is taken in addition to the term, so a student who wants a
+     * class of it pins it.
+     */
+    private static List<List<String>> within(List<List<String>> options, Map<String,Section> sections,
+                                             LocalDate starts, LocalDate ends) {
+        if (starts == null) return options;
+        var kept = options.stream().filter(numbers -> numbers.stream().map(sections::get).noneMatch(s ->
+                s.starts() != null && (s.ends().isBefore(starts) || s.starts().isAfter(ends)))).toList();
+        return kept.isEmpty() ? options : kept;
     }
 
     private boolean preferred(Section section) {

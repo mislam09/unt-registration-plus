@@ -95,6 +95,34 @@ class PartTermTest {
     }
 
     @Test
+    void aSessionOutsideTheTermIsPlannedOnlyWhenPinnedOrTheOnlyOne() {
+        var starts = MONDAY;
+        var ends = MONDAY.plusDays(116);
+        var winter = online("1", MONDAY.minusDays(28), MONDAY.minusDays(3));
+        var half = online("2", MONDAY.plusDays(63), ends);
+        var whole = section("3", weekly(1, 600, 660));
+        var a = course("A", winter, half, whole);
+        assertThat(Scheduler.solve(List.of(a), starts, ends, defaults(), 5).plans())
+                .extracting(p -> p.classes().get("A")).containsExactly(List.of("2"), List.of("3"));
+
+        var pinned = new Preferences(0, 540, 1020, true, true, true, true, true, Set.of(), Set.of("1"), Set.of(),
+                List.of());
+        assertThat(Scheduler.solve(List.of(a), starts, ends, pinned, 5).plans())
+                .extracting(p -> p.classes().get("A")).containsExactly(List.of("1"));
+        assertThat(Scheduler.solve(List.of(course("B", winter)), starts, ends, defaults(), 5).plans()).hasSize(1);
+
+        // A closed class of the term does not bring the earlier session back.
+        var closed = new Course.Section("4", "4", "Lecture", "In person", "Closed", 0, 30, "scheduled", List.of(),
+                List.of(weekly(1, 600, 660)));
+        assertThat(Scheduler.solve(List.of(course("C", winter, closed)), starts, ends, defaults(), 5).plans()).isEmpty();
+    }
+
+    private static Course.Section online(String number, LocalDate starts, LocalDate ends) {
+        return new Course.Section(number, number, "Lecture", "Online", "Open", 5, 30, "async", starts, ends, List.of(),
+                List.of());
+    }
+
+    @Test
     void mergingKeepsSectionsWithDifferentDatesApart() {
         var a = course("A", section("1", dated(1, 600, 660, 0, 55)), section("2", dated(1, 600, 660, 56, 111)));
         var b = course("B", section("3", dated(1, 600, 660, 0, 55)));
