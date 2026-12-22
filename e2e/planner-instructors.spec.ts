@@ -311,10 +311,10 @@ test('lists the instructors to prefer with their grades and keeps the choice', a
   await page.getByRole('button', { name: 'Preferences' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText('Preferred instructors (0)')).toBeVisible()
-  const quill = dialog.getByRole('checkbox', { name: /^Tomas Quill · CSCE 1030 002/ })
-  await expect(quill).toHaveAccessibleDescription('1.93 GPA · 90 students')
+  const quill = dialog.getByRole('checkbox', { name: 'Tomas Quill · CSCE 1030', exact: true })
+  await expect(quill).toHaveAccessibleDescription('1.93 GPA · 90 students · Section 002')
   await expect(dialog.getByRole('checkbox', { name: /^Priya Sandoval/ })).toHaveAccessibleDescription(
-    'No grades in this course yet · 3.60 across 2 other courses',
+    'No grades in this course yet · 3.60 across 2 other courses · Section 301',
   )
   await audit()
   await quill.check()
@@ -323,6 +323,56 @@ test('lists the instructors to prefer with their grades and keeps the choice', a
   await page.getByRole('button', { name: 'Preferences' }).click()
   await expect(dialog.getByText('Preferred instructors (1)')).toBeVisible()
   await expect(quill).toBeChecked()
+})
+
+test('prefers a person in all of their sections, also with a choice saved for one', async () => {
+  const taught = (...last: Offered[]) =>
+    offering(calculus, [
+      ['001', 'Ravi Castellan', [1, 3], 720],
+      ['002', 'Bernadette Okonkwo-Lindqvist', [1, 3], 840],
+      ['003', 'Ravi Castellan', [2, 4], 720],
+      ...last,
+    ])
+  await store(stored(taught()))
+  await openWithPlan()
+  await expect.poll(plan).toMatchObject({ codes: { length: 3 } })
+  await worker.evaluate(async () => {
+    const key = 'planner:v1:public-2027-Spring'
+    const plan = (await chrome.storage.local.get<Record<string, any>>(key))[key]
+    plan.prefs.preferredInstructors = ['90101-0']
+    await chrome.storage.local.set({ [key]: plan })
+  })
+  const asked = page.waitForRequest('**/schedules/preview')
+  await page.reload()
+  const preferred = (request: { postDataJSON: () => any }): boolean[] =>
+    request
+      .postDataJSON()
+      .groups.at(-1)
+      .slots.map((s: { preferred: boolean }) => s.preferred)
+  expect(preferred(await asked)).toEqual([true, false, true])
+
+  await page.getByRole('button', { name: 'Preferences' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Preferred instructors (1)')).toBeVisible()
+  // Three people teach programming and two teach history.
+  await expect(dialog.locator('.preferred')).toHaveCount(7)
+  const castellan = dialog.getByRole('checkbox', { name: 'Ravi Castellan · MATH 1710', exact: true })
+  await expect(castellan).toBeChecked()
+  await expect(castellan).toHaveAccessibleDescription('3.17 GPA · 66 students · Sections 001, 003')
+  await castellan.uncheck()
+  await expect(dialog.getByText('Preferred instructors (0)')).toBeVisible()
+  await castellan.check()
+  await dialog.getByRole('button', { name: 'Apply preferences' }).click()
+  await expect.poll(plan).toMatchObject({ prefs: { preferredInstructors: ['90101-0', '90103-0'] } })
+
+  // A section of the same person that is saved later counts at once.
+  const next = page.waitForRequest('**/schedules/preview')
+  await store(stored(taught(['004', 'Ravi Castellan', [5], 720])))
+  expect(preferred(await next)).toEqual([true, false, true, true])
+  await page.getByRole('button', { name: 'Preferences' }).click()
+  await castellan.uncheck()
+  await dialog.getByRole('button', { name: 'Apply preferences' }).click()
+  await expect.poll(plan).toMatchObject({ prefs: { preferredInstructors: [] } })
 })
 
 test('shortens names in the week to last names, never to what follows them', async () => {

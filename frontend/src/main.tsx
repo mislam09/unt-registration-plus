@@ -554,7 +554,6 @@ function Planner({
       {(dialog === 'settings' || dialog === 'open-only') && (
         <PreferencesDialog
           first={dialog === 'open-only' ? 'openOnly' : undefined}
-          local={!!local}
           graded={graded}
           prefs={prefs}
           courses={courses}

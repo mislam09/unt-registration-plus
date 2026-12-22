@@ -1,3 +1,4 @@
+import { sameName } from '../../shared/instructors'
 import type { Block, Course, Plan, Preferences, Term } from '../../shared/model'
 
 /** The most courses the scheduler takes in one request. */
@@ -192,8 +193,22 @@ export function changeSection(
 }
 
 /**
+ * These instructor ids with the others that a course has for the same people. Each saved section gives
+ * its instructors ids of its own, and a person is preferred in all of them.
+ */
+function inEverySection(ids: string[], listed: Course[]) {
+  const others = listed.flatMap(({ sections }) => {
+    const taught = sections.flatMap((s) => s.instructors)
+    const names = new Set(taught.filter((i) => ids.includes(i.id)).map((i) => i.name))
+    return taught.filter((i) => [...names].some((name) => sameName(name, i.name)))
+  })
+  return [...new Set([...ids, ...others.map((i) => i.id)])]
+}
+
+/**
  * Drops courses whose saved listings are gone, with their pins and exclusions, and instructors that
- * no listing names. Returns the same workspace when nothing was dropped. The listings of the courses
+ * no listing names. A preferred instructor is preferred in every section that a course has of them,
+ * such as one saved later. Returns the same workspace when nothing changed. The listings of the courses
  * in `unread` are saved but cannot be read, so a plan with one of these courses also keeps the
  * sections and instructors that no other listing has, as they may be in that one.
  */
@@ -205,7 +220,10 @@ export function keepListed(ws: Workspace, listed: Course[], unread: string[] = [
   const instructors = new Set(sections.flatMap((s) => s.instructors.map((i) => i.id)))
   const prefs = {
     ...ws.prefs,
-    preferredInstructors: ws.prefs.preferredInstructors.filter((id) => held || instructors.has(id)),
+    preferredInstructors: inEverySection(
+      ws.prefs.preferredInstructors.filter((id) => held || instructors.has(id)),
+      listed,
+    ),
     pinned: ws.prefs.pinned.filter((id) => held || numbers.has(id)),
     excluded: ws.prefs.excluded.filter((id) => held || numbers.has(id)),
   }

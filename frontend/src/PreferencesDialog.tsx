@@ -3,8 +3,8 @@ import { Plus, X } from 'lucide-react'
 import type { Course, Preferences } from '../../shared/model'
 import { instructorText } from '../../shared/instructors'
 import { days, range, timeValue, toMinutes } from './calendar'
-import { recordOf, useRecords } from './records'
-import { toggle } from './state'
+import { recordOf, teachersOf, useRecords } from './records'
+import type { Teacher } from './records'
 import { Modal, TryAgain, beside } from './ui'
 
 const checks = {
@@ -15,39 +15,47 @@ const checks = {
   shorterDays: 'Avoid days longer than eight hours',
 }
 
-/** The instructors a schedule can prefer, each with what the grades of the course say. */
+/**
+ * The instructors a schedule can prefer: each person once for a course, or once for all courses where
+ * a catalog knows them by one id.
+ */
+function people(courses: Course[]) {
+  const rows: Teacher[][] = []
+  for (const teacher of courses.flatMap(teachersOf)) {
+    const row = rows.find(([known]) => known.ids.some((id) => teacher.ids.includes(id)))
+    if (row) row.push(teacher)
+    else rows.push([teacher])
+  }
+  return rows
+}
+
+const sectionsText = ({ sections }: Teacher) =>
+  (sections.length === 1 ? 'Section ' : 'Sections ') + sections.map((s) => s.number).join(', ')
+
+/** The instructors a schedule can prefer, each with their sections and what the grades say. */
 function PreferredInstructors({
   courses,
-  local,
   graded,
   chosen,
-  toggle,
+  choose,
 }: {
   courses: Course[]
-  local: boolean
   /** Whether the instructors are real, so that grade records can name them. */
   graded: boolean
   chosen: string[]
-  toggle: (id: string) => void
+  choose: (ids: string[]) => void
 }) {
   const note = useId()
   const grades = useRecords(courses, graded)
-  const instructors = new Map<string, { label: string; name: string; codes: Set<string> }>()
-  for (const course of courses) {
-    for (const section of course.sections) {
-      const suffix = local ? ` · ${course.code} ${section.number} (#${section.classNumber})` : ''
-      for (const { id, name } of section.instructors) {
-        const codes = instructors.get(id)?.codes ?? new Set()
-        instructors.set(id, { label: name + suffix, name, codes: codes.add(course.code) })
-      }
-    }
-  }
-  if (!instructors.size) return null
-  const selected = chosen.filter((id) => instructors.has(id))
+  const rows = people(courses).map((taught) => {
+    const ids = [...new Set(taught.flatMap((t) => t.ids))]
+    return { taught, ids, checked: ids.some((id) => chosen.includes(id)) }
+  })
+  if (!rows.length) return null
   return (
     // The grades are there to choose by, so their list opens with the dialog.
     <details open={graded}>
-      <summary>Preferred instructors ({selected.length})</summary>
+      <summary>Preferred instructors ({rows.filter((row) => row.checked).length})</summary>
       <div role="status">
         {grades.error ? (
           <p className="warning">
@@ -60,33 +68,34 @@ function PreferredInstructors({
           graded && grades.loading && <p>Loading grades…</p>
         )}
       </div>
-      {[...instructors].map(([id, { label, name, codes }], n) => {
-        const lines = [...codes].flatMap((code) => {
-          const record = recordOf(grades.of(code), name)
-          // The label of a saved section names its course.
-          return record ? [(local ? '' : code + ' · ') + instructorText(record)] : []
-        })
-        return (
-          <div key={id} className="preferred">
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={chosen.includes(id)}
-                aria-describedby={lines.length ? note + n : undefined}
-                onChange={() => toggle(id)}
-              />
-              {label}
-            </label>
-            {lines.length > 0 && (
-              <small id={note + n}>
-                {lines.map((line) => (
-                  <span key={line}>{line}</span>
-                ))}
-              </small>
-            )}
-          </div>
-        )
-      })}
+      {rows.map(({ taught, ids, checked }, n) => (
+        <div key={ids[0]} className="preferred">
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={checked}
+              aria-describedby={note + n}
+              onChange={() =>
+                choose([...chosen.filter((id) => !ids.includes(id)), ...(checked ? [] : ids)])
+              }
+            />
+            {taught[0].name} · {taught.map((t) => t.code).join(', ')}
+          </label>
+          <small id={note + n}>
+            {taught.map((teacher) => {
+              const { code, name } = teacher
+              const record = recordOf(grades.of(code), name)
+              return (
+                <span key={code}>
+                  {[taught.length > 1 && code, record && instructorText(record), sectionsText(teacher)]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+              )
+            })}
+          </small>
+        </div>
+      ))}
     </details>
   )
 }
@@ -94,7 +103,6 @@ function PreferredInstructors({
 export function PreferencesDialog({
   prefs,
   courses,
-  local,
   graded,
   first,
   close,
@@ -102,7 +110,6 @@ export function PreferencesDialog({
 }: {
   prefs: Preferences
   courses: Course[]
-  local: boolean
   graded: boolean
   /** The check that the student came for, which takes the focus when the dialog opens. */
   first?: keyof typeof checks
@@ -241,12 +248,9 @@ export function PreferencesDialog({
           )}
           <PreferredInstructors
             courses={courses}
-            local={local}
             graded={graded}
             chosen={draft.preferredInstructors}
-            toggle={(id) =>
-              set({ ...draft, preferredInstructors: toggle(draft.preferredInstructors, id) })
-            }
+            choose={(preferredInstructors) => set({ ...draft, preferredInstructors })}
           />
         </div>
         <div className="dialog-actions">
