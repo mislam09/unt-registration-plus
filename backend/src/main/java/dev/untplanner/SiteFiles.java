@@ -12,6 +12,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Duration;
+import java.util.List;
 
 /**
  * Serves the files that the website's pages and the planner load. This runs before Spring Boot's
@@ -31,6 +32,12 @@ class SiteFiles implements WebMvcConfigurer {
         // The web build puts a hash of the content in each of these names.
         registry.addResourceHandler("/assets/**").addResourceLocations(folder + "assets/")
                 .setCacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable());
+        // Fonts and pictures may be a day old after a release.
+        for (var kind : List.of("fonts", "images")) {
+            registry.addResourceHandler("/" + kind + "/**").addResourceLocations(folder + kind + "/")
+                    .setCacheControl(CacheControl.maxAge(Duration.ofDays(1)).cachePublic())
+                    .setUseLastModified(false).setEtagGenerator(SiteFiles::tag);
+        }
         // A release can roll back to older files, so browsers compare content rather than dates.
         registry.addResourceHandler("/**").addResourceLocations(folder)
                 .setCacheControl(CacheControl.noCache()).setUseLastModified(false).setEtagGenerator(SiteFiles::tag);
