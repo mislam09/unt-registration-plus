@@ -33,18 +33,20 @@ It does not read form fields, the student's name or ID, carts or academic record
 
 ## What stays in the browser
 
-| Data                  | Kept in                                                                    | Removed by                                             |
-| --------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------ |
-| Saved listings        | `chrome.storage.local`                                                     | **Remove** in the popup, or removing the extension     |
-| Answer to the notice  | `chrome.storage.local`                                                     | Removing the extension                                 |
-| Plans and preferences | The extension's own storage, or `localStorage` for the demo on the website | Removing the extension, or clearing the website's data |
+| Data                  | Kept in                                                                    | Removed by                                                                                                 |
+| --------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Saved listings        | `chrome.storage.local`                                                     | **Remove** in the popup, **Saved** and **Remove all** on the class options page, or removing the extension |
+| Answer to the notice  | `chrome.storage.local`                                                     | Removing the extension                                                                                     |
+| Plans and preferences | The extension's own storage, or `localStorage` for the demo on the website | Removing the extension, or clearing the website's data                                                     |
 
 **Remove** in the popup deletes the listing and takes the course out of the term's plan, with its
-pinned and excluded class numbers and its preferred instructors. **Remove them** in the planner does
-the same for listings that cannot be read. The plan goes with the term's last listing. A listing that
-cannot be read counts as one, and the plan keeps its course. If two cannot be read, removing one
-leaves its class numbers in the plan until the other can be. The code is in
-[`removal.ts`](../frontend/src/removal.ts).
+pinned and excluded class numbers and its preferred instructors. On the class options page, **Saved**
+removes one option and **Remove all** the whole listing. Removing the last option does the same as
+**Remove**, and so does **Remove them** in the planner for listings that cannot be read.
+
+The plan goes with the term's last listing. A listing that cannot be read counts as one, and the plan
+keeps its course. If two cannot be read, removing one leaves its class numbers in the plan until the
+other can be. The code is in [`removal.ts`](../frontend/src/removal.ts).
 
 The API marks its answers to the extension `no-store`, so a looked-up course does not stay in the
 browser's cache. The website's browser may [keep terms and grades](api.md#caching) for a while.
@@ -52,8 +54,9 @@ browser's cache. The website's browser may [keep terms and grades](api.md#cachin
 The extension's worker keeps grades in memory while it runs, and writes none of them to storage.
 
 Calendar files and course lists are built in the browser and saved as downloads. The browser also
-compares the options on a class page with the student's other saved courses, and an instructor's name
-with those in the grade records, and sends nothing about either comparison.
+compares the options on a class page with the student's other saved courses and sends nothing about
+it. It compares instructors' names with those in the grade records, and sends only the names without
+recent grades in the course, as listed below.
 
 ## What is sent to the API
 
