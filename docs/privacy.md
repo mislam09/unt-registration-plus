@@ -75,7 +75,8 @@ The extension plans only the courses that the student saved from myUNT:
 | The planner shows the saved courses                                             | `GET /grades`, `GET /instructors` | The course codes, and the names of such instructors |
 | Schedules are built                                                             | `POST /schedules/preview`         | Numbered groups and sections, as described below    |
 
-The planner on the website plans with the API's own terms:
+The planner on the website plans with the API's own terms. Version 1.0.0 of the extension also requests
+these terms and lists them beside the saved ones. A plan in one of them sends the same:
 
 | When                             | Request                                                  | Contents                                                                                                                              |
 | -------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |

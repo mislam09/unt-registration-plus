@@ -95,16 +95,24 @@ it('says in the privacy policy what the planner on this website sends', async ()
     .map(plain)
     .find((text) => text.startsWith('The planner on this website sends'))
   for (const [field, phrase] of Object.entries(words)) expect(policy, field).toContain(phrase)
+  // Copies of this release stay in use until their owners replace them.
+  expect(policy).toContain(
+    'Version 1.0.0 of the extension can also plan with the classes of this website',
+  )
 })
 
 it('says on the home page what the extension and the planner send', () => {
   const data = answer('index', 'Your data')
   // The website's planner sends from the start, so the promise to wait names the extension.
   expect(data).toContain('The extension reads and sends nothing until you agree to its data notice')
-  expect(data).toContain('Looking up grades sends course codes and instructor names')
-  expect(data).toContain('Building a schedule sends meeting times and your preferences.')
+  // Building a schedule sends less from the extension than from the website's planner.
   expect(data).toContain(
-    'The planner on this website sends the searches, courses and preferences you choose',
+    'In the extension, looking up grades sends course codes and instructor names to the server, and ' +
+      'building a schedule sends meeting times and your preferences.',
+  )
+  expect(data).toContain(
+    'The planner on this website sends your searches and the courses, classes, instructors and ' +
+      'preferences you choose.',
   )
 })
 
