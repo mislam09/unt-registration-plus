@@ -28,15 +28,17 @@ const section = (number: string, name: string, more: Partial<Section> = {}) =>
     ...more,
   }) as Section
 const { prefs } = initial({ kind: 'public', id: 'a' } as Term)
+const spring = { kind: 'official', starts: '2027-01-11', ends: '2027-05-07' } as Term
 /** What to say of schedules with section 001, for a student who prefers these instructors, in groups. */
 const asked = (sections: Section[], chosen: string[], count = 5, more: Partial<typeof prefs> = {}) => {
   const course = { code: 'MATH 1', sections } as Course
-  const groups = unmet({
+  const answer = {
     plans: plans(count, '9001'),
     courses: [course],
     prefs: { ...prefs, preferredInstructors: chosen, ...more },
     truncated: false,
-  })
+  }
+  const groups = unmet(answer, spring)
   return groups.map((group) => ({ ...group, teachers: group.teachers.map((t) => t.name) }))
 }
 
@@ -93,7 +95,7 @@ it('is content with one course of a person whom a catalog knows by one id', () =
     truncated: false,
   }
   const absent = (...preferredInstructors: string[]) =>
-    unmet({ ...answer, prefs: { ...prefs, preferredInstructors } })
+    unmet({ ...answer, prefs: { ...prefs, preferredInstructors } }, spring)
       .flatMap((group) => group.teachers)
       .map((t) => t.code + t.name)
   expect(absent('reed', 'finch')).toEqual([])
@@ -114,4 +116,22 @@ it('offers the sections that a schedule can use', () => {
     { teachers, pins: ['003'], blocked: false },
   ])
   expect(asked([first, untimed], chosen)).toEqual([{ teachers, pins: [], blocked: true }])
+})
+
+it('leads to the pin of a class outside the term, which no schedule has without one', () => {
+  const winter = section('801', 'Ravi Moss', {
+    timing: 'async',
+    starts: '2026-12-14',
+    ends: '2027-01-08',
+  })
+  const first = section('001', 'Ada Finch')
+  const teachers = ['Ravi Moss']
+  // Fewer schedules than asked for are all that fit, but none of them was made with this class.
+  const pinned = [{ teachers, pins: ['801'], blocked: false }]
+  expect(asked([first, winter], ['9801-0'], 3)).toEqual(pinned)
+  // One of the same instructor in the term does not fit, or it would be in a schedule.
+  expect(asked([first, section('002', 'Ravi Moss'), winter], ['9002-0'], 3)).toEqual(pinned)
+  expect(asked([first, { ...winter, status: 'Closed' }], ['9801-0'], 3)).toEqual([
+    { teachers, pins: ['801'], blocked: true },
+  ])
 })

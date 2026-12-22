@@ -3,7 +3,7 @@ import { Check, ExternalLink, MapPin, Pin, Plus, UsersRound, X } from 'lucide-re
 import type { Course, Coverage, Grades as GradeHistory, History, Plan, Term } from '../../shared/model'
 import type { Workspace } from './state'
 import { changeSection } from './state'
-import { undatedSections } from './calendar'
+import { outsideTerm, undatedSections } from './calendar'
 import { creditText } from '../../shared/credits'
 import {
   byGrade,
@@ -551,6 +551,15 @@ export function CourseDrawer({
                   )}
                   <strong>{times(s, term)}</strong>
                   <OwnDates items={undatedSections([{ course: c, section: s, color: 0 }])} />
+                  {outsideTerm(s, term) &&
+                    !pinned &&
+                    !excluded &&
+                    c.sections.some((other) => !outsideTerm(other, term)) && (
+                      <p className="muted">
+                        {s.ends! < term.starts ? 'Before' : 'After'} the term. Schedules use it only when
+                        you pin it.
+                      </p>
+                    )}
                   <div className="fact">
                     <MapPin />
                     <span>

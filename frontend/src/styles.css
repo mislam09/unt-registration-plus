@@ -1358,6 +1358,9 @@ dialog.drawer {
   padding: 18px 0;
   font-size: 13px;
 }
+.section-row > .muted {
+  margin: 0;
+}
 .section-head b {
   font-size: 15px;
 }

@@ -4,6 +4,7 @@ import {
   clock,
   layout,
   numericDates,
+  outsideTerm,
   partialDates,
   partTerm,
   place,
@@ -136,6 +137,16 @@ describe('part-of-term meetings', () => {
       'ZZ 1060 · Lecture 410 · #410 · Asynchronous · Dec 14 – Jan 8',
     )
   })
+  it('tells a class before or after the term from one that is held in it', () => {
+    const winter = { starts: '2026-12-14', ends: '2027-01-08' }
+    expect(outsideTerm(winter, term)).toBe(true)
+    expect(outsideTerm({ starts: '2027-05-10', ends: '2027-05-28' }, term)).toBe(true)
+    for (const dates of [first, second, whole, {}, { starts: '2026-12-14', ends: term.starts }])
+      expect(outsideTerm(dates, term), JSON.stringify(dates)).toBe(false)
+    // Saved courses are planned as saved, whatever their dates are.
+    expect(outsideTerm(winter, { ...term, kind: 'public' })).toBe(false)
+  })
+
   it('marks plans whose figures the scheduler averages over the term', () => {
     expect(partTerm([full, eight], term)).toBe(true)
     expect(partTerm([later], term)).toBe(true)

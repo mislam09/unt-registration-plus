@@ -665,6 +665,35 @@ test.describe('on the website', () => {
     await audit(page)
   })
 
+  test('says that a class before the term needs a pin', async ({ page }) => {
+    await realTerms(page, { scope })
+    // BIOL 1710 gets the dates of a winter session for its first class.
+    let winter = ''
+    await page.route('**/api/v1/courses?*', async (route) => {
+      const { id } = await madeUpTerm(page.request)
+      const answer = await route.fetch({ url: route.request().url().replace('fall-2027', id) })
+      const found = await answer.json()
+      const course = found.items.find((c: { code: string }) => c.code === 'BIOL 1710')
+      if (course) {
+        const [first] = course.sections
+        for (const held of [first, ...first.meetings])
+          Object.assign(held, { starts: '2027-07-05', ends: '2027-08-06' })
+        winter = first.classNumber
+      }
+      await route.fulfill({ json: found })
+    })
+    await page.goto('/planner')
+    await page.getByRole('button', { name: /^BIOL 1710/ }).click()
+    const dialog = page.getByRole('dialog')
+    const rule = 'Before the term. Schedules use it only when you pin it.'
+    await expect(dialog.getByText(rule)).toHaveCount(1)
+    const row = dialog.locator('.section-row', { hasText: '#' + winter })
+    await expect(row).toContainText('Jul 5 – Aug 6')
+    await expect(row).toContainText(rule)
+    await row.getByRole('button', { name: /^Pin/ }).click()
+    await expect(dialog.getByText(rule)).toHaveCount(0)
+  })
+
   test('starts empty in a term without an example, scope or section dates', async ({ page }) => {
     await realTerms(page, {})
     await page.goto('/planner')

@@ -424,7 +424,7 @@ function Planner({
             <div role="status" className="unmet-status">
               {!!codes.length && !pending && current && plan && (
                 <UnmetInstructors
-                  unmet={unmet(shown!)}
+                  unmet={unmet(shown!, term)}
                   open={(code) => setOpened(courses.find((c) => c.code === code))}
                 />
               )}

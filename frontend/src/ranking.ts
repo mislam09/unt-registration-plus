@@ -1,3 +1,5 @@
+import type { Term } from '../../shared/model'
+import { outsideTerm } from './calendar'
 import { teachersOf } from './records'
 import type { Teacher } from './records'
 import type { Schedules } from './workspace'
@@ -35,12 +37,10 @@ export type Unmet = {
  * schedule without them can rank higher, so others may well have them. Those with a pinned section are
  * left out, as only an optional course can miss its pin and the planner names that course already.
  */
-export function unmet({
-  plans,
-  courses,
-  prefs,
-  truncated,
-}: Pick<Schedules, 'plans' | 'courses' | 'prefs' | 'truncated'>): Unmet[] {
+export function unmet(
+  { plans, courses, prefs, truncated }: Pick<Schedules, 'plans' | 'courses' | 'prefs' | 'truncated'>,
+  term: Term,
+): Unmet[] {
   const { preferredInstructors: chosen, pinned, openOnly } = prefs
   if (!chosen.length) return []
   const used = new Set([...pinned, ...plans.flatMap((plan) => Object.values(plan.classes).flat())])
@@ -55,11 +55,10 @@ export function unmet({
     .map((teacher) => {
       const timed = teacher.sections.filter((s) => s.timing !== 'unknown')
       const eligible = timed.filter((s) => !openOnly || s.status === 'Open')
-      return {
-        teacher,
-        pins: (eligible.length ? eligible : timed).map((s) => s.number),
-        blocked: !eligible.length || allListed,
-      }
+      // A class outside the term is in no schedule until it is pinned, even with all of them listed.
+      const usable = eligible.filter((s) => !allListed || outsideTerm(s, term))
+      const pins = [usable, eligible, timed].find((sections) => sections.length) ?? []
+      return { teacher, pins: pins.map((s) => s.number), blocked: !usable.length }
     })
   return [
     missing.filter((m) => !m.blocked),

@@ -47,6 +47,12 @@ export function heldDates(
 /** The dates of a section that is held for part of the term, with or without set times. */
 export const sectionDates = (s: Section, term: Span) =>
   heldDates(s, s.meetings.length ? s.meetings : [s], term)
+/**
+ * Whether a class of a catalog is over before the term starts or begins after it ends, such as one of
+ * the winter session. The service plans it only when it is pinned or its course has no others.
+ */
+export const outsideTerm = ({ starts, ends }: Dates, term: Pick<Term, 'kind' | 'starts' | 'ends'>) =>
+  term.kind !== 'public' && !!starts && !!ends && (ends < term.starts || starts > term.ends)
 export function duration(minutes: number) {
   const hrs = Math.floor(minutes / 60),
     mins = minutes % 60
