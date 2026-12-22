@@ -133,7 +133,8 @@ sections. Remove a pin, allow closed sections or make a course optional to conti
 1. Select **Registration list** to see the class number of every section in the schedule.
 2. Select **Copy numbers**, then **Open myUNT**, and register there with those numbers.
 3. Select **Calendar** to download the schedule as a file for Google Calendar, Apple Calendar or
-   Outlook. It appears when every class meeting has dates.
+   Outlook. The button needs at least one class with dates. The file leaves out a class marked
+   **Dates in class details** until you open its **Meeting Information** in myUNT.
 
 ## Update or remove saved courses
 
