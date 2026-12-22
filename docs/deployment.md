@@ -14,14 +14,14 @@ your computer ──▶ S3 bucket (releases, backups) ◀───────�
 ```
 
 Two checks came before the first deployment. The [local rehearsal](#local-rehearsal) runs the
-scripts, the containers and a restore on one computer. A trial on 21 December 2026 with a temporary
-instance and distribution confirmed what a local test cannot: a VPC origin reaches an instance in a
-public subnet, requests to the instance's own address time out, and CloudFront puts the viewer's
-address last in `X-Forwarded-For`.
+scripts, the containers and a restore on one computer. A trial on December 21, 2026, with a
+temporary instance and distribution confirmed what a local test cannot: a VPC origin reaches an
+instance in a public subnet, requests to the instance's own address time out, and CloudFront puts
+the viewer's address last in `X-Forwarded-For`.
 
 ## What it costs
 
-Prices for us-east-2 (Ohio), before tax, read on 21 December 2026, for a month of 730 hours.
+Prices for us-east-2 (Ohio), before tax, read on December 21, 2026, for a month of 730 hours.
 
 | Item                                            | A month                                                                       |
 | ----------------------------------------------- | ----------------------------------------------------------------------------- |
@@ -37,7 +37,7 @@ Prices for us-east-2 (Ohio), before tax, read on 21 December 2026, for a month o
 CloudFront charges by where the viewer is, and the table has its prices for North America. In
 Europe 10,000 requests cost $0.012, or $0.009 for plain HTTP.
 
-AWS offers every account 750 free `t4g.small` hours a month until 31 December 2027, but its
+AWS offers every account 750 free `t4g.small` hours a month until December 31, 2027, but its
 pages disagree on whether the Free plan includes them. Check the first days in Billing.
 The instance cannot buy extra CPU credits, so only CloudFront traffic can raise the bill. Two
 [alarms](#floods) report a flood of requests.
@@ -468,7 +468,7 @@ date:
    resources** and **Pause top cost drivers** off, because each can stop the instance before that.
    Once the limit is reached, raise it within 90 days, or AWS deletes the data. Then start the
    instance in the EC2 console if it is still stopped.
-4. Expect about $17.56 a month before tax after the `t4g.small` trial ends, on 31 December 2027
+4. Expect about $17.56 a month before tax after the `t4g.small` trial ends, on December 31, 2027
    at the latest.
 
 To stop paying instead, [download a backup](#backups), switch the address off and delete the host
