@@ -59,8 +59,12 @@ test('shows the grades and latest instructors of every listed course without a c
   expect((await texts('.lately'))[2]).toBe(
     'Lately: Merrowby 3.11 Willowmere 3.08 Featherstonehaugh-Winterbourne 3.06 2 more',
   )
-  // A course that was last taught years ago says when.
-  expect((await texts('.lately'))[4]).toMatch(/^Last taught Fall 2018 /)
+  // "Lately" names nobody whose own last class is years ago, and only counts them.
+  expect((await texts('.lately')).slice(0, 2)).toEqual(['', 'Lately: Foxgrove 3.00 2 more'])
+  // A course that was last taught years ago says when, and names who did.
+  expect((await texts('.lately'))[4]).toBe(
+    'Last taught Fall 2018 Featherstonehaugh-Winterbourne 3.27 Dunhollow 2.82 3 more',
+  )
   expect((await ui.roles('image'))[0].name).toBe('A 32.3%, B 28.2%, C 17.7%, D 4.8%, F 7.3%, W 9.7%')
   expect(await ui.count(/^Grades for /)).toBe(50)
 

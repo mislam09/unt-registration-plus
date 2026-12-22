@@ -102,13 +102,13 @@ it('answers each command once the student agrees', async () => {
   })
   expect(await ask(summaries)).toEqual({ ok: true, summaries: { 'CSCE 1030': null } })
   expect(fetch).toHaveBeenCalledTimes(2)
-  expect(await ask(chosen)).toEqual({ ok: true, chosen: null })
+  expect(await ask(chosen)).toEqual({ ok: true, chosen: null, credits: null })
   expect(await ask(refresh)).toEqual({ ok: true, chosen: null })
   expect(data[key]).toBeUndefined()
   const saved = { ok: true, chosen: { options: [first], collected: capture.collected } }
   expect(await ask(choose)).toEqual(saved)
   expect(data[key]).toMatchObject({ term: '2027 Spring', course: { code: 'CSCE 1030' } })
-  expect(await ask(chosen)).toEqual(saved)
+  expect(await ask(chosen)).toEqual({ ...saved, credits: null })
   expect(await ask(open)).toEqual({ ok: true })
   expect(create.mock.calls[0][0].url).toBe(
     'chrome-extension://extension-id/index.html?term=public-2027-Spring&add=CSCE+1030',
@@ -133,7 +133,7 @@ it('answers other senders nothing, and says when an option cannot be saved', asy
   expect(await ask({ type: 'consent' }, frame)).toBe('unanswered')
   expect(await ask({ type: 'choose', capture: {} })).toEqual({
     ok: false,
-    error: 'This listing is incomplete or too large to save.',
+    error: 'This course is incomplete or too large to save.',
   })
   vi.spyOn(chrome.storage.local, 'set').mockRejectedValueOnce(new Error('Quota exceeded'))
   expect(await ask({ type: 'choose', capture: one })).toEqual({

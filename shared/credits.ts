@@ -1,6 +1,6 @@
 import type { Course } from './model'
 
-type Credits = Pick<Course, 'credits' | 'creditsMax'>
+export type Credits = Pick<Course, 'credits' | 'creditsMax'>
 
 function label(low: number, high: number) {
   if (high > low) return low + '–' + high + ' credits'

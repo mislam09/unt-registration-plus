@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { SyntheticEvent } from 'react'
 import { creditText } from '../../shared/credits'
+import type { Credits } from '../../shared/credits'
 import {
   distinctNames,
   gpaText,
@@ -63,6 +64,7 @@ function dated(capture: Capture, options: string[][], read: Listing['read']): Ca
  */
 function useSaved(term: string | undefined, code: string) {
   const [stored, setStored] = useState<Chosen | null>()
+  const [credits, setCredits] = useState<Credits | null>()
   const [wanted, want] = useState<Set<string>>()
   const [message, say] = useState('')
   const queue = useRef(Promise.resolve())
@@ -72,7 +74,9 @@ function useSaved(term: string | undefined, code: string) {
     if (!term) return
     const own = ++turn.current
     const reply = await send({ type: 'chosen', term, code })
-    if (reply.ok && own === turn.current) setStored(reply.chosen ?? null)
+    if (!reply.ok || own !== turn.current) return
+    setStored(reply.chosen ?? null)
+    setCredits(reply.credits ?? null)
   }
   function change(command: Command, after?: Set<string>) {
     turn.current++
@@ -92,6 +96,7 @@ function useSaved(term: string | undefined, code: string) {
   }
   return {
     stored,
+    credits,
     held: wanted ?? new Set(stored?.options.map(optionKey)),
     message,
     say,
@@ -146,12 +151,21 @@ const Drawn = ({ text, size = text }: { text: string; size?: string }) => (
 function courseNotes({ course }: Capture) {
   const required = course.sections.filter((s) => s.requirements).length
   return [
-    course.credits === null
-      ? 'Expand Course Information to include credits and the course description.'
-      : creditText(course),
+    ...(course.credits === null ? [] : [creditText(course)]),
     ...(required ? ['Requirements for ' + counted(required, 'section')] : []),
   ]
 }
+
+const howToAddCredits = 'Expand Course Information to include credits and the course description.'
+
+/** What stands in place of credits that the page does not show. It asks for none that are saved. */
+function creditNote(saved: Credits | null | undefined) {
+  if (saved === undefined) return ''
+  return saved ? creditText(saved) : howToAddCredits
+}
+
+/** Notes that depend on what is saved are drawn as one text, as far apart as the others. */
+const together = (...notes: string[]) => notes.filter(Boolean).join('\u2003')
 
 const sectionsOf = (capture: Capture, classes: string[]) =>
   classes.map((number) => capture.course.sections.find((s) => s.classNumber === number)!)
@@ -311,6 +325,7 @@ export function ClassOptions({ listing, latest, subscribe }: Props) {
   // Until the first save is stored, the date is that of the options on the page.
   const collected = stored?.collected ?? (capture && dated(capture, options, read).collected)
   const seats = held.size && collected ? seatsText(new Date(collected)) : ''
+  const unknown = capture?.course.credits === null
   return (
     <>
       <Place at={grid} before>
@@ -365,7 +380,10 @@ export function ClassOptions({ listing, latest, subscribe }: Props) {
                   {courseNotes(capture).map((note) => (
                     <span key={note}>{note}</span>
                   ))}
-                  <Drawn text={seats} size={seatsText(new Date(2000, 11, 28))} />
+                  <Drawn
+                    text={together(unknown ? creditNote(saved.credits) : '', seats)}
+                    size={together(unknown ? howToAddCredits : '', seatsText(new Date(2000, 11, 28)))}
+                  />
                 </>
               )}
             </p>

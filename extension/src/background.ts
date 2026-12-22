@@ -4,7 +4,7 @@ import { fitsOf } from './fit'
 import { lookups } from './lookup'
 import { accepts, validMessage } from './messages'
 import type { Command, Consent, Message, Notification, Reply } from './messages'
-import { choose, chosen, drop, othersOf, Refusal } from './saving'
+import { choose, chosen, creditsOf, drop, othersOf, Refusal } from './saving'
 import { welcomeOnInstall } from './setup'
 
 void chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
@@ -50,7 +50,11 @@ async function handle(message: Command): Promise<Reply> {
     case 'records':
       return grades.records(message.code, message.names, message.others, message.again)
     case 'chosen':
-      return { ok: true, chosen: await chosen(message.term, message.code) }
+      return {
+        ok: true,
+        chosen: await chosen(message.term, message.code),
+        credits: await creditsOf(message.term, message.code),
+      }
     case 'choose':
       return { ok: true, chosen: await choose(message.capture) }
     case 'refresh':
@@ -87,7 +91,7 @@ async function answer(message: Message): Promise<Reply | Consent> {
 chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
   if (!accepts(sender, chrome.runtime.id, chrome.runtime.getURL('popup.html'))) return false
   if (!validMessage(message)) {
-    reply(failed('This listing is incomplete or too large to save.'))
+    reply(failed('This course is incomplete or too large to save.'))
     return false
   }
   void answer(message).then(reply)

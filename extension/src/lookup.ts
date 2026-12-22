@@ -81,7 +81,11 @@ function lineOf({ instructors, instructorCount, ...course }: CourseGrades): Cour
   return {
     ...totals([course]),
     latest: course.latest,
-    recent: instructors.map(({ name, counts }) => ({ name, gpa: averageGpa(counts) })),
+    instructors: instructors.map(({ name, latest, counts }) => ({
+      name,
+      latest,
+      gpa: averageGpa(counts),
+    })),
     others: Math.max(0, instructorCount - instructors.length),
   }
 }

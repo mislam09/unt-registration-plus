@@ -26,6 +26,16 @@ function normalized(node: Element | null) {
   return text(node).replace(/\s+/g, ' ')
 }
 
+/**
+ * The entries of a grid field, one from each line. In a list of instructors, all but the last end with a
+ * comma, as in "Sample Jr,Avery J," above "Example,Robin". Short building codes are padded with spaces.
+ */
+const entries = (node: Element) =>
+  text(node)
+    .split('\n')
+    .map((line) => line.replace(/\s+/g, ' ').replace(/^ |[ ,]+$/g, ''))
+    .filter(Boolean)
+
 /** The courses in the search results with their rows of the list. */
 export function searchRows(doc: Document) {
   return [...doc.querySelectorAll<HTMLElement>('li[id^="PTS_RSLTS_LIST$"]')].flatMap((row) => {
@@ -114,32 +124,28 @@ function parseSection(row: Element, link: HTMLAnchorElement): Reading | null {
   if (!section || !part) return null
   const [, number, classNumber] = section
   const field = (name: string) =>
-    [...row.querySelectorAll('span[id^="' + prefix + name + '_' + part + '$"]')]
-      .map(text)
-      .filter(Boolean)
-      .join('\n')
-  const schedule = field('MTG_SCHED_L')
-  const room = field('MTG_LOC_LONG')
+    [...row.querySelectorAll('span[id^="' + prefix + name + '_' + part + '$"]')].flatMap(entries)
+  const schedule = field('MTG_SCHED_L').join('\n')
+  const rooms = field('MTG_LOC_LONG')
   // A row may list a single date field that covers each of its components.
-  const rowDates = [...row.querySelectorAll('span[id^="' + prefix + 'MTG_DT_LONG_"]')].map(text)
-  const own = field('MTG_DT_LONG')
+  const rowDates = [...row.querySelectorAll('span[id^="' + prefix + 'MTG_DT_LONG_"]')].map((dates) =>
+    entries(dates).join('\n'),
+  )
+  const own = field('MTG_DT_LONG').join('\n')
   const dates = own || (new Set(rowDates).size === 1 ? rowDates[0] : '')
-  const blocks = meetings(schedule, room, dates)
-  const rooms = room.split(/\n+/).map((r) => r.trim())
+  const blocks = meetings(schedule, rooms.join('\n'), dates)
   // myUNT lists asynchronous online components as "None" in the UNT Internet Course room.
-  const online = schedule === 'None' && rooms.every((r) => /^UNT Internet Course$/.test(r))
-  const availability = field('DESCR50')
+  const online =
+    schedule === 'None' && rooms.length > 0 && rooms.every((r) => r === 'UNT Internet Course')
+  const availability = field('DESCR50').join(' ')
   const seats = /^Open Seats (\d+) of (\d+)$/.exec(availability)
   const status = classStatus(row)
-  const names = field('INSTR_LONG')
-    .split(/\n+/)
-    .map((n) => n.trim())
-    .filter((n) => n && !/^(none|staff|to be announced|tba)$/i.test(n))
+  const names = field('INSTR_LONG').filter((n) => !/^(none|staff|to be announced|tba)$/i.test(n))
   const parsed: Section = {
     classNumber,
     number,
     component: 'Section',
-    mode: /Internet Course/.test(room) ? 'Online' : 'Unconfirmed',
+    mode: rooms.some((r) => r.includes('Internet Course')) ? 'Online' : 'Unconfirmed',
     status: seats
       ? +seats[1] > 0
         ? 'Open'

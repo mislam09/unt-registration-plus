@@ -1,6 +1,8 @@
 import { removeListing } from '../../frontend/src/removal'
+import { equal } from '../../shared/equal'
 import { listingKey, listings, storageKey, validCapture, versioned } from '../../shared/public'
 import type { Capture } from '../../shared/public'
+import type { Credits } from '../../shared/credits'
 import type { Section } from '../../shared/model'
 import { listingLimit, optionKey, optionLimit, partOf, tooMany } from './messages'
 import type { Chosen } from './messages'
@@ -8,19 +10,24 @@ import type { Chosen } from './messages'
 /** Why these options cannot be saved. */
 export class Refusal extends Error {}
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+/** Whether a class meets at the same times and places as when it was saved. */
+const unmoved = (read: Section, saved: Section) =>
+  equal([read.timing, read.meetings], [saved.timing, saved.meetings])
+
+/** The modes that the grid tells by itself: "Online" by the room, and otherwise none. */
+const gridModes = ['Unconfirmed', 'Online']
 
 /**
- * A section as it was just read. What only its class detail shows is kept from the saved one, unless
- * the class moved to other times or rooms since.
+ * A section as it was just read. What only its class detail shows is kept from the saved one, and so is
+ * its mode unless the class moved to other times or rooms since.
  */
 function updated(read: Section, saved: Section | undefined): Section {
   if (saved?.number !== read.number) return read
   const requirements = read.requirements ?? saved.requirements
-  const moved = !same([read.timing, read.meetings], [saved.timing, saved.meetings])
+  const known = saved.mode !== 'Unconfirmed' && gridModes.includes(read.mode)
   return {
     ...read,
-    mode: read.mode === 'Unconfirmed' && !moved ? saved.mode : read.mode,
+    mode: known && unmoved(read, saved) ? saved.mode : read.mode,
     ...(requirements !== undefined && { requirements }),
   }
 }
@@ -31,7 +38,7 @@ function updated(read: Section, saved: Section | undefined): Section {
  */
 function supplemented(saved: Section, read: Section): Section {
   const { mode, requirements } = updated(read, saved)
-  return same([read.number, read.timing, read.meetings], [saved.number, saved.timing, saved.meetings])
+  return read.number === saved.number && unmoved(read, saved)
     ? { ...saved, mode, ...(requirements !== undefined && { requirements }) }
     : saved
 }
@@ -108,7 +115,7 @@ async function savedAt(key: string): Promise<Capture | undefined> {
 async function store(listing: Capture) {
   if (listing.course.options.length > optionLimit) throw new Refusal(tooMany)
   if (!validCapture(listing) || JSON.stringify(listing).length > listingLimit)
-    throw new Refusal('This listing is too large to save.')
+    throw new Refusal('This course is too large to save.')
   await chrome.storage.local.set({ [storageKey(listing)]: listing })
 }
 
@@ -124,6 +131,14 @@ const oneByOne = <T>(change: () => Promise<T>): Promise<T> =>
 export const chosen = async (term: string, code: string) =>
   chosenOf(await savedAt(listingKey(term, code)))
 
+/** The credits saved with a course, which a page may not show, or null. */
+export async function creditsOf(term: string, code: string): Promise<Credits | null> {
+  const course = (await savedAt(listingKey(term, code)))?.course
+  return course && course.credits !== null
+    ? { credits: course.credits, creditsMax: course.creditsMax }
+    : null
+}
+
 /**
  * Adds these options to the saved ones. With `changed`, the classes that were read anew, it only updates
  * those already among them.
@@ -136,7 +151,7 @@ export const choose = (capture: Capture, changed?: string[]) =>
     if (!given.length) return chosenOf(saved)
     for (const option of given) before.set(optionKey(option), option)
     const listing = combined([...before.values()], partOf(capture, given), saved, changed)
-    if (!same(listing, saved)) await store(listing)
+    if (!equal(listing, saved)) await store(listing)
     return chosenOf(listing)
   })
 

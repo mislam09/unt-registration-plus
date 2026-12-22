@@ -3,7 +3,16 @@ import { readFile } from 'node:fs/promises'
 import type { BrowserContext, Page } from '@playwright/test'
 import packageJson from '../package.json' with { type: 'json' }
 import * as tools from './extension-tools'
-import { detail, directory, injected, search, stored, words, workerOf } from './extension-tools'
+import {
+  askForCredits,
+  detail,
+  directory,
+  injected,
+  search,
+  stored,
+  words,
+  workerOf,
+} from './extension-tools'
 
 // Signed in, myUNT opens class options at this address and swaps in its other class pages there.
 const signedIn = directory + 'SSR_STUDENT_FL.SSR_MD_CRSEINFO_FL.GBL'
@@ -220,7 +229,8 @@ test('is usable by keyboard and keeps its text away from page scripts', async ()
   await page.keyboard.press('Space')
   await expect.poll(async () => (await ui.state(option))?.pressed).toBe(true)
   const date = 'Saved seats from ' + (await today(page))
-  await expect.poll(ui.spoken).toEqual(expect.arrayContaining(['1 of 3 options saved', date, 'Saved']))
+  const note = askForCredits + ' ' + date
+  await expect.poll(ui.spoken).toEqual(expect.arrayContaining(['1 of 3 options saved', note, 'Saved']))
   await ui.click('Save option 2, sections 400 and 302')
   await expect.poll(ui.spoken).toContain('2 of 3 options saved')
 
@@ -365,6 +375,12 @@ test('keeps every piece the same size whether or not an option is saved or fits'
       'listing:public-2027-Spring:MATH 1710': math,
     })
     expect(await settled('Overlaps some MATH 1710 options')).toEqual(before)
+    // The credits were saved from a page that showed them.
+    const known = { ...other, course: { ...other.course, credits: 3 } }
+    await (
+      await workerOf(context)
+    ).evaluate((entry) => chrome.storage.local.set(entry), { [listing]: known })
+    expect(await settled('3 credits Saved seats from ' + (await today(page)))).toEqual(before)
     await injected(page).click('Remove all')
     expect(await settled('0 of 3 options saved')).toEqual(before)
     await (
@@ -386,7 +402,7 @@ test('keeps every piece the same size whether or not an option is saved or fits'
     await (
       await workerOf(context)
     ).evaluate((entry) => chrome.storage.local.set(entry), { [listing]: entry })
-    expect(await settled('Saved seats from ۱۴۰۴/۱۰/۱۰')).toEqual(persian)
+    expect(await settled(askForCredits + ' Saved seats from ۱۴۰۴/۱۰/۱۰')).toEqual(persian)
     await injected(page).click('Remove all')
     await settled('0 of 3 options saved')
   }
@@ -549,7 +565,7 @@ test('reads multi-line fields and seat states in Chromium and discloses unread r
   expect(await stored(context)).toEqual({})
   expect(context.pages()).toHaveLength(tabs)
   await saveAll(5)
-  await expect.poll(ui.spoken).toContain('Saved seats from ' + (await today(page)))
+  await expect.poll(ui.spoken).toContain(askForCredits + ' Saved seats from ' + (await today(page)))
 
   const view = await popup()
   const sections = Object.fromEntries(
@@ -559,8 +575,8 @@ test('reads multi-line fields and seat states in Chromium and discloses unread r
     ]),
   )
   expect(sections['91001'].instructors.map((i) => i.name)).toEqual([
-    'Instructor Sample',
-    'Teacher Example',
+    'Instructor J Sample Jr',
+    'Teacher Alan Example II',
   ])
   expect(sections['91001'].meetings.map((m) => [m.day, m.room, m.campus])).toEqual([
     [2, 'NTDP B185', 'Discovery Park'],
@@ -832,9 +848,10 @@ test('saves expanded course facts and visited section tabs only on request', asy
   await fixture(detail, 'class-options')
   const ui = injected(page)
   const hint = async () => (await ui.read('.hint'))[0]?.text
-  await expect.poll(hint).toContain('Expand Course Information')
+  await expect.poll(ui.spoken).toContain(askForCredits)
   await page.locator('[aria-expanded]').evaluate((e) => e.setAttribute('aria-expanded', 'true'))
   await expect.poll(hint).toContain('3 credits')
+  expect((await ui.spoken()).join()).not.toContain('Expand')
   await page.evaluate((url) => {
     const frame = document.createElement('iframe')
     frame.name = 'ptModFrame_0'
@@ -882,6 +899,64 @@ test('saves expanded course facts and visited section tabs only on request', asy
   await expect(drawer.locator('.section-row').filter({ hasText: '#90002' })).toContainText('In person')
 })
 
+test('adds what a student opens later to the saved options and keeps it from then on', async () => {
+  const saved = async () => (await stored(context))[listing]
+  const lab = async () => {
+    const section = (await saved()).course.sections.find((s) => s.classNumber === '90002')!
+    return [section.mode, section.requirements?.trim()]
+  }
+  /** Shows a tab of the lab's Class Information as myUNT does, in a frame that the student closes. */
+  const visit = async (tab: string) => {
+    await page.unroute(classInfo)
+    const body = await factFixture(tab)
+    await page.route(classInfo, (route) => route.fulfill({ contentType: 'text/html', body }))
+    await page.evaluate((url) => {
+      document.querySelector('iframe')?.remove()
+      const frame = document.createElement('iframe')
+      frame.name = 'ptModFrame_0'
+      frame.src = url
+      document.body.append(frame)
+    }, classInfo)
+  }
+  await fixture(detail, 'class-options')
+  await saveAll()
+  expect(await lab()).toEqual(['Unconfirmed', undefined])
+  const required = expect.stringContaining('SAMP 1000')
+  await visit('details')
+  await expect.poll(lab).toEqual(['In person', undefined])
+  await visit('enrollment')
+  await expect.poll(lab).toEqual(['In person', required])
+  await page.locator('[aria-expanded]').evaluate((e) => e.setAttribute('aria-expanded', 'true'))
+  await expect.poll(async () => (await saved()).course.credits).toBe(3)
+
+  // A new page view knows none of it, and takes over the seats that it shows.
+  const before = (await saved()).collected
+  await fixture(detail, 'class-options', (html) => html.replaceAll('Seats 4 of 20', 'Seats 2 of 20'))
+  await expect.poll(async () => (await saved()).collected > before).toBe(true)
+  const now = await saved()
+  expect(now.course.sections.map((s) => s.seats)).toEqual([2, 2, 2, 2, 2])
+  expect(await lab()).toEqual(['In person', required])
+  expect(now.course).toMatchObject({ credits: 3, description: expect.stringContaining('Synthetic') })
+  // The panel shows the saved credits and does not ask for them again.
+  const { spoken } = injected(page)
+  const note = 'Saved seats from ' + (await today(page))
+  await expect.poll(spoken).toContain('3 credits ' + note)
+  expect((await spoken()).join()).not.toContain('Expand')
+
+  // Opening again what is saved already stores nothing.
+  const worker = await workerOf(context)
+  await worker.evaluate(() => {
+    const changes: string[] = []
+    Object.assign(self, { changes })
+    chrome.storage.local.onChanged.addListener((all) => void changes.push(...Object.keys(all)))
+  })
+  await visit('enrollment')
+  await expect.poll(spoken).toContain('Requirements for 1 section')
+  await page.waitForTimeout(500)
+  expect(await worker.evaluate(() => (self as unknown as { changes: string[] }).changes)).toEqual([])
+  expect(await saved()).toEqual(now)
+})
+
 test('ignores hidden and unrelated frames and forgets course facts when the term changes', async () => {
   const body = await factFixture('enrollment')
   const wrong = directory + 'UNSUPPORTED.GBL'
@@ -909,7 +984,7 @@ test('ignores hidden and unrelated frames and forgets course facts when the term
     document.querySelector('[aria-expanded]')!.setAttribute('aria-expanded', 'false')
     document.getElementById('TERM_VAL_TBL_DESCR')!.textContent = '2027 Summer'
   })
-  await expect.poll(hint).toContain('Expand Course Information')
+  await expect.poll(ui.spoken).toContain(askForCredits)
   await saveAll(3, 'listing:public-2027-Summer:CSCE 1030')
   const { course } = (await stored(context))['listing:public-2027-Summer:CSCE 1030']
   expect(course).toMatchObject({ credits: null, description: '' })

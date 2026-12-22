@@ -1,5 +1,6 @@
 import { coursePattern, termPattern, validCapture } from '../../shared/public'
 import type { Capture } from '../../shared/public'
+import type { Credits } from '../../shared/credits'
 import type { CourseRecords, Totals } from '../../shared/instructors'
 
 /**
@@ -17,7 +18,7 @@ export type Command =
    * more after a failure that is still remembered.
    */
   | { type: 'records'; code: string; names?: string[]; others?: boolean; again?: boolean }
-  /** The options of a course that are saved. */
+  /** The options of a course that are saved, and its credits. */
   | { type: 'chosen'; term: string; code: string }
   /** Saves these options beside the ones saved before. */
   | { type: 'choose'; capture: Capture }
@@ -35,11 +36,11 @@ export type Command =
 /** Saved options by class numbers. No section among them was read before `collected`. */
 export type Chosen = { options: string[][]; collected: string }
 
-/** A course's grades in the newest release and the instructors who taught it last. */
+/** A course's grades in the newest release and some of its instructors, those of its latest semester first. */
 export type CourseLine = Totals & {
-  /** The newest semester, such as "2025 Fall". */
+  /** The newest semester, such as "2025 Fall". An instructor's own is that of their last class here. */
   latest: string
-  recent: { name: string; gpa: number | null }[]
+  instructors: { name: string; latest: string; gpa: number | null }[]
   /** Instructors in the release who are not among them. */
   others: number
 }
@@ -68,6 +69,8 @@ export type Reply =
       records?: CourseRecords
       /** Null when no option of the course is saved. */
       chosen?: Chosen | null
+      /** Null when none are saved. Only the question about what is saved is answered with them. */
+      credits?: Credits | null
       /** In the order of the options, with null where there is nothing to compare. */
       fits?: (Fit | null)[]
     }

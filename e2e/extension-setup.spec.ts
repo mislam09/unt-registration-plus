@@ -311,6 +311,30 @@ test('Remove in the popup also takes the course out of the plan of its term', as
   expect(requests).toEqual([])
 })
 
+test('the popup says when Chrome does not open or remove what is saved', async () => {
+  const view = await popup()
+  await agree(view).click()
+  await expect(steps(view)).toHaveCount(3)
+  await store(view, saved('SAMP 1000', '90001'))
+  await view.reload()
+  await view.evaluate(() => {
+    chrome.storage.local.remove = () => Promise.reject(new Error('Synthetic failure'))
+  })
+  await view.getByRole('button', { name: 'Remove SAMP 1000' }).click()
+  await expect(view.getByRole('alert')).toHaveText('Could not remove this course.')
+  await expect(view.locator('.course')).toHaveCount(1)
+  // The answer to the data notice is read by its name, and saved courses with everything else.
+  await view.addInitScript(() => {
+    const { local } = chrome.storage
+    const get = local.get.bind(local) as (keys: unknown) => Promise<object>
+    const fail = (keys: unknown) =>
+      keys === null ? Promise.reject(new Error('Synthetic failure')) : get(keys)
+    Object.assign(local, { get: fail })
+  })
+  await view.reload()
+  await expect(view.getByRole('alert')).toHaveText('Could not read your saved courses.')
+})
+
 test('the popup names each saved course and its options on one line', async () => {
   const view = await popup()
   await agree(view).click()

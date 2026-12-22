@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { BrowserContext, Page } from '@playwright/test'
 import { optionsPage, sampleRecords } from './extension-pages'
-import { detail, injected, launch, serve, stored, workerOf } from './extension-tools'
+import { askForCredits, detail, injected, launch, serve, stored, workerOf } from './extension-tools'
 
 // What a script of myUNT could find out about the student's saved courses from outside the closed
 // roots, with everything that the browser lets it change or measure.
@@ -19,7 +19,7 @@ test.afterEach(async () => {
   await context?.close()
 })
 
-/** Saves the second option, and a course that the first and last options overlap. */
+/** Saves the second option, the course's credits, and a course that the first and last options overlap. */
 async function save() {
   await serve(page, detail, optionsPage())
   await injected(page).click('Save option 2, sections 400 and 302')
@@ -45,6 +45,7 @@ async function save() {
   await (
     await workerOf(context)
   ).evaluate((values) => chrome.storage.local.set(values), {
+    [listing]: { ...entry, course: { ...entry.course, credits: 3 } },
     'listing:public-2027-Spring:MATH 1710': other,
   })
 }
@@ -54,7 +55,9 @@ async function shows(saved: boolean) {
   const { spoken } = injected(page)
   await expect.poll(spoken).toContain(saved ? '1 of 5 options saved' : '0 of 5 options saved')
   await expect.poll(spoken).toContain('Grades from Fall 2023 to Fall 2025')
-  if (saved) await expect.poll(spoken).toContain('Overlaps MATH 1710')
+  if (!saved) return expect.poll(spoken).toContain(askForCredits)
+  await expect.poll(spoken).toContain('Overlaps MATH 1710')
+  await expect.poll(async () => (await spoken()).join()).toContain('3 credits Saved seats from ')
 }
 
 test('gives a page script no request that depends on what is saved', async () => {

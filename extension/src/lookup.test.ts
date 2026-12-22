@@ -161,7 +161,7 @@ describe('the grades of listed courses', () => {
     instructorCount: 3,
     instructors: [
       { name: 'Avery Sample', latest: '2025 Fall', semesters: 1, counts: { A: 5 }, sample: 5 },
-      { name: 'Robin Example', latest: '2025 Fall', semesters: 1, counts: { A: 1 }, sample: 1 },
+      { name: 'Robin Example', latest: '2023 Spring', semesters: 1, counts: { A: 1 }, sample: 1 },
     ],
   }
 
@@ -183,9 +183,9 @@ describe('the grades of listed courses', () => {
         ['A', 60],
         ['B', 40],
       ],
-      recent: [
-        { name: 'Avery Sample', gpa: 4 },
-        { name: 'Robin Example', gpa: null },
+      instructors: [
+        { name: 'Avery Sample', latest: '2025 Fall', gpa: 4 },
+        { name: 'Robin Example', latest: '2023 Spring', gpa: null },
       ],
       others: 1,
     }

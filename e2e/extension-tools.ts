@@ -55,6 +55,9 @@ export async function stored(context: BrowserContext): Promise<Record<string, Ca
   return entries
 }
 
+/** The note of the panel while a course's credits are neither on the page nor saved. */
+export const askForCredits = 'Expand Course Information to include credits and the course description.'
+
 /** Saves all options on the page and waits until this many are stored. */
 export async function saveAll(target: Page, count: number, key: string) {
   await injected(target).click('Save all')
