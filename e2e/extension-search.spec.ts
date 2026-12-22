@@ -154,7 +154,63 @@ test('does not repeat a failed request by itself, and does so when a student ope
   expect(requests).toHaveLength(1)
   await ui.click('Grades for CSCE 1025')
   await expect.poll(ui.status).toBe('Grades from Fall 2023 to Fall 2025')
-  expect((await texts('.figures'))[1]).not.toBe('')
+  await expect.poll(async () => (await failed()).length).toBe(50)
+  expect(requests).toHaveLength(3)
+})
+
+test('brings all grades back with one button above the list, and moves no row', async () => {
+  const known = summary
+  summary = (route) => route.fulfill({ status: 500, json: {} })
+  const places = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('li')].map((li) => JSON.stringify(li.getBoundingClientRect())),
+    )
+  const failed = async () => (await texts('.figures')).filter((text) => text === 'Grades did not load')
+  await open()
+  await expect.poll(async () => (await failed()).length).toBe(50)
+  expect(await texts('.key')).toEqual(['Grades did not load. Try again'])
+  expect(await ui.count('Try again')).toBe(1)
+  const before = await places()
+  // The service still fails, and the line above the list says so again.
+  await ui.click('Try again')
+  await expect.poll(() => requests.length).toBe(2)
+  await expect.poll(async () => (await failed()).length).toBe(50)
+  summary = known
+  await ui.click('Try again')
+  await expect.poll(async () => (await texts('.figures')).filter(Boolean).length).toBe(50)
+  expect(await failed()).toEqual([])
+  expect(requests).toHaveLength(3)
+  expect(listed(requests.slice(2))).toEqual(sampleCourses.map(([code]) => code))
+  expect(await texts('.key')).toEqual(['Grades A B C D F W Other'])
+  expect(await ui.count('Try again')).toBe(0)
+  expect(await places()).toEqual(before)
+})
+
+test('brings the rows back when a student tries again inside an opened course', async () => {
+  const known = summary
+  let broken = true
+  summary = (route) => (broken ? route.fulfill({ status: 500, json: {} }) : known(route))
+  await context.route('**/api/v1/grades?**', (route) =>
+    broken ? route.fulfill({ status: 500, json: {} }) : route.fallback(),
+  )
+  await open()
+  await expect.poll(async () => (await texts('.key'))[0]).toBe('Grades did not load. Try again')
+  await ui.click('Grades for CSCE 1025')
+  await expect.poll(ui.status).toMatch(/^Grades are /)
+  broken = false
+  // The list has a button of its own above it, so this one is found by its place.
+  const [[x, y]] = await ui.each<number[]>(
+    `function () {
+      return [...this.querySelectorAll('.caption button')].map((button) => {
+        const { left, top, width, height } = button.getBoundingClientRect()
+        return [left + width / 2, top + height / 2]
+      })
+    }`,
+  )
+  await page.mouse.click(x, y)
+  await expect.poll(ui.status).toBe('Grades from Fall 2023 to Fall 2025')
+  await expect.poll(async () => (await texts('.figures'))[1]).toBe('2.87 average GPA · 142 students')
+  expect((await texts('.figures')).filter((text) => text === 'Grades did not load')).toEqual([])
 })
 
 for (const width of [1366, 1024, 390])

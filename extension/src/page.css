@@ -397,6 +397,9 @@ tr.opens:hover {
   margin-right: 4px;
   border-radius: 2px;
 }
+.key button {
+  padding: 0 4px;
+}
 .key a {
   margin-left: auto;
 }

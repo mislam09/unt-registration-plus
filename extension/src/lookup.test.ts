@@ -218,6 +218,22 @@ describe('the grades of listed courses', () => {
     ])
   })
 
+  it('are asked for again at once when the student tries again', async () => {
+    const asked = service(refusal(500), () => Response.json({ courses: [short] }))
+    const known = lookups()
+    const both = ['CSCE 1030', 'MATH 1710']
+    // A page that is drawn again does not reach a troubled service, and the student does.
+    for (let i = 0; i < 2; i++)
+      expect(await settled(known.summaries(both))).toEqual(failed(problems.unavailable))
+    expect(asked).toHaveLength(1)
+    const reply = { ok: true, summaries: { 'CSCE 1030': { gpa: 3.6 }, 'MATH 1710': null } }
+    expect(await settled(known.summaries(both, true))).toMatchObject(reply)
+    // Those that did not fail are not asked for again.
+    expect(await settled(known.summaries(both, true))).toMatchObject(reply)
+    expect(asked).toHaveLength(2)
+    expect(asked[1]).toBe(asked[0])
+  })
+
   it('stay out with an older service, which is not asked again', async () => {
     const asked = service(refusal(404))
     const known = lookups()

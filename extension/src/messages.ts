@@ -10,8 +10,8 @@ import type { CourseRecords, Totals } from '../../shared/instructors'
  * holds.
  */
 export type Command =
-  /** The grades of the listed courses in short. */
-  | { type: 'summaries'; codes: string[] }
+  /** The grades of the listed courses in short. `again` is as in the command below. */
+  | { type: 'summaries'; codes: string[]; again?: boolean }
   /**
    * The grade records of a course and of these instructors, or without names of everyone who taught
    * it. `others` adds the other courses of those without grades here. `again` asks the service once
@@ -148,7 +148,7 @@ export function validMessage(value: unknown): value is Message {
     case 'consent':
       return true
     case 'summaries':
-      return upTo(codeLimit, m.codes, course)
+      return upTo(codeLimit, m.codes, course) && flag(m.again)
     case 'records':
       return (
         course(m.code) &&

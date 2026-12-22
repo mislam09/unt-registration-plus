@@ -61,7 +61,7 @@ export function useRecords(code: string, names?: string[], wanted = true) {
     records: reply?.ok ? reply.records : undefined,
     problem: reply && !reply.ok ? reply : undefined,
     loading: asking || !reply,
-    retry: () => void ask(true),
+    retry: (): void => void ask(true),
   }
 }
 export type Records = ReturnType<typeof useRecords>

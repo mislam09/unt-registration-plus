@@ -46,7 +46,7 @@ const failed = (error: string): Reply => ({ ok: false, error })
 async function handle(message: Command): Promise<Reply> {
   switch (message.type) {
     case 'summaries':
-      return grades.summaries(message.codes)
+      return grades.summaries(message.codes, message.again)
     case 'records':
       return grades.records(message.code, message.names, message.others, message.again)
     case 'chosen':
