@@ -16,6 +16,9 @@ describe('building directory', () => {
     ['NTRP B185', 'Discovery Park'],
     ['FRLD 260', 'Frisco'],
     ['FRIP 218', 'Inspire Park'],
+    // The grid has some rooms of these two buildings in words.
+    ['Frisco Landing 150', 'Frisco'],
+    ['Frisco Inspire Park 218', 'Inspire Park'],
   ])('places %s at %s', (room, expected) => {
     expect(campus(room)).toBe(expected)
   })
@@ -32,6 +35,8 @@ describe('building directory', () => {
       'WRLB 100',
       'CHEC 200',
       'NTCL 100',
+      'Frisco 100',
+      'Frisco Landings 1',
     ]
     for (const room of rooms) expect(campus(room)).toBe(unverifiedCampus)
     expect(campus('UNT Internet Course')).toBeNull()

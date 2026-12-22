@@ -61,12 +61,12 @@ are those of the options shown.
 Each option in the grid gets up to four pieces, always after what myUNT put in the cell, because the
 cells keep a lecture and its lab on the same lines by their heights:
 
-| Cell       | Piece                                                          |
-| ---------- | -------------------------------------------------------------- |
-| Option     | **Save**, which turns to **Saved** and back                    |
-| Class      | How the option fits the other saved courses of the term        |
-| Room       | The campus, when the [room code tells it](#building-directory) |
-| Instructor | Each instructor's average GPA                                  |
+| Cell       | Piece                                                     |
+| ---------- | --------------------------------------------------------- |
+| Option     | **Save**, which turns to **Saved** and back               |
+| Class      | How the option fits the other saved courses of the term   |
+| Room       | The campus, when the [room tells it](#building-directory) |
+| Instructor | Each instructor's average GPA                             |
 
 The averages come from `shared/instructors.ts`, which the planner uses as well.
 [Course and grade data](data.md) explains the grades behind them.
@@ -224,9 +224,10 @@ It holds only codes from these public UNT pages, retrieved in December 2026:
 
 Denton holds each code whose building number the GIS layer places at Main Campus. Discovery Park
 holds NTDP and the codes placed there. Frisco holds FRLD and Inspire Park holds FRIP, so the
-travel buffer applies between those two. Every other code shows "Campus unverified" and gets no
-travel buffer: buildings at other sites, listed buildings the layer does not place, and codes
-these pages do not list. To add one, cite a public UNT page that places it.
+travel buffer applies between those two. myUNT writes some of their rooms in words, as in "Frisco
+Landing 150" and "Frisco Inspire Park 218", which count the same. Every other code shows "Campus
+unverified" and gets no travel buffer: buildings at other sites, listed buildings the layer does not
+place, and codes these pages do not list. To add one, cite a public UNT page that places it.
 
 [Third-party notices](../THIRD_PARTY_NOTICES.md#building-directory) carry the credit for this
 data.

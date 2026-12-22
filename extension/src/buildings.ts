@@ -96,3 +96,16 @@ export const buildingCampus: ReadonlyMap<string, string> = new Map(
     codes.map((code) => [code, campus] as const),
   ),
 )
+
+/** The names of the two buildings at Frisco, whose rooms the grid gives in words as well as by code. */
+export const namedBuildings: Readonly<Record<string, (typeof campusNames)[number]>> = {
+  'FRISCO LANDING': 'Frisco',
+  'FRISCO INSPIRE PARK': 'Inspire Park',
+}
+
+/** The campus of a room such as "GAB 105" or "Frisco Landing 150", if its building tells it. */
+export function campusOf(room: string) {
+  const text = room.toUpperCase()
+  const name = Object.keys(namedBuildings).find((name) => text.startsWith(name + ' '))
+  return name ? namedBuildings[name] : buildingCampus.get(text.split(/\s+/)[0])
+}

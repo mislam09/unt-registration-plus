@@ -68,7 +68,7 @@ when they last taught the course with the average of that semester. The last row
 Each option in the list below also shows:
 
 - its instructors' averages;
-- the campus of its rooms, when the room code tells it;
+- the campus of its rooms, when the room tells it;
 - how it fits the courses you saved before: **Fits your saved courses**, or which ones it overlaps.
 
 ## Save class options

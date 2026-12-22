@@ -1,7 +1,7 @@
 import { unverifiedCampus, validDates } from '../../shared/public'
 import type { Capture } from '../../shared/public'
 import type { Meeting, Section } from '../../shared/model'
-import { buildingCampus } from './buildings'
+import { campusOf } from './buildings'
 
 const codePattern = /^[A-Z]{2,8} \d{1,6}[A-Z]?$/
 const dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
@@ -46,7 +46,7 @@ export function searchRows(doc: Document) {
 
 // Rooms in buildings outside the building directory get a label and no travel buffer.
 function campusFor(room: string) {
-  const campus = buildingCampus.get(room.toUpperCase().split(/\s+/)[0])
+  const campus = campusOf(room)
   if (campus) return campus
   return !room || /Internet Course|^(TBA|To be announced)$/i.test(room) ? null : unverifiedCampus
 }
