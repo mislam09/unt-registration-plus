@@ -4,14 +4,14 @@ These measure how much work the schedule search saves over trying every combinat
 takes near the API's limits, how the limits share a server between clients, and how fast the importer
 and the catalog API are. The inputs are synthetic, except for the
 [popular courses of Spring 2027](#popular-courses-of-a-real-term) and the
-[grade releases](../docs/data.md#grade-records) in the runs about grades on myUNT. The figures come from an Apple M6 with 12 cores and
-32 GiB, macOS 27.2.1 and OpenJDK 21.0.13.1.
+[grade releases](../docs/data.md#grade-records) in the runs about grades on myUNT. The figures come
+from an Apple M6 with 12 cores and 32 GiB, macOS 27.2.1 and OpenJDK 21.0.13.1.
 
 ## Schedule search
 
 From `backend`, with Java 21, this takes about six minutes and writes
-[scheduler.csv](scheduler.csv), [scheduler-scaling.csv](scheduler-scaling.csv) and
-[scheduler-limits.csv](scheduler-limits.csv):
+[scheduler.csv](scheduler.csv), [scheduler-scaling.csv](scheduler-scaling.csv),
+[scheduler-popular.csv](scheduler-popular.csv) and [scheduler-limits.csv](scheduler-limits.csv):
 
 ```sh
 ./mvnw -Dtest=SchedulerComparisonTest -Dplanner.report=../benchmarks/scheduler.csv test
@@ -20,7 +20,7 @@ From `backend`, with Java 21, this takes about six minutes and writes
 The times cover the search itself, with setup and ranking, and leave out SQL, HTTP and rendering.
 A _node_ is one option tried at any depth. _Pruned_ counts options skipped because they conflict,
 cannot beat the plans kept or leave a later course without a compatible option. Other work was
-running on the machine, with a one-minute load average of 2.4 to 4.3. Load changes the times and, in
+running on the machine, with a one-minute load average of 2.4 to 6.0. Load changes the times and, in
 searches that the time limit stops, the node counts.
 
 ### Against trying every combination
@@ -97,25 +97,22 @@ ms.
 
 ### Popular courses of a real term
 
-The catalog of Spring 2027 has 187 courses with 1,843 sections. A course has 7 options at the median
-and 85 at most, in ENGL 1320. Each row has 1,000 sets drawn at random from its 40 most-taken courses,
-with the preferences that the planner starts with and at most 20 plans. The program that draws them
-was written for these runs and is not in the repository. The load average was 6.8.
+The same command draws sets from the 40 most-taken courses of the
+[Spring 2027 catalog](../ingestion/catalogs/README.md), with fixed seeds, and solves them with the
+preferences that the planner starts with and at most 5 plans. The rows below are for the classes as
+read on December 22, 2026: 189 courses with 1,854 sections. A course has 7 options at the median and
+85 at most, in ENGL 1320. Times are medians of five runs. To run this part alone, use
+`-Dtest=SchedulerComparisonTest#schedulesPopularCoursesOfARealTerm`.
 
-| Courses | No schedule | Median nodes | Max nodes | Truncated | Median ms | p99 ms | Max ms |
-| ------: | ----------: | -----------: | --------: | --------: | --------: | -----: | -----: |
-|       4 |         101 |          209 |     9,027 |         0 |      0.26 |   1.30 |    3.8 |
-|       5 |         106 |          354 |    91,024 |         0 |      0.32 |   1.63 |    9.4 |
-|       6 |         150 |          619 |    50,044 |         0 |      0.44 |   2.14 |    9.6 |
-|       7 |         181 |          926 |    51,354 |         0 |      0.76 |   3.55 |    8.9 |
+| Courses | Sets | No schedule | Median nodes | Max nodes | Truncated | Median ms | p99 ms | Max ms |
+| ------: | ---: | ----------: | -----------: | --------: | --------: | --------: | -----: | -----: |
+|       4 |  250 |          49 |        123.5 |     3,753 |         0 |      0.13 |   0.53 |   0.70 |
+|       5 |  250 |          49 |          217 |    66,979 |         0 |      0.14 |   0.94 |   4.22 |
+|       6 |  250 |          60 |          422 |    25,497 |         0 |      0.19 |   0.85 |   2.40 |
+|       7 |  250 |          75 |          613 |    36,292 |         0 |      0.23 |   1.75 |   5.25 |
 
-A set mostly has no schedule because one of its courses had no open section on that day. The answer
-names the course and the setting to change.
-
-With the memory limits of the server and two processors, the packaged planner answered 200 requests
-of each kind one after another. A page of 12 courses took 5.6 ms at the median and 9.8 ms at p95. It
-is 47 KB at the median, and the largest is 9 KB once the proxy has compressed it. A schedule of 4 to 6
-courses took 6 to 8 ms at the median and at most 36 ms.
+Every set without a schedule has BUSI 3100 or PSCI 2305, which had no open class within the term on
+that day. The answer names the course and what to change.
 
 ### Worst cases
 
