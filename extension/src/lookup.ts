@@ -13,7 +13,7 @@ import type { CourseLine, Reply } from './messages'
 /** Why a course's grades could not be shown, in the words the panel uses. */
 export const problems = {
   offline: offlineMessage,
-  busy: 'The grades service is busy. Try again in a minute.',
+  busy: 'Grades are busy right now. Try again in a minute.',
   unavailable: 'Grades are unavailable right now. Try again in a few minutes.',
   update: 'Update UNT Registration Plus to see grades.',
 }

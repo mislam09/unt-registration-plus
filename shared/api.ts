@@ -89,18 +89,18 @@ export async function request<T>(
   const response = first && wait === undefined ? first : await send()
   if (!response.ok) {
     const problem = await response.json().catch(() => null)
+    const { status } = response
     const hint =
-      response.status === 429
-        ? 'Scheduling is busy. Try again shortly.'
-        : response.status === 422
+      status === 429
+        ? 'The planner is busy. Try again in a minute.'
+        : status === 422
           ? 'A course is unavailable this term. Review your courses.'
-          : response.status === 400
+          : status === 400
             ? 'Check your filters, times and sections.'
-            : 'The planner service is unavailable.'
-    throw new ServiceError(
-      typeof problem?.detail === 'string' && response.status < 500 ? problem.detail : hint,
-      response.status,
-    )
+            : 'The planner is not available right now.'
+    // The service words a refusal of its own best. That it is busy has one wording everywhere.
+    const told = typeof problem?.detail === 'string' && status < 500 && status !== 429
+    throw new ServiceError(told ? problem.detail : hint, status)
   }
   const answer: unknown = await response.json().catch((error) => {
     if (error instanceof SyntaxError) return undefined
@@ -108,8 +108,9 @@ export async function request<T>(
   })
   if (!shape(answer))
     throw new ServiceError(
-      'The planner service sent an answer this version cannot read. ' +
-        (inExtension ? 'Update the extension to read it.' : 'Reload the page to update it.'),
+      inExtension
+        ? 'This version is out of date. Update the extension.'
+        : 'This page is out of date. Reload it.',
       response.status,
     )
   return answer

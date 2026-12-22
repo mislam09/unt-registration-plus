@@ -552,6 +552,10 @@ button.course-link:hover:not(:disabled) {
 .startup {
   margin: 12vh auto;
 }
+.startup .failure {
+  background: none;
+  padding: 0;
+}
 .empty > svg {
   width: 34px;
   height: 34px;

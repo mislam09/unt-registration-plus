@@ -126,7 +126,7 @@ describe('a busy service', () => {
   it('is not asked a third time', async () => {
     const fetch = answers(busy(503), busy(429))
     const answer = expect(terms()).rejects.toThrow(
-      new ServiceError('Scheduling is busy. Try again shortly.', 429),
+      new ServiceError('The planner is busy. Try again in a minute.', 429),
     )
     await vi.runAllTimersAsync()
     await answer
@@ -178,16 +178,23 @@ describe('error responses', () => {
     await fails(new Response('not json', { status: 422 })).toThrow(
       new ServiceError('A course is unavailable this term. Review your courses.', 422),
     )
-    await fails(busy(429, '0')).toThrow(new ServiceError('Scheduling is busy. Try again shortly.', 429))
+    await fails(busy(429, '0')).toThrow(
+      new ServiceError('The planner is busy. Try again in a minute.', 429),
+    )
     await fails(new Response('', { status: 404 })).toThrow(
-      new ServiceError('The planner service is unavailable.', 404),
+      new ServiceError('The planner is not available right now.', 404),
     )
   })
   it('prefers the problem detail of a client error', async () => {
-    for (const status of [400, 404, 422, 429])
+    for (const status of [400, 404, 422])
       await fails(problem(status, 'HIST 2610 is not offered.')).toThrow(
         new ServiceError('HIST 2610 is not offered.', status),
       )
+  })
+  it('says in one way that the service is busy', async () => {
+    await fails(problem(429, 'Too many requests at once.')).toThrow(
+      new ServiceError('The planner is busy. Try again in a minute.', 429),
+    )
   })
   it('ignores details that are not text', async () => {
     await fails(problem(400, { field: 'term' })).toThrow(
@@ -197,7 +204,7 @@ describe('error responses', () => {
   it('never shows server error details', async () => {
     for (const status of [500, 502, 503, 504])
       await fails(problem(status, 'java.lang.IllegalStateException at db')).toThrow(
-        new ServiceError('The planner service is unavailable.', status),
+        new ServiceError('The planner is not available right now.', status),
       )
   })
   it('lets network failures and timeouts reach the caller unchanged', async () => {
@@ -244,10 +251,7 @@ describe('answers', () => {
     return fetch
   }
   const signal = new AbortController().signal
-  const unreadable = new ServiceError(
-    'The planner service sent an answer this version cannot read. Reload the page to update it.',
-    200,
-  )
+  const unreadable = new ServiceError('This page is out of date. Reload it.', 200)
 
   it('turns an answer without the promised fields into a message', async () => {
     // A page of HTML, an answer cut short, an empty body and other JSON.

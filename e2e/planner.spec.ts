@@ -88,7 +88,7 @@ test('filters, empty results and recoverable failures', async ({ page }) => {
   })
   await page.getByText('Reset search').click()
   answered()
-  await expect(page.getByRole('alert')).toContainText('unavailable')
+  await expect(page.getByRole('alert')).toContainText('not available right now')
   // A retry takes its button away, and when it fails again the new Try again takes the focus.
   answered = () => {}
   const again = new Promise<void>((resolve) => (answered = resolve))
@@ -220,7 +220,7 @@ test('a search stopped because the planner was busy suggests trying again', asyn
       return route.fulfill({
         status: 429,
         headers: { 'Retry-After': '1' },
-        json: { status: 429, detail: 'Scheduling is busy. Try again.' },
+        json: { status: 429, detail: 'Too many requests at once. Try again.' },
       })
     if (answers > 4) return route.fallback()
     const response = await route.fetch()
@@ -247,7 +247,7 @@ test('a search stopped because the planner was busy suggests trying again', asyn
   await notice.getByRole('button', { name: 'Try again' }).press('Enter')
   const alert = page.locator('.schedule-board').getByRole('alert')
   await expect(alert).toHaveText(
-    'Could not update schedules. Scheduling is busy. Showing the last results. Try again',
+    'Could not update schedules. The planner is busy. Showing the last results. Try again',
   )
   await expect(page.getByText('The planner was busy', { exact: false })).toHaveCount(0)
   await expect(page.locator('.plan-view')).toHaveClass(/stale/)
@@ -920,12 +920,14 @@ test('My courses reports loading and failures instead of an empty list', async (
   await page.reload()
   await page.getByRole('button', { name: /^My courses/ }).click()
   // Like every failure, it leaves the advice to try again to its button.
-  await expect(page.locator('.discovery').getByRole('alert')).toHaveText('Scheduling is busy. Try again')
+  await expect(page.locator('.discovery').getByRole('alert')).toHaveText(
+    'The planner is busy. Try again',
+  )
   await page.unroute('**/api/v1/courses/batch?*')
   await page.route('**/api/v1/courses/batch?*', (route) => route.fulfill({ status: 503, body: '' }))
   await page.reload()
   await page.getByRole('button', { name: /^My courses/ }).click()
-  await expect(page.locator('.discovery').getByRole('alert')).toContainText('unavailable')
+  await expect(page.locator('.discovery').getByRole('alert')).toContainText('not available right now')
   await expect(page.getByText('No courses added')).toHaveCount(0)
   await page.unroute('**/api/v1/courses/batch?*')
   await page.locator('.discovery').getByRole('button', { name: 'Try again' }).click()
@@ -935,7 +937,7 @@ test('schedule generation failures can be retried or cleared', async ({ page }) 
   await page.route('**/api/v1/schedules/generate', (route) => route.fulfill({ status: 503, body: '' }))
   await page.reload()
   await expect(page.locator('.plan-view').or(page.locator('.empty')).getByRole('alert')).toContainText(
-    'The planner service is unavailable.',
+    'The planner is not available right now.',
   )
   // Clearing is offered only when the service refuses the saved selections themselves.
   await expect(page.getByRole('button', { name: 'Clear my courses' })).toHaveCount(0)
@@ -968,7 +970,7 @@ test('a failed schedule update keeps the last schedules on screen', async ({ pag
   await page.getByRole('dialog').getByRole('button', { name: 'Pin section 001' }).click()
   await page.keyboard.press('Escape')
   await expect(notice).toHaveText(
-    'Could not update schedules. The planner service is unavailable. Showing the last results. Try again',
+    'Could not update schedules. The planner is not available right now. Showing the last results. Try again',
   )
   await expect(view).toHaveClass(/stale/)
   // Kept schedules fade back in from the updating state and must stay legible.
@@ -991,8 +993,8 @@ test('a failed schedule update keeps the last schedules on screen', async ({ pag
   // A message's own advice to try again is left to the button.
   const heading = page.getByRole('heading', { name: 'Weekly schedule' })
   for (const [failure, message] of [
-    [(route: Route) => route.fulfill({ status: 429, body: '' }), 'Scheduling is busy.'],
-    [(route: Route) => route.abort(), 'The planner service is not answering.'],
+    [(route: Route) => route.fulfill({ status: 429, body: '' }), 'The planner is busy.'],
+    [(route: Route) => route.abort(), 'The planner is not responding.'],
   ] as const) {
     await page.unroute('**/api/v1/schedules/generate')
     let answered = () => {}
@@ -1052,7 +1054,7 @@ test('a failed saved-course request keeps the last schedules and is retried', as
   await page.route(batch, (route) => route.fulfill({ status: 503, body: '' }))
   await page.getByRole('button', { name: 'Add BIOL 1710' }).click()
   await expect(board.getByRole('alert')).toHaveText(
-    'Could not update schedules. The planner service is unavailable. Showing the last results. Try again',
+    'Could not update schedules. The planner is not available right now. Showing the last results. Try again',
   )
   await expect(page.locator('.event')).toHaveCount(11)
   await page.unroute(batch)
@@ -1063,7 +1065,7 @@ test('a failed saved-course request keeps the last schedules and is retried', as
   // Without schedules to keep, the board's own Try again loads the courses again.
   await page.route(batch, (route) => route.fulfill({ status: 503, body: '' }))
   await page.reload()
-  await expect(board.getByRole('alert')).toHaveText('The planner service is unavailable. Try again')
+  await expect(board.getByRole('alert')).toHaveText('The planner is not available right now. Try again')
   await page.unroute(batch)
   await board.getByRole('button', { name: 'Try again' }).click()
   await expect(page.locator('.event', { hasText: 'BIOL 1710' }).first()).toBeVisible()
@@ -1217,7 +1219,7 @@ test('a failed update after an empty result shows the failure alone', async ({ p
   await page.getByRole('checkbox', { name: 'Optional CSCE 1030' }).check()
   const board = page.locator('.schedule-board')
   // The busy message leaves its advice to try again to the button.
-  await expect(board.getByRole('alert')).toHaveText('Scheduling is busy. Try again')
+  await expect(board.getByRole('alert')).toHaveText('The planner is busy. Try again')
   // The earlier result's reasons and advice no longer apply to the optional course.
   await expect(board).not.toContainText('No compatible schedule')
   await expect(board).not.toContainText('CSCE 1030 cannot be scheduled')
@@ -1228,7 +1230,7 @@ test('a failed update after an empty result shows the failure alone', async ({ p
 test('a failed term list at startup can be retried', async ({ page }) => {
   await page.route('**/api/v1/terms', (route) => route.fulfill({ status: 503, body: '' }))
   await page.reload()
-  await expect(page.getByRole('alert')).toContainText('The planner service is unavailable.')
+  await expect(page.getByRole('alert')).toContainText('The planner is not available right now.')
   // Without a term there is no about dialog to open, so the app's name is plain text.
   await expect(page.locator('.startup .brand')).toHaveText('UNT Registration Plus')
   await expect(page.getByRole('button', { name: /UNT Registration Plus/ })).toHaveCount(0)

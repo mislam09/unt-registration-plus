@@ -22,7 +22,7 @@ import { instructorsInShort, instructorsOf, shortAverage, useRecords, useSummari
 import { averageText, totals } from '../../shared/instructors'
 import type { InstructorRecord } from '../../shared/instructors'
 import { counted } from '../../shared/grades'
-import { Failure, Modal, TryAgain, beside, useResource } from './ui'
+import { Failure, Modal, TryAgain, gradesFailure, useResource } from './ui'
 
 type PanelProps = {
   local?: Listings
@@ -369,7 +369,7 @@ export function Discovery({
         )}
         {gradesError && (
           <p className="hint grades-failed" role="status">
-            Grades did not load. {beside(gradesError)}{' '}
+            {gradesFailure(gradesError)}{' '}
             <TryAgain
               className="text"
               retry={() => {

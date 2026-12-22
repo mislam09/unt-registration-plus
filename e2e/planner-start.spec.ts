@@ -530,8 +530,8 @@ test.describe('in the extension', () => {
     await agree()
     await open()
     await expect(heading(planner, 'Save your first course')).toBeVisible()
-    const update = planner.getByRole('status').filter({ hasText: 'Update the extension.' })
-    await expect(update).toContainText('needs version 99.0 or later')
+    const update = planner.getByRole('status').filter({ hasText: 'Update the extension' })
+    await expect(update).toHaveText('Update the extension to keep using the planner. How to update')
     await expect(update.getByRole('link', { name: 'How to update' })).toHaveAttribute(
       'href',
       /\/support#update$/,
@@ -915,7 +915,7 @@ test.describe('on the website', () => {
   test('says when the planner cannot load or has no classes', async ({ page }) => {
     await page.route('**/api/v1/terms', (route) => route.abort())
     await page.goto('/planner')
-    await expect(page.getByRole('alert')).toContainText('The planner service is not answering.')
+    await expect(page.getByRole('alert')).toContainText('The planner is not responding.')
     await page.unroute('**/api/v1/terms')
     await page.route('**/api/v1/terms', (route) => route.fulfill({ json: [] }))
     await page.getByRole('button', { name: 'Try again' }).click()
@@ -951,7 +951,7 @@ test.describe('on the website', () => {
     )
     await page.goto('/planner')
     await expect(page.getByRole('status').filter({ hasText: 'Back at 5 pm.' })).toBeVisible()
-    await expect(page.getByText('Update the extension.')).toHaveCount(0)
+    await expect(page.getByText('Update the extension')).toHaveCount(0)
   })
 
   test('offers to reload and to report when the planner fails', async ({ page }) => {

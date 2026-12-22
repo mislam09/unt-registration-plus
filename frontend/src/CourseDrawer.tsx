@@ -29,7 +29,7 @@ import { seatsAsOf } from './export'
 import { instructorLabel, listed, semesterRange } from './grades'
 import { optionCount } from './listings'
 import { instructorsOf, recordOf, summaryText, taughtBy, useRecords } from './records'
-import { Failure, Modal, TryAgain, beside } from './ui'
+import { Failure, Modal, TryAgain, gradesFailure } from './ui'
 import { OwnDates, times, knownMode, locations, seatSummary } from './Week'
 
 /** One grade code's share of the outcomes. A group of codes is named for assistive technology. */
@@ -284,7 +284,7 @@ function Grades({
   retry: () => void
   focus?: string[]
 }) {
-  if (error) return <Failure message={error} retry={retry} />
+  if (error) return <Failure message={gradesFailure(error)} retry={retry} />
   if (!history) return <p role="status">Loading grade history…</p>
   const { records, coverage } = history
   if (!records.length && !coverage.length) return <p>No grade history for {code}.</p>
@@ -502,7 +502,7 @@ export function CourseDrawer({
             )}
             {records.error && (
               <p role="status" className="warning">
-                Grades did not load. {beside(records.error)}{' '}
+                {gradesFailure(records.error)}{' '}
                 <TryAgain className="text" retry={records.retry}>
                   Try again
                 </TryAgain>

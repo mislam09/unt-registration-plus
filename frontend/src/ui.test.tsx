@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, test, vi } from 'vitest'
 import { offlineMessage, ServiceError } from '../../shared/api'
-import { Failure, useResource } from './ui'
+import { Failure, gradesFailure, useResource } from './ui'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -80,7 +80,7 @@ test('a disabled resource sends no request', async () => {
 test('a failure keeps the previous value and reports a refused status', async () => {
   const outcomes: Record<string, () => Promise<string>> = {
     a: async () => 'A',
-    b: () => Promise.reject(new ServiceError('Scheduling is busy. Try again shortly.', 429)),
+    b: () => Promise.reject(new ServiceError('The planner is busy. Try again in a minute.', 429)),
     c: () => Promise.reject(new TypeError('Failed to fetch')),
     d: () => Promise.reject(new DOMException('The operation timed out.', 'TimeoutError')),
   }
@@ -92,10 +92,10 @@ test('a failure keeps the previous value and reports a refused status', async ()
   await settle()
   await act(() => root.render(<Probe id="b" />))
   await settle()
-  expect(host.textContent).toBe('A | Scheduling is busy. Try again shortly. | 429')
+  expect(host.textContent).toBe('A | The planner is busy. Try again in a minute. | 429')
   await act(() => root.render(<Probe id="c" />))
   await settle()
-  const silent = 'The planner service is not answering. Try again in a few minutes.'
+  const silent = 'The planner is not responding. Try again in a few minutes.'
   expect(host.textContent).toBe('A | ' + silent + ' | -')
   await act(() => root.render(<Probe id="d" />))
   await settle()
@@ -108,9 +108,14 @@ test('a failure keeps the previous value and reports a refused status', async ()
 })
 test('a failure leaves its advice to try again to its Try again button', async () => {
   await act(() =>
-    root.render(<Failure message="Scheduling is busy. Try again shortly." retry={() => {}} />),
+    root.render(<Failure message="The planner is busy. Try again in a minute." retry={() => {}} />),
   )
-  expect(host.textContent).toBe('Scheduling is busy. Try again')
+  expect(host.textContent).toBe('The planner is busy. Try again')
   await act(() => root.render(<Failure message="Try again later." retry={() => {}} />))
   expect(host.textContent).toBe('Try again later. Try again')
+})
+test('grades that did not load say why only when the browser is offline', () => {
+  const failed = 'Grades did not load.'
+  expect(gradesFailure('The planner is busy. Try again in a minute.')).toBe(failed)
+  expect(gradesFailure(offlineMessage)).toBe(failed + ' You are offline. Reconnect, then try again.')
 })

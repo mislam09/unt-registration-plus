@@ -28,7 +28,9 @@ it('totals the credits that are known when some courses have none', () => {
   const unknown = { credits: null }
   expect(creditTotal([{ credits: 3 }, unknown])).toBe('at least 3 credits')
   expect(creditTotal([unknown, { credits: 1 }])).toBe('at least 1 credit')
-  expect(creditTotal([{ credits: 3 }, { credits: 1, creditsMax: 6 }, unknown])).toBe('at least 4 credits')
+  expect(creditTotal([{ credits: 3 }, { credits: 1, creditsMax: 6 }, unknown])).toBe(
+    'at least 4 credits',
+  )
   expect(creditTotal([unknown, unknown])).toBeNull()
   expect(creditTotal([{ credits: 0 }, unknown])).toBeNull()
 })
