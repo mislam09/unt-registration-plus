@@ -1,0 +1,41 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { expect, test } from 'vitest'
+import { initial, storageKey } from './state'
+import type { Workspace } from './state'
+import type { Store } from './storage'
+import { usePlannerWorkspace } from './workspace'
+import type { Term } from '../../shared/model'
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+test('takes over a plan from another tab only when it says something else', async () => {
+  const term = { id: 'public-2027-Spring', kind: 'public', label: 'Spring 2027' } as Term
+  const plan = initial(term)
+  const block = { day: 2, start: 480, end: 540 }
+  const kept: Workspace = { ...plan, prefs: { ...plan.prefs, blocked: [block] } }
+  const written: unknown[] = []
+  let tell: (key: string, value: unknown) => void = () => {}
+  const store: Store = {
+    read: () => kept,
+    write: async (_, value) => (written.push(value), true),
+    subscribe: (listener) => ((tell = listener), () => {}),
+  }
+  const seen: Workspace[] = []
+  function Probe() {
+    seen.push(usePlannerWorkspace(term, store).ws)
+    return null
+  }
+  const root = createRoot(document.createElement('div'))
+  await act(async () => root.render(<Probe />))
+  const own = seen.at(-1)!
+  expect(own.prefs.blocked).toEqual([block])
+  // Chrome's storage gives the fields of every object sorted by name.
+  const other = (blocked: object) => ({ ...kept, prefs: { ...kept.prefs, blocked: [blocked] } })
+  await act(async () => tell(storageKey(term), other({ day: 2, end: 540, start: 480 })))
+  expect(seen.at(-1)).toBe(own)
+  await act(async () => tell(storageKey(term), other({ day: 3, end: 540, start: 480 })))
+  expect(seen.at(-1)!.prefs.blocked).toEqual([{ ...block, day: 3 }])
+  await act(async () => root.unmount())
+})

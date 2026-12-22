@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { api } from '../../shared/api'
+import { equal } from '../../shared/equal'
 import { preview } from '../../shared/public'
 import type { Course, Preferences, Results, Term } from '../../shared/model'
 import type { Listings } from './listings'
@@ -123,7 +124,8 @@ export function usePlannerWorkspace(term: Term, store: Store, local?: Listings) 
   const stored = useRef<Workspace>(undefined)
   const adopt = useEffectEvent((key: string, value: unknown) => {
     const next = key === storageKey(term) && parseWorkspace(term, value)
-    if (!next || JSON.stringify(next) === JSON.stringify(ws)) return
+    // Chrome gives a plan back with its fields in another order.
+    if (!next || equal(next, ws)) return
     stored.current = next
     // The option of the other tab counts its own schedules, not the ones ranked here.
     ranked.current = undefined
