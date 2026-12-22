@@ -763,10 +763,8 @@ test('brings the exact dates of a class from its details to the planner and its 
   const row = dialog.locator('.section-row', { hasText: '#90002' })
   await expect(row).toContainText('Sat / Sun · 8:00–11:20 AM · Dates in class details')
   await dialog.getByRole('button', { name: 'Close' }).click()
-  const add = planner.getByRole('button', { name: /^ZZ 4360 Sample course / })
-  await add.click()
-  await dialog.getByRole('button', { name: 'Add to schedule' }).click()
-  await dialog.getByRole('button', { name: 'Close' }).click()
+  // The first visit plans every saved course.
+  await expect(planner.getByRole('button', { name: 'Remove ZZ 4360' })).toBeVisible()
   await expect(planner.getByRole('heading', { name: 'No compatible schedule' })).toBeVisible()
   await expect(
     planner.getByText(
@@ -833,7 +831,9 @@ test('offers a calendar export for each schedule whose meetings all have dates',
     'Some meetings in this schedule have no dates, so it has no calendar export.',
   )
   await expect(planner.getByRole('button', { name: 'Remove CSCE 1030' })).toBeVisible()
-  await expect(planner.getByRole('button', { name: 'Remove CSCE 1040' })).toHaveCount(0)
+  // The first visit plans every saved course.
+  await planner.getByRole('button', { name: 'Remove CSCE 1040' }).click()
+  await expect(planner.getByRole('button', { name: 'Add CSCE 1040' })).toBeVisible()
   await planner.getByRole('button', { name: 'Registration list' }).click()
   await expect(dialog.getByRole('button', { name: 'Calendar' })).toBeVisible()
   await expect(dialog.getByText(/calendar.* repeat.* week.* in Central Time\./i)).toBeVisible()

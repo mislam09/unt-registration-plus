@@ -13,8 +13,9 @@ import { useResource } from './ui'
 
 /**
  * The stored workspace, or a new one. An example that the student has not changed gives way to the
- * term's present one, with the preferences set since. For a term with saved listings it keeps only courses and sections still listed,
- * and an `add` parameter in the address adds one more listed course.
+ * term's present one, with the preferences set since. For a term with saved listings it keeps only
+ * courses and sections still listed. There an `add` parameter in the address adds that listed course,
+ * or all of them to an empty plan.
  */
 function startingWorkspace(term: Term, store: Store, local?: Listings): Workspace {
   const kept = parseWorkspace(term, store.read(storageKey(term)))
@@ -28,8 +29,9 @@ function startingWorkspace(term: Term, store: Store, local?: Listings): Workspac
       : kept
   if (!local) return prior
   const add = new URLSearchParams(location.search).get('add')
-  const listed = local.courses.some((c) => c.code === add)
-  return addCourses(keepListed(prior, local.courses, local.unread), listed ? [add!] : [])
+  const plan = keepListed(prior, local.courses, local.unread)
+  if (!add || !local.courses.some((c) => c.code === add)) return plan
+  return addCourses(plan, plan.codes.length ? [add] : [add, ...local.courses.map((c) => c.code)])
 }
 
 export type Schedules = Results & {
