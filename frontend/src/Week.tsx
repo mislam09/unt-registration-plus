@@ -105,12 +105,20 @@ function today() {
     .join('-')
 }
 
-/** Whether a section with dates of its own began before today. One that runs the whole term never does. */
+/**
+ * Whether a section with dates of its own began before today. One that is held from the first day of the
+ * term to the last never does, also when some of its meetings are not.
+ */
 export function alreadyStarted(s: Section, term: Term) {
   const dates = sectionDates(s, term)
   if (!dates || dates === unreadDates) return false
-  const starts = (s.meetings.length ? s.meetings : [s]).flatMap((m) => m.starts ?? [])
-  return starts.length > 0 && starts.toSorted()[0] < today()
+  const held = s.meetings.length ? s.meetings : [s]
+  const first = held.map((m) => m.starts ?? term.starts).toSorted()[0]
+  const last = held
+    .map((m) => m.ends ?? term.ends)
+    .toSorted()
+    .at(-1)!
+  return first < today() && !(first === term.starts && last >= term.ends)
 }
 
 /** Marks a class that a student can be too late to join, such as one of the winter session. */

@@ -89,6 +89,14 @@ it('marks a class with dates of its own from the day after its first', () => {
     expect(on('2027-02-01', section('In person', 'scheduled', [dates]))).toBe(false)
     expect(on('2027-02-01', { ...section('Online', 'async'), ...dates })).toBe(false)
   }
+  // Nor does one that is held all term with an exam on a date of its own, or in two parts.
+  const exam = { day: 5, starts: '2027-02-26', ends: '2027-02-26' }
+  const halves = [
+    { starts, ends: '2027-03-05' },
+    { starts: '2027-03-08', ends },
+  ]
+  for (const meetings of [[{}, exam], [{ starts, ends }, exam], halves])
+    expect(on('2027-03-01', section('In person', 'scheduled', meetings))).toBe(false)
 })
 
 it('shortens a name to its last name and never to what follows it', () => {
