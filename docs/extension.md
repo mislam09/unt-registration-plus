@@ -77,9 +77,10 @@ The averages come from `shared/instructors.ts`, which the planner uses as well.
 **Fit** (`fit.ts`). "Overlaps MATH 1710" means that an option overlaps every saved option of that
 course, and "Overlaps some MATH 1710 options" that it leaves at least one free. Two meetings overlap
 when they share a weekday, a time and a date, as in the scheduler, without travel time. "May overlap
-MATH 1710" stands where that depends on dates which only a class detail shows. When the times of a
-saved class are not known, the text says that the option fits the classes with set times. An option
-whose own times are not known gets a text only if the times it has overlap. The worker makes the
+MATH 1710" stands where that depends on dates which only a class detail shows. Dates that were saved
+with the option count, so the text stays when the page is opened again. When the times of a saved
+class are not known, the text says that the option fits the classes with set times. An option whose
+own times are not known gets a text only if the times it has overlap. The worker makes the
 comparison, so the script on the page gets the answer without the listings behind it. A page with
 more options than one listing holds is compared in parts.
 
