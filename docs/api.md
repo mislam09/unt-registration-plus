@@ -59,7 +59,7 @@ because the extension plans only courses saved from myUNT.
 ```json
 [{"id": "spring-2027", "label": "Spring 2027", "starts": "2027-01-11", "ends": "2027-05-07",
   "source": "UNT class search", "kind": "official", "collected": "2026-12-22",
-  "scope": "UNT's 200 most-taken undergraduate courses",
+  "scope": "UNT’s most-taken undergraduate courses",
   "example": {"codes": ["ZZ 1010", "ZZ 2020"], "pinned": ["10001"]}}]
 ```
 

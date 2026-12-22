@@ -199,7 +199,7 @@ class Catalog(Record):
     term_label: Text
     starts: date
     ends: date
-    # What the snapshot covers, such as "UNT's 200 most-taken undergraduate courses".
+    # What the snapshot covers, such as "UNT’s most-taken undergraduate courses".
     scope: Annotated[Text | None, OMITTED] = None
     example: Annotated[Example | None, OMITTED] = None
     courses: list[Offering] = Field(min_length=1)
