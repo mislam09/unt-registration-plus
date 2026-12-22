@@ -2,62 +2,40 @@ import { chromium, expect, test } from '@playwright/test'
 import { extensionArgs } from './launch'
 import { mkdir, readFile, stat } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
-import type { BrowserContextOptions, Locator, Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { noticeKey, noticeVersion } from '../shared/consent'
-import type { Grades } from '../shared/model'
-import { classGrades, classPage, classPages } from './class-pages'
-import { sampleInstructors } from './extension-pages'
+import {
+  classInstructors,
+  classPage,
+  classPages,
+  gradesOf,
+  searchGrades,
+  searchPage,
+} from './class-pages'
 
 /**
- * Draws the two README images in docs/images and the five store images, 1280 by 800 pixels each, in
- * docs/images/store. `npm run screenshots` runs this file after `npm run build`, with the API and the
- * demo term available as for `npm run test:e2e`. Each test starts from a fresh profile with a fixed
- * window, locale, time zone and color scheme and waits until the page has settled, so a rerun on the
- * same platform redraws the same pixels. Fonts outside the planner come from the platform.
+ * Draws the five store images in docs/images/store, 1280 by 800 pixels each, and the two of them that
+ * the README and the website show in docs/images. `npm run screenshots` runs this file after
+ * `npm run build`, with the API available as for `npm run test:e2e`. It starts from a fresh profile with
+ * a fixed window, locale, time zone and color scheme and waits until the page has settled, so a rerun on
+ * the same platform redraws the same images. Fonts outside the planner come from the platform.
  *
- * The store images follow one student: the panel on a class options page, then the extension's own
- * planner with the four courses saved from such pages. The first image says that its page is a sample,
- * because myUNT's looks different. The planner in the others is the one that students get.
- *
- * Sections, seats and instructors are invented. The grades in the planner are UNT's, and no instructor
- * is named with them. Those on the class pages are invented with their instructors, and the page says so.
+ * The images follow one student: the class options of a course, the search results that lead to
+ * it, then the extension's own planner with the four courses saved from such pages. Every section, seat,
+ * instructor and grade in them is invented, and each image says so. The first two do because their
+ * pages stand in for myUNT's, and the others in a line that this file adds to the planner's header.
  */
 test.skip(process.env.SCREENSHOTS !== '1', 'Run with SCREENSHOTS=1, as npm run screenshots does')
 
 const images = resolve('docs/images')
 const settings = {
+  viewport: { width: 1280, height: 800 },
+  deviceScaleFactor: 1,
   locale: 'en-US',
   timezoneId: 'America/Chicago',
   colorScheme: 'light',
   reducedMotion: 'reduce',
 } as const
-const readme = { ...settings, viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 }
-// The store shows its images at half size, so theirs draw a smaller window with larger text.
-const store = { ...settings, viewport: { width: 1224, height: 765 }, deviceScaleFactor: 160 / 153 }
-
-/**
- * The grades of CSCE 1030 in Fall 2025 as UNT released them, summed over its six sections with
- * grades. The same release lists 15 more sections without any.
- */
-const release = {
-  source: 'University of North Texas, via Grades LLC',
-  url: 'https://foia.grades.llc/schools/unt/requests/2e79c251',
-  convention: 'UNT 2023–25 grade codes',
-  period: '2025 Fall',
-}
-const grades: Grades = {
-  records: [
-    {
-      ...release,
-      instructor: 'Six sections',
-      counts: { A: 133, B: 97, C: 58, D: 30, F: 64, W: 41 },
-      sample: 423,
-    },
-  ],
-  coverage: [
-    { ...release, shown: 6, excluded: [{ reason: 'no_grades', sections: 15, students: null }] },
-  ],
-}
 
 async function capture(page: Page, name: string) {
   await page.evaluate(() => document.fonts.ready)
@@ -92,29 +70,11 @@ async function settled(page: Page) {
   await expect(page.locator('.event').first()).toBeVisible()
 }
 
-test('the website’s demo, for the README', async ({ browser }) => {
-  const context = await browser.newContext(readme)
-  const page = await context.newPage()
-  await page.goto('/demo')
-  await settled(page)
-  await expect(page.getByText(/fictional/i).first()).toBeVisible()
-  // The course list loads apart from the plan. Wait until it lists the demo courses.
-  const courses = page.locator('.course-list')
-  await expect(courses.locator('[data-course="ART 1300"]')).toBeVisible()
-  await expect(courses.getByRole('status')).toHaveCount(0)
-  await capture(page, 'planner-week.png')
-  await context.close()
-})
-
-/**
- * A fresh profile with the extension, turned on. The service answers with the grades that `service`
- * holds, at first those of a sample page.
- */
-async function install(options: BrowserContextOptions, samples: Grades) {
-  const service = { grades: samples }
+/** A fresh profile with the extension, turned on. The service knows only the grades of these pages. */
+async function install() {
   const extension = resolve('dist/extension')
   const context = await chromium.launchPersistentContext('', {
-    ...options,
+    ...settings,
     channel: 'chromium',
     headless: true,
     args: extensionArgs(extension),
@@ -125,28 +85,39 @@ async function install(options: BrowserContextOptions, samples: Grades) {
     noticeKey,
     noticeVersion,
   ] as const)
-  await context.route('**/api/v1/grades?code=CSCE+1030', (route) =>
-    route.fulfill({ json: service.grades }),
+  await context.route('**/api/v1/grades?*', (route) =>
+    route.fulfill({ json: gradesOf(new URL(route.request().url()).searchParams.get('code')!) }),
   )
   for (const [route, json] of [
-    ['grades/summary?*', { courses: [] }],
-    ['instructors?*', { instructors: sampleInstructors }],
+    ['grades/summary?*', { courses: searchGrades }],
+    ['instructors?*', { instructors: classInstructors }],
   ] as const)
     await context.route('**/api/v1/' + route, (request) => request.fulfill({ json }))
-  return { context, worker, service, page: await context.newPage() }
+  return { context, worker, page: await context.newPage() }
 }
 
-/** Answers the address of myUNT's class options with this page and opens it. */
-async function openClass(page: Page, body: string) {
-  const url = 'https://my.unt.edu/psc/ps/EMPLOYEE/SA/c/SSR_STUDENT_FL.SSR_MD_SP_FL.GBL'
+/** Answers one of myUNT's class search addresses with this page and opens it. */
+async function openSample(page: Page, component: string, body: string) {
+  const url = `https://my.unt.edu/psc/ps/EMPLOYEE/SA/c/SSR_STUDENT_FL.${component}.GBL`
   await page.unroute(url)
   await page.route(url, (route) => route.fulfill({ contentType: 'text/html', body }))
   await page.goto(url)
 }
 
-test('the extension from a class page to a registration list, for the store and the README', async () => {
+const openClass = (page: Page, body: string) => openSample(page, 'SSR_MD_SP_FL', body)
+
+/** Says in the planner's header that its classes, instructors and grades are samples. */
+const labelled = (page: Page) =>
+  page.locator('.term-select').evaluate((term) => {
+    const label = document.createElement('small')
+    label.textContent = 'Sample with fictional classes, instructors and grades'
+    label.style.color = 'var(--muted)'
+    term.after(label)
+  })
+
+test('the extension from a class page to a registration list', async () => {
   test.setTimeout(60_000)
-  const { context, worker, service, page } = await install(store, classGrades)
+  const { context, worker, page } = await install()
   // The planner lists the course saved last first, so the one in the first image comes last.
   const [first, ...others] = classPages
   const said = (text: string) => expect.poll(() => texts(page)).toContainEqual(text)
@@ -180,32 +151,28 @@ test('the extension from a class page to a registration list, for the store and 
   await capture(page, 'store/1-class-options.png')
   await capture(page, 'extension-panel.png')
   await saveAll(first)
-
   await setDates()
-  service.grades = grades
+
+  await openSample(page, 'SSR_CLSRCH_ES_FL', searchPage)
+  await said('Hollowell')
+  await whole(page.getByText('Sample search page'), page.locator('li'))
+  await capture(page, 'store/2-search-results.png')
+
   await page.clock.setFixedTime('2026-12-21T19:00:00Z')
   await page.goto(new URL('index.html', worker.url()).href)
   await page.getByRole('button', { name: 'Add 4 saved courses' }).click()
   await settled(page)
-  await whole(page.locator('.course-row'), page.locator('.event'))
-  await capture(page, 'store/2-week.png')
+  await labelled(page)
+  // The list of courses scrolls.
+  await whole(page.locator('.course-row').first(), page.locator('.event'))
+  await capture(page, 'store/3-week.png')
+  await capture(page, 'planner-week.png')
 
   const dialog = page.getByRole('dialog')
   await page.getByRole('button', { name: 'Compare schedules' }).click()
   await dialog.getByRole('button', { name: 'Option 2', exact: true }).click()
   await whole(dialog.locator('.ranking'))
-  await capture(page, 'store/3-compare.png')
-  await page.keyboard.press('Escape')
-
-  await page.locator('[data-course="CSCE 1030"] .course-link').click()
-  await dialog.getByRole('button', { name: 'Grade history', exact: true }).click()
-  await whole(
-    dialog.getByRole('heading', { name: '423 students · Fall 2025' }),
-    dialog.locator('.bar'),
-    dialog.getByText('Grades from 6 sections of this course'),
-    dialog.getByRole('link', { name: 'Source: UNT public records' }),
-  )
-  await capture(page, 'store/4-grade-history.png')
+  await capture(page, 'store/4-compare.png')
   await page.keyboard.press('Escape')
 
   await page.getByRole('button', { name: 'Registration list' }).click()
