@@ -87,22 +87,52 @@ function convertedSection(section, { modes, filtered = {} }, term) {
   }
 }
 
+/** The session that the page names for an option, such as "Regular Academic Session". */
+function sessionOf(option, { sessions }) {
+  const key = (classes) => classes.toSorted().join(' ')
+  return sessions.find(({ classes }) => key(classes) === key(option))?.session
+}
+
 /** Why a course cannot be in the snapshot, or nothing. Gaps are never filled with guesses. */
-function problem({ code, capture, unread, rest }, term) {
+function problem(about, term) {
+  const { code, capture, unread, rest } = about
   if (!capture) return 'its options could not be read'
   const { course } = capture
   if (capture.term !== term.myunt || course.code !== code) return 'the page shows something else'
   if (unread) return `${unread} of its options could not be read`
   if (rest) return `the page shows only some of its ${rest.total} options`
   if (course.credits === null) return 'its credits could not be read'
+  if (!course.options.every((option) => sessionOf(option, about)))
+    return 'the session of an option could not be read'
   const undated = course.sections.find((s) => !s.starts || s.detailDates === 'unread')
   return undated ? `the dates of section ${undated.number} could not be read` : ''
+}
+
+// The day in Denton on which a page was read.
+const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago' })
+const dayOf = ({ collected }) => date.format(new Date(collected))
+
+/**
+ * Why students cannot plan the term with an option, or nothing. The dual credit session is for high
+ * school students, and the first day of a winter class is the last to add it.
+ */
+function closedTo(option, about, term) {
+  if (sessionOf(option, about) === 'Special Dual Credit Session') return 'dualCredit'
+  const { sections } = about.capture.course
+  const classes = sections.filter((section) => option.includes(section.classNumber))
+  return classes.some((s) => s.ends < term.starts && s.starts <= dayOf(about)) ? 'winter' : ''
 }
 
 const byNumber = (a, b) => a.localeCompare(b, 'en', { numeric: true })
 const json = JSON.stringify
 /** The parts, each on a line of its own. */
 const lines = (parts) => '\n' + parts.join(',\n') + '\n'
+
+/**
+ * The title without what a few have in the search results after it, as in "Criminology. 3600. Criminology"
+ * and "World Theatre After 1700."
+ */
+const titleOf = ({ title }) => title.replace(/\.(?: \d{4}\. .*)?$/, '')
 
 /** The course on a line, then its sections, and its options on the last. */
 function courseText({ sections, options, ...course }) {
@@ -116,27 +146,38 @@ function courseText({ sections, options, ...course }) {
  * of their numbers.
  */
 export function snapshot(id, term, read) {
-  const offered = read.filter((course) => course.offered)
-  const left = offered.map((course) => [course.code, problem(course, term)]).filter(([, why]) => why)
-  const kept = offered.filter((course) => !left.some(([code]) => code === course.code))
-  // The earliest day on which one of the pages was read, in Denton.
-  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago' })
-  const [collected] = kept.map((course) => day.format(new Date(course.collected))).sort()
+  const kept = []
+  const left = []
+  const skipped = { dualCredit: 0, winter: 0 }
+  for (const about of read.filter((course) => course.offered)) {
+    const why = problem(about, term)
+    const options = (why ? [] : about.capture.course.options).filter((option) => {
+      const reason = closedTo(option, about, term)
+      if (reason) skipped[reason]++
+      return !reason
+    })
+    if (options.length) kept.push({ ...about, options })
+    else left.push([about.code, why || 'students cannot add any of its classes'])
+  }
+  const [collected] = kept.map(dayOf).sort()
   const courses = kept
     .map((about) => {
-      const { code, title, capture } = about
+      const { code, options: open, capture } = about
       const { course } = capture
+      const classes = new Set(open.flat())
       const sections = course.sections
+        .filter((section) => classes.has(section.classNumber))
         .map((section) => convertedSection(section, about, term))
         .sort((a, b) => byNumber(a.number, b.number) || byNumber(a.class_number, b.class_number))
       const place = new Map(sections.map((section, i) => [section.class_number, i]))
-      const options = course.options
+      const options = open
         .map((option) => [...option])
         .sort((a, b) => {
           const at = a.findIndex((number, i) => number !== b[i])
           return at < 0 ? a.length - b.length : place.get(a[at]) - (place.get(b[at]) ?? -1)
         })
       const { credits, creditsMax } = course
+      const title = titleOf(about)
       return { code, title, credits, ...(creditsMax && { credits_max: creditsMax }), sections, options }
     })
     .sort((a, b) => byNumber(a.code, b.code))
@@ -148,6 +189,7 @@ export function snapshot(id, term, read) {
   const count = courses.reduce((total, course) => total + course.sections.length, 0)
   const report = [
     `Courses: ${courses.length}, sections: ${count}`,
+    `Options left out: ${skipped.dualCredit} for dual credit, ${skipped.winter} of the winter session`,
     `Not offered: ${missing.join(', ') || 'none'}`,
     ...left.map(([code, why]) => `Left out: ${code}, because ${why}`),
   ].join('\n')
