@@ -19,14 +19,14 @@ Prices for us-east-2 (Ohio), before tax, read on 21 December 2026, for a month o
 
 | Item                                            | A month                                                                       |
 | ----------------------------------------------- | ----------------------------------------------------------------------------- |
-| `t4g.small` instance                            | $12.26, or $0 in the trial below                                              |
+| `t4g.small` instance                            | $12.26, or $0 within the free hours below                                     |
 | Public IPv4 address, for outbound connections   | $3.65                                                                         |
 | 20 GB gp3 disk                                  | $1.60                                                                         |
 | S3: backups and releases of the last 30 days    | about $0.05                                                                   |
 | CloudFront: first 1 TB and 10 million requests  | $0, then $0.085 a GB and $0.01 per 10,000 requests, or $0.0075 for plain HTTP |
 | CloudFront: request bodies sent to the instance | $0.02 a GB from the first, normally below a cent                              |
 | Alarms, metrics, Systems Manager, email, budget | $0 within the free allowances                                                 |
-| **Total**                                       | **about $5.30, or $17.56 without the trial**                                  |
+| **Total**                                       | **about $5.30, or $17.56 without the free hours**                             |
 
 CloudFront charges by where the viewer is, and the table has its prices for North America. In
 Europe 10,000 requests cost $0.012, or $0.009 for plain HTTP.
