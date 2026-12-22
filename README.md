@@ -10,8 +10,6 @@ _The extension on a sample class page. The classes, instructors and grades are f
 
 ## Install
 
-<!-- When the Chrome Web Store listing is live, replace this section's text with one link to it. The manual steps stay in docs/user-guide.md. -->
-
 The extension is not in the Chrome Web Store yet. Until it is, add it to Chrome yourself:
 
 1. Open the [latest release](https://github.com/mislam09/unt-registration-plus/releases/latest).
