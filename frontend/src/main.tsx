@@ -595,7 +595,7 @@ function Planner({
           <footer>
             <span>
               <span>Times shown in Central Time</span>
-              {!local && <span>{seatsAsOf(term)}</span>}
+              {!local && <span className="footer-seats">{seatsAsOf(term)}</span>}
             </span>
             <span className="footer-links">
               <button onClick={() => setDialog('about')}>About</button>

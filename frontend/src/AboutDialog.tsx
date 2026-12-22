@@ -1,7 +1,7 @@
 import type { Term } from '../../shared/model'
 import { contact, issues, pages, repository } from '../../shared/site'
 import { version } from '../../shared/version'
-import { longDate, savedTimes, seatsAsOf } from './export'
+import { detailsAsOf, longDate, savedTimes } from './export'
 import { Modal, useResource } from './ui'
 
 const links = (local: boolean) => [
@@ -17,7 +17,7 @@ const links = (local: boolean) => [
 export function AboutDialog({ term, local, close }: { term: Term; local: boolean; close: () => void }) {
   const saved = useResource(term.id, () => savedTimes(term)).data
   const [newest] = Object.values(saved ?? {})
-  const age = local ? newest && 'Class details last saved ' + longDate(newest) : seatsAsOf(term)
+  const age = local ? newest && 'Class details last saved ' + longDate(newest) : detailsAsOf(term)
   return (
     <Modal title="About UNT Registration Plus" close={close}>
       <div className="dialog-body">

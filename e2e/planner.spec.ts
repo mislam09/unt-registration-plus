@@ -50,7 +50,7 @@ test('search, inspect, pin, save, compare and persist a new plan', async ({ page
   await expect(page.locator('.arrows')).toContainText('Schedule 2')
   await page.getByRole('button', { name: 'Registration list' }).click()
   await expect(dialog.getByText('#11001')).toBeVisible()
-  const note = 'Register in myUNT with these class numbers. Seats as of December 19, 2026.'
+  const note = 'Register in myUNT with these class numbers. Class details as of December 19, 2026.'
   await expect(dialog.getByText(note)).toBeVisible()
   await expect(dialog.getByRole('link', { name: 'Open myUNT' })).toBeVisible()
   const download = page.waitForEvent('download')
@@ -591,7 +591,7 @@ test('the about dialog says what the planner does and links to its public pages'
   await expect(dialog.locator('.dialog-body > p')).toHaveText([
     'UNT Registration Plus shows past grades by instructor in myUNT class search, saves the sections you choose and builds schedules that fit together.',
     'Version ' + packageJson.version,
-    'Demo term (fictional classes) · Seats as of December 19, 2026',
+    'Demo term (fictional classes) · Class details as of December 19, 2026',
   ])
   const links = dialog.getByRole('listitem').getByRole('link')
   await expect(links).toHaveText([
@@ -616,15 +616,15 @@ test('the about dialog says what the planner does and links to its public pages'
   await page.getByRole('button', { name: 'UNT Registration Plus · About' }).click()
   await expect(dialog).toBeVisible()
 })
-test('the about and registration dialogs say which day the seats are of', async ({ page }) => {
+test('the about and registration dialogs say which day the classes are of', async ({ page }) => {
   await testCatalog(page, [course('HIST 2610', '001', [meeting(1, 540, 590, [null, null])])])
   await page.locator('.app-header .brand').click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog).toContainText('Spring 2027 · Seats as of December 19, 2026')
+  await expect(dialog).toContainText('Spring 2027 · Class details as of December 19, 2026')
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Registration list' }).click()
   await expect(dialog.locator('.dialog-body > p').first()).toHaveText(
-    'Register in myUNT with these class numbers. Seats as of December 19, 2026.',
+    'Register in myUNT with these class numbers. Class details as of December 19, 2026.',
   )
   await expect(dialog).toContainText(
     'The calendar file repeats each class every week between its dates, in Central Time.',
@@ -1671,7 +1671,7 @@ test('a made-up term shows past grades as a term of UNT does', async ({ page }) 
     await page.setViewportSize({ width: 1366, height: 844 })
     await page.reload()
     await courseRow(page, 'CSCE 1030', 'Test course 001').click()
-    await expect(dialog.locator('.drawer-title p')).toHaveText('3 credits · 1 option')
+    await expect(dialog.locator('.drawer-title p').first()).toHaveText('3 credits · 1 option')
     await expect(dialog.locator('.section-row')).toContainText(
       '3.60 GPA · 10 students · last taught Fall 2025',
     )
@@ -2694,7 +2694,7 @@ test('a variable-credit course shows its range and turns the plan total into one
   await expect(row).toHaveAccessibleName(/^PHYS 1710 Mechanics 3–4 credits · 2 open sections /)
   await row.click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.locator('.drawer-title p')).toHaveText('3–4 credits · 2 options')
+  await expect(dialog.locator('.drawer-title p').first()).toHaveText('3–4 credits · 2 options')
   await dialog.getByRole('button', { name: 'Add to schedule' }).click()
   await page.keyboard.press('Escape')
   await expect(summary).toHaveText(/^5 courses · 16–17 credits · \d class days$/)

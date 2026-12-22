@@ -650,12 +650,21 @@ test.describe('on the website', () => {
     await expect(note).toContainText('Seats as of December 22, 2026')
     const current = { name: 'Check myUNT' }
     await expect(note.getByRole('link', current)).toHaveAttribute('href', /^https:\/\/my\.unt\.edu\//)
-    await expect(page.locator('footer')).toContainText('Seats as of December 22, 2026')
     await page.locator('.course-link').first().click()
     const dialog = page.getByRole('dialog')
-    await expect(dialog.locator('.dialog-body')).toContainText('Seats as of December 22, 2026.')
     await expect(dialog.getByRole('link', current)).toHaveAttribute('href', /^https:\/\/my\.unt\.edu\//)
+    await dialog.locator('.section-row').last().scrollIntoViewIfNeeded()
+    await expect(dialog.getByText('Seats as of December 22, 2026')).toBeInViewport({ ratio: 1 })
     await page.keyboard.press('Escape')
+    // The footer says it only where the list is not beside the schedule.
+    const footer = page.locator('footer').getByText('Seats as of December 22, 2026')
+    for (const width of [901, 900, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      if (width === 900) await page.getByRole('button', { name: 'Schedule', exact: true }).click()
+      await expect(note).toBeVisible({ visible: width > 900 })
+      await expect(footer).toBeVisible({ visible: width <= 900 })
+    }
+    await page.setViewportSize({ width: 1366, height: 844 })
 
     // What the planner lacks can still be planned with the extension.
     await page.getByLabel('Find courses').fill('no such course')

@@ -416,6 +416,15 @@ export function CourseDrawer({
             </>
           )}
         </p>
+        {/* It stands above the part that scrolls, so that no count of seats is without its day. */}
+        {term.kind !== 'public' && (
+          <p className="seats-date">
+            {seatsAsOf(term)} ·{' '}
+            <a href={classSearch} target="_blank" rel="noreferrer">
+              Check myUNT
+            </a>
+          </p>
+        )}
         <button className={added ? 'secondary' : 'primary'} disabled={full} onClick={() => toggle(c)}>
           {added ? (
             <>
@@ -479,14 +488,6 @@ export function CourseDrawer({
             <h4 className="sections-title">
               {c.sections.length} {c.sections.length === 1 ? 'section' : 'sections'}
             </h4>
-            {term.kind !== 'public' && (
-              <p className="seats-date">
-                {seatsAsOf(term)}.{' '}
-                <a href={classSearch} target="_blank" rel="noreferrer">
-                  Check myUNT
-                </a>
-              </p>
-            )}
             <p className="muted">
               {added
                 ? 'Pin a section to require it, or exclude it. Pinning an incompatible section replaces the previous pin.'

@@ -105,8 +105,11 @@ export function calendarFile(items: Choice[], term: Term) {
 export const longDate = (time: string, timeZone?: string) =>
   new Date(time).toLocaleDateString('en-US', { dateStyle: 'long', timeZone })
 
-/** The day that the seats of a catalog term are of, which is the same in every time zone. */
+/** The day that a catalog term was read, for beside its seats. It is the same in every time zone. */
 export const seatsAsOf = (term: Term) => 'Seats as of ' + longDate(term.collected, 'UTC')
+
+/** The same day, where the classes stand without their seats. */
+export const detailsAsOf = (term: Term) => 'Class details as of ' + longDate(term.collected, 'UTC')
 
 /** When each course of a term was saved from myUNT, by course code, newest first. A catalog has none. */
 export async function savedTimes(term: Term): Promise<Record<string, string>> {
@@ -129,7 +132,7 @@ export function listedDates(items: Choice[], saved: Record<string, string> = {})
  */
 export function registrationNote(term: Term) {
   const note = 'Register in myUNT with these class numbers.'
-  return term.kind === 'public' ? note : `${note} ${seatsAsOf(term)}.`
+  return term.kind === 'public' ? note : `${note} ${detailsAsOf(term)}.`
 }
 
 export function classList(items: Choice[], term: Term, saved?: Record<string, string>) {

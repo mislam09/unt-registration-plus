@@ -511,11 +511,6 @@ button.course-link:hover:not(:disabled) {
   padding: 14px 18px 15px 22px;
   background: #fcfcfc;
 }
-.seats-date {
-  color: var(--muted);
-  font-size: 13px;
-  margin-bottom: 8px;
-}
 .list-note small {
   display: flex;
   flex-wrap: wrap;
@@ -1210,6 +1205,12 @@ footer > :first-child {
 footer button {
   padding: 5px 0;
 }
+/* Beside the schedule, the list of courses says it already. */
+@media (min-width: 901px) {
+  .footer-seats {
+    display: none;
+  }
+}
 
 dialog {
   color: inherit;
@@ -1273,6 +1274,11 @@ dialog form {
 .dialog-body p {
   margin-bottom: 14px;
   line-height: 1.6;
+  text-wrap: pretty;
+}
+/* Its lines keep the date whole. */
+.dialog-body .registration-note {
+  text-wrap: balance;
 }
 .dialog-body h3 {
   margin: 20px 0 8px;
@@ -1317,7 +1323,10 @@ dialog.drawer {
 .drawer-title p {
   color: var(--muted);
   font-size: 13px;
-  margin: 4px 0 14px;
+  margin: 3px 0 0;
+}
+.drawer-title > button {
+  margin-top: 14px;
 }
 .drawer-title .removed:not(:empty) {
   color: var(--muted);

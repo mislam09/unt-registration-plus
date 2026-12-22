@@ -191,7 +191,7 @@ export function Registration({
   return (
     <Modal title="Registration list" close={close}>
       <div className="dialog-body">
-        <p>{registrationNote(term)}</p>
+        <p className="registration-note">{registrationNote(term)}</p>
         {items.map(({ course: c, section: s }, i) => (
           <div key={s.classNumber} className="compare-line">
             <span>

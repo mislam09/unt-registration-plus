@@ -182,7 +182,7 @@ describe('part-of-term meetings', () => {
     expect(text).toContain('COUNT=17;BYDAY=FR')
     expect(classList([eight, full], term).split('\n')).toEqual([
       'Spring 2027 · Test catalog',
-      'Register in myUNT with these class numbers. Seats as of December 19, 2026.',
+      'Register in myUNT with these class numbers. Class details as of December 19, 2026.',
       'ZZ 1010 · Lecture 081 · #081 · Tue / Thu · 10:00–11:50 AM · Jan 11 – Mar 5',
       'ZZ 1030 · Lecture 001 · #001 · Fri · 9:00–9:50 AM',
     ])
@@ -274,7 +274,7 @@ describe('part-of-term meetings', () => {
     for (const kind of ['official', 'synthetic'] as const)
       expect(classList([full], { ...term, kind }).split('\n')).toEqual([
         'Spring 2027 · Test catalog',
-        'Register in myUNT with these class numbers. Seats as of December 19, 2026.',
+        'Register in myUNT with these class numbers. Class details as of December 19, 2026.',
         'ZZ 1030 · Lecture 001 · #001 · Fri · 9:00–9:50 AM',
       ])
   })

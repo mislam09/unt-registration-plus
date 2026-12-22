@@ -60,13 +60,13 @@ it('keeps unique identifiers on one line without control characters', () => {
   expect(uid).toBe('UID:te\\nst-9\\n9-1-540@untplanner.local')
 })
 
-it('says what the class numbers are for and which day the seats of a catalog are of', () => {
+it('says what the class numbers are for and which day the classes of a catalog are of', () => {
   // The catalog's day is shown as it is in every time zone.
   vi.stubEnv('TZ', 'America/Chicago')
   const catalog = { ...term, collected: '2026-12-01' } as Term
   expect(seatsAsOf(catalog)).toBe('Seats as of December 1, 2026')
   expect(registrationNote(catalog)).toBe(
-    'Register in myUNT with these class numbers. Seats as of December 1, 2026.',
+    'Register in myUNT with these class numbers. Class details as of December 1, 2026.',
   )
 })
 
