@@ -146,16 +146,16 @@ class SolverSlotsTest {
         var slots = new SolverSlots(2, 2, 50 * MS, 4096, () -> now[0]);
         String campus = "198.51.100.7", student = "198.51.100.8", steady = "198.51.100.9";
         // Twenty students on /64 networks of one /48, ten in each of two /56 networks, and a
-        // neighbour on a third.
+        // neighbor on a third.
         var students = IntStream.range(0, 20)
                 .mapToObj(i -> ClientLimits.key("2001:db8:ca:" + (i < 10 ? "1" : "2") + "0" + i + "::1")).toList();
-        String neighbour = ClientLimits.key("2001:db8:ca:300::1");
+        String neighbor = ClientLimits.key("2001:db8:ca:300::1");
         var everyone = new ArrayList<>(students);
         everyone.addAll(List.of(campus, student, steady));
         // For ten minutes, the campus address sends a 12 ms search every 250 ms and, every two
         // seconds, three 19 ms searches at once. Another address sends a 19 ms search three times
         // a second, and one more a 49 ms search every 500 ms, about what its tokens allow. Each
-        // student on the /48 sends a 12 ms search every second, while the neighbour runs a
+        // student on the /48 sends a 12 ms search every second, while the neighbor runs a
         // search to the one-second limit every five seconds.
         for (int tick = 0; tick < 10 * 60 * 4; tick++) {
             slots.charge(campus, 12 * MS);
@@ -163,10 +163,10 @@ class SolverSlotsTest {
             if (tick % 4 != 0) slots.charge(student, 19 * MS);
             if (tick % 2 == 0) slots.charge(steady, 49 * MS);
             for (int i = 0; i < students.size(); i++) if (tick % 4 == i % 4) slots.charge(students.get(i), 12 * MS);
-            if (tick % 20 == 0) slots.charge(neighbour, SECOND);
+            if (tick % 20 == 0) slots.charge(neighbor, SECOND);
             now[0] += 250 * MS;
             for (var client : everyone) assertThat(slots.charged(client)).as(client).isFalse();
-            assertThat(slots.charged(neighbour)).isTrue();
+            assertThat(slots.charged(neighbor)).isTrue();
         }
         // Five searches just below a unit, one after another, add up faster than the load
         // drains.
@@ -198,7 +198,7 @@ class SolverSlotsTest {
         // /48.
         for (int i = 0; i < 100; i++) slots.charge(ClientLimits.key("2001:db8:0:1" + i + "::1"), 40 * MS);
         assertThat(slots.charged(ClientLimits.key("2001:db8:0:100::1"))).isFalse();
-        // One /64, however often it is charged, does not charge its neighbours.
+        // One /64, however often it is charged, does not charge its neighbors.
         for (int i = 0; i < 10; i++) slots.charge(ClientLimits.key("2001:db8:0:100::1"), SECOND);
         assertThat(slots.charged(ClientLimits.key("2001:db8:0:100::1"))).isTrue();
         assertThat(slots.charged(ClientLimits.key("2001:db8:0:1aa::1"))).isFalse();
@@ -233,7 +233,7 @@ class SolverSlotsTest {
         long[] now = {0};
         var slots = new SolverSlots(2, 8, 50 * MS, 100, () -> now[0]);
         // Four charged /64 networks flag their /48, whose other /64 networks are not charged.
-        String flagged = ClientLimits.key("2001:db8:9:ff::1"), neighbour = ClientLimits.key("2001:db8:9:fe::1");
+        String flagged = ClientLimits.key("2001:db8:9:ff::1"), neighbor = ClientLimits.key("2001:db8:9:fe::1");
         for (int i = 1; i <= 4; i++) slots.charge(ClientLimits.key("2001:db8:9:" + i + "::1"), 50 * MS);
         assertThat(slots.standing(flagged)).isEqualTo(FLAGGED);
         long started = System.nanoTime();
@@ -243,7 +243,7 @@ class SolverSlotsTest {
         var pool = Executors.newFixedThreadPool(3);
         try {
             var first = waiting(pool, () -> slots.acquire(flagged, System.nanoTime() + 10 * SECOND));
-            var second = waiting(pool, () -> slots.acquire(neighbour, System.nanoTime() + 10 * SECOND));
+            var second = waiting(pool, () -> slots.acquire(neighbor, System.nanoTime() + 10 * SECOND));
             var other = waiting(pool, () -> slots.acquire("198.51.100.1", System.nanoTime() + 10 * SECOND));
             // The last slot goes to the client whose network is not flagged, though it came last,
             // and then to the flagged ones in the order they came.

@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
  * {@link #ALLOWANCE} units every {@link #DRAIN_NANOS} and charges the client whenever it
  * reaches that many units. With the default limits, that drain is about as much search time
  * as a client's tokens allow for searches below a unit, so such searches charge it only in a
- * burst. An IPv6 /48 counts as charged while {@link #NEIGHBOURS} of its /64 clients have been
+ * burst. An IPv6 /48 counts as charged while {@link #NEIGHBORS} of its /64 clients have been
  * charged within that time, so a subscriber that moves between /64s gains only that many
  * uncharged searches a minute, while fewer /64s, or any number that are not charged, cannot
  * charge the others. While {@link #FLAGGING} of them have been, the /48 is flagged, and its
@@ -48,7 +48,7 @@ final class SolverSlots {
      * apart, because some providers give one subscriber a /56 and others give a /60 or a /64 to
      * each of many.
      */
-    static final int FLAGGING = 4, NEIGHBOURS = 16;
+    static final int FLAGGING = 4, NEIGHBORS = 16;
     private static final Pattern IPV4 = Pattern.compile("\\d{1,3}(\\.\\d{1,3}){3}");
     private final int shared, pooled;
     private final long unit;
@@ -58,7 +58,7 @@ final class SolverSlots {
     /** Per client, its load and when that was last updated. */
     private final Map<String,long[]> load;
     /** Per IPv6 /48, its most recently charged /64 clients and when, oldest first. */
-    private final Map<String,LinkedHashMap<String,Long>> neighbours;
+    private final Map<String,LinkedHashMap<String,Long>> neighbors;
     /** Requests waiting for a slot, in the order they arrived. */
     private final List<Waiter> queue = new ArrayList<>();
     /** Uncharged requests waiting for a slot, per pool. */
@@ -88,7 +88,7 @@ final class SolverSlots {
         unspent = recent(tracked);
         charged = recent(tracked);
         load = recent(tracked);
-        neighbours = recent(tracked);
+        neighbors = recent(tracked);
     }
 
     private static <V> Map<String,V> recent(int tracked) {
@@ -247,10 +247,10 @@ final class SolverSlots {
         charged.put(client, now);
         String network = network(client);
         if (network == null) return;
-        var recent = neighbours.computeIfAbsent(network, key -> new LinkedHashMap<>());
+        var recent = neighbors.computeIfAbsent(network, key -> new LinkedHashMap<>());
         recent.remove(client);
         recent.put(client, now);
-        if (recent.size() > NEIGHBOURS) recent.pollFirstEntry();
+        if (recent.size() > NEIGHBORS) recent.pollFirstEntry();
     }
 
     /**
@@ -262,7 +262,7 @@ final class SolverSlots {
     }
 
     /**
-     * Charged if the client or {@link #NEIGHBOURS} /64s of its /48 were charged within the last
+     * Charged if the client or {@link #NEIGHBORS} /64s of its /48 were charged within the last
      * {@link #CHARGED_NANOS}, flagged if {@link #FLAGGING} of them were, and clear otherwise.
      */
     synchronized Standing standing(String client) {
@@ -270,9 +270,9 @@ final class SolverSlots {
         Long last = charged.get(client);
         if (last != null && now - last < CHARGED_NANOS) return Standing.CHARGED;
         String network = network(client);
-        var recent = network == null ? null : neighbours.get(network);
+        var recent = network == null ? null : neighbors.get(network);
         int count = 0;
         if (recent != null) for (long at : recent.values()) if (now - at < CHARGED_NANOS) count++;
-        return count >= NEIGHBOURS ? Standing.CHARGED : count >= FLAGGING ? Standing.FLAGGED : Standing.CLEAR;
+        return count >= NEIGHBORS ? Standing.CHARGED : count >= FLAGGING ? Standing.FLAGGED : Standing.CLEAR;
     }
 }

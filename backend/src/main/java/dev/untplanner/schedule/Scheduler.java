@@ -136,7 +136,7 @@ public final class Scheduler {
     private int[] byCode;
     private String[] labels, worstLabels;
     private List<List<Option>> byLabel;
-    private Plan labelled;
+    private Plan labeled;
     private Timeline timeline;
     private long explored, completed, pruned, work, clockAt;
     private boolean truncated, timedOut;
@@ -594,8 +594,8 @@ public final class Scheduler {
             byLabel = domains.stream().map(d -> d.stream().sorted(Comparator.comparing(o -> labels[o.id])).toList())
                     .toList();
         }
-        if (worst != labelled) {
-            labelled = worst;
+        if (worst != labeled) {
+            labeled = worst;
             int k = 0;
             for (var numbers : lists(worst).values()) worstLabels[k++] = numbers.toString();
         }

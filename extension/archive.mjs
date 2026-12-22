@@ -34,7 +34,7 @@ export function zip(files) {
     const shared = Buffer.alloc(26)
     shared.writeUInt16LE(20, 0)
     shared.writeUInt16LE(0x0800, 2) // Names are UTF-8.
-    shared.writeUInt16LE(0x0021, 8) // 1 January 1980
+    shared.writeUInt16LE(0x0021, 8) // January 1, 1980
     shared.writeUInt32LE(crc32(data), 10)
     shared.writeUInt32LE(data.length, 14)
     shared.writeUInt32LE(data.length, 18)
