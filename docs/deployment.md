@@ -34,6 +34,9 @@ Prices for us-east-2 (Ohio), before tax, read on 21 December 2026, for a month o
 | Alarms, metrics, Systems Manager, email, budget | $0 within the free allowances                                                 |
 | **Total**                                       | **about $5.30, or $17.56 without the trial**                                  |
 
+CloudFront charges by where the viewer is, and the table has its prices for North America. In
+Europe 10,000 requests cost $0.012, or $0.009 for plain HTTP.
+
 AWS offers every account 750 free `t4g.small` hours a month until 31 December 2027, but its
 pages disagree on whether the Free plan includes them. Check the first days in Billing.
 The instance cannot buy extra CPU credits, so only CloudFront traffic can raise the bill. Two
@@ -235,10 +238,10 @@ journal to 200 MB or 14 days. No access log is kept, and errors are logged witho
 ### Floods
 
 CloudFront charges for every request past the monthly allowance, also for the plain `http://` ones
-that it answers itself with a redirect. A thousand of those a second cost about $65 a day and use up
-$100 of credit in less than two days, which closes a Free plan account together with the public
-address. So when an alarm reports a flood, look at the distribution's requests under Monitoring in
-the CloudFront console, and switch the address off unless they are falling again:
+that it answers itself with a redirect. A thousand of those a second cost about $65 a day, or $78 in
+Europe, and use up $100 of credit in less than two days, which closes a Free plan account together
+with the public address. So when an alarm reports a flood, look at the distribution's requests under
+Monitoring in the CloudFront console, and switch the address off unless they are falling again:
 
 ```sh
 ./provision.sh edge off     # stops the public address and keeps its name
@@ -249,13 +252,13 @@ the CloudFront console, and switch the address off unless they are falling again
   for the hour that ended ten minutes before, because the newest counts are still incomplete. More
   than 50,000 raise the alarm, which a thousand students sending fifty requests each would only just
   reach. It reports a thousand requests a second after about a quarter of an hour, when they
-  have cost less than $1. Because the count covers a whole hour, the alarm can stay on for about 70
-  minutes after `./provision.sh edge off`. It also sends a message when the instance is off or cannot
-  read the count. In the second case the metrics unit's journal says why.
+  have cost about $1 at most. Because the count covers a whole hour, the alarm can stay on for about
+  70 minutes after `./provision.sh edge off`. It also sends a message when the instance is off or
+  cannot read the count. In the second case the metrics unit's journal says why.
 - The **traffic** alarm sees only HTTPS requests, by what the instance sends, and needs about 14 a
   second for two hours. It does not depend on CloudFront's count.
 
-A flood that stays just below 50,000 an hour, or 14 a second, costs up to $27 a month. The budget's
+A flood that stays just below 50,000 an hour, or 14 a second, costs up to $32 a month. The budget's
 emails report that, up to a day late.
 
 ### Backups
