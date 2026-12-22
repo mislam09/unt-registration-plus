@@ -70,8 +70,17 @@ class CatalogController {
         return Caching.keep(GRADES, origin, grades.of(code.strip()));
     }
 
-    /** An object rather than a list, so that the answer can gain fields. */
+    // Objects rather than lists, so that both answers can gain fields.
+    record Summaries(List<GradeHistory.Summary> courses) {}
     record Instructors(List<GradeHistory.Instructor> instructors) {}
+
+    @GetMapping("/grades/summary")
+    ResponseEntity<Summaries> summaries(
+            @RequestParam @Size(min=1,max=50)
+            List<@NotBlank @Size(max=32) @Pattern(regexp=Search.TEXT) String> code,
+            @RequestHeader(name=HttpHeaders.ORIGIN, required=false) String origin) {
+        return Caching.keep(GRADES, origin, new Summaries(grades.summaries(code)));
+    }
 
     @GetMapping("/instructors")
     ResponseEntity<Instructors> instructors(
@@ -82,7 +91,7 @@ class CatalogController {
     }
 
     /** Keeps a name such as "Quentin D Marlowe, PhD" whole. Spring splits a list's only value at its commas. */
-    @InitBinder("name")
+    @InitBinder({"code", "name"})
     void wholeValues(WebDataBinder binder) {
         binder.registerCustomEditor(List.class, new CustomCollectionEditor(List.class));
     }

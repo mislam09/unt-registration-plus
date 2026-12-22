@@ -81,7 +81,7 @@ class DatabaseTest {
                             """);
             for (var request : List.of(get("/api/v1/terms"), get("/api/v1/courses?term=T"),
                     get("/api/v1/courses/batch?term=T&codes=Z"), get("/api/v1/grades?code=Z"),
-                    get("/api/v1/instructors?name=Z"), generate)) {
+                    get("/api/v1/grades/summary?code=Z"), get("/api/v1/instructors?name=Z"), generate)) {
                 down.perform(request).andExpect(status().isServiceUnavailable())
                         .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                         .andExpect(jsonPath("$.detail").value(containsString("temporarily unavailable")));

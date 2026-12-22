@@ -38,7 +38,8 @@ class Caching {
         var filter = new ShallowEtagHeaderFilter();
         filter.setWriteWeakETag(true);
         var registration = new FilterRegistrationBean<>(filter);
-        registration.addUrlPatterns("/api/v1/terms", "/api/v1/grades", "/api/v1/instructors");
+        registration.addUrlPatterns("/api/v1/terms", "/api/v1/grades", "/api/v1/grades/summary",
+                "/api/v1/instructors");
         return registration;
     }
 }

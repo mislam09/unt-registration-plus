@@ -143,7 +143,7 @@ class HttpContractTest {
     @ExtendWith(OutputCaptureExtension.class)
     void rejectsUndecodableOrExcessParametersWithoutRepeatingThem(CapturedOutput output) throws Exception {
         for (var path : List.of("/api/v1/courses?term=fixture&q=private-value%E9",
-                "/api/v1/grades?code=private-grade%FF",
+                "/api/v1/grades?code=private-grade%FF", "/api/v1/grades/summary?code=private-grade%FF",
                 "/api/v1/instructors?name=private-name%E9",
                 "/api/v1/courses/batch?term=fixture&codes=ZZ%201&private-name%E9=1",
                 "/api/v1/courses/ZZ%201?term=private-term%C3", "/api/v1/grades?code=ZZ%201" + "&x=1".repeat(1000))) {

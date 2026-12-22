@@ -52,11 +52,25 @@ public class GradeHistory {
     /** The courses recorded under one name, newest first. */
     public record Instructor(String name, List<Taught> courses) {}
 
+    /** An instructor's grades in the course of a summary, added up over the sections they taught alone. */
+    public record TaughtBy(String name, String latest, int semesters, Map<String,Integer> counts, int sample) {}
+
+    /**
+     * A course's grades in the newest release that has it. The counts cover every section with grades,
+     * instructorCount everyone who taught one alone, and instructors a few of those.
+     */
+    public record Summary(String code, String latest, int semesters, Map<String,Integer> counts, int sample,
+                          String source, String url, String convention, int instructorCount,
+                          List<TaughtBy> instructors) {}
+
     private static final String NEWEST_FIRST = """
             left(period,4) desc,
             case split_part(period,' ',2)
                 when 'Fall' then 3 when 'Summer' then 2 when 'Spring' then 1 else 0 end desc,
             period, s.label, s.url, convention""";
+
+    /** How many instructors a summary names. */
+    private static final int NAMED = 5;
 
     /** One grade file and its way of counting. Counts of two releases are never added together. */
     private record Release(String source, String url, String convention) {}
@@ -189,5 +203,65 @@ public class GradeHistory {
                     titles.putIfAbsent(rs.getString(1), rs.getString(2));
                 });
         return titles;
+    }
+
+    /**
+     * One entry for each course with grades, in the order first asked for. The database marks the
+     * sections of a course's newest release and leaves the adding up to this method, because
+     * grouping by so many texts would take it longer than reading the sections.
+     */
+    public List<Summary> summaries(List<String> codes) {
+        record Course(Release release, Tally all, Map<String,Tally> instructors) {}
+        var asked = codes.stream().map(code -> code.strip().toUpperCase(Locale.ROOT)).distinct().toList();
+        Map<String,Course> courses = new HashMap<>();
+        db.sql("""
+                with section as (
+                    select d.id,d.course_code,d.period,d.instructor_label,s.label,s.url,d.convention,
+                        dense_rank() over newest as semester,
+                        (s.label,s.url,d.convention) is not distinct from
+                            first_value((s.label,s.url,d.convention)) over newest as in_newest_release
+                    from distribution d
+                    join import_batch b on b.id=d.batch_id join source s on s.id=b.source_id
+                    where d.course_code in (:codes) and s.kind in ('external','official')
+                    window newest as (partition by d.course_code order by %s))
+                select course_code,period,label,url,convention,instructor_label,grade,count
+                from section join grade_count g on g.distribution_id=section.id
+                where in_newest_release order by semester
+                """.formatted(NEWEST_FIRST))
+                // Fifty large courses have 27,000 rows, too many to hold for every request at once.
+                .withFetchSize(5000)
+                .param("codes", asked).query(rs -> {
+                    String period = rs.getString(2), instructor = rs.getString(6), grade = rs.getString(7);
+                    int count = rs.getInt(8);
+                    var release = new Release(rs.getString(3), rs.getString(4), rs.getString(5));
+                    var course = courses.computeIfAbsent(rs.getString(1), code -> new Course(release,
+                            new Tally(period), new TreeMap<>(String.CASE_INSENSITIVE_ORDER)));
+                    course.all().add(period, grade, count);
+                    // The importer joins the names of a team this way. Its grades belong to none of them.
+                    if (instructor.contains("; ")) return;
+                    course.instructors().computeIfAbsent(instructor, name -> new Tally(period))
+                            .add(period, grade, count);
+                });
+        return asked.stream().filter(courses::containsKey).map(code -> {
+            var course = courses.get(code);
+            var all = course.all();
+            var release = course.release();
+            return new Summary(code, all.latest(), all.periods().size(), all.counts(), all.sample(),
+                    release.source(), release.url(), release.convention(), course.instructors().size(),
+                    latelyTeaching(course.instructors(), List.copyOf(all.periods())));
+        }).toList();
+    }
+
+    /** Who taught in the latest semester first, then who graded most students, then by name. */
+    private static List<TaughtBy> latelyTeaching(Map<String,Tally> instructors, List<String> newestFirst) {
+        return instructors.entrySet().stream()
+                .map(entry -> {
+                    var tally = entry.getValue();
+                    return new TaughtBy(entry.getKey(), tally.latest(), tally.periods().size(), tally.counts(),
+                            tally.sample());
+                })
+                .sorted(Comparator.comparingInt((TaughtBy one) -> newestFirst.indexOf(one.latest()))
+                        .thenComparing(TaughtBy::sample, Comparator.reverseOrder()))
+                .limit(NAMED).toList();
     }
 }

@@ -89,7 +89,7 @@ class ExtensionAccessTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"/api/v1/grades, code, 203.0.113.1",
+    @CsvSource({"/api/v1/grades, code, 203.0.113.1", "/api/v1/grades/summary, code, 203.0.113.2",
             "/api/v1/instructors, name, 203.0.113.3"})
     void theExtensionReadsGradesAndWhyARequestForThemFailed(String path, String parameter, String client)
             throws Exception {

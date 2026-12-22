@@ -95,6 +95,7 @@ class CatalogLimitsTest {
             198.51.100.8 | 198.51.100.18 | /api/v1/missing                                      | 404
             198.51.100.9 | 198.51.100.19 | /api/v1/schedules/missing                            | 404
             198.51.100.21 | 198.51.100.22 | /api/v1/instructors?name=Example&name=Another      | 200
+            198.51.100.23 | 198.51.100.24 | /api/v1/grades/summary?code=ZZ%201&code=ZZ%202     | 200
             """)
     void eachReadEndpointRefusesAClientOverItsBurst(String client, String other, String path, int status)
             throws Exception {
