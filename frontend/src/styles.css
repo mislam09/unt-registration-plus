@@ -408,6 +408,29 @@ button.course-link:hover:not(:disabled) {
 .course-link small span {
   margin: 0 3px;
 }
+.course-link .staff {
+  display: grid;
+  gap: 1px;
+}
+.course-link .staff span {
+  margin: 0;
+}
+.staff b {
+  color: var(--text);
+  font-weight: 600;
+  margin-left: 3px;
+  white-space: nowrap;
+}
+.discovery .grades-failed {
+  text-align: left;
+  padding: 11px 22px;
+  font-size: 13px;
+  border-bottom: 1px solid var(--line);
+}
+.grades-failed button {
+  padding: 0;
+  font-size: inherit;
+}
 .add {
   color: #454a5d;
   border-color: #d6d9e1;

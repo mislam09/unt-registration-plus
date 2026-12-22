@@ -15,9 +15,11 @@ import type { Course, Filters, Term } from '../../shared/model'
 import { days, timeValue, toMinutes } from './calendar'
 import { creditText } from '../../shared/credits'
 import { classSearch } from '../../shared/site'
-import { savedDate } from './listings'
+import { optionCount, savedDate } from './listings'
 import type { Listings } from './listings'
-import { Failure, Modal, useResource } from './ui'
+import { instructorsOf, recordOf, shortAverage, useRecords } from './records'
+import type { CourseRecords } from '../../shared/instructors'
+import { Failure, Modal, TryAgain, beside, useResource } from './ui'
 
 type PanelProps = {
   local?: Listings
@@ -154,6 +156,33 @@ function FilterDialog({
   )
 }
 
+/** The most instructors that a course names in the list. Its details name the others. */
+const namedInstructors = 3
+
+/**
+ * The instructors of a course's saved options with their averages, the highest first. Until those
+ * have loaded, the names keep the room for them.
+ */
+function Instructors({ course, records }: { course: Course; records?: CourseRecords }) {
+  const names = records?.instructors.map((record) => record.name) ?? instructorsOf(course)
+  if (!names.length) return null
+  const more = names.length - namedInstructors
+  return (
+    <small className="staff">
+      <span className="visually-hidden">Instructors: </span>
+      {names.slice(0, namedInstructors).map((name) => {
+        const record = recordOf(records, name)
+        return (
+          <span key={name}>
+            {name} {record ? <b>{shortAverage(record)}</b> : <b aria-hidden="true">&nbsp;</b>}
+          </span>
+        )
+      })}
+      {more > 0 && <span>{more} more</span>}
+    </small>
+  )
+}
+
 export function Discovery({
   local,
   term,
@@ -187,6 +216,9 @@ export function Discovery({
   )
   const count = Object.entries(filters).filter(([key, v]) => key !== 'q' && v).length
   const courses = selected ? saved : query.data?.items || []
+  // The service's own catalogs list every section, so only the courses of the plan name instructors.
+  const staffed = term.kind === 'synthetic' ? [] : courses.filter((c) => local || codes.includes(c.code))
+  const records = useRecords(staffed)
   function change(next: Filters) {
     setFilters(next)
     setOffset(0)
@@ -298,6 +330,14 @@ export function Discovery({
             </button>
           </div>
         )}
+        {records.error && (
+          <p className="hint grades-failed" role="status">
+            Grades did not load. {beside(records.error)}{' '}
+            <TryAgain className="text" retry={records.retry}>
+              Try again
+            </TryAgain>
+          </p>
+        )}
         {courses.map((c) => {
           const added = codes.includes(c.code)
           const matching = c.matches.length
@@ -323,7 +363,13 @@ export function Discovery({
                     ? openCount + ' open ' + (openCount === 1 ? 'section' : 'sections')
                     : 'No open sections'}
                 </small>
-                {age && <small className={age.old ? 'saved-date old' : 'saved-date'}>{age.text}</small>}
+                {age && (
+                  <small>
+                    {optionCount(c, term)} <span>·</span>{' '}
+                    <span className={age.old ? 'saved-date old' : 'saved-date'}>{age.text}</span>
+                  </small>
+                )}
+                {staffed.includes(c) && <Instructors course={c} records={records.of(c.code)} />}
               </button>
               {selected && added && codes.length > 1 && (
                 <label className="check optional">
