@@ -18,8 +18,9 @@ import { classSearch, pages } from '../../shared/site'
 import { seatsAsOf } from './export'
 import { leftOut, optionCount, savedDate } from './listings'
 import type { Listings } from './listings'
-import { instructorsOf, recordOf, shortAverage, useRecords } from './records'
-import type { CourseRecords } from '../../shared/instructors'
+import { instructorsOf, recordOf, shortAverage, useCourseTotals, useRecords } from './records'
+import { averageText } from '../../shared/instructors'
+import type { CourseRecords, Totals } from '../../shared/instructors'
 import { Failure, Modal, TryAgain, beside, useResource } from './ui'
 
 type PanelProps = {
@@ -189,6 +190,18 @@ function Instructors({ course, records }: { course: Course; records?: CourseReco
   )
 }
 
+/** The average of all past classes of a course. The line keeps its room until that is known. */
+function PastGrades({ totals }: { totals?: Totals | null }) {
+  if (totals === undefined) return <small>&nbsp;</small>
+  if (!totals) return <small>No grades yet</small>
+  const [average] = averageText(totals).split(' · ')
+  return (
+    <small className="past-grades">
+      Past grades <b>{average}</b>
+    </small>
+  )
+}
+
 export function Discovery({
   local,
   term,
@@ -226,6 +239,8 @@ export function Discovery({
   // A catalog lists every section, so only the courses of the plan name their instructors.
   const staffed = courses.filter((c) => local || codes.includes(c.code))
   const records = useRecords(staffed)
+  const totals = useCourseTotals(local ? [] : courses.map((c) => c.code))
+  const gradesError = records.error || totals.error
   function change(next: Filters) {
     setFilters(next)
     setOffset(0)
@@ -343,10 +358,16 @@ export function Discovery({
             )}
           </div>
         )}
-        {records.error && (
+        {gradesError && (
           <p className="hint grades-failed" role="status">
-            Grades did not load. {beside(records.error)}{' '}
-            <TryAgain className="text" retry={records.retry}>
+            Grades did not load. {beside(gradesError)}{' '}
+            <TryAgain
+              className="text"
+              retry={() => {
+                if (records.error) records.retry()
+                if (totals.error) totals.retry()
+              }}
+            >
               Try again
             </TryAgain>
           </p>
@@ -383,6 +404,7 @@ export function Discovery({
                     <span className={age.old ? 'saved-date old' : 'saved-date'}>{age.text}</span>
                   </small>
                 )}
+                {!local && <PastGrades totals={totals.of(c.code)} />}
                 {staffed.includes(c) && <Instructors course={c} records={records.of(c.code)} />}
               </button>
               {selected && added && codes.length > 1 && (

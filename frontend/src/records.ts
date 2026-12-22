@@ -8,11 +8,12 @@ import {
   gpaText,
   namesWithoutGrades,
   sameName,
+  totals,
 } from '../../shared/instructors'
 import type { CourseRecords, InstructorRecord, Totals } from '../../shared/instructors'
 import type { Course, Grades, InstructorGrades, Section } from '../../shared/model'
 import type { Choice } from './calendar'
-import { failureText } from './ui'
+import { failureText, useResource } from './ui'
 
 /** The instructors of a course's sections, each name once. */
 export const instructorsOf = (course: Pick<Course, 'sections'>) =>
@@ -169,6 +170,24 @@ export function useRecords(courses: Pick<Course, 'code' | 'sections'>[]) {
     }
     // `version` stands for what the store holds.
   }, [key, version])
+}
+
+const inShort = new Map<string, Totals | null>()
+
+/**
+ * All grades of each of these courses together, null for a course without any. The service is asked once
+ * for each course, in one request for all that are new.
+ */
+export function useCourseTotals(codes: string[]) {
+  const { error, retry } = useResource(JSON.stringify(codes), async (signal) => {
+    const fresh = codes.filter((code) => !inShort.has(code))
+    const found = fresh.length ? ((await api.summaries(fresh, signal)) ?? []) : []
+    for (const code of fresh) {
+      const grades = found.find((course) => course.code === code)
+      inShort.set(code, grades ? totals([grades]) : null)
+    }
+  })
+  return { of: (code: string) => inShort.get(code), error, retry }
 }
 
 /** "Avery Reed 2.50 GPA, Kai Nguyen" for these sections of a course, or that nobody is named yet. */

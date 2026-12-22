@@ -424,7 +424,7 @@ button.course-link:hover:not(:disabled) {
 .course-link .staff span {
   margin: 0;
 }
-.staff b {
+:is(.staff, .past-grades) b {
   color: var(--text);
   font-weight: 600;
   margin-left: 3px;
@@ -1819,6 +1819,10 @@ dialog .ranking {
   .brand img {
     width: 28px;
     height: 28px;
+  }
+  /* A phone has no room for the link, and its Chrome has no extensions. */
+  .extension-link {
+    display: none;
   }
   .top-actions {
     grid-column: 2;
