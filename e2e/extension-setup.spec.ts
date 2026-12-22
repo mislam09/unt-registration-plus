@@ -335,7 +335,7 @@ test('the popup says when Chrome does not open or remove what is saved', async (
     Object.assign(local, { get: fail })
   })
   await view.reload()
-  await expect(view.getByRole('alert')).toHaveText('Could not read your saved courses.')
+  await expect(view.getByRole('alert')).toHaveText('Could not open your saved courses.')
 })
 
 test('the popup names each saved course and its options on one line', async () => {

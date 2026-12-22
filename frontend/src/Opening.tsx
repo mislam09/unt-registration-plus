@@ -105,7 +105,7 @@ export function NoticeGate({ children }: { children: ReactNode }) {
         <button
           className="primary"
           onClick={() =>
-            acceptNotice().catch(() => setError('Chrome did not save your answer. Try again.'))
+            acceptNotice().catch(() => setError('Could not save your answer. Try again.'))
           }
         >
           {notice.agree}

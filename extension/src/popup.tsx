@@ -39,7 +39,7 @@ function Popup() {
     setSaved({ list, unread })
   }
   useEffect(() => {
-    load().catch(() => setError('Could not read your saved courses.'))
+    load().catch(() => setError('Could not open your saved courses.'))
   }, [])
   async function remove(key: string) {
     try {

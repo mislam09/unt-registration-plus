@@ -73,9 +73,9 @@ async function handle(message: Command): Promise<Reply> {
 }
 
 const failures: Partial<Record<Command['type'], string>> = {
-  choose: 'Chrome could not save this. Try again.',
-  drop: 'Chrome could not remove this. Try again.',
-  open: 'Chrome could not open the planner. Try again.',
+  choose: 'Could not save this. Try again.',
+  drop: 'Could not remove this. Try again.',
+  open: 'Could not open the planner. Try again.',
 }
 
 /** Nothing but the question itself is answered before the student agrees to the data notice. */
@@ -94,7 +94,7 @@ async function answer(message: Message): Promise<Reply | Consent> {
 chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
   if (!accepts(sender, chrome.runtime.id, chrome.runtime.getURL('popup.html'))) return false
   if (!validMessage(message)) {
-    reply(failed('This course is incomplete or too large to save.'))
+    reply(failed('Could not save this. Reload the page or save fewer options.'))
     return false
   }
   void answer(message).then(reply)
