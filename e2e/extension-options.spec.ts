@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { BrowserContext, Page, Route } from '@playwright/test'
-import { sampleInstructors, optionsPage, sampleOptions, sampleRecords } from './extension-pages'
+import { optionsPage, record, sampleInstructors, sampleOptions, sampleRecords } from './extension-pages'
 import type { Option } from './extension-pages'
 import { askForCredits, detail, injected, launch, serve, stored, workerOf } from './extension-tools'
 import type { Capture } from '../shared/public'
@@ -600,6 +600,34 @@ for (const width of [1366, 1024, 390])
     )
     expect(Math.max(...wide)).toBe(0)
   })
+
+test('gives a name the same room before and after its grades arrive', async () => {
+  // One narrow letter more each time, so some name just fits on its line, whatever the font.
+  const names = Array.from({ length: 40 }, (_, i) => 'Petra Anneliese W' + 'i'.repeat(i))
+  const instructors = names.map((name) => name.replace(/(.*) (.*)/, '$2,$1'))
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  answers['/grades'] = async (route) => {
+    await held
+    const records = names.map((name, i) => record('2025 Fall', name, 20 + i, 10, 5))
+    await route.fulfill({ json: { records, coverage: [] } })
+  }
+  const heights = async () =>
+    Object.fromEntries(
+      await ui.each<[string, number]>(
+        'function () { return [...this.querySelectorAll("td.name")].map((e) => [e.textContent, e.offsetHeight]) }',
+      ),
+    )
+  await page.setViewportSize({ width: 1366, height: 900 })
+  await open([{ parts: [{ ...sampleOptions[2].parts[0], instructors }] }])
+  await expect.poll(async () => Object.keys(await heights()).length).toBe(names.length + 1)
+  const before = await heights()
+  // Some of the names need a second line and others do not.
+  expect(new Set(names.map((name) => before[name])).size).toBe(2)
+  release()
+  await expect.poll(ui.status).toBe('Grades from Fall 2025')
+  expect(await heights()).toEqual(before)
+})
 
 /**
  * How far myUNT's own page moved without the student's input, as the browser measures it. It names no

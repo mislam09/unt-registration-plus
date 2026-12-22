@@ -200,7 +200,10 @@ function Row(props: RowProps) {
                 <span>{name}</span>
               </button>
             ) : (
-              <span>{name}</span>
+              <span className="still">
+                {chevron}
+                <span>{name}</span>
+              </span>
             )}
           </td>
           {none ? (
