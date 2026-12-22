@@ -56,7 +56,7 @@ class ForwardedCatalogClientTest {
                     assertThat(refused.headers().allValues(name)).containsExactly(value));
             assertThat(refused.headers().allValues("Cache-Control")).containsExactly("no-store");
             // Preflights are still answered. Were they counted, 300 more would be refused as well: a
-            // token returns only every 50 ms.
+            // token returns only every 25 ms.
             for (int i = 0; i < 300; i++) assertThat(preflight(client, "198.51.100.57").statusCode()).isEqualTo(200);
             // Tomcat rejects an encoded slash itself, before the limit applies.
             assertThat(send(client, "/api/v1/courses%2Fx", "198.51.100.57").statusCode()).isEqualTo(400);

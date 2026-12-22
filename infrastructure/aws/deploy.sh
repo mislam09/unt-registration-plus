@@ -107,17 +107,10 @@ lock
 # Left behind by a deployment that fails from here on, for --rollback.
 printf '%s\n' "$REVISION" >"$state/deploying"
 
-app_image=unt-planner-app:$REVISION ingest_image=unt-planner-ingest:$REVISION
-if ! docker image inspect "$app_image" "$ingest_image" >/dev/null 2>&1; then
-  archive=$(mktemp "$state/images.XXXXXX")
-  trap 'rm -f "$archive"' EXIT
-  aws s3 cp --only-show-errors "s3://$bucket/releases/$REVISION/images.tar.gz" "$archive" ||
-    fail "no images for revision $REVISION on this host or in the bucket"
-  docker load --quiet --input "$archive"
-  rm -f "$archive"
-  docker image inspect "$app_image" "$ingest_image" >/dev/null 2>&1 ||
-    fail "the release does not contain $app_image and $ingest_image"
-fi
+work=$(mktemp -d "$state/deploy.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+fetch_images "$REVISION" "$work"
+app_image=unt-planner-app:$REVISION
 # An image without the command would ignore it and start a web server with the owner's password.
 [ "$(docker image inspect --format '{{index .Config.Labels "dev.untplanner.migrate-command"}}' "$app_image")" = 1 ] ||
   fail "$app_image has no migrate command"

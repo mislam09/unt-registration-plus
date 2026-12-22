@@ -13,6 +13,7 @@ import org.springframework.web.servlet.HandlerMapping;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,6 +34,14 @@ class RequestCountsTest {
         });
     }
 
+    /**
+     * Everything printed, one entry a line, without what the console puts before a message of this
+     * logger. That layout is Spring's only if an earlier test in this run has started Spring.
+     */
+    private static Stream<String> messages(CapturedOutput output) {
+        return output.getOut().lines().map(line -> line.replaceFirst("^.*\\.RequestCounts +(:|--) ", ""));
+    }
+
     @Test
     void oneLineCountsEachRouteByStatusClassAndSlowAnswers(CapturedOutput output) throws Exception {
         for (int i = 0; i < 12; i++) request("/api/v1/courses/ZZ 1", "/api/v1/courses/{code}", 200, 3);
@@ -42,8 +51,8 @@ class RequestCountsTest {
         request("/api/v1/schedules/generate", "/api/v1/schedules/generate", 503, 3000);
         request("/api/v1/grades", "/api/v1/grades", 304, 1);
         counts.report();
-        assertThat(output.getOut().lines()).singleElement().asString().endsWith(
-                " : Requests in the last minute: courses/{code} 2xx=12 4xx=1, grades 3xx=1, "
+        assertThat(messages(output)).containsExactly(
+                "Requests in the last minute: courses/{code} 2xx=12 4xx=1, grades 3xx=1, "
                         + "schedules/generate 2xx=2 5xx=1 slow=2");
     }
 
@@ -54,8 +63,8 @@ class RequestCountsTest {
         counts.report();
         request("/api/v1/health", "/api/v1/health", 200, 1);
         counts.report();
-        assertThat(output.getOut().lines().map(line -> line.substring(line.indexOf("minute:")))).containsExactly(
-                "minute: terms 2xx=1", "minute: health 2xx=1");
+        assertThat(messages(output)).containsExactly(
+                "Requests in the last minute: terms 2xx=1", "Requests in the last minute: health 2xx=1");
     }
 
     /** A path that no route matches may hold anything, so it is never named. */

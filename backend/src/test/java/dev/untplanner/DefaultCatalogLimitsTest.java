@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** Every catalog limit keeps its default. */
 @SpringBootTest(classes = CatalogLimits.class, webEnvironment = SpringBootTest.WebEnvironment.NONE)
 class DefaultCatalogLimitsTest {
-    private static final long INTERVAL = 50_000_000;
+    private static final long INTERVAL = 25_000_000;
     @Autowired CatalogLimits limits;
 
     private boolean admits(String client) throws Exception {
@@ -35,7 +35,7 @@ class DefaultCatalogLimitsTest {
     }
 
     @Test
-    void oneAddressMaySendABurstOf300AndThenOneRequestPer50Milliseconds() throws Exception {
+    void oneAddressMaySendABurstOf300AndThenOneRequestPer25Milliseconds() throws Exception {
         long started = System.nanoTime();
         int burst = admitted("campus");
         long emptied = System.nanoTime();

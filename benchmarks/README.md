@@ -2,8 +2,9 @@
 
 These measure how much work the schedule search saves over trying every combination, how long it
 takes near the API's limits, how the limits share a server between clients, and how fast the importer
-and the catalog API are. Every input is synthetic. The figures come from an Apple M6 with 12 cores and 32 GiB, macOS 27.2.1 and
-OpenJDK 21.0.13.1.
+and the catalog API are. Every input is synthetic, except that the runs about grades on myUNT read the
+[grade releases](../docs/data.md#grade-records). The figures come from an Apple M6 with 12 cores and
+32 GiB, macOS 27.2.1 and OpenJDK 21.0.13.1.
 
 ## Schedule search
 
@@ -166,9 +167,27 @@ networks of that /48 each ran a search of about 100 ms every 30 s. With twenty-f
 whole /48 was charged, and 254 of 693 were refused.
 
 **Catalog reads.** A scripted student at a brisk pace searched, filtered, opened twelve courses with
-their grades, saved six and reloaded three times. That took 43 catalog reads and 10 schedule requests
-in 19 s. By those times, the catalog limit admits 15 such students who start at the same moment
+their grades, saved six and reloaded three times. That took 47 catalog reads and 10 schedule requests
+in 19 s. By those times, the catalog limit admits 21 such students who start at the same moment
 behind one address, and the schedule limit 8.
+
+**Grades on myUNT.** The extension shows grades without a click, so each page a student opens there
+sends one or two catalog reads. These runs gave the packaged planner, its proxy and PostgreSQL with
+both grade releases a fifth of two processors, which is what the server has once its CPU credits are
+used up. Scripted students opened pages of search results with up to 50 courses, and half as often the
+class options of one course.
+
+| Students, and what other addresses sent                                                    | Requests | Refused | Failed | Median |    p95 | Longest |
+| ------------------------------------------------------------------------------------------ | -------: | ------: | -----: | -----: | -----: | ------: |
+| 300 behind one address, all starting within a minute, a page every 12 s on average         |    9,157 |       0 |      0 |   4 ms |  53 ms |  0.27 s |
+| 100 at addresses of their own, while one asks for the 50 largest courses on 50 connections |      578 |       0 |      0 | 153 ms | 363 ms |  0.84 s |
+| The same, while 16 addresses share 50 such connections                                     |      578 |       0 |      0 | 232 ms | 1.00 s |  1.73 s |
+| The same, while 16 addresses have 50 such connections each                                 |      578 |       0 |      0 | 4.68 s | 6.82 s |  8.33 s |
+
+A request counts as failed when the extension's one retry gets no answer either. The connections send
+their next request as soon as they have an answer, or 20 ms after a refusal. The one address had
+82,000 of its 87,000 requests refused. Without such an address, and with 16 of the students' requests
+at a time, the planner answered 106 a second.
 
 ## Catalog, import and HTTP
 
