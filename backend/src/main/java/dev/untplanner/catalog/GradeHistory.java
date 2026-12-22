@@ -6,10 +6,11 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
+import java.util.stream.IntStream;
 
 /**
- * Grade records and coverage of one course. Both reads share one repeatable-read snapshot, so a
- * response never pairs the records of one grade import with the coverage of another.
+ * Grade records by course and by instructor. The reads behind one answer share a repeatable-read
+ * snapshot, so a response never pairs the records of one grade import with the coverage of another.
  */
 @Repository
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -40,11 +41,41 @@ public class GradeHistory {
     /** A course's grade records and coverage, read from one snapshot. */
     public record Grades(List<History> records, List<Coverage> coverage) {}
 
+    /**
+     * An instructor's grades in one course, added up over the sections they taught alone. latest is
+     * the newest period with such a section, and semesters is how many periods have one. title is
+     * null when no term with real classes lists the course.
+     */
+    public record Taught(String code, String title, String latest, int semesters, Map<String,Integer> counts,
+                         int sample, String source, String url, String convention) {}
+
+    /** The courses recorded under one name, newest first. */
+    public record Instructor(String name, List<Taught> courses) {}
+
     private static final String NEWEST_FIRST = """
             left(period,4) desc,
             case split_part(period,' ',2)
                 when 'Fall' then 3 when 'Summer' then 2 when 'Spring' then 1 else 0 end desc,
             period, s.label, s.url, convention""";
+
+    /** One grade file and its way of counting. Counts of two releases are never added together. */
+    private record Release(String source, String url, String convention) {}
+
+    /** Grades added up over sections that are read newest first. */
+    private record Tally(String latest, Set<String> periods, Map<String,Integer> counts) {
+        Tally(String latest) {
+            this(latest, new LinkedHashSet<>(), new TreeMap<>());
+        }
+
+        void add(String period, String grade, int count) {
+            periods.add(period);
+            counts.merge(grade, count, Integer::sum);
+        }
+
+        int sample() {
+            return counts.values().stream().mapToInt(Integer::intValue).sum();
+        }
+    }
 
     public Grades of(String code) {
         return new Grades(records(code), coverage(code));
@@ -104,5 +135,59 @@ public class GradeHistory {
             return new Coverage(key.period(), key.source(), key.url(), key.convention(), entry.getValue(),
                     excluded.getOrDefault(key, List.of()));
         }).toList();
+    }
+
+    /**
+     * One entry for each name, in the order given. Letter case and repeated spaces make no
+     * difference, and the importer stores labels without repeated spaces. Releases count grades in
+     * different ways, so an entry covers only the newest one that has the name.
+     */
+    public List<Instructor> ofInstructors(List<String> names) {
+        var releases = new Release[names.size()];
+        List<Map<String,Tally>> taught = new ArrayList<>();
+        for (var name : names) taught.add(new LinkedHashMap<>());
+        var tidy = names.stream().map(name -> name.replaceAll("(?U)\\s+", " ").strip()).toArray(String[]::new);
+        db.sql("""
+                select asked.position,d.course_code,d.period,s.label,s.url,d.convention,g.grade,sum(g.count) as total
+                from unnest(:names) with ordinality as asked(name,position)
+                join distribution d on lower(d.instructor_label)=lower(asked.name)
+                join grade_count g on g.distribution_id=d.id
+                join import_batch b on b.id=d.batch_id join source s on s.id=b.source_id
+                where s.kind in ('external','official')
+                group by asked.position,d.course_code,d.period,s.label,s.url,d.convention,g.grade
+                order by %s, d.course_code
+                """.formatted(NEWEST_FIRST))
+                .param("names", tidy).query(rs -> {
+                    int name = rs.getInt(1) - 1;
+                    var release = new Release(rs.getString(4), rs.getString(5), rs.getString(6));
+                    if (releases[name] == null) releases[name] = release;
+                    if (!release.equals(releases[name])) return;
+                    String period = rs.getString(3);
+                    taught.get(name).computeIfAbsent(rs.getString(2), code -> new Tally(period))
+                            .add(period, rs.getString(7), rs.getInt(8));
+                });
+        var titles = titles(taught.stream().flatMap(courses -> courses.keySet().stream()).distinct().toList());
+        return IntStream.range(0, names.size()).mapToObj(i -> {
+            List<Taught> courses = new ArrayList<>();
+            taught.get(i).forEach((code, course) -> courses.add(new Taught(code, titles.get(code), course.latest(),
+                    course.periods().size(), course.counts(), course.sample(),
+                    releases[i].source(), releases[i].url(), releases[i].convention())));
+            return new Instructor(names.get(i), courses);
+        }).toList();
+    }
+
+    /** What the latest term with each course calls it, leaving out terms of made-up classes. */
+    private Map<String,String> titles(List<String> codes) {
+        Map<String,String> titles = new HashMap<>();
+        if (codes.isEmpty()) return titles;
+        db.sql("""
+                select o.course_code,o.title from offering o join term t on t.id=o.term_id
+                join import_batch b on b.id=t.batch_id join source s on s.id=b.source_id
+                where o.course_code in (:codes) and s.kind in ('external','official')
+                order by t.starts desc,t.id
+                """).param("codes", codes).query(rs -> {
+                    titles.putIfAbsent(rs.getString(1), rs.getString(2));
+                });
+        return titles;
     }
 }

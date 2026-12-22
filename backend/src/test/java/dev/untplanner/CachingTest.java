@@ -42,7 +42,8 @@ class CachingTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"/api/v1/terms, 300, 198.51.100", "/api/v1/grades?code=ZZ%201, 3600, 203.0.113"})
+    @CsvSource({"/api/v1/terms, 300, 198.51.100", "/api/v1/grades?code=ZZ%201, 3600, 203.0.113",
+            "/api/v1/instructors?name=Example, 3600, 192.0.2"})
     void termsAndGradesAreKeptBrieflyAndThenRevalidated(String path, int seconds, String network) throws Exception {
         var first = send(request(port, path, network + ".1"));
         assertThat(first.statusCode()).isEqualTo(200);
@@ -66,9 +67,10 @@ class CachingTest {
         assertNotKept(refused);
     }
 
-    /** The data notice lists what stays in a student's browser, and the courses they looked up are not on it. */
+    /** The data notice lists what stays in a student's browser. What they looked up is not on it. */
     @ParameterizedTest
-    @CsvSource({"/api/v1/terms, 198.51.100", "/api/v1/grades?code=ZZ%201, 203.0.113"})
+    @CsvSource({"/api/v1/terms, 198.51.100", "/api/v1/grades?code=ZZ%201, 203.0.113",
+            "/api/v1/instructors?name=Example, 192.0.2"})
     void theExtensionKeepsNothing(String path, String network) throws Exception {
         var website = send(request(port, path, network + ".4"));
         var extension = send(request(port, path, network + ".5")
@@ -82,7 +84,7 @@ class CachingTest {
     @ParameterizedTest
     @CsvSource({"/api/v1/health, 200", "/api/v1/meta, 200", "/api/v1/courses?term=T, 200",
             "/api/v1/courses/batch?term=T&codes=ZZ, 200", "/api/v1/courses/ZZ?term=T, 404", "/api/v1/grades, 400",
-            "/api/v1/grades?code=%01, 400"})
+            "/api/v1/grades?code=%01, 400", "/api/v1/instructors, 400", "/api/v1/instructors?name=%01, 400"})
     void otherAnswersAndErrorsAreNotKept(String path, int status) throws Exception {
         var response = send(request(port, path, "2001:db8:" + Integer.toHexString(path.hashCode() & 0xffff) + "::1"));
         assertThat(response.statusCode()).isEqualTo(status);
@@ -108,7 +110,8 @@ class CachingTest {
         @LocalServerPort int outage;
 
         @ParameterizedTest
-        @ValueSource(strings = {"/api/v1/terms", "/api/v1/grades?code=ZZ%201", "/api/v1/health"})
+        @ValueSource(strings = {"/api/v1/terms", "/api/v1/grades?code=ZZ%201", "/api/v1/instructors?name=Example",
+                "/api/v1/health"})
         void theOutageIsNotKept(String path) throws Exception {
             var response = send(request(outage, path, "198.51.100.1"));
             assertThat(response.statusCode()).isEqualTo(503);
