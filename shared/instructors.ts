@@ -68,7 +68,8 @@ export type OtherCourse = Totals & {
 /** Grades in other courses, added up and one by one, newest first. */
 export type OtherCourses = Totals & { latest: string; courses: OtherCourse[] }
 
-function totals(records: Pick<History, 'counts'>[]): Totals {
+/** The average, the number of students and the grade shares of these records taken together. */
+export function totals(records: Pick<History, 'counts'>[]): Totals {
   const counts = tally(records)
   return { gpa: averageGpa(counts), students: totalOf(counts), shares: sharesOf(counts) }
 }
@@ -129,6 +130,32 @@ function otherCourses(name: string, code: string, known: InstructorGrades[]): Ot
       ...totals([course]),
     })),
   }
+}
+
+/** Words that belong to the last name after them, as in "de la Cruz" or "van der Berg". */
+const particles = /^(al|bin|da|de|del|dela|della|den|der|dos|el|la|st\.?|van|von)$/i
+const suffix = /^(jr|sr|ii|iii|iv)\.?$/i
+
+/** The last name of a name written "First Middle Last". */
+function lastName(name: string) {
+  const words = name.trim().split(/\s+/)
+  while (words.length > 1 && suffix.test(words.at(-1)!)) words.pop()
+  let start = words.length - 1
+  while (start > 1 && particles.test(words[start - 1])) start--
+  return words.slice(start).join(' ').replace(/,$/, '')
+}
+
+/**
+ * These names in short: the last name of each, with the first letter of the first name where two of
+ * them share it.
+ */
+export function shortNames(names: string[]) {
+  const last = names.map(lastName)
+  return names.map((name, i) =>
+    last.some((other, j) => j !== i && sameName(other, last[i])) && last[i] !== name
+      ? name.trim()[0] + '. ' + last[i]
+      : last[i],
+  )
 }
 
 const height = ({ here }: InstructorRecord) => (here ? (here.gpa ?? -1) : -2)

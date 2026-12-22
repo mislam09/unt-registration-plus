@@ -85,6 +85,29 @@ it('reads the courses of instructors, with a course that has no title and a name
   expect(shapes.instructors([])).toBe(false)
 })
 
+it('reads the grades of courses in short', () => {
+  const { title, ...totals } = taught
+  const instructor = {
+    name: 'Test Instructor',
+    latest: '2025 Fall',
+    semesters: 1,
+    counts: {},
+    sample: 0,
+  }
+  const summary = { ...totals, instructorCount: 6, instructors: [instructor] }
+  const answer = (patch: object) => ({ courses: [{ ...summary, ...patch }] })
+  expect(shapes.summaries(answer({}))).toBe(true)
+  expect(shapes.summaries(answer({ url: null, instructors: [], instructorCount: 0 }))).toBe(true)
+  expect(shapes.summaries({ courses: [] })).toBe(true)
+  for (const wrong of [
+    { instructorCount: undefined },
+    { instructors: [{ ...instructor, counts: null }] },
+    { counts: { A: '5' } },
+  ])
+    expect(shapes.summaries(answer(wrong))).toBe(false)
+  expect(shapes.summaries([])).toBe(false)
+})
+
 it('accepts fields and codes that a later API adds', () => {
   const later = { ...section, status: 'Reserved', timing: 'hybrid', campusName: 'Denton' }
   expect(shapes.course({ ...course, sections: [later], waitlist: 3 })).toBe(true)

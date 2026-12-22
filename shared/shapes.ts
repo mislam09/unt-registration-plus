@@ -1,8 +1,10 @@
 import type {
   Course,
+  CourseGrades,
   Coverage,
   Exclusion,
   Grades,
+  GradeSummaries,
   History,
   Instructor,
   InstructorGrades,
@@ -142,6 +144,31 @@ export const instructors = fields<Instructors>({
           source: text,
           url: maybe(text),
           convention: text,
+        }),
+      ),
+    }),
+  ),
+})
+
+export const summaries = fields<GradeSummaries>({
+  courses: list(
+    fields<CourseGrades>({
+      code: text,
+      latest: text,
+      semesters: number,
+      counts: map(number),
+      sample: number,
+      source: text,
+      url: maybe(text),
+      convention: text,
+      instructorCount: number,
+      instructors: list(
+        fields<CourseGrades['instructors'][number]>({
+          name: text,
+          latest: text,
+          semesters: number,
+          counts: map(number),
+          sample: number,
         }),
       ),
     }),
