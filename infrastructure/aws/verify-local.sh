@@ -884,7 +884,8 @@ no_count() {
   publish_metrics
   grep -q BackupAgeHours "$work/aws/metrics.log" || failed "no metrics"
   if grep -q RequestsLastHour "$work/aws/metrics.log"; then failed "$(cat "$work/aws/metrics.log")"; fi
-  on_host journalctl -u unt-registration-plus-metrics --no-pager | grep -q "$1" || failed "no $1 in the journal"
+  succeeds ./remote.sh journalctl -u unt-registration-plus-metrics -n 50 --no-pager
+  grep -q "$1" "$work/last.log" || failed "no $1 in the journal"
 }
 on_host rm /rehearsal/requests
 no_count InternalServiceFault

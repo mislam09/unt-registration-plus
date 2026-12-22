@@ -235,8 +235,9 @@ The SSH server is switched off.
 | Backup         | None for 26 hours, or the instance reports nothing. Read the backup unit's journal.       |
 | Restore check  | The newest backup did not restore. Read the check's journal and make a new backup.        |
 
-The journals: `./remote.sh journalctl -u unt-registration-plus-backup --no-pager`, or
-`-restore-check` or `-metrics`.
+The newest entries of a unit's journal:
+`./remote.sh journalctl -u unt-registration-plus-backup -n 50 --no-pager`, or `-restore-check` or
+`-metrics` in place of `-backup`.
 
 The alarms watch the instance, so none notices a planner that fails while its instance runs, or
 trouble at CloudFront. As an optional step, let any outside uptime service request
