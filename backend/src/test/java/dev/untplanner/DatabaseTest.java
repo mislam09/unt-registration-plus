@@ -277,13 +277,15 @@ class DatabaseTest {
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
-    @Test
-    void sectionKeepsOneMeetingPerDayAndStartAcrossDateRanges() {
+    // With or without dates, so that a repeated row is refused either way.
+    @ParameterizedTest
+    @ValueSource(strings = {"date '2027-01-11',date '2027-03-05'", "null,null"})
+    void sectionKeepsOneMeetingPerDayStartAndFirstDate(String dates) {
         insertSection();
-        db.update("insert into meeting values ('T','1',1,600,650,null,null,date '2027-01-11',date '2027-03-05')");
-        assertThatThrownBy(() -> db.update(
-                "insert into meeting values ('T','1',1,600,650,null,null,date '2027-03-15',date '2027-05-07')"))
-                .isInstanceOf(DuplicateKeyException.class);
+        var meeting = "insert into meeting values ('T','1',1,600,650,null,null,%s)";
+        db.update(meeting.formatted(dates));
+        db.update(meeting.formatted("date '2027-03-15',date '2027-05-07'"));
+        assertThatThrownBy(() -> db.update(meeting.formatted(dates))).isInstanceOf(DuplicateKeyException.class);
     }
 
     @Test

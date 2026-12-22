@@ -608,7 +608,9 @@ test('tells a preferred instructor whom a pin brings from one whom no schedule h
   await dialog.getByRole('button', { name: 'Pin section 060' }).click()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('heading', { name: 'No schedule fits' })).toBeVisible()
-  await expect(page.getByText(/HIST 2610 cannot be scheduled because of .*open-sections/)).toBeVisible()
+  await expect(
+    page.getByText(/HIST 2610 cannot be scheduled because of .*sections that are not open/),
+  ).toBeVisible()
 })
 
 test('shortens names in the week to last names, never to what follows them', async () => {
