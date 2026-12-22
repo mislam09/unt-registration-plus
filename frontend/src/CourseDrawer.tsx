@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Check, ExternalLink, MapPin, Pin, Plus, UsersRound, X } from 'lucide-react'
 import type { Course, Coverage, Grades as GradeHistory, History, Plan, Term } from '../../shared/model'
 import type { Workspace } from './state'
-import { changeSection } from './state'
 import { outsideTerm, undatedSections } from './calendar'
 import { creditText } from '../../shared/credits'
 import {
@@ -375,23 +374,24 @@ export function CourseDrawer({
   course: c,
   close,
   workspace: ws,
-  update,
+  mark,
   toggle,
   plan,
   term,
-  removal,
+  done,
   returnFocus,
 }: {
   course: Course
   close: () => void
   workspace: Workspace
-  update: (ws: Workspace) => void
+  /** Pins or excludes a section, or takes that back. */
+  mark: (id: string, action: 'pinned' | 'excluded') => void
   /** Adds the course to the schedule, or removes it with an undo. */
   toggle: (c: Course) => void
   plan?: Plan
   term: Term
-  /** What removing this course undid, while its removal can be undone. */
-  removal?: string
+  /** What adding or removing this course did, while that can be undone. */
+  done?: string
   returnFocus?: () => HTMLElement | null
 }) {
   const [grades, setGrades] = useState(false)
@@ -429,10 +429,10 @@ export function CourseDrawer({
             </>
           )}
         </button>
-        {/* The page's own status is inert while these details are open, so they announce a
-            removal made here. */}
+        {/* The page's own status is inert while these details are open, so they announce what a
+            change made here did. */}
         <div role="status" className="removed">
-          {removal}
+          {done}
         </div>
       </div>
       <nav className="tabs" aria-label="Course details">
@@ -611,7 +611,7 @@ export function CourseDrawer({
                       disabled={full || unpinnable}
                       aria-label={'Pin section ' + s.number}
                       aria-describedby={unpinnable ? 'pin-note-' + id : undefined}
-                      onClick={() => update(changeSection(ws, c, id, 'pinned'))}
+                      onClick={() => mark(id, 'pinned')}
                     >
                       <Pin />
                       Pin
@@ -620,7 +620,7 @@ export function CourseDrawer({
                       aria-pressed={excluded}
                       disabled={!added}
                       aria-label={'Exclude section ' + s.number}
-                      onClick={() => update(changeSection(ws, c, id, 'excluded'))}
+                      onClick={() => mark(id, 'excluded')}
                     >
                       <X />
                       Exclude

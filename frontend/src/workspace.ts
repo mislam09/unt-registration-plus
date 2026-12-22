@@ -11,14 +11,19 @@ import { useResource } from './ui'
 
 /**
  * The stored workspace, or a new one. An example that the student has not changed gives way to the
- * term's present one. For a term with saved listings it keeps only courses and sections still listed,
+ * term's present one, with the preferences set since. For a term with saved listings it keeps only courses and sections still listed,
  * and an `add` parameter in the address adds one more listed course.
  */
 function startingWorkspace(term: Term, store: Store, local?: Listings): Workspace {
   const kept = parseWorkspace(term, store.read(storageKey(term)))
   const fresh = initial(term)
-  const outdated = kept?.example && !equal({ ...kept, option: 0 }, fresh)
-  const prior = kept && !outdated ? kept : fresh
+  const { codes, prefs } = fresh
+  const outdated = kept?.example && !equal([kept.codes, kept.prefs.pinned], [codes, prefs.pinned])
+  const prior = !kept
+    ? fresh
+    : outdated
+      ? { ...fresh, prefs: { ...kept.prefs, pinned: prefs.pinned } }
+      : kept
   if (!local) return prior
   const add = new URLSearchParams(location.search).get('add')
   const listed = local.courses.some((c) => c.code === add)

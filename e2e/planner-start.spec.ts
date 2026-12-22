@@ -732,19 +732,65 @@ test.describe('on the website', () => {
       await page.getByRole('button', { name: 'Load example schedule' }).click()
       await expect(heading(page, 'Example schedule')).toBeFocused()
     }
-    // Looking through its schedules keeps it an example, and the first change makes it the student's.
+    // Looking through its schedules keeps it an example, as does a preference.
     await page.setViewportSize({ width: 1366, height: 844 })
     await page.getByRole('button', { name: 'Next schedule' }).click()
     await expect(page.locator('.arrows')).toContainText('Schedule 2')
     await page.reload()
     await expect(page.locator('.arrows')).toContainText('Schedule 2')
     await expect(heading(page, 'Example schedule')).toBeVisible()
+    await page.getByRole('button', { name: 'Preferences' }).click()
+    await page.getByLabel('Keep more days free').check()
+    await page.getByRole('button', { name: 'Apply preferences' }).click()
+    await expect(heading(page, 'Example schedule')).toBeVisible()
+
+    // A course that it does not have starts the student's own schedule, with that preference.
+    const mine = page.getByRole('button', { name: /^My courses/ })
+    const started = page.getByRole('status').filter({ hasText: 'Started your own schedule with' })
+    const undo = page.getByRole('button', { name: 'Undo and show the example again' })
     await page.getByRole('button', { name: 'Add BIOL 1710' }).click()
+    await expect(started).toHaveText('Started your own schedule with BIOL 1710.')
     await expect(heading(page, 'Weekly schedule')).toBeVisible()
     await expect(own).toHaveCount(0)
+    await expect(mine).toHaveText('My courses 1')
+    await expect(page.locator('.schedule-head p')).toHaveText(/^1 course · /)
+    await expect(page.locator('.event', { hasNotText: 'BIOL 1710' })).toHaveCount(0)
+    await audit(page)
+    await undo.press('Enter')
+    await expect(heading(page, 'Example schedule')).toBeVisible()
+    await expect(mine).toHaveText('My courses 4')
+    await expect(page.getByRole('button', { name: 'Add BIOL 1710' })).toBeFocused()
+    await expect(started).toHaveCount(0)
+
+    // So does a section pinned in its details, which say so while they cover the page.
+    await page.getByRole('button', { name: /^BIOL 1710/ }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog
+      .getByRole('button', { name: /^Pin section/, disabled: false })
+      .first()
+      .click()
+    await expect(dialog.getByRole('status')).toHaveText('Started your own schedule with BIOL 1710.')
+    await page.keyboard.press('Escape')
+    await expect(mine).toHaveText('My courses 1')
+    // The example can come back only while the new schedule is as it started.
+    await expect(undo).toBeVisible()
+    await page.getByRole('button', { name: 'Add ART 1300' }).click()
+    await expect(undo).toHaveCount(0)
     await page.reload()
-    await expect(page.getByRole('button', { name: 'My courses 5' })).toBeVisible()
+    await expect(mine).toHaveText('My courses 2')
     await expect(heading(page, 'Weekly schedule')).toBeVisible()
+    await page.getByRole('button', { name: 'Preferences' }).click()
+    await expect(page.getByLabel('Keep more days free')).toBeChecked()
+    await page.keyboard.press('Escape')
+
+    // Changes to the example's own courses keep the others.
+    await mine.click()
+    await page.getByRole('button', { name: 'Clear all' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Clear this term' }).click()
+    await page.getByRole('button', { name: 'Load example schedule' }).click()
+    await page.getByRole('button', { name: 'Remove HIST 2610' }).click()
+    await expect(heading(page, 'Weekly schedule')).toBeVisible()
+    await expect(mine).toHaveText('My courses 3')
   })
 
   test('asks once for what a first visit shows', async ({ page }) => {

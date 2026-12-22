@@ -3,7 +3,7 @@ import type { Locator, Page, Route } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { readFile } from 'node:fs/promises'
 import packageJson from '../package.json' with { type: 'json' }
-import { madeUpTerm, planMadeUpTerm } from './made-up-term'
+import { keepExample, madeUpTerm, planMadeUpTerm } from './made-up-term'
 import { spaceText } from './spacing'
 
 // The planner's path on the public website.
@@ -142,6 +142,7 @@ test('unavailable times name their day and time to screen readers', async ({ pag
   await audit(page)
 })
 test('optional courses without an eligible section say why they are left out', async ({ page }) => {
+  await keepExample(page)
   // Blocking Monday 9:00 AM to 1:00 PM rules out the pinned CSCE 1030 lecture and ART 1300's only
   // section with confirmed times.
   await page.getByRole('button', { name: 'Preferences' }).click()
@@ -267,6 +268,7 @@ test('a course marked optional is left out when it cannot fit', async ({ page })
   page.on('request', (request) => {
     if (request.url().endsWith('/schedules/generate')) bodies.push(request.postData()!)
   })
+  await keepExample(page)
   await expect(page.locator('.event')).toHaveCount(11)
   const head = page.locator('.schedule-head p')
   await expect(head).toHaveText('4 courses · 13 credits · 5 class days')
@@ -854,6 +856,7 @@ test('flags closed sections wherever a schedule lists them', async ({ page }) =>
   )
 })
 test('planner tabs for the same term stay in step', async ({ page, context }) => {
+  await keepExample(page)
   const other = await context.newPage()
   await other.goto(planner)
   await expect(other.getByRole('button', { name: 'My courses 4' })).toBeVisible()
@@ -992,6 +995,7 @@ test('a failed schedule update keeps the last schedules on screen', async ({ pag
   await expect(page.getByRole('dialog').locator('.warning')).toHaveCount(0)
 })
 test('a failed saved-course request keeps the last schedules and is retried', async ({ page }) => {
+  await keepExample(page)
   await expect(page.locator('.event')).toHaveCount(11)
   const batch = '**/api/v1/courses/batch?*'
   const board = page.locator('.schedule-board')
@@ -1059,6 +1063,7 @@ for (const action of ['add', 'remove']) {
   test(`a failed ${action} keeps the last schedule's courses and credit total together`, async ({
     page,
   }) => {
+    await keepExample(page)
     const events = page.locator('.event')
     await expect(events).toHaveCount(11)
     const summary = page.locator('.schedule-head p')
@@ -2681,6 +2686,7 @@ test('a first-half session still conflicts with a weekly class and explains aver
 })
 test('a variable-credit course shows its range and turns the plan total into one', async ({ page }) => {
   const summary = page.locator('.schedule-head p')
+  await keepExample(page)
   await expect(summary).toHaveText(/^4 courses · 13 credits · \d class days$/)
   await page.getByLabel('Find courses').fill('PHYS 1710')
   await expect(page.locator('.course-row', { hasText: 'PHYS 1710' })).toContainText('3–4 credits')

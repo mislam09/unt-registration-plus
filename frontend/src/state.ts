@@ -12,7 +12,7 @@ export type Workspace = {
   colors: Record<string, number>
   prefs: Preferences
   option: number
-  /** Whether this is the term's example schedule, which the student has not changed yet. */
+  /** Whether these are the courses and pins of the term's example schedule, unchanged so far. */
   example: boolean
 }
 
@@ -57,6 +57,15 @@ export function initial(term: Term, withExample = true): Workspace {
     },
   }
 }
+
+/**
+ * The start of the student's own schedule, without the courses and pins of the example that was shown
+ * but with the preferences set meanwhile.
+ */
+export const startOwn = (term: Term, { prefs }: Workspace): Workspace => ({
+  ...initial(term, false),
+  prefs: { ...prefs, pinned: [], excluded: [] },
+})
 
 /**
  * The terms that the website plans, the latest first. One that is made up for development and tests
@@ -135,8 +144,14 @@ export function toggleCourse(ws: Workspace, c: Course): Workspace {
   }
 }
 
-/** A course that was removed, with the workspaces just before and after. */
-export type Removal = { code: string; before: Workspace; after: Workspace }
+/**
+ * A course that was removed, or that started the student's own schedule in place of the example, with
+ * the workspaces just before and after.
+ */
+export type Step = { code: string; before: Workspace; after: Workspace }
+
+/** Whether a step replaced the example rather than removed a course. */
+export const startedOwn = ({ code, before }: Step) => !before.codes.includes(code)
 
 /**
  * Adds a removed course again with its place in the list, its optional mark, the pins and exclusions
@@ -144,7 +159,7 @@ export type Removal = { code: string; before: Workspace; after: Workspace }
  * removal restores the earlier workspace whole. A course added again since, or a full list, leaves the
  * workspace as it is.
  */
-export function undoRemoval(ws: Workspace, { code, before, after }: Removal): Workspace {
+export function undoRemoval(ws: Workspace, { code, before, after }: Step): Workspace {
   if (ws === after) return before
   if (ws.codes.includes(code) || ws.codes.length >= courseLimit) return ws
   const codes = [...ws.codes]

@@ -40,7 +40,7 @@ test('takes over a plan from another tab only when it says something else', asyn
   await act(async () => root.unmount())
 })
 
-test('opens the present example of a term unless the student changed the one before', async () => {
+test('opens the present example of a term, with the preferences set, unless the courses are the student’s', async () => {
   const before = { codes: ['MATH 1710', 'HIST 2610'], pinned: ['1'] }
   const term = { id: 'spring-2027', kind: 'official', label: 'Spring 2027' } as Term
   const now: Term = { ...term, example: { codes: ['CSCE 1030'], pinned: ['7'] } }
@@ -63,6 +63,10 @@ test('opens the present example of a term unless the student changed the one bef
   expect(await opened(example, { ...term, example: before })).toEqual(example)
   expect(await opened(example, now)).toEqual(initial(now))
   expect(await opened(example, term)).toEqual(initial(term))
+  const open = { ...example, prefs: { ...example.prefs, openOnly: false } }
+  expect(await opened(open, { ...term, example: before })).toEqual(open)
+  const { prefs } = initial(now)
+  expect(await opened(open, now)).toEqual({ ...initial(now), prefs: { ...prefs, openOnly: false } })
   const own = { ...example, example: false }
   expect(await opened(own, now)).toEqual(own)
   vi.unstubAllGlobals()

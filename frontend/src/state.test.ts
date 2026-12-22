@@ -7,6 +7,8 @@ import {
   parseWorkspace,
   placeOf,
   reconcile,
+  startOwn,
+  startedOwn,
   storageKey,
   toggleCourse,
   toggleOptional,
@@ -50,6 +52,18 @@ it('starts a term with its example, and one without an example empty', () => {
   expect(toggleCourse(shown, course).example).toBe(false)
   expect(changeSection(shown, course, '2', 'pinned').example).toBe(false)
   expect(parseWorkspace(term, structuredClone(shown))?.example).toBe(true)
+})
+it('starts the student’s own schedule without the example but with the preferences set meanwhile', () => {
+  const example = { codes: ['MATH 1', 'HIST 2'], pinned: ['1'] }
+  const shown = initial({ ...term, example })
+  const blocked = [{ day: 1, start: 540, end: 600 }]
+  const before = { ...shown, option: 2, prefs: { ...shown.prefs, blocked, openOnly: false } }
+  const empty = initial(term)
+  const own = startOwn({ ...term, example }, before)
+  expect(own).toEqual({ ...empty, prefs: { ...empty.prefs, blocked, openOnly: false } })
+  // Only a course that the example does not have can start it.
+  expect(startedOwn({ code: 'ART 3', before, after: addCourses(own, ['ART 3']) })).toBe(true)
+  expect(startedOwn({ code: 'MATH 1', before, after: toggleCourse(before, course) })).toBe(false)
 })
 it('plans the real terms on the website, the latest first, and a made-up one only without them', () => {
   const made = { id: 'demo', kind: 'synthetic', starts: '2029-01-16' } as Term

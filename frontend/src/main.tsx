@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react'
 import { api } from '../../shared/api'
+import { equal } from '../../shared/equal'
 import { unreadableMessage } from '../../shared/public'
 import { inExtension, pages } from '../../shared/site'
 import type { Course, Term } from '../../shared/model'
@@ -25,14 +26,17 @@ import { openExtensionStore, webStore } from './storage'
 import type { Store } from './storage'
 import {
   addCourses,
+  changeSection,
   courseLimit,
   initial,
+  startOwn,
+  startedOwn,
   toggleCourse,
   toggleOptional,
   undoRemoval,
   websiteTerms,
 } from './state'
-import type { Removal } from './state'
+import type { Step, Workspace } from './state'
 import { usePlannerWorkspace } from './workspace'
 import { Discovery } from './Discovery'
 import { Agenda, OwnDates, Week } from './Week'
@@ -70,8 +74,13 @@ function focusFirstShown(...selectors: string[]) {
   }
 }
 
-/** "Removed CSCE 1030, clearing its pinned and excluded sections." */
-function removalText({ code, before, after }: Removal) {
+/**
+ * "Removed CSCE 1030, clearing its pinned and excluded sections." or "Started your own schedule with
+ * CSCE 1030."
+ */
+function stepText(step: Step) {
+  const { code, before, after } = step
+  if (startedOwn(step)) return 'Started your own schedule with ' + code + '.'
   const cleared = (['pinned', 'excluded'] as const).map(
     (key) => before.prefs[key].length - after.prefs[key].length,
   )
@@ -108,7 +117,7 @@ function Planner({
   const [view, setView] = useState<'week' | 'list'>(() => (window.innerWidth < 680 ? 'list' : 'week'))
   const [selected, setSelected] = useState(false)
   const [mobileBrowse, browse] = useState(false)
-  const [removed, setRemoved] = useState<Removal>()
+  const [step, setStep] = useState<Step>()
   const undoButton = useRef<HTMLButtonElement>(null)
   const restoredRow = useRef<string>(undefined)
   const undoAfterDetails = useRef(false)
@@ -173,30 +182,41 @@ function Planner({
   function setIndex(option: number) {
     update({ ...ws, option })
   }
-  // Removing a course also clears its pins and exclusions, so the removal offers an undo. Later
-  // changes, such as saving another course, keep the offer, since undoing merges with them.
-  function toggleSaved(c: Course) {
-    const next = toggleCourse(ws, c)
+  // A course that the example does not have starts the student's own schedule in its place. That offers
+  // an undo, and so does a removal, which also clears the course's pins and exclusions.
+  function change({ code }: Course, edit: (ws: Workspace) => Workspace) {
+    const had = ws.codes.includes(code)
+    const starting = ws.example && !had
+    const next = edit(starting ? startOwn(term, ws) : ws)
+    // The example's schedules do not stand in for the new ones, not even while those load.
+    if (starting) result.discardPrevious()
     update(next)
-    if (ws.codes.includes(c.code)) setRemoved({ code: c.code, before: ws, after: next })
+    if (starting || (had && !next.codes.includes(code))) setStep({ code, before: ws, after: next })
   }
-  // A removed course can come back while its listing is still saved and the schedule has room.
+  const toggleSaved = (c: Course) => change(c, (ws) => toggleCourse(ws, c))
+  // The example can come back until the new schedule is changed. A removed course can while its
+  // listing is still saved and the schedule has room. Later changes, such as saving another course, keep
+  // that offer, since undoing merges with them.
   const undoable =
-    removed &&
-    !codes.includes(removed.code) &&
-    ws.codes.length < courseLimit &&
-    (!local || local.courses.some((c) => c.code === removed.code))
-      ? removed
+    step &&
+    (startedOwn(step)
+      ? equal({ ...ws, option: 0 }, step.after)
+      : !codes.includes(step.code) &&
+        ws.codes.length < courseLimit &&
+        (!local || local.courses.some((c) => c.code === step.code)))
+      ? step
       : undefined
-  function undo(removal: Removal) {
-    update(undoRemoval(ws, removal))
-    setRemoved(undefined)
-    restoredRow.current = removal.code
+  const removal = undoable && !startedOwn(undoable)
+  function undo(step: Step) {
+    if (startedOwn(step)) result.discardPrevious()
+    update(startedOwn(step) ? step.before : undoRemoval(ws, step))
+    setStep(undefined)
+    restoredRow.current = step.code
   }
   useEffect(() => {
     // A row removed from My courses takes the focus with it, so the focus moves to Undo.
-    if (removed && document.activeElement === document.body) undoButton.current?.focus()
-  }, [removed])
+    if (step && document.activeElement === document.body) undoButton.current?.focus()
+  }, [step])
   useEffect(() => {
     // Course details are a modal dialog, so a removal made there offers Undo once they close.
     if (!detail && undoAfterDetails.current) undoButton.current?.focus()
@@ -210,15 +230,13 @@ function Planner({
       restoredRow.current = undefined
       return
     }
-    const row = document.querySelector<HTMLElement>(
-      '.course-row[data-course="' + CSS.escape(code) + '"] .add',
-    )
-    if (!row && saved.loading) return
+    const row = '.course-row[data-course="' + CSS.escape(code) + '"] .add'
+    if (!document.querySelector(row) && saved.loading) return
     restoredRow.current = undefined
-    ;(row ?? document.querySelector<HTMLElement>(savedTab))?.focus()
+    focusFirstShown(row, savedTab, '#schedule-title')
   }, [ws, courses, saved.loading])
   function dismissUndo() {
-    setRemoved(undefined)
+    setStep(undefined)
     // The notice takes its buttons away, so the focus moves to My courses or the schedule.
     focusFirstShown(savedTab, '#schedule-title')
   }
@@ -249,8 +267,8 @@ function Planner({
     })
   }
   function reset() {
-    setRemoved(undefined)
-    update(initial(term, false))
+    setStep(undefined)
+    update(ws.example ? startOwn(term, ws) : initial(term, false))
     close()
     explore()
   }
@@ -311,15 +329,22 @@ function Planner({
           </button>
         </div>
       )}
-      {/* The status stays in place so that removals are announced, without the buttons' names. */}
+      {/* The status stays in place so that its texts are announced, without the buttons' names. */}
       <div className={undoable ? 'notice' : undefined}>
-        <span role="status">{undoable && removalText(undoable)}</span>
+        <span role="status">{undoable && stepText(undoable)}</span>
         {undoable && (
           <span className="notice-actions">
             <button ref={undoButton} className="text" onClick={() => undo(undoable)}>
-              Undo<span className="visually-hidden"> removing {undoable.code}</span>
+              Undo
+              <span className="visually-hidden">
+                {removal ? ' removing ' + undoable.code : ' and show the example again'}
+              </span>
             </button>
-            <button className="icon" aria-label="Dismiss removal notice" onClick={dismissUndo}>
+            <button
+              className="icon"
+              aria-label={removal ? 'Dismiss removal notice' : 'Dismiss notice'}
+              onClick={dismissUndo}
+            >
               <X />
             </button>
           </span>
@@ -585,15 +610,15 @@ function Planner({
           key={detail.code}
           course={detail}
           close={() => {
-            undoAfterDetails.current = undoable?.code === detail.code
+            undoAfterDetails.current = !!removal && undoable.code === detail.code
             setOpened(undefined)
           }}
           workspace={ws}
-          update={update}
+          mark={(id, action) => change(detail, (ws) => changeSection(ws, detail, id, action))}
           toggle={toggleSaved}
           plan={plan}
           term={term}
-          removal={undoable?.code === detail.code ? removalText(undoable) : undefined}
+          done={undoable?.code === detail.code ? stepText(undoable) : undefined}
           returnFocus={() =>
             document.querySelector<HTMLElement>(
               '.course-row[data-course="' + CSS.escape(detail.code) + '"] .course-link',
@@ -607,7 +632,7 @@ function Planner({
           prefs={prefs}
           courses={courses}
           close={close}
-          apply={(prefs) => update({ ...ws, prefs, option: 0, example: false })}
+          apply={(prefs) => update({ ...ws, prefs, option: 0 })}
         />
       )}
       {dialog === 'compare' && canCompare && (
