@@ -4,7 +4,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import { clock, days, layout, numericDates, partialDates, range, sectionDates } from './calendar'
 import type { Choice, Positioned } from './calendar'
 import type { Block, Course, Section, Term } from '../../shared/model'
-import { gpaText } from '../../shared/instructors'
+import { gpaText, shortNames } from '../../shared/instructors'
 import { taughtBy } from './records'
 import type { AverageOf } from './records'
 
@@ -413,12 +413,22 @@ function measureLanes(area: HTMLElement, earlier: Record<string, LaneFit>) {
 }
 
 /**
+ * The parts of a name around its short form, such as "Theo J ", "Halloway" and " Jr". People of one
+ * last name have a short form with an initial, which stands for the whole name.
+ */
+export function nameParts(name: string, short: string) {
+  const at = name.lastIndexOf(short)
+  return at < 0 ? ['', short, ''] : [name.slice(0, at), short, name.slice(at + short.length)]
+}
+
+/**
  * One meeting in the week grid. Its accessible name comes from its content, which keeps every
  * detail as visually hidden text when the event is too short to show it. Every visible word is
  * part of the name, which starts with the course label shown and equals the tooltip. A lane that
  * shows its dates in numbers keeps those in words as visually hidden text for the name. `lines` is the
- * measured room for its instructors. The name has all of them, while given names give way to last names
- * and averages on screen. Those beside the room leave whole where the column is too narrow.
+ * measured room for its instructors. The name has all of them, while given names, then what follows a
+ * last name, give way to last names and averages on screen. Those beside the room leave whole where the
+ * column is too narrow.
  */
 function Event({
   event: e,
@@ -471,13 +481,14 @@ function Event({
         ? ' several'
         : ''
   const taught = taughtBy(course.code, [s], average)
+  const lastNames = shortNames(s.instructors.map((i) => i.name))
   const beside = !people && (
     <span className="event-beside" aria-hidden="true">
-      {s.instructors.map(({ id, name }) => {
+      {s.instructors.map(({ id, name }, i) => {
         const gpa = average?.(course.code, name)
         return (
           <span key={id}>
-            · {name.slice(name.lastIndexOf(' ') + 1)}
+            · {lastNames[i]}
             {gpa != null && <b> {gpaText(gpa)}</b>}
           </span>
         )
@@ -589,12 +600,13 @@ function Event({
             {s.instructors.length
               ? s.instructors.map(({ id, name }, i) => {
                   const gpa = average?.(course.code, name)
-                  const last = name.lastIndexOf(' ') + 1
+                  const [given, last, rest] = nameParts(name, lastNames[i])
                   return (
                     <span key={id}>
-                      {last > 0 && <span className="given">{name.slice(0, last)}</span>}
+                      {given && <span className="given">{given}</span>}
                       <span>
-                        <span>{name.slice(last)}</span>
+                        <span>{last}</span>
+                        {rest && <span className="rest">{rest}</span>}
                         {gpa != null && (
                           <b>
                             {' ' + gpaText(gpa)}

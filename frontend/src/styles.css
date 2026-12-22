@@ -995,7 +995,7 @@ button.event:hover:not(:disabled) {
   max-height: 2lh;
 }
 /* Several names on one line are last names and bare averages, cut at the end of the line. */
-.several :is(.given, .unit) {
+.several :is(.given, .rest, .unit) {
   display: none;
 }
 :is(.several, .lane .event-people) > span,
@@ -1019,20 +1019,27 @@ button.event:hover:not(:disabled) {
 .brief.start .until {
   font-size: 0;
 }
-/* Names beside the room take what its line has left. One that does not fit wraps below the empty start of
-   the line, out of view, instead of being cut. */
-.event-beside {
+/* Names beside the room take what its line has left, and so does the "Jr" after a last name. One that
+   does not fit wraps below the empty start of the line, out of view, instead of being cut. */
+.event-beside,
+.rest {
   flex: 1 1 0;
   min-width: 0;
   display: flex;
   flex-wrap: wrap;
-  column-gap: 3px;
-  margin-left: -3px;
   max-height: 1lh;
   overflow: hidden;
+}
+.event-beside {
+  column-gap: 3px;
+  margin-left: -3px;
   white-space: nowrap;
 }
-.event-beside::before {
+.rest {
+  flex: 0 1000 auto;
+}
+.event-beside::before,
+.rest::before {
   content: '';
   height: 1lh;
 }
@@ -2042,7 +2049,7 @@ dialog .ranking {
     max-width: 100%;
     white-space: pre;
   }
-  .lane .event-people :is(.given, .unit, .comma),
+  .lane .event-people :is(.given, .rest, .unit, .comma),
   .event-box.lane > .unnamed {
     display: none;
   }

@@ -1,5 +1,7 @@
 import { chromium, expect, test } from '@playwright/test'
 import type { BrowserContext, Page, Worker } from '@playwright/test'
+import type { Course, Section } from '../shared/model'
+import type { Capture } from '../shared/public'
 import AxeBuilder from '@axe-core/playwright'
 import { resolve } from 'node:path'
 import { extensionArgs } from './launch'
@@ -50,6 +52,32 @@ async function openWithPlan(events = 7) {
 const card = (code: string) => page.locator(`.course-row[data-course="${code}"]`)
 const event = (code: string) => page.locator('.event', { hasText: code })
 const chosen = () => page.locator('.arrows b')
+
+type Offered = [
+  number: string,
+  instructors: string,
+  days: number[],
+  start: number,
+  more?: Partial<Section>,
+]
+/** The course with these sections of 80 minutes, each an option, in place of its own. */
+function offering({ course, ...capture }: Capture, offered: Offered[], more?: Partial<Course>): Capture {
+  const [base] = course.sections
+  const sections = offered.map(([number, names, days, start, more], i): Section => {
+    const classNumber = String(+base.classNumber + i)
+    return {
+      ...base,
+      number,
+      classNumber,
+      component: 'Section',
+      instructors: names.split('; ').map((name, n) => ({ id: classNumber + '-' + n, name })),
+      meetings: days.map((day) => ({ ...base.meetings[0], day, start, end: start + 80 })),
+      ...more,
+    }
+  })
+  const options = sections.map((s) => [s.classNumber])
+  return { ...capture, course: { ...course, sections, options, ...more } }
+}
 
 async function audit() {
   const results = await new AxeBuilder({ page })
@@ -295,6 +323,42 @@ test('lists the instructors to prefer with their grades and keeps the choice', a
   await page.getByRole('button', { name: 'Preferences' }).click()
   await expect(dialog.getByText('Preferred instructors (1)')).toBeVisible()
   await expect(quill).toBeChecked()
+})
+
+test('shortens names in the week to last names, never to what follows them', async () => {
+  await store({
+    ...stored(offering(history, [['001', 'Theo J Halloway Jr; Owen Lee Marchetti II', [2, 4], 570]])),
+    ...stored(offering(calculus, [['001', 'Bernard Castellan Jr', [1, 3], 720]])),
+  })
+  await open()
+  await page.getByRole('button', { name: 'Add 3 saved courses' }).click()
+  await expect(event('HIST 2610')).toHaveCount(2)
+  const shown = (code: string) =>
+    event(code)
+      .first()
+      .locator('.event-people')
+      .evaluate((people) => {
+        const { right } = people.getBoundingClientRect()
+        const [top] = [...people.querySelectorAll('span span')].map((e) => e.getBoundingClientRect().top)
+        const texts = document.createTreeWalker(people, NodeFilter.SHOW_TEXT)
+        let text = ''
+        for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+          const range = document.createRange()
+          range.selectNodeContents(node)
+          const box = range.getBoundingClientRect()
+          // What does not fit wraps below the line.
+          if (box.width && Math.abs(box.top - top) < 6 && box.right <= right + 1) text += node.nodeValue
+        }
+        return text.replace(/\s+/g, ' ').trim()
+      })
+  await expect.poll(() => shown('HIST 2610')).toBe('Halloway, Marchetti')
+  await expect(event('HIST 2610').first()).toHaveAccessibleName(
+    / · Theo J Halloway Jr, Owen Lee Marchetti II$/,
+  )
+  await expect.poll(() => shown('MATH 1710')).toBe('Bernard Castellan Jr')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: 'Week', exact: true }).click()
+  await expect.poll(() => shown('MATH 1710')).toBe('Castellan Jr')
 })
 
 test('follows options saved and removed one by one and keeps the chosen schedule', async () => {
