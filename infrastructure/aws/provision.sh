@@ -185,7 +185,7 @@ rotate)
   origin-secret) generate "/$prefix/origin-secret" --overwrite ;;
   *) fail "rotate needs owner-password, app-password, ingest-password or origin-secret" ;;
   esac
-  echo "provision: stored a new $2; it takes effect with ./release.sh$([ "$2" != origin-secret ] || echo ' followed by ./provision.sh edge')"
+  echo "provision: stored a new $2; it takes effect with the next deployment$([ "$2" != origin-secret ] || echo ' followed by ./provision.sh edge')"
   ;;
 show)
   case ${2:-} in

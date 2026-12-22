@@ -942,10 +942,12 @@ https "$base/courses?term=demo&q=CSCE%201030" | grep -q '"classNumber":"11001"' 
 ok
 
 echo "Rotation"
-check "a rotated password takes effect with the next release"
+check "a rotated password takes effect when the running revision is deployed again"
+deployed=$(./remote.sh cat /var/lib/unt-registration-plus/deployed)
+[ "$deployed" = "$second" ] || failed "names $deployed as the running revision"
 succeeds ./provision.sh rotate app-password
 previous_app_password=$app_password app_password=$(secret db/app-password)
-succeeds env PLANNER_REVISION="$second" ./release.sh
+succeeds ./remote.sh ./deploy.sh --revision "$deployed"
 if psql_as planner_app "$previous_app_password" -c 'select 1' >/dev/null 2>&1; then failed "the old password works"; fi
 psql_as planner_app "$app_password" -c 'select 1' >/dev/null || failed "the new password does not work"
 ok

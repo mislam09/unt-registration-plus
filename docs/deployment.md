@@ -321,14 +321,24 @@ download a backup.
 
 ### Rotating secrets
 
+A new value takes effect with a deployment. This deploys the running revision again, whatever is
+checked out:
+
 ```sh
-./provision.sh rotate app-password && ./release.sh
-./provision.sh rotate origin-secret && ./release.sh; ./provision.sh edge
+running=$(./remote.sh cat /var/lib/unt-registration-plus/deployed) &&
+  ./provision.sh rotate app-password &&
+  ./remote.sh ./deploy.sh --revision "$running"
 ```
 
-`owner-password` and `ingest-password` work like the first. The second line interrupts service
-for a few minutes, between the instance and CloudFront learning the new value, so its release
-reports that the address does not answer.
+`owner-password` and `ingest-password` work the same way. `origin-secret` interrupts service for a
+few minutes, between the instance and CloudFront learning the new value:
+
+```sh
+running=$(./remote.sh cat /var/lib/unt-registration-plus/deployed) &&
+  ./provision.sh rotate origin-secret &&
+  ./remote.sh ./deploy.sh --revision "$running" &&
+  ./provision.sh edge
+```
 
 ## Rebuilding from nothing
 
