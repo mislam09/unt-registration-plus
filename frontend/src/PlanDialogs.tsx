@@ -194,18 +194,6 @@ export function Registration({
     <Modal title="Registration list" close={close}>
       <div className="dialog-body">
         <p className="registration-note">{registrationNote(term)}</p>
-        {items.map(({ course: c, section: s }, i) => (
-          <div key={s.classNumber} className="compare-line">
-            <span>
-              <strong>{c.code}</strong>
-              {credits[i] && ' · ' + credits[i]} · {s.component} {s.number} <StatusFlag section={s} />{' '}
-              <StartedFlag section={s} term={term} />
-              <small>{wholeDates(timesAndCampus(s, term))}</small>
-              {dates[i] && <small>{dates[i]}</small>}
-            </span>
-            <b>#{s.classNumber}</b>
-          </div>
-        ))}
         <div className="exports">
           <button className="secondary" onClick={copy}>
             <Clipboard />
@@ -241,6 +229,18 @@ export function Registration({
           {message}
         </p>
         {failed && <p className="class-numbers">{numbers}</p>}
+        {items.map(({ course: c, section: s }, i) => (
+          <div key={s.classNumber} className="compare-line">
+            <span>
+              <strong>{c.code}</strong>
+              {credits[i] && ' · ' + credits[i]} · {s.component} {s.number} <StatusFlag section={s} />{' '}
+              <StartedFlag section={s} term={term} />
+              <small>{wholeDates(timesAndCampus(s, term))}</small>
+              {dates[i] && <small>{dates[i]}</small>}
+            </span>
+            <b>#{s.classNumber}</b>
+          </div>
+        ))}
         {calendar
           ? (untimed.length > 0 || undated.length > 0) && (
               <p className="muted">

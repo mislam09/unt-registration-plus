@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import {
@@ -344,6 +344,10 @@ export function Discovery({
     setOffset(0)
     list.current?.scrollTo(0, 0)
   }
+  // Both tabs share this element, so each would open where the other was scrolled to.
+  useLayoutEffect(() => {
+    list.current?.scrollTo(0, 0)
+  }, [selected])
   /** Searches anew from a button that goes with what it replaces, so the search takes the focus. */
   function searchFor(next: Filters) {
     flushSync(() => {

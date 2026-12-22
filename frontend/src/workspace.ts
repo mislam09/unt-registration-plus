@@ -145,7 +145,7 @@ export function usePlannerWorkspace(term: Term, store: Store, local?: Listings) 
     if (arrived) {
       const same = (of: (schedules: Schedules) => unknown) =>
         JSON.stringify(of(before.answer)) === JSON.stringify(of(answer))
-      if (!same((s) => s.courses.map((c) => c.code)) || same((s) => s.contents)) return
+      if (!same((s) => s.courses.map((c) => c.code))) return
     } else if (ws.option === before.option) return
     const option = placeOf(chosen, schedules.plans)
     if (option !== ws.option) update({ ...ws, option })

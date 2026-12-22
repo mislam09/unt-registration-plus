@@ -187,6 +187,10 @@ test('names the instructors of saved courses with their averages, without a clic
   ])
   await expect(card('HIST 2610')).toContainText('Ines Marchetti')
   await expect(card('CSCE 1030').locator('.facts')).toHaveText('3 credits · 3 open sections')
+  const size = page.viewportSize()!
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await expect(card('CSCE 1030').getByText('3 open sections')).toBeVisible()
+  await page.setViewportSize(size)
   await expect(card('CSCE 1030').locator('.saved-date')).toHaveText('Saved today')
   await audit()
 

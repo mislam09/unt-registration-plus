@@ -226,7 +226,7 @@ export function changeSection(
     codes,
     colors: colored(codes, ws.colors),
     prefs,
-    option: 0,
+    option: added ? ws.option : 0,
     example: false,
   }
 }

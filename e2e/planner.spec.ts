@@ -1662,6 +1662,51 @@ test('a failed term list at startup can be retried', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Example schedule' })).toBeVisible()
   await expect(page.locator('.event')).toHaveCount(11)
 })
+test('pinning a section of the chosen schedule keeps that schedule', async ({ page }) => {
+  // Only the lecture of MATH 1710 tells the first two schedules apart.
+  const lecture = (number: string) =>
+    page.getByRole('button', { name: new RegExp('^MATH 1710 · Lecture ' + number + ' · Tuesday') })
+  await expect(lecture('003')).toBeVisible()
+  await page.getByRole('button', { name: 'Next schedule' }).click()
+  await expect(lecture('002')).toBeVisible()
+  const history = page.getByRole('button', { name: /^HIST 2610 · Lecture 003 · Tuesday/ })
+  await history.click()
+  const answer = page.waitForResponse('**/api/v1/schedules/generate')
+  await page.getByRole('dialog').getByRole('button', { name: 'Pin section 003' }).click()
+  await answer
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.option-bar')).not.toHaveAttribute('aria-busy', 'true')
+  await expect(history).toBeVisible()
+  await expect(lecture('002')).toBeVisible()
+})
+
+test('each list of courses opens at its top', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 420 })
+  const list = page.locator('.course-list')
+  const rows = page.locator('.discovery .course-row')
+  const top = () => list.evaluate((e) => e.scrollTop)
+  const toEnd = () => list.evaluate((e) => e.scrollTo(0, e.scrollHeight))
+  await expect(rows).toHaveCount(12)
+  await toEnd()
+  expect(await top()).toBeGreaterThan(0)
+  await page.getByRole('button', { name: /^In schedule/ }).click()
+  await expect(rows).toHaveCount(4)
+  expect(await top()).toBe(0)
+  await toEnd()
+  expect(await top()).toBeGreaterThan(0)
+  await page.getByRole('button', { name: 'Explore' }).click()
+  await expect(rows).toHaveCount(12)
+  expect(await top()).toBe(0)
+})
+
+test('the registration list has its buttons above the classes', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 633 })
+  await page.getByRole('button', { name: 'Registration list' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('button', { name: 'Copy class numbers' })).toBeInViewport({ ratio: 1 })
+  await expect(dialog.locator('.exports + [role=status] ~ .compare-line').first()).toBeVisible()
+})
+
 test('the chosen comparison option is the schedule shown', async ({ page }) => {
   await expect(page.locator('.event')).toHaveCount(11)
   const dialog = page.getByRole('dialog')
