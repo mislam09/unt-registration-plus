@@ -32,7 +32,7 @@ body:
     id: shown
     attributes:
       label: What did the extension show?
-      description: For example, "Save 2 of 3 options", or no panel at all.
+      description: For example, "1 option could not be read", or no panel at all.
     validations:
       required: true
   - type: textarea
