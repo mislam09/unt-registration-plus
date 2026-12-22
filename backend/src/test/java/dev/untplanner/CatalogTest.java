@@ -401,6 +401,20 @@ class CatalogTest {
     }
 
     @Test
+    void aClassCanMeetAtOneTimeOnSeparateDates() throws Exception {
+        db.update("delete from meeting where term_id = 'fixture' and class_number = '202'");
+        db.update("update section set status = 'Open' where term_id = 'fixture' and class_number = '202'");
+        for (var day : List.of("2027-02-20", "2027-01-23")) {
+            db.update("insert into meeting values ('fixture','202',6,780,950,'Frisco','F',?::date,?::date)", day, day);
+        }
+        http.perform(get("/api/v1/courses?term=fixture&q=202")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].sections[0].meetings[*].starts").value(
+                        equalTo(List.of("2027-01-23", "2027-02-20"))));
+        http.perform(generate("fixture", "ZZ 2")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.plans[0].classes['ZZ 2']").value(equalTo(List.of("202"))));
+    }
+
+    @Test
     void sectionsReportTheirDatesAlsoWithoutSetTimes() throws Exception {
         db.update("update section set timing = 'arranged' where term_id = 'fixture' and class_number = '203'");
         db.update("insert into section_dates values ('fixture','203',date '2026-12-14',date '2027-01-08')");

@@ -29,7 +29,7 @@ options. The website's planner shows the term whose kind is `synthetic` only whe
   classes. The classes pinned for one course must be in one of its options.
 - **Options** list the class numbers that must be taken together, such as a lecture and its lab.
 - **Meetings** use ISO weekdays (Monday is 1) and local minutes from midnight. A section's
-  meetings on one weekday must not overlap.
+  meetings must not overlap on any date.
 - **Timing** is `scheduled` for a section with meetings. One without is `async` when it is online,
   `arranged` when its times are up to the instructor, or `unknown`.
 - **Part-of-term sections** give inclusive `starts` and `ends` dates, both or neither. Meetings can

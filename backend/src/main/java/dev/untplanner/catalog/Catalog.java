@@ -179,7 +179,7 @@ public class Catalog {
         db.sql("""
                 select class_number, day, start_min, end_min, campus, room, starts, ends
                 from meeting join section using(term_id,class_number)
-                where term_id=:term and course_code in (:codes) order by day,start_min
+                where term_id=:term and course_code in (:codes) order by day,start_min,starts
                 """).params(args).query(rs -> {
             while (rs.next()) {
                 meetings.computeIfAbsent(rs.getString(1), k -> new ArrayList<>())

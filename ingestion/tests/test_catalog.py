@@ -258,11 +258,17 @@ def test_cli_rejects_dates_at_the_calendar_limit(tmp_path):
 
 @pytest.mark.parametrize(
     ("first", "second"),
-    [((None, None), (None, None)), ((None, None), SECOND_HALF), (FIRST_HALF, SECOND_HALF)],
-    ids=["whole-term", "whole-and-second-half", "separate-halves"],
+    [
+        ((None, None), (None, None)),
+        ((None, None), SECOND_HALF),
+        (SECOND_HALF, (None, None)),
+        (FIRST_HALF, (date(3000, 8, 26), date(3000, 8, 26))),
+        ((date(3000, 8, 26), date(3000, 8, 26)), (date(3000, 8, 26), date(3000, 9, 1))),
+    ],
+    ids=["whole-term", "whole-and-half", "half-and-whole", "half-and-day", "day-and-week"],
 )
 @pytest.mark.parametrize(("start", "end"), [(500, 571), (600, 620), (649, 700), (570, 650)])
-def test_meetings_on_one_weekday_overlap_in_any_date_ranges(first, second, start, end):
+def test_meetings_overlap_when_they_share_a_day(first, second, start, end):
     data = demo().model_dump()
     meetings = data["courses"][0]["sections"][0]["meetings"]
     tuesday = meetings[0]
@@ -271,6 +277,25 @@ def test_meetings_on_one_weekday_overlap_in_any_date_ranges(first, second, start
     meetings.append({**tuesday, "start": start, "end": end, "starts": second[0], "ends": second[1]})
     with pytest.raises(ValidationError, match="class 11001: section overlaps itself"):
         Catalog.model_validate(data)
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        (FIRST_HALF, SECOND_HALF),
+        ((date(3000, 8, 26), date(3000, 8, 26)), (date(3000, 9, 9), date(3000, 9, 9))),
+        # They share the days from Wednesday to Monday.
+        ((date(3000, 8, 26), date(3000, 9, 1)), (date(3000, 8, 27), date(3000, 9, 2))),
+    ],
+    ids=["halves", "days", "weeks"],
+)
+def test_meetings_at_one_time_on_other_days_do_not_overlap(first, second):
+    data = demo().model_dump()
+    meetings = data["courses"][0]["sections"][0]["meetings"]
+    tuesday = meetings[0]
+    tuesday.update(starts=first[0], ends=first[1])
+    meetings.append({**tuesday, "starts": second[0], "ends": second[1]})
+    assert len(Catalog.model_validate(data).courses[0].sections[0].meetings) == 3
 
 
 @pytest.mark.parametrize(("day", "start", "end"), [(2, 500, 570), (2, 650, 700), (3, 570, 650)])

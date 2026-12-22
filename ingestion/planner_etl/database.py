@@ -2,6 +2,7 @@ import hashlib
 import logging
 import os
 from collections import defaultdict
+from collections.abc import Iterable
 
 import psycopg
 from psycopg import Connection
@@ -69,6 +70,11 @@ def ensure_courses(db: Connection, codes) -> None:
     )
 
 
+def in_order(meetings: Iterable[tuple]) -> list[tuple]:
+    """The meetings in one order. Two at the same time can have a room and none, which do not compare."""
+    return sorted(meetings, key=repr)
+
+
 def stored_sections(db: Connection, term: str) -> dict[str, tuple]:
     meetings, staff = defaultdict(list), defaultdict(list)
     for number, *meeting in db.execute(
@@ -87,7 +93,7 @@ def stored_sections(db: Connection, term: str) -> dict[str, tuple]:
         LEFT JOIN section_dates USING (term_id,class_number) WHERE term_id=%s""",
         (term,),
     )
-    return {n: (*row, sorted(meetings[n]), sorted(staff[n])) for n, *row in rows}
+    return {n: (*row, in_order(meetings[n]), sorted(staff[n])) for n, *row in rows}
 
 
 def compare(previous: dict[str, tuple], current: dict[str, tuple]) -> dict:
@@ -185,7 +191,9 @@ def snapshot_sections(catalog: Catalog, sections: Sections) -> dict[str, tuple]:
             s.starts,
             s.ends,
             *credits[code],
-            sorted((m.day, m.start, m.end, m.campus, m.room, m.starts, m.ends) for m in s.meetings),
+            in_order(
+                (m.day, m.start, m.end, m.campus, m.room, m.starts, m.ends) for m in s.meetings
+            ),
             sorted(instructor_id(catalog, i) for i in s.instructors),
         )
         for code, s in sections

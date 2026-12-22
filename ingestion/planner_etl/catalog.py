@@ -79,6 +79,16 @@ class Meeting(Record):
             raise ValueError("meeting must end after it starts")
         return self
 
+    def overlaps(self, other: Self) -> bool:
+        """Whether the two are at the same time on a day. One without dates is held all term."""
+        if self.day != other.day or self.start >= other.end or other.start >= self.end:
+            return False
+        if not self.starts or not other.starts:
+            return True
+        first = max(self.starts, other.starts)
+        last = min(self.ends, other.ends)
+        return (last - first).days >= (self.day - first.isoweekday()) % 7
+
 
 class Section(Record):
     class_number: ClassNumber
@@ -125,9 +135,8 @@ class Section(Record):
             if m.starts and (m.ends - m.starts).days < (m.day - m.starts.isoweekday()) % 7:
                 day = calendar.day_name[m.day - 1]
                 raise ValueError(f"class {number}: meeting dates include no {day}")
-        meetings = sorted(self.meetings, key=lambda m: (m.day, m.start))
-        for a, b in itertools.pairwise(meetings):
-            if a.day == b.day and b.start < a.end:
+        for a, b in itertools.combinations(self.meetings, 2):
+            if a.overlaps(b):
                 raise ValueError(f"class {number}: section overlaps itself")
         return self
 

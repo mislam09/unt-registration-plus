@@ -214,8 +214,8 @@ aws s3 ls "s3://$(./provision.sh show bucket)/backups/" --region us-east-2 | gre
 ./remote.sh ./restore.sh 20261221T083000Z-schema-7-before-migration.tar 1a2b3c4
 ```
 
-Both the planner and the importer from before migration 7 work on its schema. They leave out what it
-added: the scope and example of a term and the dates of a section.
+Both the planner and the importer from before migration 7 work on the newest schema. They leave out
+what that migration added: the scope and example of a term and the dates of a section.
 
 If the instance no longer has the images of that revision, `restore.sh` takes them from the bucket,
 which keeps them for 30 days after their upload. After that, check the older commit out and run
