@@ -3,6 +3,7 @@ import { distinctNames } from '../../shared/instructors'
 import type { Meeting, Section, Timing } from '../../shared/model'
 import { courseTitle } from '../../shared/public'
 import type { Capture } from '../../shared/public'
+import { resultTitle } from '../../shared/result-title.mjs'
 import { datedMeetings, meetings, ordered, repeats, sameWeek, spanOf } from './meetings'
 
 const codePattern = /^[A-Z]{2,8} \d{1,6}[A-Z]?$/
@@ -47,7 +48,8 @@ export function searchRows(doc: Document) {
     if (!visible(row) || !codePattern.test(code)) return []
     const summary = row.querySelector('[id*="divPTS_LIST_SUMMARY$"]')
     const [line = ''] = summary ? entries(summary) : []
-    const title = courseTitle(line) && !/^\d+ Class Options? Available$/i.test(line) ? line : ''
+    const named = courseTitle(line) && !/^\d+ Class Options? Available$/i.test(line)
+    const title = named ? resultTitle(line) : ''
     return [{ code, title, row }]
   })
 }
