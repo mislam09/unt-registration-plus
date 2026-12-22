@@ -22,18 +22,47 @@ it('says everything in the privacy policy that the data notice says', () => {
   expect(policy).toContain('remove the extension from Chrome')
 })
 
-it('says on the home page what the extension and the demo send', () => {
-  const heading = [...parse('index').querySelectorAll('h2')].find((h2) => plain(h2) === 'Your data')
-  const data = plain(heading!.nextElementSibling)
-  // The demo sends from the start, so the promise to wait for an agreement names the extension.
-  expect(data).toContain('The extension reads and sends nothing until you agree to its data notice.')
+/** The text of the paragraph after the heading with these words. */
+const answer = (page: string, heading: string) =>
+  plain([...parse(page).querySelectorAll('h2')].find((h2) => plain(h2) === heading)!.nextElementSibling)
+
+it('says on the home page what the extension and the planner send', () => {
+  const data = answer('index', 'Your data')
+  // The website's planner sends from the start, so the promise to wait names the extension.
+  expect(data).toContain('The extension reads and sends nothing until you agree to its data notice')
+  expect(data).toContain('Looking up grades sends course codes and instructor names')
+  expect(data).toContain('Building a schedule sends meeting times and your preferences.')
   expect(data).toContain(
-    'Looking up grades sends the codes of the courses you search, open or save, and the names of instructors without recent grades in a course.',
+    'The planner on this website sends the searches, courses and preferences you choose',
   )
-  expect(data).toContain('Building a schedule sends meeting times and your preferences to the server.')
-  expect(data).toContain(
-    'The demo on this website sends the searches, courses and preferences you choose',
-  )
+})
+
+it('offers the extension first, then the planner', () => {
+  const page = parse('index')
+  const [extension, planner] = page.querySelectorAll('.actions a')
+  expect(plain(extension)).toBe('Get the extension')
+  // Once the extension is in the store, this button leads to its page there and the sentence goes.
+  const address = extension.getAttribute('href')!
+  const waiting = plain(page.getElementById('install')).includes('Until it is in the Chrome Web Store')
+  if (waiting) expect(address).toBe('#install')
+  else expect(address).toMatch(/^https:\/\/chromewebstore\.google\.com\/detail\//)
+  expect(page.getElementById('install')!.querySelector('a')!.href).toBe(release)
+  expect(planner.getAttribute('href')).toBe('/planner')
+})
+
+it('installs in the steps that the user guide lists', () => {
+  const written = read('docs/user-guide.md').replace(/\s+/g, ' ')
+  const steps = [...parse('index').querySelectorAll('#install li b, #install li code')].map(plain)
+  expect(steps).toEqual([
+    'Assets',
+    'unt-registration-plus',
+    'chrome://extensions',
+    'Developer mode',
+    'Load unpacked',
+    'Agree and turn on',
+  ])
+  for (const step of steps) expect(written).toContain(step)
+  expect(steps.at(-1)).toBe(notice.agree)
 })
 
 it('dates the privacy policy', () => {

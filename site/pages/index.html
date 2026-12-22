@@ -40,109 +40,113 @@
     </header>
     <main id="main">
       <section class="hero">
-        <h1>Plan your UNT schedule from myUNT class search</h1>
+        <h1>See past grades in myUNT and build a schedule that fits</h1>
         <p class="lead">
-          UNT Registration Plus is a Chrome extension that shows past grades by course and instructor,
-          saves the sections you choose and builds weekly schedules that fit together.
+          UNT Registration Plus is a Chrome extension for University of North Texas students. Compare
+          instructors by past grades, save class options and find a week that works.
         </p>
         <p class="actions">
-          <a class="button" href="/demo">Try the demo</a>
-          <span>Coming to the Chrome Web Store</span>
+          <a class="button" href="#install">Get the extension</a>
+          <a class="button quiet" href="/planner">Explore the Planner</a>
         </p>
-        <figure>
-          <a href="/images/planner-week.png">
-            <img
-              src="/images/planner-week.png"
-              alt="The planner, with a list of courses beside a weekly calendar that shows one schedule and the average GPA of its instructors"
-              width="1280"
-              height="800"
-            />
-          </a>
-          <figcaption>
-            The planner with a schedule whose classes, instructors and grades are fictional.
-          </figcaption>
-        </figure>
-      </section>
-      <section>
-        <h2>What it does</h2>
-        <ul class="cards" role="list">
-          <li>
-            <h3>Compares instructors</h3>
-            <p>
-              See how past classes of a course and its instructors were graded, with the average GPA and
-              the number of students, from <a href="/legal#grade-data">UNT public records</a>.
-            </p>
-          </li>
-          <li>
-            <h3>Saves class options</h3>
-            <p>
-              Keep the options you want with their times, rooms, instructors and seats. Each one shows
-              whether it fits the courses you saved before.
-            </p>
-          </li>
-          <li>
-            <h3>Builds schedules</h3>
-            <p>
-              Compare weeks without time conflicts and the instructors in each. Set your hours, breaks
-              and travel time, and pin the sections you want.
-            </p>
-          </li>
-          <li>
-            <h3>Lists class numbers</h3>
-            <p>Copy the numbers for the schedule you choose, or export it to your calendar.</p>
-          </li>
-        </ul>
-        <figure>
+        <p class="note">
+          The planner on this website uses a Spring 2027 catalog. The extension works inside myUNT, with
+          your own search.
+        </p>
+        <figure class="panel">
           <a href="/images/extension-panel.png">
             <img
               src="/images/extension-panel.png"
               alt="A class options page with the extension’s panel, which lists each instructor’s average GPA, grades and number of students, and Save buttons beside the options"
               width="1280"
               height="800"
-              loading="lazy"
             />
           </a>
-          <figcaption>
-            The extension on a class options page, whose classes, instructors and grades are fictional.
-          </figcaption>
+          <figcaption>The extension on the class options page of a course.</figcaption>
         </figure>
       </section>
       <section>
         <h2>How it works</h2>
         <ol class="steps" role="list">
           <li>
-            <h3>Search in myUNT</h3>
+            <h3>Compare instructors</h3>
             <p>
-              Open class search and look up a course. The results show past grades and who taught each
-              course last.
+              Search for a course in myUNT. See the average GPA, grades and number of students for the
+              course and each instructor, from <a href="/legal#grade-data">UNT public records</a>.
             </p>
           </li>
           <li>
-            <h3>Save the options</h3>
+            <h3>Save class options</h3>
             <p>
-              Open a course, compare its instructors and select <b>Save</b> beside each option you want.
-              Repeat for every course you are considering.
+              Select <b>Save</b> beside each option you would take. Every option shows whether it fits
+              your other saved courses.
             </p>
           </li>
           <li>
-            <h3>Open the planner</h3>
-            <p>Pick the week that suits you, then register in myUNT with its class numbers.</p>
+            <h3>Build your week</h3>
+            <p>
+              The planner finds schedules without time conflicts. Set your hours, breaks and travel time,
+              and pin the sections you want.
+            </p>
           </li>
+          <li>
+            <h3>Register in myUNT</h3>
+            <p>
+              Copy the class numbers of the schedule you choose, and export its times to your calendar.
+            </p>
+          </li>
+        </ol>
+      </section>
+      <section>
+        <div class="intro">
+          <div>
+            <h2>Try the planner here</h2>
+            <p>Build a week from UNT’s Spring 2027 classes and past grades, with nothing to install.</p>
+          </div>
+          <a class="button quiet" href="/planner">Open the planner</a>
+        </div>
+        <figure class="week">
+          <a href="/images/planner-week.png">
+            <img
+              src="/images/planner-week.png"
+              alt="The planner, with a list of courses beside a weekly calendar that shows one schedule and the average GPA of its instructors"
+              width="1280"
+              height="800"
+              loading="lazy"
+            />
+          </a>
+          <figcaption>A schedule in the planner, with the average GPA of its instructors.</figcaption>
+        </figure>
+      </section>
+      <section id="install" class="install">
+        <div>
+          <h2>Install the extension</h2>
+          <p>Until it is in the Chrome Web Store, add it from GitHub in about a minute.</p>
+          <p>It needs Chrome 120 or later on a computer.</p>
+          <a class="button" href="https://github.com/mislam09/unt-registration-plus/releases/latest"
+            >Download from GitHub</a
+          >
+        </div>
+        <ol role="list">
+          <li>
+            On the release page, open <b>Assets</b> and download the zip file that starts with
+            <b>unt-registration-plus</b>.
+          </li>
+          <li>Unzip it and keep the folder. Chrome runs the extension from there.</li>
+          <li>Go to <code>chrome://extensions</code> and turn on <b>Developer mode</b>.</li>
+          <li>Select <b>Load unpacked</b> and choose the folder.</li>
+          <li>Read the data notice that opens and select <b>Agree and turn on</b>.</li>
         </ol>
       </section>
       <section>
         <h2>Your data</h2>
         <p>
           There are no accounts, ads or analytics. The extension reads and sends nothing until you agree
-          to its data notice. It saves your classes and plans in your browser. Looking up grades sends
-          the codes of the courses you search, open or save, and the names of instructors without recent
-          grades in a course. Building a schedule sends meeting times and your preferences to the server.
-          The demo on this website sends the searches, courses and preferences you choose in it.
-        </p>
-        <p>
-          The <a href="/privacy">privacy policy</a> has the details, and the
-          <a href="https://github.com/mislam09/unt-registration-plus">source code</a> is on GitHub under
-          the MIT License.
+          to its data notice, and it saves your courses and plans in your browser. Looking up grades
+          sends course codes and instructor names to the server. Building a schedule sends meeting times
+          and your preferences. The planner on this website sends the searches, courses and preferences
+          you choose in it. The <a href="/privacy">privacy policy</a> has the details, and the
+          <a href="https://github.com/mislam09/unt-registration-plus">source code</a> is on GitHub.
         </p>
       </section>
     </main>
