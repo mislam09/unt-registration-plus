@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.util.*;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
@@ -115,6 +116,8 @@ public final class Scheduler {
     private final PriorityQueue<Plan> best = new PriorityQueue<>(ORDER.reversed());
     private List<List<Option>> domains = new ArrayList<>();
     private final List<Set<Rejection>> removed = new ArrayList<>();
+    /** Per course, a sentence about its classes outside the term that a pin would use, or an empty string. */
+    private final List<String> pinnable = new ArrayList<>();
     private final List<Option> chosen = new ArrayList<>();
     private final List<String> reasons = new ArrayList<>();
     /** Optional courses without an eligible option, in request order. */
@@ -223,6 +226,8 @@ public final class Scheduler {
         UnaryOperator<Meeting> dated = m -> !beyond || m.starts() != null ? m
                 : new Meeting(m.day(), m.start(), m.end(), m.campus(), m.room(), starts, ends);
         segments = Segments.of(starts, ends, listed.stream().map(dated).toList());
+        Predicate<Section> outside = s -> starts != null && s.starts() != null
+                && (s.ends().isBefore(starts) || s.starts().isAfter(ends));
         int count = 0;
         Set<String> available = new HashSet<>();
         for (Course c : courses) {
@@ -234,11 +239,18 @@ public final class Scheduler {
             var bundles = new ArrayList<List<Section>>();
             var times = new ArrayList<List<Meeting>>();
             var rejected = EnumSet.noneOf(Rejection.class);
-            for (List<String> numbers : pins.isEmpty() ? within(c.options(), sections, starts, ends) : c.options()) {
+            // A session before the term is taken in addition to the term, so its classes are used only
+            // when one is pinned or the course has no others.
+            boolean within = pins.isEmpty() && c.options().stream()
+                    .anyMatch(numbers -> numbers.stream().map(sections::get).noneMatch(outside));
+            var unused = new LinkedHashSet<Section>();
+            for (List<String> numbers : c.options()) {
                 List<Section> bundle = numbers.stream().map(sections::get).toList();
                 var meetings = bundle.stream().flatMap(s -> s.meetings().stream()).map(dated).toList();
                 Rejection rejection = rejection(numbers, pins, bundle, meetings);
-                if (rejection == null) {
+                if (within && bundle.stream().anyMatch(outside)) {
+                    if (rejection == null) bundle.stream().filter(outside).forEach(unused::add);
+                } else if (rejection == null) {
                     bundles.add(bundle);
                     times.add(meetings);
                 } else {
@@ -262,9 +274,11 @@ public final class Scheduler {
                 options.add(new Option(count++, c.code(), numbers, meetings, miss, bound, days, List.of(numbers),
                         false));
             }
+            String pin = pinnable(c.code(), unused, starts);
             if (options.isEmpty()) {
                 String reason = c.code() + " cannot be scheduled because " + (rejected.isEmpty()
                         ? "it has no complete set of linked sections." : "of " + Rejection.explain(rejected));
+                if (!pin.isEmpty()) reason += " " + pin;
                 if (optional.contains(c.code())) {
                     unavailable.put(c.code(), reason);
                 } else {
@@ -273,6 +287,7 @@ public final class Scheduler {
             }
             domains.add(options);
             removed.add(rejected);
+            pinnable.add(pin);
         }
         // Leaving out an optional course is one more option.
         for (int i = 0; i < courses.size(); i++) {
@@ -293,17 +308,13 @@ public final class Scheduler {
         }
     }
 
-    /**
-     * The options without a class that is over before the span or begins after it, or all if none is
-     * left. A session before the term is taken in addition to the term, so a student who wants a
-     * class of it pins it.
-     */
-    private static List<List<String>> within(List<List<String>> options, Map<String,Section> sections,
-                                             LocalDate starts, LocalDate ends) {
-        if (starts == null) return options;
-        var kept = options.stream().filter(numbers -> numbers.stream().map(sections::get).noneMatch(s ->
-                s.starts() != null && (s.ends().isBefore(starts) || s.starts().isAfter(ends)))).toList();
-        return kept.isEmpty() ? options : kept;
+    private String pinnable(String code, Set<Section> classes, LocalDate starts) {
+        if (classes.isEmpty()) return "";
+        long before = classes.stream().filter(s -> s.ends().isBefore(starts)).count();
+        String when = before == 0 ? "after" : before == classes.size() ? "before" : "before and after";
+        boolean one = classes.size() == 1, open = prefs.openOnly();
+        return code + " has " + (one ? open ? "an open section " : "a section " : open ? "open sections " : "sections ")
+                + when + " the term. Pin " + (one ? "it" : "one") + " to use it.";
     }
 
     private boolean preferred(Section section) {
@@ -747,6 +758,7 @@ public final class Scheduler {
                 reasons.add(codes.get(names.indexOf(i)) + " also has options left out because of "
                         + Rejection.explain(removed.get(i)));
             }
+            if (!pinnable.get(i).isEmpty()) reasons.add(pinnable.get(i));
         }
     }
 

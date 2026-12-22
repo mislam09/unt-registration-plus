@@ -114,7 +114,53 @@ class PartTermTest {
         // A closed class of the term does not bring the earlier session back.
         var closed = new Course.Section("4", "4", "Lecture", "In person", "Closed", 0, 30, "scheduled", List.of(),
                 List.of(weekly(1, 600, 660)));
-        assertThat(Scheduler.solve(List.of(course("C", winter, closed)), starts, ends, defaults(), 5).plans()).isEmpty();
+        var c = course("C", winter, closed);
+        var none = Scheduler.solve(List.of(c), starts, ends, defaults(), 5);
+        assertThat(none.plans()).isEmpty();
+        assertThat(none.reasons()).singleElement().asString().startsWith("C cannot be scheduled because of ")
+                .endsWith(" C has an open section before the term. Pin it to use it.");
+        var optional = Scheduler.solve(List.of(a, c), Set.of("C"), starts, ends, defaults(), 5, Scheduler.Limits.NONE);
+        assertThat(optional.plans()).isNotEmpty();
+        assertThat(optional.unavailable().get("C"))
+                .endsWith(" C has an open section before the term. Pin it to use it.");
+    }
+
+    @Test
+    void theReasonNamesOnlyClassesOutsideTheTermThatAPinWouldUse() {
+        var ends = MONDAY.plusDays(116);
+        var winter = online("1", MONDAY.minusDays(28), MONDAY.minusDays(3));
+        var second = online("2", MONDAY.minusDays(28), MONDAY.minusDays(3));
+        var may = online("3", ends.plusDays(3), ends.plusDays(17));
+        var term = section("4", weekly(1, 600, 660));
+        var busy = List.of(new Preferences.Block(1, 600, 660));
+        for (var expected : Map.of(List.of(winter), "A has an open section before the term. Pin it to use it.",
+                List.of(may), "A has an open section after the term. Pin it to use it.",
+                List.of(winter, second), "A has open sections before the term. Pin one to use it.",
+                List.of(winter, may), "A has open sections before and after the term. Pin one to use it.").entrySet()) {
+            var sections = new ArrayList<>(expected.getKey());
+            sections.add(term);
+            var a = course("A", sections.toArray(Course.Section[]::new));
+            assertThat(reason(a, ends, true, Set.of(), busy)).endsWith(" " + expected.getValue());
+        }
+        var a = course("A", winter, term);
+        assertThat(reason(a, ends, false, Set.of(), busy)).endsWith(" A has a section before the term. Pin it to use it.");
+        assertThat(reason(a, ends, true, Set.of("1"), busy)).doesNotContain("before the term");
+        var full = new Course.Section("1", "1", "Lecture", "Online", "Closed", 0, 30, "async", winter.starts(),
+                winter.ends(), List.of(), List.of());
+        assertThat(reason(course("A", full, term), ends, true, Set.of(), busy)).doesNotContain("before the term");
+
+        // It can also be the way out when the courses overlap.
+        var b = course("B", section("5", weekly(1, 630, 690)));
+        assertThat(Scheduler.solve(List.of(b, a), MONDAY, ends, defaults(), 5).reasons()).hasSize(2)
+                .last().isEqualTo("A has an open section before the term. Pin it to use it.");
+    }
+
+    private static String reason(Course course, LocalDate ends, boolean openOnly, Set<String> excluded,
+                                 List<Preferences.Block> busy) {
+        var prefs = new Preferences(0, 540, 1020, openOnly, true, true, true, true, Set.of(), Set.of(), excluded, busy);
+        var result = Scheduler.solve(List.of(course), MONDAY, ends, prefs, 5);
+        assertThat(result.plans()).isEmpty();
+        return String.join("\n", result.reasons());
     }
 
     private static Course.Section online(String number, LocalDate starts, LocalDate ends) {

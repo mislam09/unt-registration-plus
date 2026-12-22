@@ -217,11 +217,12 @@ Every field is required.
 | `excluded`                                                   | At most 200 class numbers. Numbers no longer listed are ignored                                              |
 | `blocked`                                                    | At most 30 times to keep free, each with `day`, `start` and `end`                                            |
 
-A class held entirely before or after the term, such as one of the winter session, is used only when
-it is pinned or its course has no others. A pin that no requested course lists returns 400 and names
-it. A missing offering returns 422. At most 480 options may remain after these rules, and more
-return 400. Options of a course with the same times, dates, campuses and match with the preferred
-instructors count once.
+A class whose section dates are entirely before or after the term, such as one of the winter
+session, is used only when it is pinned or its course has no others. What `reasons` and
+`unavailable` say about a course names such a class when a pin would make it usable. A pin that no
+requested course lists returns 400 and names it. A missing offering returns 422. At most 480
+options may remain after these rules, and more return 400. Options of a course with the same times,
+dates, campuses and match with the preferred instructors count once.
 
 ### Conflicts
 
