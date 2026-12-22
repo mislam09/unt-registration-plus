@@ -998,7 +998,7 @@ footer,
   width: 11px;
   height: 11px;
 }
-.flag.waitlist {
+.flag:is(.waitlist, .started) {
   color: #704614;
   background: #fff1d6;
 }
@@ -1231,6 +1231,7 @@ button.event:hover:not(:disabled) {
   flex-wrap: wrap;
 }
 .async button {
+  text-align: left;
   color: var(--ink);
   background: var(--tint);
   padding: 5px 9px;
@@ -1725,8 +1726,22 @@ summary {
 .compare-line small {
   display: block;
 }
-.wide .compare-line > span {
-  text-align: right;
+.compare-line p {
+  margin: 0;
+  line-height: inherit;
+}
+.compare-line p + p {
+  margin-top: 6px;
+}
+.wide .compare-line {
+  align-items: baseline;
+}
+.wide .compare-line > strong {
+  flex: 0 0 92px;
+}
+.wide .compare-line > div {
+  flex: 1;
+  min-width: 0;
 }
 .block-input {
   margin: 14px 0 0;
@@ -1764,8 +1779,10 @@ summary {
 .comparison tbody tr {
   cursor: pointer;
 }
-.comparison tbody tr:hover,
-.chosen {
+.comparison tbody tr:hover {
+  background: #f8f9fc;
+}
+.comparison tbody tr.chosen {
   background: var(--brand-tint);
   color: var(--brand);
 }
@@ -1799,6 +1816,11 @@ summary {
 .exports button {
   font-size: 13px;
   padding: 8px 10px;
+}
+/* One click selects them all. */
+.dialog-body .class-numbers {
+  font-variant-numeric: tabular-nums;
+  user-select: all;
 }
 @media (max-width: 1100px) {
   .workspace {
@@ -2088,9 +2110,11 @@ dialog .ranking {
   .compare-line {
     flex-wrap: wrap;
   }
-  .wide .compare-line > span {
+  .wide .compare-line > :is(strong, div) {
     flex-basis: 100%;
-    text-align: left;
+  }
+  .wide .compare-line {
+    row-gap: 2px;
   }
   /* Every comparison column fits a phone without scrolling sideways, with hours above minutes. */
   .comparison {

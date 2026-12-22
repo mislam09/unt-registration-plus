@@ -529,9 +529,7 @@ test('says of how many schedules it lists the best and how to see a preferred in
   }
   await page.setViewportSize({ width: 1366, height: 768 })
   await page.getByRole('button', { name: 'Compare schedules' }).click()
-  await expect(dialog.locator('.muted').first()).toHaveText(
-    /^These are the 5 best of at least \d+\. Pin a section to see the best schedules with it\. /,
-  )
+  await expect(dialog.locator('.muted').first()).toHaveText('Best first. Select one to see its classes.')
   await page.keyboard.press('Escape')
 
   // The line leads to the section, and goes once a schedule has the instructor.

@@ -78,23 +78,23 @@ test('each course saved from myUNT keeps the day the student saved it', async ()
     const dialog = page.getByRole('dialog')
     await page.getByRole('button', { name: 'Registration list' }).click()
     await expect(dialog.locator('.dialog-body > p').first()).toHaveText(
-      'Register in myUNT with these class numbers.',
+      'Copy these class numbers and add them to your cart in myUNT.',
     )
     // A course's first line says when it was saved, as it says its credits.
     await expect(dialog.locator('.compare-line')).toHaveText([
-      /^CSCE 1030 · 3 credits · Lecture 001 Saved October 1, 2026#90001$/,
-      /^CSCE 1030 · Lab 002 #90002$/,
-      /^MATH 1710 · 3 credits · Lecture 001 Saved December 21, 2026#90101$/,
-      /^MATH 1710 · Lab 002 #90102$/,
+      /^CSCE 1030 · 3 credits · Lecture 001 +Mon · 10:00–10:50 AMSaved October 1, 2026#90001$/,
+      /^CSCE 1030 · Lab 002 +Tue · 10:00–10:50 AM#90002$/,
+      /^MATH 1710 · 3 credits · Lecture 001 +Wed · 10:00–10:50 AMSaved December 21, 2026#90101$/,
+      /^MATH 1710 · Lab 002 +Thu · 10:00–10:50 AM#90102$/,
     ])
     const { violations } = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
       .analyze()
     expect(violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([])
     const download = page.waitForEvent('download')
-    await dialog.getByRole('button', { name: 'Course list' }).click()
+    await dialog.getByRole('button', { name: 'Download list' }).click()
     expect((await readFile(await (await download).path(), 'utf8')).split('\n').slice(1)).toEqual([
-      'Register in myUNT with these class numbers.',
+      'Copy these class numbers and add them to your cart in myUNT.',
       expect.stringMatching(/^CSCE 1030 · .* · #90001 · .* · Saved October 1, 2026$/),
       expect.stringMatching(/^CSCE 1030 · .* · #90002 · .* AM$/),
       expect.stringMatching(/^MATH 1710 · .* · #90101 · .* · Saved December 21, 2026$/),

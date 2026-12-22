@@ -1,5 +1,5 @@
 import type { Term } from '../../shared/model'
-import { captures, termId } from '../../shared/public'
+import { captures, termId, unverifiedCampus } from '../../shared/public'
 import { days } from './calendar'
 import type { Choice } from './calendar'
 import { listedCredits } from '../../shared/credits'
@@ -93,7 +93,8 @@ export function calendarFile(items: Choice[], term: Term) {
         'DTEND;TZID=America/Chicago:' + localDate(first + m.end * 60000),
         'RRULE:FREQ=WEEKLY;COUNT=' + count + ';BYDAY=' + days[m.day - 1].slice(0, 2).toUpperCase(),
         'SUMMARY:' + escapeText(course.code + ' · ' + section.component + ' ' + section.number),
-        'LOCATION:' + escapeText([m.room, m.campus].filter(Boolean).join(', ')),
+        'LOCATION:' +
+          escapeText([m.room, m.campus !== unverifiedCampus && m.campus].filter(Boolean).join(', ')),
         'END:VEVENT',
       )
     }
@@ -131,8 +132,8 @@ export function listedDates(items: Choice[], saved: Record<string, string> = {})
  * Courses saved from myUNT have a date each instead of the catalog's one.
  */
 export function registrationNote(term: Term) {
-  const note = 'Register in myUNT with these class numbers.'
-  return term.kind === 'public' ? note : `${note} ${detailsAsOf(term)}.`
+  const note = 'Copy these class numbers and add them to your cart in myUNT.'
+  return term.kind === 'public' ? note : `${note} ${seatsAsOf(term)}.`
 }
 
 export function classList(items: Choice[], term: Term, saved?: Record<string, string>) {

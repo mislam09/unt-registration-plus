@@ -647,7 +647,7 @@ test('keeps eight-week dates from the listing in the planner and its calendar ex
   ).toContainText('Jan 11 – Mar 5')
   await planner.getByRole('button', { name: 'Registration list' }).click()
   const download = planner.waitForEvent('download')
-  await planner.getByRole('dialog').getByRole('button', { name: 'Calendar' }).click()
+  await planner.getByRole('dialog').getByRole('button', { name: 'Download calendar' }).click()
   const calendar = await readFile((await (await download).path())!, 'utf8')
   expect(calendar).toContain('DTSTART;TZID=America/Chicago:20270112T100000')
   expect(calendar).toContain('RRULE:FREQ=WEEKLY;COUNT=8;BYDAY=TU')
@@ -689,9 +689,9 @@ test('takes classes without set times into schedules with their dates', async ()
   const section = (number: string) => dialog.locator('.section-row', { hasText: 'Section ' + number })
   const course = planner.getByRole('button', { name: /^CSCE 1030 COMPUTER SCIENCE I / })
   await course.click()
-  await expect(section('081')).toContainText('No set time · Mar 15 – May 7')
+  await expect(section('081')).toContainText('No set times · Mar 15 – May 7')
   await expect(section('081')).toContainText('No set room')
-  await expect(section('082')).toContainText('Asynchronous · Dec 14 – Jan 8')
+  await expect(section('082')).toContainText('No set times · Dec 14 – Jan 8')
   await expect(section('001')).not.toContainText(/Dec|Jan|Mar|May/)
   for (const [number, dates] of [
     ['081', 'Mar 15 – May 7'],
@@ -699,9 +699,12 @@ test('takes classes without set times into schedules with their dates', async ()
   ]) {
     await dialog.getByRole('button', { name: 'Pin section ' + number }).click()
     await dialog.getByRole('button', { name: 'Close' }).click()
-    await expect(planner.locator('.async button')).toHaveText(`CSCE 1030 · ${number} · ${dates}`)
+    await expect(planner.locator('.async button')).toHaveText(
+      new RegExp(`^CSCE 1030 · ${number} · (.+ · )?${dates}( Already started)?\\s*$`),
+    )
     await planner.getByRole('button', { name: 'Registration list' }).click()
-    await expect(dialog.locator('.compare-line')).toContainText(`Section ${number} · ${dates}`)
+    await expect(dialog.locator('.compare-line')).toContainText(`No set times · ${dates}`)
+    await expect(dialog.locator('.compare-line')).toContainText(`Section ${number}`)
     await dialog.getByRole('button', { name: 'Done' }).click()
     await course.click()
     await dialog.getByRole('button', { name: 'Pin section ' + number }).click()
@@ -768,8 +771,8 @@ test('brings the exact dates of a class from its details to the planner and its 
   await expect(planner.getByRole('heading', { name: 'No compatible schedule' })).toBeVisible()
   await expect(
     planner.getByText(
-      'The exact dates of CSCE 1030 section 301 are in its class details. ' +
-        'To bring them here, open the class in myUNT, then select Meeting Information.',
+      'CSCE 1030 section 301 meets only on certain dates. ' +
+        'To add them, open the class in myUNT and select Meeting Information.',
     ),
   ).toBeVisible()
 
@@ -792,10 +795,10 @@ test('brings the exact dates of a class from its details to the planner and its 
     name: /^CSCE 1030 · Section 301 · Saturday · 8:00–11:20 AM · Jan 30, Feb 27, Mar 20, Apr 24 · FRLD 458/,
   })
   await expect(saturday).toBeVisible()
-  await expect(planner.getByText('class details')).toHaveCount(0)
+  await expect(planner.getByText(/class details|only on certain dates/)).toHaveCount(0)
   await planner.getByRole('button', { name: 'Registration list' }).click()
   const download = planner.waitForEvent('download')
-  await dialog.getByRole('button', { name: 'Calendar' }).click()
+  await dialog.getByRole('button', { name: 'Download calendar' }).click()
   const calendar = await readFile((await (await download).path())!, 'utf8')
   const starts = [...calendar.matchAll(/^DTSTART;TZID=America\/Chicago:(\d{8})T080000/gm)]
   expect(starts.map(([, date]) => date).sort()).toEqual([
@@ -827,16 +830,13 @@ test('offers a calendar export for each schedule whose meetings all have dates',
   await ui.click('Open planner')
   const planner = await opened
   const dialog = planner.getByRole('dialog')
-  const undated = dialog.getByText(
-    'Some meetings in this schedule have no dates, so it has no calendar export.',
-  )
+  const undated = dialog.getByText('Some classes have no dates yet, so there is no calendar file.')
   await expect(planner.getByRole('button', { name: 'Remove CSCE 1030' })).toBeVisible()
   // The first visit plans every saved course.
   await planner.getByRole('button', { name: 'Remove CSCE 1040' }).click()
   await expect(planner.getByRole('button', { name: 'Add CSCE 1040' })).toBeVisible()
   await planner.getByRole('button', { name: 'Registration list' }).click()
-  await expect(dialog.getByRole('button', { name: 'Calendar' })).toBeVisible()
-  await expect(dialog.getByText(/calendar.* repeat.* week.* in Central Time\./i)).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Download calendar' })).toBeVisible()
   await expect(undated).toHaveCount(0)
   await expect(dialog.getByRole('link', { name: 'Open myUNT' })).toHaveAttribute(
     'href',
@@ -851,8 +851,8 @@ test('offers a calendar export for each schedule whose meetings all have dates',
   await expect(planner.locator('.event', { hasText: 'CSCE 1040' }).first()).toBeVisible()
   await planner.getByRole('button', { name: 'Registration list' }).click()
   await expect(dialog.getByText(/^#910/)).toHaveCount(2)
-  await expect(dialog.getByRole('button', { name: 'Course list' })).toBeVisible()
-  await expect(dialog.getByRole('button', { name: 'Calendar' })).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: 'Download list' })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Download calendar' })).toHaveCount(0)
   await expect(undated).toBeVisible()
 })
 

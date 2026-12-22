@@ -92,8 +92,8 @@ test('the production bundle runs without content security policy violations', as
   }
   await page.getByRole('button', { name: 'Registration list' }).click()
   const download = page.waitForEvent('download')
-  await dialog.getByRole('button', { name: 'Calendar' }).click()
-  expect((await download).suggestedFilename()).toBe('schedule.ics')
+  await dialog.getByRole('button', { name: 'Download calendar' }).click()
+  expect((await download).suggestedFilename()).toMatch(/^UNT .+ schedule\.ics$/)
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Filters' }).click()
   await expect(page.getByLabel('Subject')).toBeVisible()

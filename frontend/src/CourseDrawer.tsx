@@ -30,7 +30,7 @@ import { instructorLabel, listed, semesterRange } from './grades'
 import { optionCount } from './listings'
 import { instructorsOf, recordOf, summaryText, taughtBy, useRecords } from './records'
 import { Failure, Modal, TryAgain, beside } from './ui'
-import { OwnDates, times, knownMode, locations, seatSummary } from './Week'
+import { OwnDates, StartedFlag, times, knownMode, locations, seatSummary } from './Week'
 
 /** One grade code's share of the outcomes. A group of codes is named for assistive technology. */
 function Bar({
@@ -550,7 +550,9 @@ export function CourseDrawer({
                       {filtered && c.matches.includes(id) && <span>Search match</span>}
                     </div>
                   )}
-                  <strong>{times(s, term)}</strong>
+                  <strong>
+                    {times(s, term)} <StartedFlag section={s} term={term} />
+                  </strong>
                   <OwnDates items={undatedSections([{ course: c, section: s, color: 0 }])} />
                   {outsideTerm(s, term) &&
                     !pinned &&
@@ -602,7 +604,7 @@ export function CourseDrawer({
                   )}
                   {unpinnable && (
                     <small id={'pin-note-' + id}>
-                      Schedules leave out sections without confirmed times, so this one cannot be pinned.
+                      Its time is not announced yet, so it cannot be pinned.
                     </small>
                   )}
                   <div className="section-actions">

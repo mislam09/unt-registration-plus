@@ -177,7 +177,7 @@ test('the extension from a class page to a registration list', async () => {
   await page.keyboard.press('Escape')
 
   await page.getByRole('button', { name: 'Registration list' }).click()
-  await whole(dialog.getByRole('button', { name: 'Calendar' }), dialog.locator('.dialog-body > p.muted'))
+  await whole(dialog.getByRole('button', { name: 'Download calendar' }))
   await capture(page, 'store/5-registration-list.png')
   await context.close()
 })

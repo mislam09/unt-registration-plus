@@ -669,7 +669,7 @@ function Planner({
           courses={scheduled}
           term={term}
           index={index}
-          best={bestOf(shown!)}
+          prefs={shown!.prefs}
           stale={stale}
           average={average}
           select={setIndex}
