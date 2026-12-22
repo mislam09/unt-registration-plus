@@ -92,7 +92,7 @@ export function OptionBar({
         </button>
       </div>
       <div className="summary">
-        <div className="facts">
+        <div className="measures">
           {(mean !== null || loading) && (
             <span
               className="instructor-average"
