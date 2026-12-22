@@ -1,12 +1,16 @@
 import { readConsent } from '../../shared/consent'
-import { listingKey, storageKey, termId, validCapture, versioned } from '../../shared/public'
-import { lookUp } from './lookup'
-import { accepts, listingLimit, savedListing, validMessage } from './messages'
-import type { Command, Consent, Message, Reply } from './messages'
+import { termId } from '../../shared/public'
+import { fitsOf } from './fit'
+import { lookups } from './lookup'
+import { accepts, validMessage } from './messages'
+import type { Command, Consent, Message, Notification, Reply } from './messages'
+import { choose, chosen, drop, othersOf, Refusal } from './saving'
 import { welcomeOnInstall } from './setup'
 
 void chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
 welcomeOnInstall()
+
+const grades = lookups()
 
 // Reusing one planner tab avoids two tabs of the same term saving over each other. The tab
 // reloads to read new listings; its selections are already stored on every change.
@@ -23,29 +27,48 @@ async function openPlanner(term?: string, code?: string) {
   await chrome.windows.update(tab.windowId, { focused: true })
 }
 
+/**
+ * Tells the class options pages in every tab that something was saved or removed, so that each asks
+ * again about its own course. They cannot follow storage, which is closed to them. Chrome gives no
+ * addresses with the tabs, and those without such a page do not answer.
+ */
+async function announce() {
+  const changed: Notification = { type: 'changed' }
+  for (const { id } of await chrome.tabs.query({}))
+    if (id !== undefined) chrome.tabs.sendMessage(id, changed, { frameId: 0 }).catch(() => {})
+}
+chrome.storage.local.onChanged.addListener((changes) => {
+  if (Object.keys(changes).some((key) => key.startsWith('listing:'))) void announce()
+})
+
 const failed = (error: string): Reply => ({ ok: false, error })
-const unsaved = 'This listing is incomplete or too large to save.'
 
 async function handle(message: Command): Promise<Reply> {
   switch (message.type) {
-    case 'save': {
-      const key = storageKey(message.capture)
-      const listing = savedListing(message.capture, (await chrome.storage.local.get(key))[key])
-      if (JSON.stringify(listing).length > listingLimit) return failed(unsaved)
-      await chrome.storage.local.set({ [key]: versioned(listing) })
-      return { ok: true }
-    }
+    case 'summaries':
+      return grades.summaries(message.codes)
+    case 'records':
+      return grades.records(message.code, message.names, message.others, message.again)
+    case 'chosen':
+      return { ok: true, chosen: await chosen(message.term, message.code) }
+    case 'choose':
+      return { ok: true, chosen: await choose(message.capture) }
+    case 'refresh':
+      return { ok: true, chosen: await choose(message.capture, false) }
+    case 'drop':
+      return { ok: true, chosen: await drop(message.term, message.code, message.options) }
+    case 'fits':
+      return { ok: true, fits: fitsOf(message.capture, await othersOf(message.capture)) }
     case 'open':
       await openPlanner(message.term, message.code)
       return { ok: true }
-    case 'history':
-      return lookUp(message.code)
-    case 'saved': {
-      const key = listingKey(message.term, message.code)
-      const entry: unknown = (await chrome.storage.local.get(key))[key]
-      return { ok: true, saved: validCapture(entry) ? entry.collected : null }
-    }
   }
+}
+
+const failures: Partial<Record<Command['type'], string>> = {
+  choose: 'Chrome could not save this. Try again.',
+  drop: 'Chrome could not remove this. Try again.',
+  open: 'Chrome could not open the planner. Try again.',
 }
 
 /** Nothing but the question itself is answered before the student agrees to the data notice. */
@@ -55,21 +78,16 @@ async function answer(message: Message): Promise<Reply | Consent> {
   if (!agreed) return failed('To turn on UNT Registration Plus, select its icon in the Chrome toolbar.')
   try {
     return await handle(message)
-  } catch {
-    return failed(
-      message.type === 'save'
-        ? 'Chrome could not save this course. Try again.'
-        : message.type === 'open'
-          ? 'Chrome could not open the planner. Try again.'
-          : 'This did not work. Try again.',
-    )
+  } catch (error) {
+    if (error instanceof Refusal) return failed(error.message)
+    return failed(failures[message.type] ?? 'This did not work. Try again.')
   }
 }
 
 chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
   if (!accepts(sender, chrome.runtime.id, chrome.runtime.getURL('popup.html'))) return false
   if (!validMessage(message)) {
-    reply(failed(unsaved))
+    reply(failed('This listing is incomplete or too large to save.'))
     return false
   }
   void answer(message).then(reply)

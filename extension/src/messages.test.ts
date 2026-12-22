@@ -2,10 +2,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   accepts,
-  gradeDetails,
-  gradeSummary,
+  codeLimit,
   listingLimit,
-  savedListing,
+  nameLimit,
+  optionKey,
+  partOf,
   send,
   supported,
   validMessage,
@@ -14,7 +15,6 @@ import { readOptions } from './parser'
 import grid from '../fixtures/class-options.html?raw'
 import manifest from '../manifest.json'
 import { unverifiedCampus } from '../../shared/public'
-import type { Coverage, History } from '../../shared/model'
 
 describe('the pages the extension runs on', () => {
   const page = (host: string, site: string, component: string) =>
@@ -40,26 +40,57 @@ describe('the pages the extension runs on', () => {
     )
   })
 })
-it('rejects unexpected commands and invalid identifiers', () => {
-  expect(validMessage({ type: 'history', code: 'CSCE 1030' })).toBe(true)
-  expect(validMessage({ type: 'history', code: 'https://example.org' })).toBe(false)
-  expect(validMessage({ type: 'save', capture: {} })).toBe(false)
-  expect(validMessage({ type: 'unknown' })).toBe(false)
-  expect(validMessage(null)).toBe(false)
-  expect(validMessage({ type: 'open' })).toBe(true)
-  expect(validMessage({ type: 'open', term: '2027 Spring', code: 'CSCE 1030' })).toBe(true)
-  expect(validMessage({ type: 'open', term: ['2027 Spring'] })).toBe(false)
-  expect(validMessage({ type: 'saved', term: '2027 Spring', code: 'CSCE 1030' })).toBe(true)
-  expect(validMessage({ type: 'saved', code: 'CSCE 1030' })).toBe(false)
-  expect(validMessage({ type: 'saved', term: '2027 Spring', code: 'listing:x' })).toBe(false)
-  expect(validMessage({ type: 'consent' })).toBe(true)
+describe('commands', () => {
+  const course = { term: '2027 Spring', code: 'CSCE 1030' }
+  const names = (count: number) => Array.from({ length: count }, (_, i) => 'Avery Sample ' + i)
+  const codes = (count: number) => Array.from({ length: count }, (_, i) => 'SAMP ' + (1000 + i))
+  it.each([
+    ['the question whether the student agreed', { type: 'consent' }],
+    ['the grades of listed courses', { type: 'summaries', codes: codes(codeLimit) }],
+    ['the records of a course', { type: 'records', code: 'CSCE 1030' }],
+    [
+      'the records of instructors',
+      { type: 'records', code: 'CSCE 1030', names: names(nameLimit), others: true, again: false },
+    ],
+    ['the saved options', { type: 'chosen', ...course }],
+    ['the removal of a course', { type: 'drop', ...course }],
+    ['the removal of an option', { type: 'drop', ...course, options: [['90001', '90002']] }],
+    ['the planner', { type: 'open' }],
+    ['the planner at a course', { type: 'open', ...course }],
+  ])('accept %s', (_, message) => {
+    expect(validMessage(message)).toBe(true)
+  })
+  it.each([
+    ['nothing', null],
+    ['text', 'open'],
+    ['an unknown type', { type: 'unknown' }],
+    ['one course in place of a list', { type: 'summaries', codes: 'CSCE 1030' }],
+    ['an address among the courses', { type: 'summaries', codes: ['https://example.org'] }],
+    ['too many courses', { type: 'summaries', codes: codes(codeLimit + 1) }],
+    ['an address in place of a course', { type: 'records', code: 'https://example.org' }],
+    ['an empty name', { type: 'records', code: 'CSCE 1030', names: [' '] }],
+    ['a name that is too long', { type: 'records', code: 'CSCE 1030', names: ['x'.repeat(121)] }],
+    ['a name that is no text', { type: 'records', code: 'CSCE 1030', names: [5] }],
+    ['too many names', { type: 'records', code: 'CSCE 1030', names: names(nameLimit + 1) }],
+    ['a flag that is no flag', { type: 'records', code: 'CSCE 1030', others: 'yes' }],
+    ['saved options without a term', { type: 'chosen', code: 'CSCE 1030' }],
+    ['a storage key in place of a course', { type: 'chosen', ...course, code: 'listing:x' }],
+    ['an option that is no list', { type: 'drop', ...course, options: ['90001'] }],
+    ['a class number that is no number', { type: 'drop', ...course, options: [['listing:x']] }],
+    ['a term in a list', { type: 'open', term: ['2027 Spring'] }],
+    ['an empty listing', { type: 'choose', capture: {} }],
+    ['an update without a listing', { type: 'refresh' }],
+    ['a comparison without a listing', { type: 'fits', capture: null }],
+  ])('refuse %s', (_, message) => {
+    expect(validMessage(message)).toBe(false)
+  })
 })
 
 describe('a message the worker does not answer', () => {
   afterEach(() => vi.unstubAllGlobals())
   const ask = (runtime: object) => {
     vi.stubGlobal('chrome', { runtime })
-    return send({ type: 'history', code: 'CSCE 1030' })
+    return send({ type: 'records', code: 'CSCE 1030' })
   }
   const sendMessage = async () => {
     throw new Error('Synthetic failure')
@@ -99,29 +130,18 @@ describe('saved listings', () => {
       sections: [...course.sections, ...extra],
       options: [...course.options, extra.slice(0, size).map((s) => s.classNumber)],
     })
-  it('keeps local instructor IDs for the same section and name, even after a reorder', () => {
-    const prior = edit({
-      instructors: [
-        { id: '90002-0', name: 'First Sample' },
-        { id: '90002-1', name: 'Instructor Sample' },
-      ],
-    })
-    const saved = savedListing(capture, prior)
-    expect(saved.course.sections[1].instructors[0].id).toBe('90002-1')
-    expect(section.instructors[0].id).toBe('90002-0')
-    expect(validMessage({ type: 'save', capture: saved })).toBe(true)
+  it('are matched by the class numbers of an option in any order', () => {
+    expect(optionKey(['90011', '90001'])).toBe(optionKey(['90001', '90011']))
+    expect(optionKey(['90011'])).not.toBe(optionKey(['90001', '90011']))
   })
 
-  it('does not reuse instructor IDs across sections, terms or removed listings', () => {
-    const first = savedListing(capture, undefined)
-    const ids = first.course.sections.flatMap((s) => s.instructors.map((i) => i.id))
-    expect(new Set(ids).size).toBe(5)
-    for (const previous of [null, { ...first, term: '2028 Spring' }, edit({ number: '900' })]) {
-      const saved = savedListing(capture, previous)
-      const id = saved.course.sections[1].instructors[0].id
-      expect(ids).not.toContain(id)
-      expect(id).not.toBe('90002-0')
-    }
+  it('are cut down to an option and its sections', () => {
+    const [option] = course.options
+    const part = partOf(capture, [option])
+    expect(part.course.options).toEqual([option])
+    expect(part.course.sections.map((s) => s.classNumber).sort()).toEqual([...option].sort())
+    expect(part).toMatchObject({ term: capture.term, course: { code: course.code } })
+    expect(validMessage({ type: 'choose', capture: part })).toBe(true)
   })
 
   const accepted: [string, unknown][] = [
@@ -195,13 +215,13 @@ describe('saved listings', () => {
     ],
   ]
   it.each(accepted)('%s is accepted', (_, value) => {
-    expect(validMessage({ type: 'save', capture: value })).toBe(true)
+    expect(validMessage({ type: 'choose', capture: value })).toBe(true)
   })
   it.each(variants)('%s is rejected', (_, value) => {
-    expect(validMessage({ type: 'save', capture: value })).toBe(false)
+    expect(validMessage({ type: 'choose', capture: value })).toBe(false)
   })
   it.each(controls)('%s is rejected', (_, value) => {
-    expect(validMessage({ type: 'save', capture: value })).toBe(false)
+    expect(validMessage({ type: 'choose', capture: value })).toBe(false)
   })
   it('bounds the stored size of the whole listing', () => {
     // Requirements on fifty more sections fill the listing, and the description makes up the rest.
@@ -218,8 +238,8 @@ describe('saved listings', () => {
       expect(JSON.stringify(copy)).toHaveLength(length)
       return copy
     }
-    expect(validMessage({ type: 'save', capture: padded(listingLimit) })).toBe(true)
-    expect(validMessage({ type: 'save', capture: padded(listingLimit + 1) })).toBe(false)
+    expect(validMessage({ type: 'choose', capture: padded(listingLimit) })).toBe(true)
+    expect(validMessage({ type: 'choose', capture: padded(listingLimit + 1) })).toBe(false)
   })
   it('fits a listing at the section and option limits with dated meetings and credit ranges', () => {
     const [monday] = section.meetings
@@ -251,7 +271,7 @@ describe('saved listings', () => {
     )
     const maximal = listing({ credits: 1, creditsMax: 6, sections, options })
     expect(JSON.stringify(maximal).length).toBeGreaterThan(150000)
-    expect(validMessage({ type: 'save', capture: maximal })).toBe(true)
+    expect(validMessage({ type: 'choose', capture: maximal })).toBe(true)
   })
 })
 
@@ -266,129 +286,4 @@ it('accepts commands only from the popup and top frames of supported pages', () 
   expect(accepts({ id, url: page.replace('CLSRCH_ES', 'ENROLL'), frameId: 0 }, id, popup)).toBe(false)
   expect(accepts({ id, url: 'chrome-extension://extension-id/index.html' }, id, popup)).toBe(false)
   expect(accepts({ id }, id, popup)).toBe(false)
-})
-
-const history = (records: History[], coverage: Coverage[] = []) => ({ records, coverage })
-const row = (period: string, convention: string, counts: Record<string, number>): History => ({
-  period,
-  instructor: 'Sample',
-  source: 'Public grade records',
-  url: '',
-  convention,
-  counts,
-  sample: Object.values(counts).reduce((a, b) => a + b, 0),
-})
-
-it('sums one source and grading convention in the newest semester', () => {
-  const grades = gradeDetails(
-    history([
-      row('2018 Fall', 'Letter grades', { A: 30, B: 10 }),
-      row('2018 Fall', 'Letter grades', { A: 10, F: 50 }),
-      row('2018 Fall', 'Pass/fail', { A: 100 }),
-      { ...row('2018 Fall', 'Letter grades', { B: 50 }), source: 'Another release' },
-      { ...row('2018 Fall', 'Letter grades', { C: 90 }), url: 'https://example.org/' },
-      { ...row('2016 Fall', 'Letter grades', { F: 5 }), source: 'Earlier release' },
-      row('2017 Fall', 'Letter grades', { A: 100 }),
-    ]),
-  )
-  expect(grades).toEqual({
-    period: '2018 Fall',
-    students: 100,
-    shares: [
-      ['A', 40],
-      ['B', 10],
-      ['F', 50],
-    ],
-  })
-  expect(gradeSummary('CSCE 1030', grades)).toBe('Fall 2018 · 100 students')
-})
-
-it('lists grades from A to F whichever the first record has', () => {
-  const grades = gradeDetails(
-    history([
-      row('2025 Fall', 'Letter grades', { A: 4, B: 3, C: 5, F: 1, W: 2 }),
-      row('2025 Fall', 'Letter grades', { WB: 1, W: 2, P: 1, I: 1, F: 1, D: 2, A: 2 }),
-    ]),
-  )
-  expect(grades?.shares).toEqual([
-    ['A', 24],
-    ['B', 12],
-    ['C', 20],
-    ['D', 8],
-    ['F', 8],
-    ['I', 4],
-    ['P', 4],
-    ['W', 16],
-    ['Other', 4],
-  ])
-})
-
-it('orders periods by season when the API lists one year by instructor', () => {
-  const grades = gradeDetails(
-    history([
-      row('2019 Spring', 'Letter grades', { A: 10 }),
-      row('2019 Summer', 'Letter grades', { A: 3, B: 1 }),
-      row('2018 Fall', 'Letter grades', { A: 5 }),
-    ]),
-  )
-  expect(grades).toMatchObject({ period: '2019 Summer', students: 4 })
-})
-
-it('groups codes outside the grading list', () => {
-  const grades = gradeDetails(
-    history([row('2025 Fall', 'Letter grades', { A: 10, WB: 2, W: 4, WA: 3, AU: 1 })]),
-  )
-  expect(grades?.shares).toEqual([
-    ['A', 50],
-    ['W', 20],
-    ['Other', 30],
-  ])
-})
-
-describe('sections behind the grades', () => {
-  const series = { source: 'Public grade records', url: '', convention: 'Letter grades' }
-  const release = (period: string, shown: number, excluded: Coverage['excluded']): Coverage => ({
-    ...series,
-    period,
-    shown,
-    excluded,
-  })
-  const summary = (coverage: Coverage[], students = 40) =>
-    gradeSummary(
-      'CSCE 1030',
-      gradeDetails(history([row('2025 Fall', 'Letter grades', { A: students })], coverage)),
-    )
-
-  it('counts those of the same semester and series that list grades', () => {
-    const coverage = [
-      release('2025 Fall', 12, [
-        { reason: 'no_grades', sections: 3, students: null },
-        { reason: 'missing_instructor', sections: 1, students: 7 },
-        { reason: 'enrollment_mismatch', sections: 2, students: 310 },
-      ]),
-      release('2025 Spring', 1, [{ reason: 'blank_grade', sections: 4, students: 99 }]),
-      { ...release('2025 Fall', 1, []), convention: 'Pass/fail' },
-    ]
-    expect(summary(coverage)).toBe('Fall 2025 · 40 students in 12 of 15 sections')
-  })
-
-  it('gives one number when all of them are included', () => {
-    expect(summary([release('2025 Fall', 2, [])], 1234)).toBe('Fall 2025 · 1,234 students in 2 sections')
-    expect(summary([release('2025 Fall', 1, [])], 1)).toBe('Fall 2025 · 1 student in 1 section')
-  })
-
-  it('names the newest semester with grades when a newer one has none', () => {
-    const newer = release('2025 Fall', 0, [{ reason: 'missing_instructor', sections: 1, students: 11 }])
-    const older = row('2018 Fall', 'Letter grades', { A: 7, B: 3 })
-    const grades = gradeDetails(history([older], [newer, release('2018 Fall', 1, [])]))
-    expect(gradeSummary('CSCE 1030', grades)).toBe('Fall 2018 · 10 students in 1 section')
-    // Coverage alone holds no grades.
-    expect(gradeDetails(history([], [newer]))).toBeNull()
-  })
-})
-
-it('says when a course has no grades to show', () => {
-  expect(gradeDetails(history([]))).toBeNull()
-  expect(gradeDetails(history([row('2018 Fall', 'Letter grades', {})]))).toBeNull()
-  expect(gradeSummary('CSCE 1030', null)).toBe('No grades to show for CSCE 1030.')
 })
