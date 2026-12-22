@@ -11,6 +11,7 @@ import {
   shortAverage,
   summaryText,
   taughtBy,
+  teachersOf,
 } from './records'
 
 const release = { source: 'Test grades', url: 'https://example.com', convention: 'Test codes' }
@@ -182,4 +183,24 @@ describe('what the planner says about instructors', () => {
     })
     expect(instructorAverage([item('CSCE 1030')], average)).toMatchObject({ mean: null, named: 0 })
   })
+})
+
+it('lists each person who teaches a course once, with the ids of all their sections', () => {
+  const taught = (number: string, ...people: [id: string, name: string][]) =>
+    ({ number, instructors: people.map(([id, name]) => ({ id, name })) }) as Choice['section']
+  const saved = [
+    taught('001', ['1-0', 'Ada Finch'], ['1-1', 'Ravi Moss']),
+    taught('002', ['2-0', 'Ravi  moss']),
+    taught('003'),
+  ]
+  const summary = (sections: Choice['section'][]) =>
+    teachersOf({ code: 'ZZ 1', sections }).map((t) => [t.name, t.ids, t.sections.map((s) => s.number)])
+  expect(summary(saved)).toEqual([
+    ['Ada Finch', ['1-0'], ['001']],
+    ['Ravi Moss', ['1-1', '2-0'], ['001', '002']],
+  ])
+  // A catalog gives one id to all sections of a person.
+  expect(summary([taught('001', ['ar', 'A. Reed']), taught('002', ['ar', 'A. Reed'])])).toEqual([
+    ['A. Reed', ['ar'], ['001', '002']],
+  ])
 })

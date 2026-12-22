@@ -2597,7 +2597,7 @@ test('comparisons, registration lists and exports carry part-of-term dates', asy
   expect(calendar).toContain('DTSTART;TZID=America/Chicago:20270111T090000')
   expect(calendar).toContain('RRULE:FREQ=WEEKLY;COUNT=17;BYDAY=MO')
   expect((await saved('Course list')).split('\n')).toContain(
-    'MATH 1100 · 3 credits · Lecture · 081 · #5081 · Tue / Thu · 10:00–11:50 AM · Jan 11 – Mar 5',
+    'MATH 1100 · 3 credits · Lecture 081 · #5081 · Tue / Thu · 10:00–11:50 AM · Jan 11 – Mar 5',
   )
 })
 test('a first-half session still conflicts with a weekly class and explains averaged figures', async ({
@@ -2673,9 +2673,7 @@ test('a variable-credit course shows its range and turns the plan total into one
     'PHYS 1710 · 3–4 credits · Lecture 00',
   )
 })
-test('saved listings with unconfirmed instruction modes say so instead of showing the raw value', async ({
-  page,
-}) => {
+test('saved listings with unconfirmed instruction modes never show the raw value', async ({ page }) => {
   // Synthetic sections in the shape of saved myUNT listings: generic "Section" components whose
   // room did not confirm how the class is taught.
   const term = {
@@ -2786,7 +2784,7 @@ test('saved listings with unconfirmed instruction modes say so instead of showin
       .locator('.section-row', { hasText: '#' + id })
       .locator('.fact')
       .first()
-  await expect(fact('7001')).toHaveText('Location to be announced · Instruction mode unconfirmed')
+  await expect(fact('7001')).toHaveText('Location to be announced')
   await expect(fact('7002')).toHaveText('Instruction mode unconfirmed')
   await expect(fact('7003')).toHaveText('Online')
   await expect(dialog.locator('.dialog-body')).not.toContainText('Unconfirmed')

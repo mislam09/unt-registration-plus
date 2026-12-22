@@ -183,6 +183,34 @@ it('drops a course with its pins, marks and instructors once its listing is gone
     prefs: { pinned: [], excluded: ['9'] },
   })
 })
+it('prefers an instructor in every section a course has of them', () => {
+  const taught = (code: string, ...names: string[]) =>
+    ({
+      code,
+      sections: names.map((name, i) => ({
+        classNumber: code + i,
+        instructors: [{ id: code + i + '-0', name }],
+      })),
+    }) as unknown as Course
+  const math = taught('MATH 1', 'Ravi Moss', 'Ada Finch', 'Ravi  moss')
+  const before = {
+    ...addCourses(initial(term), ['MATH 1', 'HIST 2']),
+    prefs: { ...initial(term).prefs, preferredInstructors: ['MATH 10-0'] },
+  }
+  // A plan saved with one section of a person gets the others of that course, and only those.
+  const ws = keepListed(before, [math, taught('HIST 2', 'Ravi Moss')])
+  expect(ws.prefs.preferredInstructors).toEqual(['MATH 10-0', 'MATH 12-0'])
+  expect(keepListed(ws, [math, taught('HIST 2', 'Ravi Moss')])).toBe(ws)
+  // So does a section saved later, and the choice outlives the section it was made with.
+  const later = {
+    ...math,
+    sections: [...math.sections.slice(1), ...taught('MATH 9', 'Ravi Moss').sections],
+  }
+  expect(keepListed(ws, [later, taught('HIST 2')]).prefs.preferredInstructors).toEqual([
+    'MATH 12-0',
+    'MATH 90-0',
+  ])
+})
 it('finds a schedule again among others, or starts from the first', () => {
   const plan = (math: string[], history = ['9']) => ({ classes: { 'MATH 1': math, 'HIST 2': history } })
   const plans = [plan(['1', '3']), plan(['1', '2']), { classes: { 'MATH 1': ['1', '2'] } }]

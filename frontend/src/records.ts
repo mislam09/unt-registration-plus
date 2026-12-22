@@ -18,6 +18,25 @@ import { failureText } from './ui'
 export const instructorsOf = (course: Pick<Course, 'sections'>) =>
   distinctNames(course.sections.flatMap((s) => s.instructors.map((i) => i.name)))
 
+/** A person who teaches a course, with the ids that its sections give them. */
+export type Teacher = { code: string; name: string; ids: string[]; sections: Section[] }
+
+/**
+ * Who teaches a course, each person once. Every section saved from myUNT gives its instructors ids of
+ * its own, while a catalog knows a person by one id.
+ */
+export function teachersOf({ code, sections }: Pick<Course, 'code' | 'sections'>) {
+  const teachers: Teacher[] = []
+  for (const section of sections)
+    for (const { id, name } of section.instructors) {
+      let teacher = teachers.find((t) => t.ids.includes(id) || sameName(t.name, name))
+      if (!teacher) teachers.push((teacher = { code, name, ids: [], sections: [] }))
+      if (!teacher.ids.includes(id)) teacher.ids.push(id)
+      if (!teacher.sections.includes(section)) teacher.sections.push(section)
+    }
+  return teachers
+}
+
 /** What the grades say about the instructor of this name. */
 export const recordOf = (records: CourseRecords | undefined, name: string) =>
   records?.instructors.find((record) => sameName(record.name, name))

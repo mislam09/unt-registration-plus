@@ -433,6 +433,12 @@ export function CourseDrawer({
         <p>
           {creditText(c)} · {optionCount(c, term)}
           {synthetic ? ' · Fictional classes' : ''}
+          {c.credits == null && term.kind === 'public' && (
+            <>
+              <br />
+              Expand Course Information in myUNT to add credits.
+            </>
+          )}
         </p>
         <button className={added ? 'secondary' : 'primary'} disabled={full} onClick={() => toggle(c)}>
           {added ? (
@@ -565,9 +571,7 @@ export function CourseDrawer({
                     <MapPin />
                     <span>
                       {locations(s)}
-                      {s.meetings.length > 0
-                        ? ' · ' + (knownMode(s) || 'Instruction mode unconfirmed')
-                        : ''}
+                      {s.meetings.length > 0 && knownMode(s) && ' · ' + knownMode(s)}
                     </span>
                   </div>
                   <div className="fact">

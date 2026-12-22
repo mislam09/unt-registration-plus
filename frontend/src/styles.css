@@ -457,7 +457,8 @@ button.course-link:hover:not(:disabled) {
   font-size: 12px;
   color: #454a5d;
 }
-.omitted-status {
+.omitted-status,
+.unmet-status {
   flex: none;
 }
 .omitted {
@@ -469,6 +470,25 @@ button.course-link:hover:not(:disabled) {
 }
 .omitted p + p {
   margin-top: 2px;
+}
+.unmet {
+  padding: 8px 17px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+}
+.unmet b {
+  color: var(--text);
+}
+.unmet span {
+  white-space: nowrap;
+}
+.unmet button {
+  padding: 0;
+  border: none;
+  font-size: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .sample-note {
   display: flex;
@@ -604,6 +624,16 @@ footer,
   color: var(--muted);
   font-weight: 500;
   margin-left: 2px;
+}
+/* Two lines take no more height than the arrows. */
+.arrows b,
+.arrows small {
+  display: block;
+  line-height: 16px;
+}
+.arrows small {
+  font-size: 11px;
+  line-height: 13px;
 }
 .arrows .icon {
   height: 30px;
@@ -995,7 +1025,7 @@ button.event:hover:not(:disabled) {
   max-height: 2lh;
 }
 /* Several names on one line are last names and bare averages, cut at the end of the line. */
-.several :is(.given, .unit) {
+.several :is(.given, .rest, .unit) {
   display: none;
 }
 :is(.several, .lane .event-people) > span,
@@ -1019,20 +1049,27 @@ button.event:hover:not(:disabled) {
 .brief.start .until {
   font-size: 0;
 }
-/* Names beside the room take what its line has left. One that does not fit wraps below the empty start of
-   the line, out of view, instead of being cut. */
-.event-beside {
+/* Names beside the room take what its line has left, and so does the "Jr" after a last name. One that
+   does not fit wraps below the empty start of the line, out of view, instead of being cut. */
+.event-beside,
+.rest {
   flex: 1 1 0;
   min-width: 0;
   display: flex;
   flex-wrap: wrap;
-  column-gap: 3px;
-  margin-left: -3px;
   max-height: 1lh;
   overflow: hidden;
+}
+.event-beside {
+  column-gap: 3px;
+  margin-left: -3px;
   white-space: nowrap;
 }
-.event-beside::before {
+.rest {
+  flex: 0 1000 auto;
+}
+.event-beside::before,
+.rest::before {
   content: '';
   height: 1lh;
 }
@@ -1788,6 +1825,9 @@ dialog .ranking {
     padding: 2px 4px 0;
     border: none;
   }
+  .unmet {
+    padding: 8px 14px;
+  }
   .arrows {
     gap: 9px;
   }
@@ -2042,7 +2082,7 @@ dialog .ranking {
     max-width: 100%;
     white-space: pre;
   }
-  .lane .event-people :is(.given, .unit, .comma),
+  .lane .event-people :is(.given, .rest, .unit, .comma),
   .event-box.lane > .unnamed {
     display: none;
   }

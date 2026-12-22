@@ -1,9 +1,11 @@
+import { Fragment, useLayoutEffect, useRef } from 'react'
 import { ArrowLeftRight, ChevronLeft, ChevronRight } from 'lucide-react'
 import type { Plan, Term } from '../../shared/model'
 import { duration, partTerm } from './calendar'
 import type { Choice } from './calendar'
 import { instructorAverage } from './records'
 import type { AverageOf } from './records'
+import type { Unmet } from './ranking'
 import { gpaText } from '../../shared/instructors'
 
 /**
@@ -39,6 +41,7 @@ export function OptionBar({
   plan,
   index,
   count,
+  best,
   items,
   term,
   updating,
@@ -49,6 +52,8 @@ export function OptionBar({
   plan: Plan
   index: number
   count: number
+  /** Of how many these are the best, when others fit too. */
+  best: string
   items: Choice[]
   term: Term
   updating: boolean
@@ -68,9 +73,12 @@ export function OptionBar({
         >
           <ChevronLeft />
         </button>
-        <b aria-live="polite">
-          Schedule {index + 1} <span>of {count}</span>
-        </b>
+        <div>
+          <b aria-live="polite">
+            Schedule {index + 1} <span>of {count}</span>
+          </b>
+          {best && <small>{best}</small>}
+        </div>
         <button
           className="icon"
           aria-label="Next schedule"
@@ -109,5 +117,59 @@ export function OptionBar({
         Compare<span> schedules</span>
       </button>
     </div>
+  )
+}
+
+/** Opens a course. A pin made there can take this button away, so the focus moves to the schedule. */
+function DetailsButton({ code, open }: { code: string; open: (code: string) => void }) {
+  const button = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    const own = button.current
+    return () => {
+      if (document.activeElement === own) document.getElementById('schedule-title')?.focus()
+    }
+  }, [])
+  return (
+    <button ref={button} className="text" onClick={() => open(code)}>
+      {code}
+    </button>
+  )
+}
+
+/** The most instructors that are named, so that the line stays short. */
+const namesShown = 3
+
+/** Says which preferred instructors none of the schedules has and how to see one that does. */
+export function UnmetInstructors({
+  unmet: { teachers, pins, blocked },
+  open,
+}: {
+  unmet: Unmet
+  open: (code: string) => void
+}) {
+  if (!teachers.length) return null
+  const named = teachers.slice(0, namesShown)
+  const others = teachers.length - named.length
+  return (
+    <p className="unmet">
+      {blocked ? 'No schedule that fits has ' : 'None of these has '}
+      {named.map(({ code, name, ids }, i) => (
+        <Fragment key={code + ids[0]}>
+          {i > 0 && (i === named.length - 1 && !others ? ' or ' : ', ')}
+          <b>{name}</b>{' '}
+          <span>
+            (
+            <DetailsButton code={code} open={open} />)
+          </span>
+        </Fragment>
+      ))}
+      {others > 0 && ` or ${others} more of your preferred instructors`}
+      {'. '}
+      {!pins.length
+        ? 'Schedules leave out sections without confirmed times.'
+        : (teachers.length === 1 && pins.length <= 3
+            ? 'Pin section ' + pins.join(' or ')
+            : 'Pin one of their sections') + (blocked ? ' to see why.' : ' to see one that does.')}
+    </p>
   )
 }

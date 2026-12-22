@@ -30,7 +30,8 @@ import { useRecords } from './records'
 import { Failure, Modal, TryAgain, beside, retrying, useResource } from './ui'
 import { PreferencesDialog } from './PreferencesDialog'
 import { Compare, Registration } from './PlanDialogs'
-import { OptionBar } from './OptionBar'
+import { OptionBar, UnmetInstructors } from './OptionBar'
+import { bestOf, unmet } from './ranking'
 import { AboutDialog } from './AboutDialog'
 import { CourseDrawer } from './CourseDrawer'
 import { ErrorBoundary } from './ErrorBoundary'
@@ -364,6 +365,7 @@ function Planner({
                 plan={plan}
                 index={index}
                 count={plans.length}
+                best={bestOf(shown!)}
                 items={items}
                 term={term}
                 updating={updating}
@@ -387,6 +389,14 @@ function Planner({
                     <p key={reason}>{reason}</p>
                   ))}
                 </div>
+              )}
+            </div>
+            <div role="status" className="unmet-status">
+              {!!codes.length && !pending && current && plan && (
+                <UnmetInstructors
+                  unmet={unmet(shown!)}
+                  open={(code) => setOpened(courses.find((c) => c.code === code))}
+                />
               )}
             </div>
             {stale && (
@@ -509,7 +519,7 @@ function Planner({
                   <Week
                     items={items}
                     term={term}
-                    blocked={shown?.blocked ?? prefs.blocked}
+                    blocked={(shown?.prefs ?? prefs).blocked}
                     average={average}
                     open={setOpened}
                   />
@@ -554,7 +564,6 @@ function Planner({
       {(dialog === 'settings' || dialog === 'open-only') && (
         <PreferencesDialog
           first={dialog === 'open-only' ? 'openOnly' : undefined}
-          local={!!local}
           graded={graded}
           prefs={prefs}
           courses={courses}
@@ -568,6 +577,7 @@ function Planner({
           courses={scheduled}
           term={term}
           index={index}
+          best={bestOf(shown!)}
           stale={stale}
           average={average}
           select={setIndex}

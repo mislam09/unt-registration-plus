@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { api } from '../../shared/api'
 import { preview } from '../../shared/public'
-import type { Block, Course, Results, Term } from '../../shared/model'
+import type { Course, Preferences, Results, Term } from '../../shared/model'
 import type { Listings } from './listings'
 import { addCourses, initial, keepListed, parseWorkspace, placeOf, reconcile, storageKey } from './state'
 import type { Workspace } from './state'
@@ -20,9 +20,12 @@ function startingWorkspace(term: Term, store: Store, local?: Listings): Workspac
   return addCourses(keepListed(prior, local.courses, local.unread), listed ? [add!] : [])
 }
 
-type Schedules = Results & {
+export type Schedules = Results & {
+  /** How many schedules the search ranked. More can fit, as it skips those that rank lower for sure. */
+  completed?: number
   courses: Course[]
-  blocked: Block[]
+  /** The preferences they were made with. */
+  prefs: Preferences
   colors: Workspace['colors']
   /** The content of each course's listing, as `Listings` numbers it. */
   contents: (number | undefined)[]
@@ -61,7 +64,7 @@ export function usePlannerWorkspace(term: Term, store: Store, local?: Listings) 
   const result = useResource<Schedules>(
     JSON.stringify([key, optional, prefs]),
     async (signal) => {
-      const schedules = !codes.length
+      const schedules: Results & Pick<Schedules, 'completed'> = !codes.length
         ? { plans: [], reasons: [], truncated: false }
         : local
           ? await preview(selectedLocal, prefs, signal, optional)
@@ -69,7 +72,7 @@ export function usePlannerWorkspace(term: Term, store: Store, local?: Listings) 
       return {
         ...schedules,
         courses: local ? selectedLocal : courses,
-        blocked: prefs.blocked,
+        prefs,
         colors: ws.colors,
         contents,
       }

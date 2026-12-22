@@ -22,6 +22,7 @@ import { SessionDates, StatusFlag } from './Week'
 export function Compare({
   plans,
   index,
+  best,
   stale = false,
   close,
   select,
@@ -31,6 +32,8 @@ export function Compare({
 }: {
   plans: Plan[]
   index: number
+  /** Of how many these are the best, when others fit too. */
+  best: string
   /** The schedules are the last that loaded before an update failed. */
   stale?: boolean
   close: () => void
@@ -62,6 +65,8 @@ export function Compare({
           </p>
         )}
         <p className="muted">
+          {best &&
+            `These are the ${plans.length} ${best}. Pin a section to see the best schedules with it. `}
           Select a schedule to inspect its sections. Lower penalties fit your preferences better.
           {omitting &&
             ' Schedules that leave out fewer optional courses come first, whatever their penalty.'}

@@ -1,5 +1,7 @@
 import { chromium, expect, test } from '@playwright/test'
 import type { BrowserContext, Page, Worker } from '@playwright/test'
+import type { Course, Section } from '../shared/model'
+import type { Capture } from '../shared/public'
 import AxeBuilder from '@axe-core/playwright'
 import { resolve } from 'node:path'
 import { extensionArgs } from './launch'
@@ -50,6 +52,32 @@ async function openWithPlan(events = 7) {
 const card = (code: string) => page.locator(`.course-row[data-course="${code}"]`)
 const event = (code: string) => page.locator('.event', { hasText: code })
 const chosen = () => page.locator('.arrows b')
+
+type Offered = [
+  number: string,
+  instructors: string,
+  days: number[],
+  start: number,
+  more?: Partial<Section>,
+]
+/** The course with these sections of 80 minutes, each an option, in place of its own. */
+function offering({ course, ...capture }: Capture, offered: Offered[], more?: Partial<Course>): Capture {
+  const [base] = course.sections
+  const sections = offered.map(([number, names, days, start, more], i): Section => {
+    const classNumber = String(+base.classNumber + i)
+    return {
+      ...base,
+      number,
+      classNumber,
+      component: 'Section',
+      instructors: names.split('; ').map((name, n) => ({ id: classNumber + '-' + n, name })),
+      meetings: days.map((day) => ({ ...base.meetings[0], day, start, end: start + 80 })),
+      ...more,
+    }
+  })
+  const options = sections.map((s) => [s.classNumber])
+  return { ...capture, course: { ...course, sections, options, ...more } }
+}
 
 async function audit() {
   const results = await new AxeBuilder({ page })
@@ -283,10 +311,10 @@ test('lists the instructors to prefer with their grades and keeps the choice', a
   await page.getByRole('button', { name: 'Preferences' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText('Preferred instructors (0)')).toBeVisible()
-  const quill = dialog.getByRole('checkbox', { name: /^Tomas Quill · CSCE 1030 002/ })
-  await expect(quill).toHaveAccessibleDescription('1.93 GPA · 90 students')
+  const quill = dialog.getByRole('checkbox', { name: 'Tomas Quill · CSCE 1030', exact: true })
+  await expect(quill).toHaveAccessibleDescription('1.93 GPA · 90 students · Section 002')
   await expect(dialog.getByRole('checkbox', { name: /^Priya Sandoval/ })).toHaveAccessibleDescription(
-    'No grades in this course yet · 3.60 across 2 other courses',
+    'No grades in this course yet · 3.60 across 2 other courses · Section 301',
   )
   await audit()
   await quill.check()
@@ -295,6 +323,216 @@ test('lists the instructors to prefer with their grades and keeps the choice', a
   await page.getByRole('button', { name: 'Preferences' }).click()
   await expect(dialog.getByText('Preferred instructors (1)')).toBeVisible()
   await expect(quill).toBeChecked()
+})
+
+test('prefers a person in all of their sections, also with a choice saved for one', async () => {
+  const taught = (...last: Offered[]) =>
+    offering(calculus, [
+      ['001', 'Ravi Castellan', [1, 3], 720],
+      ['002', 'Bernadette Okonkwo-Lindqvist', [1, 3], 840],
+      ['003', 'Ravi Castellan', [2, 4], 720],
+      ...last,
+    ])
+  await store(stored(taught()))
+  await openWithPlan()
+  await expect.poll(plan).toMatchObject({ codes: { length: 3 } })
+  await worker.evaluate(async () => {
+    const key = 'planner:v1:public-2027-Spring'
+    const plan = (await chrome.storage.local.get<Record<string, any>>(key))[key]
+    plan.prefs.preferredInstructors = ['90101-0']
+    await chrome.storage.local.set({ [key]: plan })
+  })
+  const asked = page.waitForRequest('**/schedules/preview')
+  await page.reload()
+  const preferred = (request: { postDataJSON: () => any }): boolean[] =>
+    request
+      .postDataJSON()
+      .groups.at(-1)
+      .slots.map((s: { preferred: boolean }) => s.preferred)
+  expect(preferred(await asked)).toEqual([true, false, true])
+
+  await page.getByRole('button', { name: 'Preferences' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Preferred instructors (1)')).toBeVisible()
+  // Three people teach programming and two teach history.
+  await expect(dialog.locator('.preferred')).toHaveCount(7)
+  const castellan = dialog.getByRole('checkbox', { name: 'Ravi Castellan · MATH 1710', exact: true })
+  await expect(castellan).toBeChecked()
+  await expect(castellan).toHaveAccessibleDescription('3.17 GPA · 66 students · Sections 001, 003')
+  await castellan.uncheck()
+  await expect(dialog.getByText('Preferred instructors (0)')).toBeVisible()
+  await castellan.check()
+  await dialog.getByRole('button', { name: 'Apply preferences' }).click()
+  await expect.poll(plan).toMatchObject({ prefs: { preferredInstructors: ['90101-0', '90103-0'] } })
+
+  // A section of the same person that is saved later counts at once.
+  const next = page.waitForRequest('**/schedules/preview')
+  await store(stored(taught(['004', 'Ravi Castellan', [5], 720])))
+  expect(preferred(await next)).toEqual([true, false, true, true])
+  await page.getByRole('button', { name: 'Preferences' }).click()
+  await castellan.uncheck()
+  await dialog.getByRole('button', { name: 'Apply preferences' }).click()
+  await expect.poll(plan).toMatchObject({ prefs: { preferredInstructors: [] } })
+})
+
+test('says of how many schedules it lists the best and how to see a preferred instructor', async () => {
+  // Classes on Tuesday and Thursday only, but for one section that would add two days.
+  const others: Offered[] = [660, 750, 840, 930].map((start, i) => [
+    '00' + (i + 1),
+    'Ravi Castellan',
+    [2, 4],
+    start,
+  ])
+  const lindqvist = 'Bernadette Okonkwo-Lindqvist'
+  await store({
+    ...stored(offering(calculus, [...others, ['005', lindqvist, [1, 3], 720]])),
+    ...stored(
+      offering(programming, [
+        ['001', 'Morgan Ellery Vance', [2, 4], 840],
+        ['002', 'Morgan Ellery Vance', [2, 4], 930],
+      ]),
+    ),
+  })
+  await openWithPlan(6)
+  const place = page.locator('.arrows')
+  await expect(place).toHaveText(/^Schedule 1 of 5best of at least \d+$/)
+  await page.getByRole('button', { name: 'Preferences' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('checkbox', { name: 'Reduce gaps between classes' }).uncheck()
+  await dialog.getByRole('checkbox', { name: 'Keep more days free' }).check()
+  await dialog.getByRole('checkbox', { name: new RegExp(lindqvist) }).check()
+  await dialog.getByRole('button', { name: 'Apply preferences' }).click()
+  const line = page.locator('.unmet')
+  await expect(line).toHaveText(
+    `None of these has ${lindqvist} (MATH 1710). Pin section 005 to see one that does.`,
+  )
+  await expect(page.getByRole('status').filter({ has: line })).toHaveCount(1)
+  await audit()
+
+  // The number takes no room from the bar: no more height than its arrows, and nothing wraps.
+  for (const [width, rows] of [
+    [1366, 1],
+    [390, 2],
+    [320, 2],
+  ]) {
+    await page.setViewportSize({ width, height: 768 })
+    const bar = await page.locator('.option-bar').evaluate((bar) => {
+      const tops = [...bar.children].map((part) => {
+        const { top, bottom } = part.getBoundingClientRect()
+        return Math.round((top + bottom) / 2)
+      })
+      const [arrow, text] = ['.icon', '.arrows > div'].map((s) => bar.querySelector(s)!)
+      return {
+        rows: new Set(tops).size,
+        fits: text.getBoundingClientRect().height <= arrow.getBoundingClientRect().height,
+        within: bar.scrollWidth <= bar.clientWidth,
+      }
+    })
+    expect(bar, width + ' px').toEqual({ rows, fits: true, within: true })
+  }
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await page.getByRole('button', { name: 'Compare schedules' }).click()
+  await expect(dialog.locator('.muted').first()).toHaveText(
+    /^These are the 5 best of at least \d+\. Pin a section to see the best schedules with it\. /,
+  )
+  await page.keyboard.press('Escape')
+
+  // The line leads to the section, and goes once a schedule has the instructor.
+  await line.getByRole('button', { name: 'MATH 1710' }).click()
+  await dialog.getByRole('button', { name: 'Pin section 005' }).click()
+  await page.keyboard.press('Escape')
+  await expect(place).toHaveText('Schedule 1 of 2')
+  await expect(line).toHaveCount(0)
+  await expect(event('MATH 1710').first()).toHaveAccessibleName(/Section 005 .* Okonkwo-Lindqvist/)
+  // The focus was on the button that went.
+  await expect(page.locator('#schedule-title')).toBeFocused()
+})
+
+test('says that no schedule fits a preferred instructor and shows why once pinned', async () => {
+  // Two of the calculus sections meet with the only history class.
+  await store(
+    stored(
+      offering(calculus, [
+        ['001', 'Ravi Castellan', [1, 3], 720],
+        ['002', 'Bernadette Okonkwo-Lindqvist', [2, 4], 570],
+      ]),
+    ),
+  )
+  await openWithPlan()
+  await page.getByRole('button', { name: 'Preferences' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('checkbox', { name: /Okonkwo-Lindqvist/ }).check()
+  await dialog.getByRole('button', { name: 'Apply preferences' }).click()
+  const line = page.locator('.unmet')
+  await expect(line).toHaveText(
+    'No schedule that fits has Bernadette Okonkwo-Lindqvist (MATH 1710). Pin section 002 to see why.',
+  )
+  await expect(page.locator('.arrows')).toHaveText('Schedule 1 of 2')
+  await line.getByRole('button', { name: 'MATH 1710' }).click()
+  await dialog.getByRole('button', { name: 'Pin section 002' }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('heading', { name: 'No compatible schedule' })).toBeVisible()
+  await expect(page.getByText('HIST 2610 and MATH 1710 overlap in every combination')).toBeVisible()
+  await expect(page.locator('#schedule-title')).toBeFocused()
+})
+
+test('shortens names in the week to last names, never to what follows them', async () => {
+  await store({
+    ...stored(offering(history, [['001', 'Theo J Halloway Jr; Owen Lee Marchetti II', [2, 4], 570]])),
+    ...stored(offering(calculus, [['001', 'Bernard Castellan Jr', [1, 3], 720]])),
+  })
+  await open()
+  await page.getByRole('button', { name: 'Add 3 saved courses' }).click()
+  await expect(event('HIST 2610')).toHaveCount(2)
+  const shown = (code: string) =>
+    event(code)
+      .first()
+      .locator('.event-people')
+      .evaluate((people) => {
+        const { right } = people.getBoundingClientRect()
+        const [top] = [...people.querySelectorAll('span span')].map((e) => e.getBoundingClientRect().top)
+        const texts = document.createTreeWalker(people, NodeFilter.SHOW_TEXT)
+        let text = ''
+        for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+          const range = document.createRange()
+          range.selectNodeContents(node)
+          const box = range.getBoundingClientRect()
+          // What does not fit wraps below the line.
+          if (box.width && Math.abs(box.top - top) < 6 && box.right <= right + 1) text += node.nodeValue
+        }
+        return text.replace(/\s+/g, ' ').trim()
+      })
+  await expect.poll(() => shown('HIST 2610')).toBe('Halloway, Marchetti')
+  await expect(event('HIST 2610').first()).toHaveAccessibleName(
+    / · Theo J Halloway Jr, Owen Lee Marchetti II$/,
+  )
+  await expect.poll(() => shown('MATH 1710')).toBe('Bernard Castellan Jr')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: 'Week', exact: true }).click()
+  await expect.poll(() => shown('MATH 1710')).toBe('Castellan Jr')
+})
+
+test('leaves out a mode that a listing does not have and says how to add credits', async () => {
+  await store({
+    ...stored(offering(history, [['001', 'Wren Halloway', [2, 4], 570]], { credits: null })),
+    ...stored(offering(calculus, [['001', 'Ravi Castellan', [1, 3], 720, { mode: 'Unconfirmed' }]])),
+  })
+  await open()
+  await page.getByRole('button', { name: 'Add 3 saved courses' }).click()
+  const dialog = page.getByRole('dialog')
+  await event('MATH 1710').first().click()
+  await expect(dialog.locator('.fact').first()).toHaveText('BLB 180 · Denton')
+  await expect(dialog.locator('.drawer-title p')).toHaveText('3 credits · 1 saved option')
+  await page.keyboard.press('Escape')
+  await event('HIST 2610').first().click()
+  await expect(dialog.locator('.fact').first()).toHaveText('BLB 180 · Denton · In person')
+  await expect(dialog.locator('.drawer-title p')).toHaveText(
+    'Credits unconfirmed · 1 saved option Expand Course Information in myUNT to add credits.',
+    { useInnerText: true },
+  )
+  await audit()
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await dialog.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
 })
 
 test('follows options saved and removed one by one and keeps the chosen schedule', async () => {
