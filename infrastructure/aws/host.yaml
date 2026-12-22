@@ -270,7 +270,8 @@ Resources:
     Properties:
       # No response is cached, so every HTTPS request reaches the instance and shows up in the
       # packets it sends, whether or not CloudFront's own count arrives. A refused request takes
-      # about one packet, a page with its scripts about a hundred. At this level for a whole
+      # about one packet, the grades for a page of myUNT fewer than ten, a first visit to the demo
+      # about a hundred and one to the home page about two hundred. At this level for a whole
       # month, CloudFront would charge about $27 for HTTPS requests, or $32 in Europe.
       # RequestsAlarm also sees the plain HTTP requests, which CloudFront answers itself with a
       # redirect.
@@ -292,11 +293,14 @@ Resources:
   RequestsAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      # The planner's page takes five requests and a search one, so a thousand students would
-      # have to send fifty each in one hour. An hour at this level costs at most $0.06. A whole
-      # month costs about $27, or $20 for plain HTTP, and in Europe $32 or $24. A thousand requests
-      # a second pass it within a minute and cost $2.70 to $4.32 an hour. The count is ten to
-      # fifteen minutes old, so the message comes after about a quarter of an hour.
+      # A first visit takes 7 requests for the home page and 10 for the demo. On myUNT the
+      # extension sends one for a page of search results, with all its courses, and one or two for
+      # a page of class options. So a thousand students would each have to open at least ten pages
+      # of results and twenty of class options in one hour.
+      # An hour at this level costs at most $0.06. A whole month costs about $27, or $20 for plain
+      # HTTP, and in Europe $32 or $24. A thousand requests a second pass it within a minute and
+      # cost $2.70 to $4.32 an hour. The count is ten to fifteen minutes old, so the message comes
+      # after about a quarter of an hour.
       AlarmDescription: >-
         More than 50,000 requests at the public address in one hour, plain HTTP ones included,
         or the instance cannot read their count. Requests past CloudFront's free allowance cost
