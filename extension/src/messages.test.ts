@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   accepts,
   codeLimit,
+  groupsOf,
   listingLimit,
   nameLimit,
   optionKey,
@@ -108,6 +109,19 @@ describe('a message the worker does not answer', () => {
       ok: false,
       error: 'This did not work. Try again.',
     })
+  })
+})
+
+describe('options in groups', () => {
+  const pairs = (count: number, lectures: number) =>
+    Array.from({ length: count }, (_, i) => [String(1 + (i % lectures)), String(1000 + i)])
+  it('hold as many options and classes as one message may', () => {
+    expect(groupsOf([])).toEqual([])
+    expect(groupsOf(pairs(120, 1)).map((group) => group.length)).toEqual([120])
+    expect(groupsOf(pairs(139, 1)).map((group) => group.length)).toEqual([120, 19])
+    // Every option has a lecture of its own, so that classes run out first.
+    expect(groupsOf(pairs(120, 120)).map((group) => group.length)).toEqual([75, 45])
+    expect(groupsOf(pairs(139, 7)).flat()).toEqual(pairs(139, 7))
   })
 })
 

@@ -2,14 +2,11 @@ import { removeListing } from '../../frontend/src/removal'
 import { listingKey, listings, storageKey, validCapture, versioned } from '../../shared/public'
 import type { Capture } from '../../shared/public'
 import type { Section } from '../../shared/model'
-import { listingLimit, optionKey, partOf } from './messages'
+import { listingLimit, optionKey, optionLimit, partOf, tooMany } from './messages'
 import type { Chosen } from './messages'
 
 /** Why these options cannot be saved. */
 export class Refusal extends Error {}
-
-/** The most options that a saved listing may hold. */
-const optionLimit = 120
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
@@ -91,8 +88,7 @@ async function savedAt(key: string): Promise<Capture | undefined> {
 }
 
 async function store(listing: Capture) {
-  if (listing.course.options.length > optionLimit)
-    throw new Refusal(`A course can have up to ${optionLimit} saved options.`)
+  if (listing.course.options.length > optionLimit) throw new Refusal(tooMany)
   if (!validCapture(listing) || JSON.stringify(listing).length > listingLimit)
     throw new Refusal('This listing is too large to save.')
   await chrome.storage.local.set({ [storageKey(listing)]: listing })

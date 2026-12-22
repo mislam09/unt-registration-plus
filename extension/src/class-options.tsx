@@ -9,7 +9,7 @@ import { unverifiedCampus } from '../../shared/public'
 import type { Capture } from '../../shared/public'
 import { issues } from '../../shared/site'
 import { fitText } from './fit'
-import { optionKey, partOf, send } from './messages'
+import { groupsOf, optionKey, optionLimit, partOf, send, tooMany } from './messages'
 import type { Chosen, Command, Fit } from './messages'
 import type { OptionRow } from './parser'
 import { cellOf } from './parser'
@@ -101,10 +101,17 @@ function useFits(capture: Capture | null) {
   async function load() {
     if (!capture) return
     const own = ++turn.current
-    const { options } = capture.course
-    const reply = await send({ type: 'fits', capture })
-    if (own === turn.current && reply.ok && reply.fits)
-      setFits(Object.fromEntries(reply.fits.map((fit, i) => [optionKey(options[i]), fit])))
+    const groups = groupsOf(capture.course.options)
+    const replies = await Promise.all(
+      groups.map((options) => send({ type: 'fits', capture: partOf(capture, options) })),
+    )
+    if (own !== turn.current) return
+    const answers = groups.flatMap((options, i) => {
+      const reply = replies[i]
+      const known = reply.ok ? reply.fits : undefined
+      return known ? options.map((option, k) => [optionKey(option), known[k]]) : []
+    })
+    setFits(Object.fromEntries(answers))
   }
   return { fits, load }
 }
@@ -247,6 +254,7 @@ export function ClassOptions({ listing, latest, subscribe }: Props) {
     if (!now?.capture) return
     const { options } = now.capture.course
     const after = new Set([...held, ...options.map(optionKey)])
+    if (after.size > optionLimit) return saved.say(tooMany)
     saved.change({ type: 'choose', capture: dated(now.capture, options, now.read) }, after)
   }
   function removeAll() {

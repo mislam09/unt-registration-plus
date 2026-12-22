@@ -67,7 +67,8 @@ course, and "Overlaps some MATH 1710 options" that it leaves at least one free. 
 when they share a weekday, a time and a date, as in the scheduler, without travel time. When a saved
 class has no set times, the text says that the option fits the classes with set times. An option
 without set times of its own gets a text only if the times it has overlap. The worker makes the
-comparison, so the script on the page gets the answer without the listings behind it.
+comparison, so the script on the page gets the answer without the listings behind it. A page with
+more options than one listing holds is compared in parts.
 
 **One tree, many places** (`content.tsx`, `place.tsx`). React draws all pieces from one tree into
 hosts of their own. myUNT redraws parts of the page and can take a host along; the next reading puts

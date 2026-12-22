@@ -101,6 +101,29 @@ export function partOf(capture: Capture, options: string[][]): Capture {
 export const codeLimit = 300
 export const nameLimit = 200
 
+/** The most options that a saved listing may hold, and the most sections in them. */
+export const optionLimit = 120
+const sectionLimit = 150
+export const tooMany = `A course can have up to ${optionLimit} saved options.`
+
+/** These options in groups that one message can hold each. */
+export function groupsOf(options: string[][]) {
+  const groups: string[][][] = []
+  let classes = new Set<string>()
+  for (const option of options) {
+    const group = groups.at(-1)
+    const joined = new Set([...classes, ...option])
+    if (group && group.length < optionLimit && joined.size <= sectionLimit) {
+      group.push(option)
+      classes = joined
+    } else {
+      groups.push([option])
+      classes = new Set(option)
+    }
+  }
+  return groups
+}
+
 const course = (code: unknown) => typeof code === 'string' && coursePattern.test(code)
 const semester = (term: unknown) => typeof term === 'string' && termPattern.test(term)
 const upTo = (limit: number, value: unknown, check: (item: unknown) => boolean) =>
@@ -130,7 +153,8 @@ export function validMessage(value: unknown): value is Message {
       return (
         semester(m.term) &&
         course(m.code) &&
-        (m.options === undefined || upTo(120, m.options, (option) => upTo(6, option, classNumber)))
+        (m.options === undefined ||
+          upTo(optionLimit, m.options, (option) => upTo(6, option, classNumber)))
       )
     case 'open':
       return (m.term === undefined || semester(m.term)) && (m.code === undefined || course(m.code))
