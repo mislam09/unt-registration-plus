@@ -28,6 +28,10 @@ report of a class page the extension could not read is one of the most useful th
 [docs/development.md](docs/development.md) lists what to install and how to run and test each
 part. [docs/design.md](docs/design.md) explains how the parts fit together.
 
+For the extension's page reader you need only Node.js 22.12 or later. Run `npm ci`, change
+`extension/src/parser.ts`, then run `npm test` and `npm run build`. Grades, schedules and the browser
+tests also need the API.
+
 | Folder            | Contents                                                       |
 | ----------------- | -------------------------------------------------------------- |
 | `extension/`      | The Chrome extension: page reader, background worker and popup |
@@ -37,6 +41,7 @@ part. [docs/design.md](docs/design.md) explains how the parts fit together.
 | `backend/`        | The API, the schedule search and the database schema           |
 | `ingestion/`      | The importer for course catalogs and grade records             |
 | `e2e/`            | Browser tests                                                  |
+| `scripts/`        | Checks and helpers for development                             |
 | `infrastructure/` | Production configuration and deployment scripts                |
 | `benchmarks/`     | Measurements of the search, the importer and the API           |
 
@@ -69,7 +74,7 @@ and checks them by hash.
 ## Pull requests
 
 - Keep each pull request to one purpose, and say what changed and why.
-- Include a screenshot for anything visible, using the demo or a test page.
+- Include a screenshot for anything visible, using the planner or a test page.
 - Say which checks you ran.
 
 Your contribution is released under the [MIT License](LICENSE). If it includes code, data or
