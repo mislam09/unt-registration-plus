@@ -506,6 +506,7 @@ button.course-link:hover:not(:disabled) {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   font-size: 13px;
   border-top: 1px solid var(--line);
   padding: 14px 18px 15px 22px;
@@ -1454,7 +1455,8 @@ dialog.drawer {
 .whole-course p {
   margin: 0;
 }
-/* The white between the parts keeps them apart. */
+/* The white between the parts keeps them apart. The colors are the information here and in the bars
+   further down, so a high contrast theme keeps them. */
 .spread {
   display: flex;
   gap: 2px;
@@ -1467,6 +1469,7 @@ dialog.drawer {
   font-weight: 600;
   text-align: center;
   color: var(--text);
+  forced-color-adjust: none;
 }
 .spread > span {
   flex: 1 1 0;
@@ -1555,6 +1558,7 @@ dialog.drawer {
   border-radius: 3px;
   background: #f0f1f4;
   overflow: hidden;
+  forced-color-adjust: none;
 }
 .bar > div > div {
   background: var(--brand);

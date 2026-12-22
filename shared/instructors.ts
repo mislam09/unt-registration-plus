@@ -275,6 +275,9 @@ export function mainShare({ gpa, shares }: Pick<Totals, 'gpa' | 'shares'>) {
   return (percent < 100 ? Math.min(99, Math.round(percent)) : 100) + '% ' + grade
 }
 
+/** The same with the code P in words, such as "98% passed (P)". */
+export const passed = (share: string) => share.replace(/ P$/, ' passed (P)')
+
 /** Such as "2.50 GPA · 997 students" or "98% P · 444 students". */
 export function averageText(totals: Totals) {
   const average = totals.gpa === null ? mainShare(totals) : gpaText(totals.gpa) + ' GPA'

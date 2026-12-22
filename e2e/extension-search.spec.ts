@@ -53,20 +53,22 @@ test('shows the grades and latest instructors of every listed course without a c
     '2.91 average GPA · 160 students',
     '4 students',
     '2.97 average GPA · 196 students',
-    '98% P · 444 students',
+    '98% passed (P) · 444 students',
   ])
   expect(figures.filter((text) => text === 'No grades yet')).toHaveLength(7)
   expect((await texts('.lately'))[2]).toBe(
-    'Lately: Merrowby 3.11 Willowmere 3.08 Featherstonehaugh-Winterbourne 3.06 2 more',
+    'Taught recently: Merrowby 3.11 Willowmere 3.08 Featherstonehaugh-Winterbourne 3.06 2 more',
   )
-  // "Lately" names nobody whose own last class is years ago, and only counts them.
-  expect((await texts('.lately')).slice(0, 2)).toEqual(['', 'Lately: Foxgrove 3.00 2 more'])
+  // "Taught recently" names nobody whose own last class is years ago, and only counts them.
+  expect((await texts('.lately')).slice(0, 2)).toEqual(['', 'Taught recently: Foxgrove 3.00 2 more'])
   // A course that was last taught years ago says when, and names who did.
   expect((await texts('.lately'))[4]).toBe(
     'Last taught Fall 2018 Featherstonehaugh-Winterbourne 3.27 Dunhollow 2.82 3 more',
   )
   expect((await ui.roles('image'))[0].name).toBe('A 32.3%, B 28.2%, C 17.7%, D 4.8%, F 7.3%, W 9.7%')
-  expect(await ui.count(/^Grades for /)).toBe(50)
+  // A course without grades has nothing to open.
+  expect(await ui.count(/^Grades for /)).toBe(43)
+  expect(await ui.count('Grades for ' + sampleCourses[6][0])).toBe(0)
 
   // Nothing is asked for twice when myUNT draws the list again, and only new courses when it grows.
   const again = (courses: typeof sampleCourses) =>
@@ -88,6 +90,8 @@ test('opens the grades by instructor under a course without opening the course',
   await ui.click(grades)
   await expect.poll(ui.status).toBe('Grades from Fall 2023 to Fall 2025')
   expect(listed(requests.slice(1))).toEqual(['CSCE 1025'])
+  // They taught it before, which says nothing about the term that the student looks at.
+  expect(await ui.spoken()).toContain('Open the course to see who teaches it this term.')
   // Everyone who taught the course alone is listed, without the names being asked for.
   const rows = await texts('tbody tr')
   expect(rows).toHaveLength(7)
@@ -110,7 +114,7 @@ test('opens the grades by instructor under a course without opening the course',
 test('explains the bars where they stand', async () => {
   await open()
   await expect.poll(async () => (await texts('.figures')).filter(Boolean).length).toBe(50)
-  expect(await texts('.key')).toEqual(['Grades A B C D F W Other'])
+  expect(await texts('.key')).toEqual(['UNT Registration Plus Past grades A B C D F W Other'])
   // The bar takes the pointer, so that the browser shows its title, and passes a click on to the row.
   const [bar] = await ui.each<number[]>(
     `function () {
@@ -124,6 +128,33 @@ test('explains the bars where they stand', async () => {
   expect(bar[2]).toBe(1)
   await page.mouse.click(bar[0], bar[1])
   expect(await opened()).toEqual(['CSCE 1010'])
+
+  // Their colors tell the grades apart, so they stay when a high contrast theme replaces all others.
+  const colors = () =>
+    ui.each<string>(
+      `function () {
+        return [...this.querySelectorAll('.bar, .bar > i, .key i')]
+          .map((e) => getComputedStyle(e))
+          .map((style) => style.backgroundColor + style.backgroundImage)
+      }`,
+    )
+  const usual = await colors()
+  await page.emulateMedia({ forcedColors: 'active' })
+  expect(await colors()).toEqual(usual)
+})
+
+test('says in words what a share of P is', async () => {
+  await context.route('**/api/v1/grades?**', (route) => {
+    const records = sampleRecords.map((record) => ({ ...record, counts: { P: 9, NP: 1 }, sample: 10 }))
+    return route.fulfill({ json: { records, coverage: [] } })
+  })
+  await open()
+  await ui.click('Grades for CSCE 1085')
+  await expect.poll(async () => (await texts('.whole .gpa'))[0]).toBe('90% P')
+  const titles = await ui.each<string>(
+    'function () { return [...this.querySelectorAll("td.gpa")].map((e) => e.title) }',
+  )
+  expect(new Set(titles)).toEqual(new Set(['90% passed (P)']))
 })
 
 test('leaves the figures out with a service that does not know them', async () => {
@@ -154,7 +185,85 @@ test('does not repeat a failed request by itself, and does so when a student ope
   expect(requests).toHaveLength(1)
   await ui.click('Grades for CSCE 1025')
   await expect.poll(ui.status).toBe('Grades from Fall 2023 to Fall 2025')
-  expect((await texts('.figures'))[1]).not.toBe('')
+  await expect.poll(async () => (await failed()).length).toBe(50)
+  expect(requests).toHaveLength(3)
+  // Closing them asks for nothing.
+  await ui.click('Grades for CSCE 1025')
+  await expect.poll(async () => (await ui.state('Grades for CSCE 1025'))?.expanded).toBe(false)
+  await page.waitForTimeout(300)
+  expect(requests).toHaveLength(3)
+  expect(await failed()).toHaveLength(50)
+})
+
+for (const width of [1366, 390])
+  test(`brings all grades back with one button and moves no row at ${width} px`, async () => {
+    await page.setViewportSize({ width, height: 900 })
+    const known = summary
+    summary = (route) => route.fulfill({ status: 500, json: {} })
+    const places = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('li')].map((li) => JSON.stringify(li.getBoundingClientRect())),
+      )
+    const failed = async () => (await texts('.figures')).filter((text) => text === 'Grades did not load')
+    await open()
+    await expect.poll(async () => (await failed()).length).toBe(50)
+    expect((await texts('.key')).filter(Boolean)).toEqual([
+      'UNT Registration Plus Grades did not load. Try again',
+    ])
+    expect(await ui.count('Try again')).toBe(1)
+    // The button stands on the line of the words before it.
+    const bottoms = await ui.each<number>(
+      `function () {
+        return [...this.querySelectorAll('.legend [role=alert], .legend button')].map((e) => {
+          const range = document.createRange()
+          range.selectNodeContents(e)
+          return range.getBoundingClientRect().bottom
+        })
+      }`,
+    )
+    expect(bottoms).toHaveLength(2)
+    expect(Math.abs(bottoms[0] - bottoms[1])).toBeLessThan(2)
+    const before = await places()
+    // The service still fails, and the line above the list says so again.
+    await ui.click('Try again')
+    await expect.poll(() => requests.length).toBe(2)
+    await expect.poll(async () => (await failed()).length).toBe(50)
+    summary = known
+    await ui.click('Try again')
+    await expect.poll(async () => (await texts('.figures')).filter(Boolean).length).toBe(50)
+    expect(await failed()).toEqual([])
+    expect(requests).toHaveLength(3)
+    expect(listed(requests.slice(2))).toEqual(sampleCourses.map(([code]) => code))
+    expect(await texts('.key')).toEqual(['UNT Registration Plus Past grades A B C D F W Other'])
+    expect(await ui.count('Try again')).toBe(0)
+    expect(await places()).toEqual(before)
+  })
+
+test('brings the rows back when a student tries again inside an opened course', async () => {
+  const known = summary
+  let broken = true
+  summary = (route) => (broken ? route.fulfill({ status: 500, json: {} }) : known(route))
+  await context.route('**/api/v1/grades?**', (route) =>
+    broken ? route.fulfill({ status: 500, json: {} }) : route.fallback(),
+  )
+  await open()
+  await expect.poll(() => ui.count('Try again')).toBe(1)
+  await ui.click('Grades for CSCE 1025')
+  await expect.poll(ui.status).toMatch(/^Grades are /)
+  broken = false
+  // The list has a button of its own above it, so this one is found by its place.
+  const [[x, y]] = await ui.each<number[]>(
+    `function () {
+      return [...this.querySelectorAll('.caption button')].map((button) => {
+        const { left, top, width, height } = button.getBoundingClientRect()
+        return [left + width / 2, top + height / 2]
+      })
+    }`,
+  )
+  await page.mouse.click(x, y)
+  await expect.poll(ui.status).toBe('Grades from Fall 2023 to Fall 2025')
+  await expect.poll(async () => (await texts('.figures'))[1]).toBe('2.87 average GPA · 142 students')
+  expect((await texts('.figures')).filter((text) => text === 'Grades did not load')).toEqual([])
 })
 
 for (const width of [1366, 1024, 390])

@@ -479,7 +479,7 @@ export function Discovery({
             <small>Open a course there to save more options and update its seats.</small>
           </span>
           <a href={classSearch} target="_blank" rel="noreferrer">
-            Class search
+            Open class search
           </a>
         </div>
       )}

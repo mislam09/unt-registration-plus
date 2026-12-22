@@ -48,6 +48,7 @@ describe('commands', () => {
   it.each([
     ['the question whether the student agreed', { type: 'consent' }],
     ['the grades of listed courses', { type: 'summaries', codes: codes(codeLimit) }],
+    ['a second attempt at them', { type: 'summaries', codes: codes(1), again: true }],
     ['the records of a course', { type: 'records', code: 'CSCE 1030' }],
     [
       'the records of instructors',
@@ -68,6 +69,7 @@ describe('commands', () => {
     ['one course in place of a list', { type: 'summaries', codes: 'CSCE 1030' }],
     ['an address among the courses', { type: 'summaries', codes: ['https://example.org'] }],
     ['too many courses', { type: 'summaries', codes: codes(codeLimit + 1) }],
+    ['a second attempt that is no flag', { type: 'summaries', codes: codes(1), again: 'yes' }],
     ['an address in place of a course', { type: 'records', code: 'https://example.org' }],
     ['an empty name', { type: 'records', code: 'CSCE 1030', names: [' '] }],
     ['a name that is too long', { type: 'records', code: 'CSCE 1030', names: ['x'.repeat(121)] }],

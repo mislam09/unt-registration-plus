@@ -8,8 +8,8 @@ function Off({ onReturn }: { onReturn: () => void }) {
     <>
       <Heading>UNT Registration Plus is off</Heading>
       <p>
-        It reads nothing and sends nothing. To turn it on, select it in Chrome’s Extensions menu or go
-        back to the notice.
+        It reads nothing and sends nothing until you agree to the data notice. To read it later, select
+        UNT Registration Plus in Chrome’s Extensions menu.
       </p>
       <button className="primary" onClick={onReturn}>
         Show the notice
@@ -26,7 +26,13 @@ function Welcome() {
       <Title />
       <p>{chrome.runtime.getManifest().description}</p>
       {agreed ? (
-        <Steps />
+        <>
+          <Steps />
+          <p>
+            To keep the icon in view, select the puzzle piece in Chrome’s toolbar and pin UNT
+            Registration Plus.
+          </p>
+        </>
       ) : agreed === undefined ? null : declined ? (
         <Off onReturn={() => decline(false)} />
       ) : (

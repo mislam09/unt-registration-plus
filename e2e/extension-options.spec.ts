@@ -433,7 +433,7 @@ test('says so when Chrome cannot save, and keeps what was saved', async () => {
   ).evaluate(async () => chrome.storage.local.QUOTA_BYTES - (await chrome.storage.local.getBytesInUse()))
   await put({ filler: 'x'.repeat(free - 100) })
   await ui.click(third)
-  await expect.poll(ui.spoken).toContain('Chrome could not save this. Try again.')
+  await expect.poll(ui.spoken).toContain('Could not save this. Try again.')
   await expect.poll(ui.spoken).toContain('1 of 5 options saved')
   expect(await options()).toEqual(['90001 90011'])
   // The message has the place of the note, which is as faint as the text that only keeps a size.
@@ -453,7 +453,7 @@ test('says so when Chrome cannot save, and keeps what was saved', async () => {
   await ui.click(third)
   await expect.poll(async () => (await options())?.length).toBe(2)
   expect(await beside()).toEqual(['', '', '', '', ''])
-  await expect.poll(ui.spoken).not.toContain('Chrome could not save this. Try again.')
+  await expect.poll(ui.spoken).not.toContain('Could not save this. Try again.')
 })
 
 test('updates the seats of saved options by itself, with an honest date', async () => {

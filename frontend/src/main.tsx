@@ -751,7 +751,7 @@ function Extension() {
         opened.error && (
           <main className="startup">
             <Brand />
-            <Failure message="Chrome did not open your saved courses." retry={opened.retry} />
+            <Failure message="Could not open your saved courses." retry={opened.retry} />
           </main>
         )
       )}

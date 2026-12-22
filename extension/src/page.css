@@ -384,6 +384,11 @@ tr.opens:hover {
 .bar.full {
   background: white;
 }
+/* The colors are the information, so a high contrast theme keeps them. */
+.bar,
+.key i {
+  forced-color-adjust: none;
+}
 .bar > i {
   flex: 1 1 0;
   min-width: 1px;
@@ -403,6 +408,23 @@ tr.opens:hover {
   height: 9px;
   margin-right: 4px;
   border-radius: 2px;
+}
+/* Above the search results a failure takes the place of the key, whose lines have room for it. */
+.legend {
+  display: grid;
+}
+.legend > .key {
+  grid-area: 1 / 1;
+  align-content: start;
+}
+.legend > .key:not(:last-child) {
+  visibility: hidden;
+}
+.key b {
+  margin-right: 4px;
+}
+.key button {
+  padding: 0 4px;
 }
 .key a {
   margin-left: auto;

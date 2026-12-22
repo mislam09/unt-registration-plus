@@ -99,16 +99,14 @@ it('describes what the pages of myUNT and the grades in the planner send', async
     ['/api/v1/instructors', 'name'],
   ])
   const { text } = notice.points.find((point) => point.heading === 'What it sends')!
-  expect(text).toContain('Viewing search results, or grades in them, sends the listed course codes')
-  expect(text).toContain('Opening a course’s class options sends its course code')
-  expect(text).toContain(
-    'the names of the listed instructors who have no recent grades of their own in that course',
-  )
-  expect(text).toContain('The planner sends the same for its courses')
+  expect(text).toContain('the course codes in your search results')
+  expect(text).toContain('the code of a course you open and those of your saved courses')
+  expect(text).toContain('With a course you open or save')
+  expect(text).toContain('the names of its instructors who have no recent grades of their own in it')
   // The extension plans only saved courses, so it asks for nothing of a catalog.
   await api.meta()
   expect(asked.at(-1)!.pathname).toBe('/api/v1/meta')
-  expect(text).toContain('and asks the server for any service message.')
+  expect(text).toContain('The planner also asks the server for any service message.')
 })
 
 /** The name of every field in a request, apart from those inside a field in `whole`. */
@@ -135,19 +133,19 @@ it('describes everything that a schedule request sends for saved options', async
   const words: Record<string, string> = {
     groups: 'which sections go together',
     options: 'which sections go together',
-    optional: 'which courses you marked optional',
+    optional: 'which courses are optional',
     slots: 'sections',
     id: 'sections',
     open: 'are open',
     preferred: 'have an instructor you prefer',
-    timing: 'meeting times',
-    times: 'meeting times',
-    day: 'meeting times',
-    start: 'meeting times',
-    end: 'meeting times',
-    from: 'relative dates',
-    to: 'relative dates',
-    zone: 'numbers in place of campuses',
+    timing: 'when your saved classes meet',
+    times: 'when your saved classes meet',
+    day: 'when your saved classes meet',
+    start: 'when your saved classes meet',
+    end: 'when your saved classes meet',
+    from: 'Dates become day counts',
+    to: 'Dates become day counts',
+    zone: 'campuses become numbers',
     preferences: 'your schedule preferences',
     // The number of schedules to return, which is the same for every student.
     limit: '',

@@ -125,8 +125,9 @@ export function lookups() {
 
   return {
     /** The grades of these courses in short, in one request for those not known yet. */
-    summaries: (codes: string[]) =>
+    summaries: (codes: string[], again = false) =>
       reply(async () => {
+        if (again) await Promise.all(codes.map(lines.forgetFailure))
         const answers = await lines.ask(codes)
         const known = codes.flatMap((code, i) => (answers[i] === undefined ? [] : [[code, answers[i]]]))
         return known.length < codes.length

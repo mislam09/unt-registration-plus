@@ -9,6 +9,7 @@ import {
   instructorText,
   mainShare,
   namesWithoutGrades,
+  passed,
   reviewsUrl,
   sameName,
   sharesText,
@@ -62,7 +63,7 @@ export function useRecords(code: string, names?: string[], wanted = true) {
     records: reply?.ok ? reply.records : undefined,
     problem: reply && !reply.ok ? reply : undefined,
     loading: asking || !reply,
-    retry: () => void ask(true),
+    retry: (): void => void ask(true),
   }
 }
 export type Records = ReturnType<typeof useRecords>
@@ -103,7 +104,7 @@ const chevron = <i className="chevron" aria-hidden="true" />
 function Figures({ totals }: { totals?: Totals }) {
   return (
     <>
-      <td className="gpa">
+      <td className="gpa" title={(totals && passed(mainShare(totals))) || undefined}>
         {totals?.gpa != null ? (
           <>
             {gpaText(totals.gpa)}
@@ -331,6 +332,7 @@ export function InstructorTable(props: TableProps) {
         <p className={problem && !loading ? 'warn' : 'hint'} role="status">
           {status}
         </p>
+        {!names && course && <p className="hint">Open the course to see who teaches it this term.</p>}
         {problem && !loading && (
           <>
             {problem.update && <Link href={pages.update}>How to update</Link>}

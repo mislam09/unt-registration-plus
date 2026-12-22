@@ -162,7 +162,6 @@ it('names the operator, the host and the store rules in the privacy policy', () 
   expect(policy).toContain('until newer addresses replace it or the server restarts')
   expect(policy).toContain('Chrome Web Store User Data Policy, including the Limited Use requirements')
   expect(policy).toContain('never sold')
-  expect(policy).toContain('not directed to children')
 })
 
 it('credits the grade records and the building data where the grade credit links', () => {

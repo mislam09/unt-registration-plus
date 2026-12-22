@@ -74,6 +74,9 @@
 .opening p {
   color: var(--muted);
 }
+.opening :is(p, li) {
+  text-wrap: pretty;
+}
 .opening ol {
   margin: 0;
   padding-left: 22px;

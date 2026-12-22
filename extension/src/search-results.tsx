@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { counted, isLately, periodLabel } from '../../shared/grades'
-import { gpaText, mainShare, shortNames } from '../../shared/instructors'
+import { gpaText, mainShare, passed, shortNames } from '../../shared/instructors'
 import { send } from './messages'
 import type { CourseLine } from './messages'
 import { Place } from './place'
@@ -20,11 +20,15 @@ function useSummaries(codes: string[]) {
   const [answers, setAnswers] = useState<Record<string, Answer>>({})
   const [attempt, setAttempt] = useState(0)
   const asked = useRef(new Set<string>())
+  /** Whether the next question is a second attempt, which the worker then lets through at once. */
+  const again = useRef(false)
   useEffect(() => {
     const fresh = [...new Set(codes)].filter((code) => !asked.current.has(code))
     if (!fresh.length) return
     for (const code of fresh) asked.current.add(code)
-    void send({ type: 'summaries', codes: fresh }).then((reply) => {
+    const question = { type: 'summaries', codes: fresh, again: again.current } as const
+    again.current = false
+    void send(question).then((reply) => {
       const answer = (code: string): Answer => {
         if (!reply.ok) return 'failed'
         return reply.summaries ? (reply.summaries[code] ?? null) : 'unknown'
@@ -36,7 +40,13 @@ function useSummaries(codes: string[]) {
     })
   }, [codes.join(), attempt])
   function retry() {
-    for (const code of asked.current) if (answers[code] === 'failed') asked.current.delete(code)
+    const failed = Object.keys(answers).filter((code) => answers[code] === 'failed')
+    if (!failed.length) return
+    for (const code of failed) asked.current.delete(code)
+    setAnswers((now) =>
+      Object.fromEntries(Object.entries(now).filter(([code]) => !failed.includes(code))),
+    )
+    again.current = true
     setAttempt(attempt + 1)
   }
   return [answers, retry] as const
@@ -46,9 +56,9 @@ function useSummaries(codes: string[]) {
 const shownNames = [3, 2]
 
 /**
- * Who taught a course last, such as "Lately: Foxgrove 3.00 · Merrowby 2.98 · 1 more". A course that
- * was last taught years ago names the semester. The words hold for everyone named after them, and the
- * other instructors are only counted.
+ * Who taught a course last, such as "Taught recently: Foxgrove 3.00 · Merrowby 2.98 · 1 more". A course
+ * that was last taught years ago names the semester. The words hold for everyone named after them, and
+ * the other instructors are only counted.
  */
 function Lately({ latest, instructors, others }: CourseLine) {
   const lately = isLately(latest)
@@ -67,7 +77,11 @@ function Lately({ latest, instructors, others }: CourseLine) {
   const more = (count: number) => (recent.length ? Math.max(0, recent.length - count) + earlier : 0)
   return (
     <>
-      {lately ? <span>Lately:</span> : <span className="taught">Last taught {periodLabel(latest)}</span>}
+      {lately ? (
+        <span>Taught recently:</span>
+      ) : (
+        <span className="taught">Last taught {periodLabel(latest)}</span>
+      )}
       {people}
       {[wide, narrow].map(
         (count, i) =>
@@ -98,7 +112,7 @@ function Figures({ answer }: { answer?: Answer }) {
         )}
         {share && (
           <>
-            <b>{share}</b> ·{' '}
+            <b>{passed(share)}</b> ·{' '}
           </>
         )}
         {counted(students, 'student')}
@@ -108,10 +122,20 @@ function Figures({ answer }: { answer?: Answer }) {
   )
 }
 
-/** The grades of one course by instructor, in a panel of their own under its row. */
-function Details({ code, row }: Result) {
-  const answer = useRecords(code)
+/**
+ * The grades of one course by instructor, in a panel of their own under its row. A second attempt here
+ * is one for the rows of the list as well.
+ */
+function Details({ code, row, onRetry }: Result & { onRetry: () => void }) {
+  const records = useRecords(code)
   const [open, toggle] = useOpen()
+  const answer = {
+    ...records,
+    retry() {
+      records.retry()
+      onRetry()
+    },
+  }
   return (
     <Place at={row}>
       <div className="piece panel details">
@@ -127,8 +151,9 @@ export function SearchResults({ results }: { results: Result[] }) {
   const [open, toggle] = useOpen()
   function show(code: string) {
     toggle(code)
-    if (answers[code] === 'failed') retry()
+    if (answers[code] === 'failed' && !open.includes(code)) retry()
   }
+  const failed = results.some(({ code }) => answers[code] === 'failed')
   const rows = results.map(({ code, row }) => {
     const answer = answers[code]
     const expanded = open.includes(code)
@@ -137,7 +162,7 @@ export function SearchResults({ results }: { results: Result[] }) {
         <div className="piece line">
           <Figures answer={answer} />
           <button
-            className="plain"
+            className={answer === null && !expanded ? 'plain none' : 'plain'}
             aria-expanded={expanded}
             aria-label={'Grades for ' + code}
             title="Grades by instructor and semester"
@@ -148,16 +173,27 @@ export function SearchResults({ results }: { results: Result[] }) {
           <p className="lately">{answer && typeof answer === 'object' && <Lately {...answer} />}</p>
         </div>
       </Place>,
-      expanded && <Details key={code + row.id + ' details'} code={code} row={row} />,
+      expanded && <Details key={code + row.id + ' details'} code={code} row={row} onRetry={retry} />,
     ]
   })
   return (
     <>
       <Place at={results[0].row.parentElement!} before>
-        <div className="piece legend" aria-hidden="true">
-          <div className="key">
-            Grades <BarKey />
+        <div className="piece legend">
+          <div className="key" aria-hidden="true">
+            <b>UNT Registration Plus</b>
+            <span>Past grades</span>
+            <BarKey />
           </div>
+          {failed && (
+            <div className="key">
+              <b aria-hidden="true">UNT Registration Plus</b>
+              <span role="alert">Grades did not load.</span>
+              <button className="plain" onClick={(e) => trusted(e) && retry()}>
+                Try again
+              </button>
+            </div>
+          )}
         </div>
       </Place>
       {rows}
