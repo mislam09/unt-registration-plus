@@ -89,11 +89,14 @@ it('gives the same semesters on the support page as in the credits', () => {
   expect(answer).toContain('five or more students')
 })
 
-it('gives the update steps for a copy from a GitHub release and links to the guide', () => {
+it('says how each copy is updated, first one from the store', () => {
   // The extension's messages about an update link here.
   const [path, id] = pages.update.split('#')
   expect(path).toBe('/support')
-  const steps = parse('support').getElementById(id)!.nextElementSibling!
+  const store = parse('support').getElementById(id)!.nextElementSibling!
+  expect(plain(store)).toContain('Chrome updates a copy from the Chrome Web Store by itself.')
+  expect(plain(store)).toContain('open chrome://extensions, turn on Developer mode and select Update')
+  const steps = store.nextElementSibling!
   expect([...steps.querySelectorAll('a')].map((a) => a.href)).toEqual([release, guide])
   expect(plain(steps)).toContain('replace the contents of the extension’s folder')
   expect(plain(steps)).toContain('select the reload arrow on its card at chrome://extensions')

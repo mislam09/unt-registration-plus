@@ -124,12 +124,19 @@ your schedule.
 
 ## Update or remove the extension
 
-For a copy you added yourself, download the zip file of the
-[latest release](https://github.com/mislam09/unt-registration-plus/releases/latest), replace the
-contents of the folder you chose before, and select the reload arrow on the extension's card in
-`chrome://extensions`. Keeping the same folder keeps your saved courses.
+Chrome updates a copy from the Chrome Web Store by itself. To update at once, open
+`chrome://extensions`, turn on **Developer mode** and select **Update**.
 
-**Remove** on the same card deletes the extension with everything it saved.
+To update a copy you added yourself:
+
+1. Download the extension's zip file of the
+   [latest release](https://github.com/mislam09/unt-registration-plus/releases/latest).
+2. Replace the contents of the folder you chose before. Keeping the same folder keeps your saved
+   courses.
+3. Select the reload arrow on the extension's card in `chrome://extensions`.
+
+After an update, refresh any open myUNT and planner tabs. **Remove** on the same card deletes the
+extension with everything it saved.
 
 ## Get help
 
