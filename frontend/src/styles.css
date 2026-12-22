@@ -1651,12 +1651,12 @@ dialog.drawer {
 .span {
   grid-column: 1/-1;
 }
-/* A message belongs to the field above it. */
-.form-grid .warning {
+/* A message or note belongs to the field above it. */
+.form-grid :is(.warning, .muted) {
   margin: -7px 0 0;
 }
-.preferences .muted {
-  margin: 9px 0 16px;
+.preferences .form-grid {
+  margin-bottom: 14px;
 }
 .preferences .check {
   padding: 5px 0;

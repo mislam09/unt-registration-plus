@@ -179,7 +179,7 @@ const hourFor = (minutes: number, parts: number[], gap: number, padding: number)
   Math.ceil((stack(parts, gap, padding) * 60) / minutes)
 function estimate(e: Positioned, term: Term): LaneFit {
   const widths = [lanes.narrow, lanes.narrow, lanes.single, lanes.single]
-  // Unavailable time beside a section shows only a label, which fits any hour.
+  // A busy time beside a section shows only a label, which fits any hour.
   if (!e.choice) return { widths, hours: [0, 0, 0, 0] }
   const minutes = e.end - e.start
   // The compact style's lines: 14 pixels for the code, 12 for the dates and the status.
@@ -809,19 +809,14 @@ export function Week({
                       width: 100 / e.columns + '%',
                     }
                     if (!e.choice) {
-                      // Screen readers hear when the block is, not just that it is busy.
-                      const unavailable = 'Unavailable · ' + label + ' · ' + range(e)
+                      // Screen readers hear when it is, not just that the student is busy.
+                      const busy = 'Busy · ' + label + ' · ' + range(e)
                       return (
-                        <div
-                          key={'busy-' + i}
-                          className="event busy"
-                          style={position}
-                          title={unavailable}
-                        >
+                        <div key={'busy-' + i} className="event busy" style={position} title={busy}>
                           <span className="busy-label" aria-hidden="true">
                             Busy
                           </span>
-                          {hidden(unavailable)}
+                          {hidden(busy)}
                         </div>
                       )
                     }

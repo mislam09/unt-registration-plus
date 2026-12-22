@@ -144,7 +144,7 @@ function FilterDialog({
           ))}
           {invalid && (
             <p className="span warning" role="alert">
-              End time must be after start time.
+              The end time must be after the start time.
             </p>
           )}
         </div>
