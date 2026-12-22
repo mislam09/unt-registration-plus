@@ -56,9 +56,9 @@ function useSummaries(codes: string[]) {
 const shownNames = [3, 2]
 
 /**
- * Who taught a course last, such as "Lately: Foxgrove 3.00 · Merrowby 2.98 · 1 more". A course that
- * was last taught years ago names the semester. The words hold for everyone named after them, and the
- * other instructors are only counted.
+ * Who taught a course last, such as "Taught recently: Foxgrove 3.00 · Merrowby 2.98 · 1 more". A course
+ * that was last taught years ago names the semester. The words hold for everyone named after them, and
+ * the other instructors are only counted.
  */
 function Lately({ latest, instructors, others }: CourseLine) {
   const lately = isLately(latest)
@@ -77,7 +77,11 @@ function Lately({ latest, instructors, others }: CourseLine) {
   const more = (count: number) => (recent.length ? Math.max(0, recent.length - count) + earlier : 0)
   return (
     <>
-      {lately ? <span>Lately:</span> : <span className="taught">Last taught {periodLabel(latest)}</span>}
+      {lately ? (
+        <span>Taught recently:</span>
+      ) : (
+        <span className="taught">Last taught {periodLabel(latest)}</span>
+      )}
       {people}
       {[wide, narrow].map(
         (count, i) =>

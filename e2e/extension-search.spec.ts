@@ -57,10 +57,10 @@ test('shows the grades and latest instructors of every listed course without a c
   ])
   expect(figures.filter((text) => text === 'No grades yet')).toHaveLength(7)
   expect((await texts('.lately'))[2]).toBe(
-    'Lately: Merrowby 3.11 Willowmere 3.08 Featherstonehaugh-Winterbourne 3.06 2 more',
+    'Taught recently: Merrowby 3.11 Willowmere 3.08 Featherstonehaugh-Winterbourne 3.06 2 more',
   )
-  // "Lately" names nobody whose own last class is years ago, and only counts them.
-  expect((await texts('.lately')).slice(0, 2)).toEqual(['', 'Lately: Foxgrove 3.00 2 more'])
+  // "Taught recently" names nobody whose own last class is years ago, and only counts them.
+  expect((await texts('.lately')).slice(0, 2)).toEqual(['', 'Taught recently: Foxgrove 3.00 2 more'])
   // A course that was last taught years ago says when, and names who did.
   expect((await texts('.lately'))[4]).toBe(
     'Last taught Fall 2018 Featherstonehaugh-Winterbourne 3.27 Dunhollow 2.82 3 more',
@@ -88,6 +88,8 @@ test('opens the grades by instructor under a course without opening the course',
   await ui.click(grades)
   await expect.poll(ui.status).toBe('Grades from Fall 2023 to Fall 2025')
   expect(listed(requests.slice(1))).toEqual(['CSCE 1025'])
+  // They taught it before, which says nothing about the term that the student looks at.
+  expect(await ui.spoken()).toContain('Open the course to see who teaches it this term.')
   // Everyone who taught the course alone is listed, without the names being asked for.
   const rows = await texts('tbody tr')
   expect(rows).toHaveLength(7)

@@ -39,8 +39,8 @@ Course results show, in each row:
 - the **average GPA** and the number of students behind it;
 - a bar with the share of each grade. The key above the list names its colors, and pointing at the bar
   lists the shares;
-- who taught the course **lately**, with each instructor's average. If that was more than two years
-  ago, the row names the semester instead.
+- who **taught recently**, with each instructor's average. If the course was last taught more than two
+  years ago, the row names the semester instead.
 
 A course without records says **No grades yet**. Select **Grades** for the whole list: every
 instructor, with their grades by semester. The planner's **Grade history** tab shows the older

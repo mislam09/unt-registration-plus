@@ -322,6 +322,7 @@ export function InstructorTable(props: TableProps) {
         <p className={problem && !loading ? 'warn' : 'hint'} role="status">
           {status}
         </p>
+        {!names && course && <p className="hint">Open the course to see who teaches it this term.</p>}
         {problem && !loading && (
           <>
             {problem.update && <Link href={pages.update}>How to update</Link>}
