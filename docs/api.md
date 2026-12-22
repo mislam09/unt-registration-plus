@@ -9,6 +9,8 @@ address is `http://127.0.0.1:8080/api/v1`. It needs no key or account, and reads
 - A term ID has at most 64 characters, a course code 32 and an instructor ID 129.
 - Times are local minutes after midnight. Monday is day 1 and Sunday is day 7.
 - Spaces around text parameters are ignored. Control characters are refused.
+- A whole address, with its query as encoded, must stay under 8 KB. Fifty codes or twenty names
+  usually take less than 2 KB.
 
 Version 1 only gains optional fields. Clients should ignore fields they do not know.
 
@@ -391,6 +393,7 @@ Errors are `application/problem+json` with `title`, `status` and `detail`.
 | 404    | The course or path does not exist                                            |
 | 405    | The path does not support the method. The `Allow` header lists those it does |
 | 413    | A schedule request is larger than 256 KiB, or 255 KiB behind the proxy       |
+| 414    | The address is 8 KB or longer. The body is an HTML page                      |
 | 415    | A schedule request's `Content-Type` is not JSON                              |
 | 422    | A requested course is not offered in the term                                |
 | 429    | The client is over a [limit](#request-limits)                                |
