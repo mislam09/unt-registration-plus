@@ -1880,15 +1880,15 @@ summary {
   .event-box > span {
     font-size: 10.5px;
   }
+  /* A narrow column has room for "FRLD 300 · Frisco" without the pin. */
+  .event-room svg {
+    display: none;
+  }
   .app-header {
     padding: 0 20px;
   }
   .term-select {
     padding-left: 12px;
-  /* A narrow column has room for "FRLD 300 · Frisco" without the pin. */
-  .event-room svg {
-    display: none;
-  }
   }
 }
 dialog .ranking {
