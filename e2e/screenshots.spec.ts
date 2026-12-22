@@ -24,7 +24,7 @@ test.skip(process.env.SCREENSHOTS !== '1', 'Run with npm run screenshots')
 const term = '2027 Spring'
 
 /** The search whose results are drawn. */
-const keywords = 'US history'
+const keywords = 'United States history'
 
 /**
  * The courses of the plan and the sections whose options the student saves. The page of the last one
@@ -147,12 +147,12 @@ async function save(page: Page, { code, sections }: (typeof courses)[number]) {
   }
 }
 
-/** Scrolls the class page until the panel is the first thing below myUNT's header, and returns its place. */
-async function showPanel(page: Page) {
+/** Scrolls the class page until the panel comes this far below myUNT's header, and returns its place. */
+async function showPanel(page: Page, below: number) {
   const [place] = await injected(page).each<{ x: number; y: number }>(
     `function () {
       return [...this.querySelectorAll('.panel')].map((panel) => {
-        panel.style.scrollMarginTop = '10px'
+        panel.style.scrollMarginTop = '${below}px'
         panel.scrollIntoView()
         const { x, y } = panel.getBoundingClientRect()
         return { x, y }
@@ -185,15 +185,22 @@ test('the extension from the class search to a registration list', async () => {
     await search(course.code)
     await save(page, course)
   }
-  const panel = await showPanel(page)
   const options = page.locator('tr[id^="SSR_CLS_DTLS_VW$"]')
-  await whole(options.nth(0), options.nth(1), options.nth(2))
+  await showPanel(page, 0)
+  await whole(options.nth(0), options.nth(1), options.nth(2).locator('.INSTRUCTOR > :last-child'))
   await capture(page, 'store/1-class-options.png')
-  // The panel and the first options beside it, without the menu at the left of myUNT's page.
+
+  // The panel and the first two options, without the menu at the left of myUNT's page. The page
+  // fits itself to a taller window, in which the panel lists more instructors.
+  await page.setViewportSize({ width: 1280, height: 895 })
+  await page.waitForTimeout(3000)
+  const panel = await showPanel(page, 10)
   const part = { x: Math.round(panel.x) - 14, y: Math.round(panel.y) - 10, width: 992, height: 640 }
-  const third = (await options.nth(2).boundingBox())!
-  expect(third.y + third.height).toBeLessThanOrEqual(part.y + part.height)
+  await whole(options.nth(0), options.nth(1))
+  const second = (await options.nth(1).boundingBox())!
+  expect(second.y + second.height).toBeLessThanOrEqual(part.y + part.height)
   await capture(page, 'extension-panel.png', part)
+  await page.setViewportSize(settings.viewport)
 
   await page.goto(new URL('index.html', (await workerOf(context)).url()).href)
   await page.getByRole('button', { name: `Add ${courses.length} saved courses` }).click()
