@@ -94,14 +94,18 @@ cd unt-registration-plus/infrastructure/aws
    ```
 
 5. **Data.** Import the grade releases that the project uses and the demo term with its fictional
-   classes, which the website's demo shows. A term's catalog comes from a file in the
-   [snapshot format](data.md#catalog-snapshots). Every import ends with a backup.
+   classes, which the website's demo shows. Every import ends with a backup.
 
    ```sh
    ./remote.sh ./deploy.sh import grades --release all
    ./remote.sh ./deploy.sh import demo
+   ```
+
+   A term's catalog comes from a file in the [snapshot format](data.md#catalog-snapshots):
+
+   ```sh
    aws s3 cp term.json "s3://$(./provision.sh show bucket)/imports/term.json" --region us-east-2
-   ./remote.sh ./deploy.sh import catalog term.json     # only with a catalog file
+   ./remote.sh ./deploy.sh import catalog term.json
    ```
 
 6. **Extension.** Build the store package for that address. It is written to `dist` as a zip, with
@@ -258,12 +262,13 @@ that it answers itself with a redirect. A thousand of those a second cost about 
 Europe, and use up $100 of credit in less than two days, which closes a Free plan account together
 with the public address. So when one of the two alarms below reports, look at the distribution's
 requests under Monitoring in the CloudFront console. If they are above 50,000 an hour and not falling
-again, switch the address off:
+again, switch the address off, which keeps its name:
 
 ```sh
-./provision.sh edge off     # stops the public address and keeps its name
-./provision.sh edge         # switches it on again
+./provision.sh edge off
 ```
+
+`./provision.sh edge` switches it on again.
 
 - The **requests** alarm sees both kinds. Every five minutes the instance copies CloudFront's count
   for the hour that ended ten minutes before, because the newest counts are still incomplete. More
@@ -343,11 +348,13 @@ running=$(./remote.sh cat /var/lib/unt-registration-plus/deployed) &&
 ## Rebuilding from nothing
 
 To replace a broken instance, or to move to a newer Ubuntu image, run these in order. The
-address stays the same. Service stops from the second command to the last, about half an hour.
+address stays the same. Leave the first command out if the instance no longer answers. The second
+deletes the instance and its database, and service stops from then until the last one is done, about
+half an hour.
 
 ```sh
-./remote.sh ./backup.sh manual                  # if the instance still answers
-./provision.sh host --replace-instance          # deletes the old instance and its database
+./remote.sh ./backup.sh manual
+./provision.sh host --replace-instance
 ./release.sh
 ./remote.sh ./restore.sh latest
 ./provision.sh edge
@@ -410,12 +417,13 @@ neither delete versions nor change releases. The database holds no personal data
      --query 'sort_by(Versions, &LastModified)[].[LastModified, Key, VersionId]' --output text
    ```
 
-5. Copy one from before the break-in to a new name, and restore it by that name, not as `latest`.
-   Then switch the address on again. Import anything newer again.
+5. Copy one from before the break-in to a new name, with the second and third column of its line as
+   `KEY` and `VERSION_ID`, and restore it by that name, not as `latest`. Then switch the address on
+   again. Import anything newer again.
 
    ```sh
    aws s3api copy-object --region us-east-2 --bucket "$bucket" --key backups/clean.tar \
-     --copy-source "$bucket/KEY?versionId=VERSION_ID"     # the second and third column
+     --copy-source "$bucket/KEY?versionId=VERSION_ID"
    ./remote.sh ./restore.sh clean.tar
    ./provision.sh edge
    ```
