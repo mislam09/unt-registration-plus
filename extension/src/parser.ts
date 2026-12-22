@@ -1,7 +1,7 @@
 import { distinctNames } from '../../shared/instructors'
 import type { Section } from '../../shared/model'
 import type { Capture } from '../../shared/public'
-import { meetings } from './meetings'
+import { meetings, spanOf } from './meetings'
 
 const codePattern = /^[A-Z]{2,8} \d{1,6}[A-Z]?$/
 const prefix = 'SSR_CLSRCH_F_WK_SSR_'
@@ -104,20 +104,22 @@ function parseSection(row: Element, link: HTMLAnchorElement): Reading | null {
       : online || /^asynchronous$/i.test(schedule)
         ? 'async'
         : 'unknown',
+    ...spanOf(dates),
     meetings: blocks,
     instructors: names.map((name, i) => ({ id: classNumber + '-' + i, name })),
   }
   return { section: parsed, borrowed: !own }
 }
 
-const dated = (s: Section) => JSON.stringify(s.meetings.map((m) => [m.starts, m.ends]))
+const dated = (s: Section) =>
+  JSON.stringify([s.starts, s.ends, s.meetings.map((m) => [m.starts, m.ends])])
 const shape = (s: Section) =>
   JSON.stringify([s.number, s.timing, s.meetings.map((m) => [m.day, m.start, m.end, m.room, m.campus])])
 
 /**
  * One section from every row that lists it, or null when the rows disagree on its number, times,
  * rooms or own dates. A component's own date field wins over dates it borrows. Borrowed dates that
- * differ between rows depend on which other components share each row, so the meetings are left
+ * differ between rows depend on which other components share each row, so the section is left
  * undated. Any other field that differs is left unknown, so row order never decides a value.
  */
 function settle(readings: Reading[]): Section | null {
@@ -136,6 +138,8 @@ function settle(readings: Reading[]): Section | null {
     status: agreed((s) => s.status, 'Unknown'),
     seats,
     capacity,
+    starts: dates?.starts ?? null,
+    ends: dates?.ends ?? null,
     meetings: dates?.meetings ?? first.meetings.map((m) => ({ ...m, starts: null, ends: null })),
     instructors: agreed((s) => s.instructors, []),
   }

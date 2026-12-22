@@ -26,6 +26,9 @@ export type Section = {
   seats: number | null
   capacity: number | null
   timing: 'scheduled' | 'async' | 'unknown'
+  /** The inclusive ISO dates of a section saved from myUNT, which one without set times has as well. */
+  starts?: string | null
+  ends?: string | null
   instructors: Instructor[]
   meetings: Meeting[]
 }

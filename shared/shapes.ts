@@ -86,6 +86,8 @@ const section = fields<Section>({
   seats: maybe(number),
   capacity: maybe(number),
   timing: text,
+  starts: maybe(text),
+  ends: maybe(text),
   instructors: list(fields<Instructor>({ id: text, name: text })),
   meetings: list(meeting),
 })

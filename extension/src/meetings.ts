@@ -33,6 +33,12 @@ function rangeOf(text: string): Dates {
 
 const lines = (field: string) => field.split(/\n+/).map((line) => line.trim())
 
+/** From the first date in this field to the last, whose lines can have a range each. */
+export function spanOf(dates: string): Dates {
+  const ranges = lines(dates).map(rangeOf)
+  return ranges.reduce((all, range) => (all.starts && range.starts ? covering(all, range) : undated))
+}
+
 /** ISO dates sort as text. */
 const covering = (a: Dates, b: Dates): Dates => ({
   starts: [a.starts!, b.starts!].sort()[0],

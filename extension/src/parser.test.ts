@@ -103,6 +103,32 @@ describe('public PeopleSoft pages', () => {
     document.body.innerHTML = grid.replace('>UNT Internet Course<', '>NTDP F218<')
     expect(readOptions(document).capture).toBeNull()
   })
+  it('keeps the dates of every class, also of one without set times', () => {
+    // An online class of the three weeks before the term, as myUNT lists it.
+    document.body.innerHTML = grid.replaceAll(
+      /(MTG_DT_LONG_1\$88\$\$[01]"[^>]*>)[^<]*/g,
+      '$112/14/2026&nbsp;- 01/08/2027',
+    )
+    const { capture } = readOptions(document)
+    expect(capture!.course.sections[0]).toMatchObject({
+      timing: 'async',
+      meetings: [],
+      starts: '2026-12-14',
+      ends: '2027-01-08',
+    })
+    expect(capture!.course.sections[3]).toMatchObject(spring)
+    expect(validCapture(capture)).toBe(true)
+    // Two ranges reach from the first date to the last, and one that cannot be read tells nothing.
+    const cell = document.getElementById('SSR_CLSRCH_F_WK_SSR_MTG_DT_LONG_1$88$$3')!
+    const dates = (html: string) => {
+      cell.innerHTML = html
+      const { starts, ends } = readOptions(document).capture!.course.sections[3]
+      return [starts, ends]
+    }
+    expect(dates('03/08/2027 - 05/07/2027<br>01/11/2027 - 03/05/2027')).toEqual(Object.values(spring))
+    for (const html of ['01/11/2027 - 03/05/2027<br>TBA', 'TBA', ''])
+      expect(dates(html), html).toEqual([null, null])
+  })
   it('lists an instructor of two meeting times once', () => {
     document.body.innerHTML = grid
     document.getElementById('SSR_CLSRCH_F_WK_SSR_INSTR_LONG_2$161$$0')!.innerHTML =

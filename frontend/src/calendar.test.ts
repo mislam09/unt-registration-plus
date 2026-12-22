@@ -110,6 +110,23 @@ describe('part-of-term meetings', () => {
     expect(sectionDates(mixed, term)).toBe('Jan 11 – Mar 5, Mar 8 – May 7')
     expect(sectionDates(full.section, term)).toBe('')
   })
+  it('shows the dates of a class without set times', () => {
+    const winter = { starts: '2026-12-14', ends: '2027-01-08' }
+    const held = (timing: Section['timing'], dates: object = winter): Choice => ({
+      ...choice('ZZ 1060', '410', []),
+      section: { ...choice('ZZ 1060', '410', []).section, timing, ...dates },
+    })
+    expect(times(held('async').section, term)).toBe('Asynchronous · Dec 14 – Jan 8')
+    expect(times(held('unknown').section, term)).toBe('Time unconfirmed · Dec 14 – Jan 8')
+    expect(sectionDates(held('async').section, term)).toBe('Dec 14 – Jan 8')
+    // One that runs all term, or whose dates nobody gave, needs none.
+    const { starts, ends } = term
+    expect(times(held('async', { starts, ends }).section, term)).toBe('Asynchronous')
+    expect(times(held('async', {}).section, term)).toBe('Asynchronous')
+    expect(classList([held('async')], term).split('\n')[2]).toBe(
+      'ZZ 1060 · Lecture 410 · #410 · Asynchronous · Dec 14 – Jan 8',
+    )
+  })
   it('marks plans whose figures the scheduler averages over the term', () => {
     expect(partTerm([full, eight], term)).toBe(true)
     expect(partTerm([later], term)).toBe(true)

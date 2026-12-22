@@ -68,6 +68,8 @@ const fields = {
     'seats',
     'capacity',
     'timing',
+    'starts',
+    'ends',
     'instructors',
     'meetings',
   ],
@@ -82,7 +84,9 @@ function isoDate(value: unknown): value is string {
   return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value
 }
 
-type Dates = Pick<Meeting, 'starts' | 'ends'>
+const dayLength = 86400000
+
+type Dates = Pick<Section, 'starts' | 'ends'>
 
 /** Whether these are two dates in order, or none. Listings saved before there were any lack the fields. */
 export const validRange = ({ starts, ends }: Dates) =>
@@ -93,7 +97,7 @@ export function validDates({ day, starts, ends }: Dates & Pick<Meeting, 'day'>) 
   if (!validRange({ starts, ends })) return false
   if (!starts || !ends) return true
   const first = Date.parse(starts)
-  return first + ((day - new Date(first).getUTCDay() + 7) % 7) * 86400000 <= Date.parse(ends)
+  return first + ((day - new Date(first).getUTCDay() + 7) % 7) * dayLength <= Date.parse(ends)
 }
 
 function validMeeting(m: Meeting) {
@@ -124,6 +128,7 @@ function validSection(s: Section) {
     (s.seats === null || whole(s.seats)) &&
     (s.capacity === null || whole(s.capacity)) &&
     ['scheduled', 'async', 'unknown'].includes(s.timing) &&
+    validRange(s) &&
     Array.isArray(s.meetings) &&
     s.meetings.length <= 12 &&
     (s.timing === 'scheduled') === s.meetings.length > 0 &&
@@ -252,14 +257,33 @@ export function collections(saved: Capture[]) {
     }
     terms.get(id)!.courses.push(entry.course)
   }
-  // The term's dates are known only when every timed meeting has dates. '' sorts first.
-  for (const { term, courses } of terms.values()) {
-    const timed = courses.flatMap((c) => c.sections.flatMap((s) => s.meetings))
-    const starts = timed.map((m) => m.starts ?? '').sort()
-    const ends = timed.map((m) => m.ends ?? '').sort()
-    if (starts[0] && ends[0]) [term.starts, term.ends] = [starts[0], ends.at(-1)!]
-  }
+  for (const { term, courses } of terms.values())
+    Object.assign(term, termDates(courses.flatMap((c) => c.sections)))
   return terms
+}
+
+/** The fewest days that only a full spring, summer or fall term has. Its sessions are shorter. */
+const fullTerm = 84
+
+/**
+ * The dates of a term as its saved sections tell them: those of one that runs all term, or else from
+ * the first day of any to the last. A winter session before the term then does not make it longer. The
+ * dates are unknown when a section with meetings has none.
+ */
+function termDates(sections: Section[]): Pick<Term, 'starts' | 'ends'> {
+  const known: Dates[] = sections.flatMap((s): Dates[] => (s.starts ? [s] : s.meetings))
+  const ranges = known.map(({ starts, ends }) => ({ starts: starts ?? '', ends: ends ?? '' }))
+  if (!ranges.length || ranges.some((r) => !r.starts)) return { starts: '', ends: '' }
+  const days = (r: (typeof ranges)[number]) => (Date.parse(r.ends) - Date.parse(r.starts)) / dayLength
+  const longest = ranges.reduce((a, b) => (days(b) > days(a) ? b : a))
+  if (days(longest) >= fullTerm) return { starts: longest.starts, ends: longest.ends }
+  return {
+    starts: ranges.map((r) => r.starts).sort()[0],
+    ends: ranges
+      .map((r) => r.ends)
+      .sort()
+      .at(-1)!,
+  }
 }
 
 /** Whether a course can be taken for this many credits, as the catalog API's credits filter decides. */
@@ -309,8 +333,6 @@ export function filterLocal(courses: Course[], given: Filters, offset: number): 
   }
   return { items: result.slice(offset, offset + 12), hasMore: result.length > offset + 12 }
 }
-
-const dayLength = 86400000
 
 /**
  * Inclusive day offsets of each dated meeting, counted from the Monday on or before the earliest

@@ -9,7 +9,10 @@ import { taughtBy } from './records'
 import type { AverageOf } from './records'
 
 export function times(s: Section, term: Term) {
-  if (!s.meetings.length) return s.timing === 'async' ? 'Asynchronous' : 'Time unconfirmed'
+  if (!s.meetings.length) {
+    const timing = s.timing === 'async' ? 'Asynchronous' : 'Time unconfirmed'
+    return [timing, sectionDates(s, term)].filter(Boolean).join(' · ')
+  }
   const patterns = new Map<string, string[]>()
   for (const m of s.meetings) {
     const time = [range(m), partialDates(m, term)].filter(Boolean).join(' · ')
@@ -781,7 +784,8 @@ export function Week({
           No fixed time
           {untimed.map(({ course: c, section: s, color }) => (
             <button className={'c' + color} key={s.classNumber} onClick={() => open(c)}>
-              {c.code} · {s.number} <StatusFlag section={s} />
+              {[c.code, s.number, sectionDates(s, term)].filter(Boolean).join(' · ')}{' '}
+              <StatusFlag section={s} />
             </button>
           ))}
         </div>

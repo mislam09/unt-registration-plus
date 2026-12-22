@@ -388,6 +388,48 @@ it('dates a captured term from its meetings only when every timed meeting has da
   expect(term(listing('ZZ 1', second), older)).toEqual(['', ''])
   expect(term(listing('ZZ 1'))).toEqual(['', ''])
 })
+it('takes the dates of a term from a class that runs all of it, not from a session before it', () => {
+  const listing = (code: string, starts: string | null, ends: string | null, times = false): Capture => {
+    const held = times ? [{ ...meetings([1, 600, 650, null])[0], starts, ends }] : []
+    const own = { ...section(code.slice(-1), 'Online', held), starts, ends }
+    return {
+      term: '2027 Spring',
+      collected: '2026-12-19T00:00:00.000Z',
+      course: course(code, [own]),
+    }
+  }
+  const term = (...saved: Capture[]) => {
+    const { starts, ends } = collections(saved).get('public-2027-Spring')!.term
+    return [starts, ends]
+  }
+  const winter = listing('ZZ 1', '2026-12-14', '2027-01-08')
+  const half = listing('ZZ 2', '2027-03-15', '2027-05-07', true)
+  const whole = listing('ZZ 3', '2027-01-11', '2027-05-07', true)
+  expect(term(winter, half, whole)).toEqual(['2027-01-11', '2027-05-07'])
+  // Without one, the term reaches from the first date to the last.
+  expect(term(half)).toEqual(['2027-03-15', '2027-05-07'])
+  expect(term(half, listing('ZZ 4', '2027-01-11', '2027-03-05'))).toEqual(['2027-01-11', '2027-05-07'])
+  // A class that says nothing of its dates and has no times changes nothing.
+  expect(term(whole, listing('ZZ 5', null, null))).toEqual(['2027-01-11', '2027-05-07'])
+  expect(term(whole, listing('ZZ 6', null, null, true))).toEqual(['', ''])
+})
+it('accepts the dates of a section', () => {
+  document.body.innerHTML = grid
+  const capture = readOptions(document).capture!
+  const valid = (at: number, patch: object) => {
+    const copy = structuredClone(capture)
+    Object.assign(copy.course.sections[at], patch)
+    return validCapture(copy)
+  }
+  const [online, timed] = [0, 1]
+  expect(valid(online, { starts: '2026-12-14', ends: '2027-01-08' })).toBe(true)
+  for (const patch of [
+    { starts: '2027-01-08', ends: '2026-12-14' },
+    { starts: '2026-12-14', ends: null },
+    { starts: 'December 14', ends: '2027-01-08' },
+  ])
+    expect(valid(timed, patch), JSON.stringify(patch)).toBe(false)
+})
 it('filters only locally captured sections', () => {
   document.body.innerHTML = grid
   const capture = readOptions(document).capture!
