@@ -41,7 +41,6 @@ import type { Step, Workspace } from './state'
 import { usePlannerWorkspace } from './workspace'
 import { Discovery } from './Discovery'
 import { Agenda, OwnDates, Week } from './Week'
-import { useRecords } from './records'
 import { Failure, Modal, TryAgain, beside, retrying, useResource } from './ui'
 import { PreferencesDialog } from './PreferencesDialog'
 import { Compare, Registration } from './PlanDialogs'
@@ -109,7 +108,7 @@ function Planner({
   local?: Listings
   selectTerm: (id: string) => void
 }) {
-  const { ws, update, persisted, notice, setNotice, codes, optional, saved, courses, result } =
+  const { ws, update, persisted, notice, setNotice, codes, optional, saved, courses, average, result } =
     usePlannerWorkspace(term, store, local)
   const [dialog, setDialog] = useState<Dialog>(null)
   const [opened, setOpened] = useState<Course>()
@@ -150,7 +149,6 @@ function Planner({
   const unavailable = omitted.flatMap((code) => shown?.unavailable?.[code] ?? [])
   // The last schedules can still have a course that was removed since, which keeps its color there.
   const items = choices(scheduled, plan, { ...shown?.colors, ...ws.colors })
-  const { average } = useRecords(scheduled)
   const days = classDays(items)
   const credits = creditTotal(summary.filter((c) => !omitted.includes(c.code)))
   const pending = (saved.loading || result.loading) && !shown

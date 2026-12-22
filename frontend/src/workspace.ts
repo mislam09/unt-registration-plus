@@ -1,9 +1,11 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../shared/api'
 import { equal } from '../../shared/equal'
 import { preview } from '../../shared/public'
 import type { Course, Preferences, Results, Term } from '../../shared/model'
 import type { Listings } from './listings'
+import { byAverage } from './ranking'
+import { useRecords } from './records'
 import { addCourses, initial, keepListed, parseWorkspace, placeOf, reconcile, storageKey } from './state'
 import type { Workspace } from './state'
 import type { Store } from './storage'
@@ -45,7 +47,8 @@ export type Schedules = Results & {
  * The planner's workspace for one term: read from and saved to this browser, kept in step with
  * other planner tabs, with the saved courses and the schedules generated for them. Saved courses
  * the term no longer lists are dropped with a notice. `codes` and `optional` leave out a course whose
- * saved listing cannot be read, which stays in `ws` until it can be.
+ * saved listing cannot be read, which stays in `ws` until it can be. Schedules that rank alike are in
+ * the order of their instructor averages, from `average`, once the grades have loaded.
  */
 export function usePlannerWorkspace(term: Term, store: Store, local?: Listings) {
   const [ws, setWs] = useState<Workspace>(() => startingWorkspace(term, store, local))
@@ -90,6 +93,14 @@ export function usePlannerWorkspace(term: Term, store: Store, local?: Listings) 
     80,
     consistent || !codes.length,
   )
+  // The grades of all courses are asked for at once, so that most are there before the schedules.
+  useRecords(courses)
+  const answer = result.data ?? result.previous
+  const { average, loading: waiting } = useRecords(answer?.courses ?? courses)
+  const schedules = useMemo(
+    () => answer && (waiting ? answer : { ...answer, plans: byAverage(answer, average) }),
+    [answer, waiting, average],
+  )
   const reconcileSaved = useEffectEvent((offered: Course[]) => {
     const next = reconcile(ws, offered)
     if (next.ws === ws) return
@@ -111,22 +122,28 @@ export function usePlannerWorkspace(term: Term, store: Store, local?: Listings) 
   useEffect(() => {
     if (local) dropUnlisted()
   }, [local])
-  // Options saved or removed on another page rank the schedules anew. The one chosen stays on screen
-  // while it is still among them.
-  const ranked = useRef<Schedules>(undefined)
-  const follow = useEffectEvent((next: Schedules) => {
+  // Options saved or removed on another page rank the schedules anew, and grades that arrive later can
+  // change the order of those that rank alike. The one chosen stays on screen while it is still among
+  // them. `option` is the one shown when the answer came. It counts the schedules as the grades order
+  // them, as on the last visit, so it stays until the student moves on.
+  const ranked = useRef<{ answer: Schedules; schedules: Schedules; option: number }>(undefined)
+  const follow = useEffectEvent((answer: Schedules, schedules: Schedules) => {
     const before = ranked.current
-    ranked.current = next
-    const chosen = before?.plans[ws.option]
+    const arrived = before?.answer !== answer
+    ranked.current = { answer, schedules, option: arrived ? ws.option : before.option }
+    const chosen = before?.schedules.plans[ws.option]
     if (!ws.option || !chosen) return
-    const same = (of: (schedules: Schedules) => unknown) =>
-      JSON.stringify(of(before)) === JSON.stringify(of(next))
-    if (!same((s) => s.courses.map((c) => c.code)) || same((s) => s.contents)) return
-    update({ ...ws, option: placeOf(chosen, next.plans) })
+    if (arrived) {
+      const same = (of: (schedules: Schedules) => unknown) =>
+        JSON.stringify(of(before.answer)) === JSON.stringify(of(answer))
+      if (!same((s) => s.courses.map((c) => c.code)) || same((s) => s.contents)) return
+    } else if (ws.option === before.option) return
+    const option = placeOf(chosen, schedules.plans)
+    if (option !== ws.option) update({ ...ws, option })
   })
   useLayoutEffect(() => {
-    if (result.data) follow(result.data)
-  }, [result.data])
+    if (result.data && schedules) follow(result.data, schedules)
+  }, [result.data, schedules])
   // Keep planner tabs for the same term in step instead of letting the last write win. `stored` is
   // the workspace last written here or in another tab, which is not written back over what that tab
   // may do next. An undo can bring back an earlier one, which is written again.
@@ -149,5 +166,8 @@ export function usePlannerWorkspace(term: Term, store: Store, local?: Listings) 
   useEffect(() => {
     if (local && location.search) history.replaceState(null, '', location.pathname)
   }, [local])
-  return { ws, update, persisted, notice, setNotice, codes, optional, saved, courses, result }
+  return {
+    ...{ ws, update, persisted, notice, setNotice, codes, optional, saved, courses, average },
+    result: { ...result, data: result.data && schedules, previous: schedules },
+  }
 }

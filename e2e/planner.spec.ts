@@ -1378,8 +1378,8 @@ test('the chosen comparison option is the schedule shown', async ({ page }) => {
   await expect(dialog.locator('.ranking')).toContainText(penalty + ' penalty points')
   await dialog.getByRole('button', { name: 'Use schedule 2' }).click()
   const summary = page.locator('.summary')
-  await expect(summary).toContainText(gaps + ' in gaps')
-  await expect(summary).toContainText(transfers + ' campus')
+  await expect(summary).toContainText(gaps === '0m' ? 'No gaps' : gaps + ' in gaps')
+  await expect(summary).toContainText(+transfers ? transfers + ' campus change' : 'No campus changes')
 
   const agenda = async () => {
     await page.getByRole('button', { name: 'List', exact: true }).click()
@@ -2833,10 +2833,10 @@ test('a first-half session still conflicts with a weekly class and explains aver
   ).toBeVisible()
   await expect(page.locator('.schedule-head p')).toHaveText('1 course · 3 credits · 2 class days')
   const summary = page.locator('.option-bar .summary')
-  await expect(summary).toContainText('(averaged over the term’s weeks)')
-  await page.getByRole('button', { name: 'Compare schedules' }).click()
-  await expect(dialog.getByText(note)).toBeVisible()
-  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(summary).toContainText('(weekly average)')
+  // Only one schedule has this section, so there is nothing to compare.
+  await expect(page.locator('.arrows')).toContainText('Schedule 1 of 1')
+  await expect(page.getByRole('button', { name: 'Compare schedules' })).toHaveCount(0)
 
   // HIST 2610 002 meets Monday and Wednesday 2:00–3:20 PM all term, so it overlaps the first half.
   await pin('HIST 2610', 'United States History to 1865', '002')
@@ -2848,11 +2848,8 @@ test('a first-half session still conflicts with a weekly class and explains aver
   // Section 001 meets all term, so the plan's figures are weekly.
   await pin('PSYC 1630', 'General Psychology', '001')
   await expect(page.locator('.arrows')).toContainText('Schedule 1')
-  await expect(summary).toContainText('in gaps')
-  await expect(summary).not.toContainText('averaged')
-  await page.getByRole('button', { name: 'Compare schedules' }).click()
-  await expect(dialog.locator('.ranking')).toBeVisible()
-  await expect(dialog.getByText(/averaged over/)).toHaveCount(0)
+  await expect(summary).toContainText('No gaps')
+  await expect(summary).not.toContainText('weekly average')
 })
 test('a variable-credit course shows its range and turns the plan total into one', async ({ page }) => {
   const summary = page.locator('.schedule-head p')

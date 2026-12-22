@@ -665,6 +665,7 @@ footer,
   box-shadow: 0 1px 2px #30354705;
 }
 .option-bar {
+  container: bar / inline-size;
   padding: 12px 17px;
   gap: 20px;
   border-bottom: 1px solid var(--line);
@@ -700,8 +701,6 @@ footer,
   border-color: #dcdee4;
 }
 .summary {
-  gap: 2px 10px;
-  flex-wrap: wrap;
   font-size: 12px;
   color: var(--muted);
   padding-left: 18px;
@@ -719,9 +718,26 @@ footer,
   color: var(--muted);
   font-weight: 450;
 }
-.summary > span + span:before {
+/* Each fact has a dot in its left margin. The margin of the first in a line is cut off, dot and all. */
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 2px;
+  margin-left: -20px;
+  clip-path: inset(0 0 0 20px);
+}
+.facts > * {
+  margin-left: 20px;
+}
+.facts > small {
+  margin-left: 6px;
+}
+.facts > span + span::before {
   content: '·';
-  margin-right: 10px;
+  position: absolute;
+  margin-left: -20px;
+  width: 20px;
+  text-align: center;
 }
 .compare {
   margin-left: auto;
@@ -729,6 +745,11 @@ footer,
 }
 .compare span {
   margin-left: -4px;
+}
+@container bar (width < 620px) {
+  .compare span {
+    display: none;
+  }
 }
 .calendar-frame {
   position: relative;
@@ -915,14 +936,16 @@ footer,
   min-height: 0;
   transition: opacity 0.15s;
 }
+/* A quick answer comes before the week fades. */
 .plan-view.updating {
   opacity: 0.62;
+  transition: opacity 0.1s 0.2s;
 }
 /* Schedules kept after a failed update lose their colours but keep the contrast of their text. */
 .plan-view.stale {
   filter: grayscale(1);
 }
-.updating {
+.summary .updating {
   color: var(--muted);
   font-style: italic;
 }
@@ -1761,6 +1784,13 @@ summary {
 .comparison button {
   padding: 6px 0;
 }
+.comparison .spelled {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 .exports {
   flex-wrap: wrap;
   margin: 18px 0;
@@ -1774,9 +1804,16 @@ summary {
   .workspace {
     grid-template-columns: 310px minmax(0, 1fr);
   }
-  .summary > :not(.instructor-average),
+  .facts > :not(.instructor-average),
   .summary:not(:has(.instructor-average)) {
     display: none;
+  }
+  .instructor-average .spelled {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   .event-box {
     padding: 3px 6px;
@@ -1988,9 +2025,6 @@ dialog .ranking {
   .arrows b {
     font-size: 13px;
   }
-  .compare span {
-    display: none;
-  }
   .agenda {
     padding: 0 12px;
   }
@@ -2078,7 +2112,7 @@ dialog .ranking {
     display: block;
     font-size: 11px;
   }
-  .comparison :is(td small span:first-child, button svg) {
+  .comparison button svg {
     display: none;
   }
   /* The head of the column names its rows. The word stays in the names of their buttons. */

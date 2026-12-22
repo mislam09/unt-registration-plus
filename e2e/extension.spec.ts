@@ -912,7 +912,7 @@ test('schedules first- and second-half sections at the same time through preview
   ])
     await expect(planner.getByRole('button', { name })).toBeVisible()
   await expect(planner.locator('.option-bar b')).toHaveText('Schedule 1 of 1')
-  await expect(planner.locator('.option-bar .summary')).toContainText('(averaged over the term’s weeks)')
+  await expect(planner.locator('.option-bar .summary')).toContainText('(weekly average)')
   const body = previews.at(-1)!
   expect(body).not.toMatch(/2027|CSCE|9200|9300/)
   // Offset 0 is the Monday of the earliest meeting date, January 11.

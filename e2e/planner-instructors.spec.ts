@@ -228,17 +228,18 @@ test('shows instructors and their averages in the week, the list and the compari
   await page.setViewportSize({ width: 1366, height: 844 })
 
   const bar = page.locator('.option-bar .instructor-average')
-  await expect(bar).toHaveText('Instructor average 2.83 from 3 of 5 instructors')
+  await expect(bar).toHaveText('Instructor average 2.83 GPA (3 of 5 instructors)')
   await page.getByRole('button', { name: 'Next schedule' }).click()
   await expect(bar).toContainText('3.19')
   await page.getByRole('button', { name: 'Previous schedule' }).click()
   await page.getByRole('button', { name: 'Compare schedules' }).click()
   const dialog = page.getByRole('dialog')
+  // The last two rank alike by the preferences, so the higher average comes first.
   await expect(dialog.locator('tbody td:nth-child(2)')).toHaveText([
     /^2\.83 /,
     /^3\.19 /,
-    /^2\.57 /,
     /^2\.94 /,
+    /^2\.57 /,
   ])
   await expect(dialog.locator('.compare-line', { hasText: 'HIST 2610' })).toContainText(
     'Wren Halloway 3.71 GPA, Ines Marchetti',
@@ -498,10 +499,10 @@ test('says of how many schedules it lists the best and how to see a preferred in
   await dialog.getByRole('button', { name: 'Apply preferences' }).click()
   const line = page.locator('.unmet')
   await expect(line).toHaveText(
-    `None of these has ${lindqvist} (MATH 1710). Pin section 005 to see one that does.`,
+    `No schedule shown has ${lindqvist} (MATH 1710). Pin section 005 to see one that does.`,
   )
   // With these preferences the search has to rank more schedules than it lists.
-  await expect(place).toHaveText(/^Schedule 1 of 5best of at least \d+$/)
+  await expect(place).toHaveText(/^Schedule 1 of 5best of \d+ or more$/)
   await expect(page.getByRole('status').filter({ has: line })).toHaveCount(1)
   await audit()
 
@@ -561,7 +562,7 @@ test('says that no schedule fits a preferred instructor and shows why once pinne
   await dialog.getByRole('button', { name: 'Apply preferences' }).click()
   const line = page.locator('.unmet')
   await expect(line).toHaveText(
-    'No schedule that fits has Bernadette Okonkwo-Lindqvist (MATH 1710). Pin section 002 to see why.',
+    'No schedule with Bernadette Okonkwo-Lindqvist (MATH 1710) fits. Pin section 002 to see why.',
   )
   await expect(page.locator('.arrows')).toHaveText('Schedule 1 of 2')
   await line.getByRole('button', { name: 'MATH 1710' }).click()
@@ -587,9 +588,9 @@ test('tells a preferred instructor whom a pin brings from one whom no schedule h
   await dialog.getByRole('checkbox', { name: /Ines Marchetti/ }).check()
   await dialog.getByRole('button', { name: 'Apply preferences' }).click()
   const line = page.locator('.unmet')
-  const blocked = 'No schedule that fits has Ines Marchetti (HIST 2610). Pin section 060 to see why.'
+  const blocked = 'No schedule with Ines Marchetti (HIST 2610) fits. Pin section 060 to see why.'
   await expect(line).toHaveText(
-    `None of these has ${lindqvist} (MATH 1710). Pin section 005 to see one that does. ${blocked}`,
+    `No schedule shown has ${lindqvist} (MATH 1710). Pin section 005 to see one that does. ${blocked}`,
   )
   await audit()
   for (const width of [390, 320]) {
@@ -672,12 +673,14 @@ test('leaves out a mode that a listing does not have and says how to add credits
 
 test('follows options saved and removed one by one and keeps the chosen schedule', async () => {
   await openWithPlan()
+  // The grades have their part in the order of the schedules.
+  await expect(page.locator('.option-bar .instructor-average')).toContainText('2.83')
   const next = page.getByRole('button', { name: 'Next schedule' })
   await next.click()
   await next.click()
   await expect(chosen()).toHaveText('Schedule 3 of 4')
   await expect(event('CSCE 1030').first()).toHaveAccessibleName(/Lecture 002 · Tuesday/)
-  await expect(event('MATH 1710').first()).toHaveAccessibleName(/Lecture 001 · /)
+  await expect(event('MATH 1710').first()).toHaveAccessibleName(/Lecture 002 · /)
 
   // Without the other lecture, the chosen schedule is the first of the two that are left. The date
   // of the listing stays, so only its content tells the change.
@@ -686,7 +689,7 @@ test('follows options saved and removed one by one and keeps the chosen schedule
   await expect(card('CSCE 1030')).toContainText('1 saved option ')
   await expect(card('CSCE 1030')).not.toContainText('Morgan Ellery Vance')
   await expect(event('CSCE 1030').first()).toHaveAccessibleName(/Lecture 002 · Tuesday/)
-  await expect(event('MATH 1710').first()).toHaveAccessibleName(/Lecture 001 · /)
+  await expect(event('MATH 1710').first()).toHaveAccessibleName(/Lecture 002 · /)
   await expect.poll(plan).toMatchObject({ option: 0 })
 
   // Open details follow too, and a pin goes with the option that has its section.
@@ -814,7 +817,9 @@ test('keeps the names while grades fail, and tries again on request', async () =
   const problem = page.locator('.discovery').getByText('Grades did not load.')
   await expect(problem).toBeVisible()
   await expect(card('CSCE 1030').locator('.staff')).toContainText('Tomas Quill')
-  await expect(page.locator('.instructor-average')).toHaveText('Instructor average –unknown')
+  // Nothing is known of any of them, so the bar has no average.
+  await expect(page.locator('.option-bar')).toContainText('Schedule 1 of')
+  await expect(page.locator('.instructor-average')).toHaveCount(0)
   await audit()
   await event('CSCE 1030').first().click()
   await expect(page.getByRole('dialog').getByText('Grades did not load.')).toBeVisible()

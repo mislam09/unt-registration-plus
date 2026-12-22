@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { bestOf, unmet } from './ranking'
+import { bestOf, byAverage, unmet } from './ranking'
 import { initial } from './state'
 import type { Course, Plan, Section, Term } from '../../shared/model'
 
@@ -9,13 +9,44 @@ const plans = (count: number, ...classes: string[]) =>
 it('says of how many schedules a full list has the best', () => {
   const answer = { plans: plans(5), truncated: false }
   // The search skips schedules that cannot be among the best, so more can fit than it counts.
-  expect(bestOf({ ...answer, completed: 16 })).toBe('best of at least 16')
-  expect(bestOf({ ...answer, completed: 12345 })).toBe('best of at least 12,345')
+  expect(bestOf({ ...answer, completed: 16 })).toBe('best of 16 or more')
+  expect(bestOf({ ...answer, completed: 12345 })).toBe('best of 12,345 or more')
   expect(bestOf({ ...answer, completed: 5 })).toBe('best that fit')
   expect(bestOf(answer)).toBe('best that fit')
   // Fewer than asked for are all that fit, and a search that stopped early says so itself.
   expect(bestOf({ ...answer, plans: plans(4), completed: 4 })).toBe('')
   expect(bestOf({ ...answer, completed: 900, truncated: true })).toBe('')
+})
+
+it('orders schedules that rank alike by instructor average', () => {
+  const gpas: Record<string, number | null> = { Finch: 2.4, Moss: 3.6, Reed: null, Vale: 3.9 }
+  const course = {
+    code: 'MATH 1',
+    sections: Object.keys(gpas).map((name) => section(name, name)),
+  } as Course
+  const plan = (name: string, penalty = 0, omitted: string[] = []) => ({
+    ...plans(1, '9' + name)[0],
+    penalty,
+    omitted,
+  })
+  const ordered = (...given: Plan[]) =>
+    byAverage({ plans: given, courses: [course] }, (_, name) => gpas[name]).map(
+      (p) => p.classes['MATH 1'][0],
+    )
+  // An unknown average comes last, and a lower penalty counts for more than any average.
+  expect(ordered(plan('Reed'), plan('Finch'), plan('Moss'), plan('Vale', 1))).toEqual([
+    '9Moss',
+    '9Finch',
+    '9Reed',
+    '9Vale',
+  ])
+  // So does every optional course that a schedule has room for.
+  expect(ordered(plan('Finch', 5), plan('Vale', 0, ['HIST 2']))).toEqual(['9Finch', '9Vale'])
+  // Equal ones stay as the service ranked them, and the list given is left as it is.
+  const equal = [plan('Moss'), plan('Moss', 0, []), plan('Finch')]
+  const before = [...equal]
+  expect(byAverage({ plans: equal, courses: [course] }, () => 3)).toEqual(before)
+  expect(equal).toEqual(before)
 })
 
 const section = (number: string, name: string, more: Partial<Section> = {}) =>
