@@ -556,7 +556,7 @@ test('says why grades are missing and asks again on request', async () => {
   const state = async () => (await ui.status()).split('\n').at(-1)
   answers['/grades'] = problem(429)
   await open()
-  await expect.poll(state).toBe('The grades service is busy. Try again in a minute.')
+  await expect.poll(state).toBe('Grades are busy right now. Try again in a minute.')
   // The instructors stay listed with their reviews, and options can be saved.
   expect((await table())[0]).toBe('Ansel Reed Larkmoor 1, 2 Reviews')
   expect(await table()).toHaveLength(8)

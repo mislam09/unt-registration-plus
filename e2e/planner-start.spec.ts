@@ -235,7 +235,7 @@ test.describe('in the extension', () => {
     await open()
     await expect(planner.getByLabel('Term')).toHaveValue('public-2027-Summer')
     await expect(planner.locator('.course-row')).toHaveCount(1)
-    await expect(terms(planner)).toHaveText(['Summer 2027 · myUNT', 'Spring 2027 · myUNT'])
+    await expect(terms(planner)).toHaveText(['Summer 2027', 'Spring 2027'])
 
     // The chosen term opens next time, until a course of another term is saved.
     await planner.getByLabel('Term').selectOption('public-2027-Spring')
@@ -243,7 +243,7 @@ test.describe('in the extension', () => {
     await planner.reload()
     await expect(planner.getByLabel('Term')).toHaveValue('public-2027-Spring')
     await store(listing('MATH 1710', 3, 9, { term: '2027 Summer' }))
-    await expect(terms(planner)).toHaveText(['Summer 2027 · myUNT', 'Spring 2027 · myUNT'])
+    await expect(terms(planner)).toHaveText(['Summer 2027', 'Spring 2027'])
     await expect(planner.getByLabel('Term')).toHaveValue('public-2027-Spring')
     await planner.reload()
     await expect(planner.getByLabel('Term')).toHaveValue('public-2027-Summer')
@@ -281,7 +281,7 @@ test.describe('in the extension', () => {
     await expect(planner.locator('.event')).toHaveCount(3)
     await expect(heading(planner, 'Weekly schedule')).toBeFocused()
     await expect(saved).toHaveCount(0)
-    await expect(planner.getByRole('button', { name: 'My courses 3' })).toBeVisible()
+    await expect(planner.getByRole('button', { name: 'In schedule 3' })).toBeVisible()
 
     // A course removed from the schedule stays saved, and one saved later is offered with it.
     await planner.getByRole('button', { name: 'Remove HIST 2610' }).click()
@@ -312,13 +312,13 @@ test.describe('in the extension', () => {
     )
     await open()
     await planner.getByRole('button', { name: 'Add 10 saved courses' }).click()
-    await expect(planner.getByRole('button', { name: 'My courses 10' })).toBeVisible()
+    await expect(planner.getByRole('button', { name: 'In schedule 10' })).toBeVisible()
     await expect(planner.locator('.event')).toHaveCount(10)
     await expect(planner.getByText('Ten courses chosen.')).toBeVisible()
     await expect(planner.locator('.unplanned')).toHaveCount(0)
     await planner.getByRole('button', { name: 'Remove ART 1003' }).click()
     await planner.locator('.unplanned').getByRole('button', { name: 'Add 1', exact: true }).click()
-    await expect(planner.getByRole('button', { name: 'My courses 10' })).toBeVisible()
+    await expect(planner.getByRole('button', { name: 'In schedule 10' })).toBeVisible()
   })
 
   test('follows a listing saved again or removed on another page', async () => {
@@ -332,7 +332,7 @@ test.describe('in the extension', () => {
     await expect(planner.getByRole('button', { name: /^CSCE 1030 · .* · Friday · 1:00/ })).toBeVisible()
     await remove('listing:public-2027-Spring:HIST 2610')
     await expect(planner.locator('.event')).toHaveCount(1)
-    await expect(planner.getByRole('button', { name: 'My courses 1' })).toBeVisible()
+    await expect(planner.getByRole('button', { name: 'In schedule 1' })).toBeVisible()
     // Undo brings back a course only while its listing is saved.
     await planner.getByRole('button', { name: 'Remove CSCE 1030' }).click()
     const undo = planner.getByRole('button', { name: 'Undo removing CSCE 1030' })
@@ -413,7 +413,7 @@ test.describe('in the extension', () => {
     const message = planner.getByRole('status').filter({ hasText: 'This version cannot read' })
     await expect(message).toContainText('CSCE 1030 (Spring 2027)')
     await expect(planner.locator('.event')).toHaveCount(1)
-    await expect(planner.getByRole('button', { name: 'My courses 1' })).toBeVisible()
+    await expect(planner.getByRole('button', { name: 'In schedule 1' })).toBeVisible()
     await expect(planner.getByRole('alert')).toHaveCount(0)
     await audit(planner)
     // The plan holds on to the course through a reload and other changes.
@@ -484,39 +484,14 @@ test.describe('in the extension', () => {
     await expect(planner.getByLabel('Term')).toHaveValue('public-2027-Spring')
   })
 
-  test('moves plans out of the browsing data and keeps them', async () => {
+  test('keeps the plan when the browsing data is cleared', async () => {
     await agree()
     await store({ ...listing('CSCE 1030', 1, 9), ...listing('HIST 2610', 2, 9) })
-    // A page of the extension that runs none of its code, to leave what an earlier version left.
-    await planner.goto(new URL('mark.svg', worker.url()).href)
-    await planner.evaluate(() => {
-      localStorage.setItem('planner:term', 'demo-2027')
-      const plan = {
-        codes: ['HIST 2610'],
-        option: 0,
-        sample: false,
-        prefs: { pinned: ['90092'], excluded: [], blocked: [], preferredInstructors: [], latest: 900 },
-      }
-      for (const id of ['public-2027-Spring', 'demo-2027'])
-        localStorage.setItem('planner:v1:' + id, JSON.stringify(plan))
-    })
     await open()
-    await expect(planner.locator('.event')).toHaveCount(1)
-    await expect(planner.locator('.event')).toHaveAccessibleName(/^HIST 2610 /)
-    const key = 'planner:v1:public-2027-Spring'
-    await expect
-      .poll(async () => (await stored())[key])
-      .toMatchObject({
-        codes: ['HIST 2610'],
-        prefs: { pinned: ['90092'], latest: 900 },
-      })
-    // The plan of its former demo term and the old form of the chosen term go.
-    expect(await planner.evaluate(() => Object.keys(localStorage))).toEqual([])
-    expect(JSON.stringify(await stored())).not.toContain('demo')
-
-    // Clearing the browsing data takes localStorage with it and leaves the plan.
-    await planner.getByRole('button', { name: 'Add CSCE 1030' }).click()
+    await planner.getByRole('button', { name: 'Add 2 saved courses' }).click()
     await expect(planner.locator('.event')).toHaveCount(2)
+    await expect.poll(plan).toMatchObject({ codes: { length: 2 } })
+    expect(await planner.evaluate(() => Object.keys(localStorage))).toEqual([])
     await planner.evaluate(() => localStorage.clear())
     await planner.reload()
     await expect(planner.locator('.event')).toHaveCount(2)
@@ -556,8 +531,8 @@ test.describe('in the extension', () => {
     await agree()
     await open()
     await expect(heading(planner, 'Save your first course')).toBeVisible()
-    const update = planner.getByRole('status').filter({ hasText: 'Update the extension.' })
-    await expect(update).toContainText('needs version 99.0 or later')
+    const update = planner.getByRole('status').filter({ hasText: 'Update the extension' })
+    await expect(update).toHaveText('Update the extension to keep using the planner. How to update')
     await expect(update.getByRole('link', { name: 'How to update' })).toHaveAttribute(
       'href',
       /\/support#update$/,
@@ -593,9 +568,9 @@ test.describe('in the extension', () => {
     for (const query of ['', '?term=spring-2027']) {
       await open(query)
       await expect(planner.getByLabel('Term')).toHaveValue('public-2027-Spring')
-      await expect(terms(planner)).toHaveText(['Spring 2027 · myUNT', 'Summer 2027 · myUNT'])
+      await expect(terms(planner)).toHaveText(['Spring 2027', 'Summer 2027'])
     }
-    await planner.getByRole('button', { name: 'Add CSCE 1030' }).click()
+    await planner.locator('.course-row').getByRole('button', { name: 'Add CSCE 1030' }).click()
     await expect(planner.locator('.event')).toHaveCount(1)
     // What only a term of the service has: an example, a scope, one day for all seats and this link.
     await expect(planner.getByRole('button', { name: 'Start my own' })).toHaveCount(0)
@@ -642,7 +617,7 @@ test.describe('on the website', () => {
     await expect(terms(page)).toHaveText(['Fall 2027', 'Spring 2027'])
     await expect(page.getByLabel('Term')).toHaveValue('fall-2027')
     await expect(heading(page, 'Example schedule')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'My courses 4' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'In schedule 4' })).toBeVisible()
     await expect(page.getByText(/demo|fictional|sample/i)).toHaveCount(0)
 
     // The list says once what it covers. Every view with seats says which day they are of.
@@ -713,13 +688,13 @@ test.describe('on the website', () => {
     await expect(page.locator('.list-note')).toContainText('UNT class search')
     await page.getByLabel('Find courses').fill('no such course')
     const hint = page.locator('.course-list .hint p').first()
-    await expect(hint).toHaveText('Try a different course code or clear your filters.')
+    await expect(hint).toHaveText('Try another course code, class number or instructor.')
     // Each term keeps its own plan, and the one chosen last opens next time.
-    await page.getByRole('button', { name: 'Reset search' }).click()
+    await page.locator('.hint').getByRole('button', { name: 'Clear search' }).click()
     await page.getByRole('button', { name: 'Add BIOL 1710' }).click()
-    await expect(page.getByRole('button', { name: 'My courses 1' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'In schedule 1' })).toBeVisible()
     await page.getByLabel('Term').selectOption('spring-2027')
-    await expect(page.getByRole('button', { name: 'My courses 0' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'In schedule 0' })).toBeVisible()
     await page.getByRole('button', { name: 'Add ART 1300' }).click()
     await page.reload()
     await expect(page.getByLabel('Term')).toHaveValue('spring-2027')
@@ -733,7 +708,7 @@ test.describe('on the website', () => {
   test('opens the term of a plan when the service has a later one', async ({ page }) => {
     await page.goto('/planner')
     await page.getByRole('button', { name: 'Add BIOL 1710' }).click()
-    await expect(page.getByRole('button', { name: 'My courses 1' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'In schedule 1' })).toBeVisible()
     await page.evaluate(() => {
       const plan = localStorage.getItem('planner:v1:demo')!
       localStorage.setItem('planner:v1:spring-2027', plan)
@@ -760,7 +735,7 @@ test.describe('on the website', () => {
       // Nothing of the student's own is lost, so it asks for no confirmation.
       await own.click()
       await expect(search).toBeFocused()
-      await expect(page.getByRole('button', { name: /^My courses/ })).toHaveText('My courses 0')
+      await expect(page.getByRole('button', { name: /^In schedule/ })).toHaveText('In schedule 0')
       await expect(own).toHaveCount(0)
       await page.reload()
       await expect(heading(page, 'Weekly schedule')).toBeVisible()
@@ -782,20 +757,20 @@ test.describe('on the website', () => {
     await expect(heading(page, 'Example schedule')).toBeVisible()
 
     // A course that it does not have starts the student's own schedule, with that preference.
-    const mine = page.getByRole('button', { name: /^My courses/ })
+    const mine = page.getByRole('button', { name: /^In schedule/ })
     const started = page.getByRole('status').filter({ hasText: 'Started your own schedule with' })
     const undo = page.getByRole('button', { name: 'Undo and show the example again' })
     await page.getByRole('button', { name: 'Add BIOL 1710' }).click()
     await expect(started).toHaveText('Started your own schedule with BIOL 1710.')
     await expect(heading(page, 'Weekly schedule')).toBeVisible()
     await expect(own).toHaveCount(0)
-    await expect(mine).toHaveText('My courses 1')
+    await expect(mine).toHaveText('In schedule 1')
     await expect(page.locator('.schedule-head p')).toHaveText(/^1 course · /)
     await expect(page.locator('.event', { hasNotText: 'BIOL 1710' })).toHaveCount(0)
     await audit(page)
     await undo.press('Enter')
     await expect(heading(page, 'Example schedule')).toBeVisible()
-    await expect(mine).toHaveText('My courses 4')
+    await expect(mine).toHaveText('In schedule 4')
     await expect(page.getByRole('button', { name: 'Add BIOL 1710' })).toBeFocused()
     await expect(started).toHaveCount(0)
 
@@ -808,13 +783,13 @@ test.describe('on the website', () => {
       .click()
     await expect(dialog.getByRole('status')).toHaveText('Started your own schedule with BIOL 1710.')
     await page.keyboard.press('Escape')
-    await expect(mine).toHaveText('My courses 1')
+    await expect(mine).toHaveText('In schedule 1')
     // The example can come back only while the new schedule is as it started.
     await expect(undo).toBeVisible()
     await page.getByRole('button', { name: 'Add ART 1300' }).click()
     await expect(undo).toHaveCount(0)
     await page.reload()
-    await expect(mine).toHaveText('My courses 2')
+    await expect(mine).toHaveText('In schedule 2')
     await expect(heading(page, 'Weekly schedule')).toBeVisible()
     await page.getByRole('button', { name: 'Preferences' }).click()
     await expect(page.getByLabel('Keep more days free')).toBeChecked()
@@ -822,12 +797,12 @@ test.describe('on the website', () => {
 
     // Changes to the example's own courses keep the others.
     await mine.click()
-    await page.getByRole('button', { name: 'Clear all' }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Clear this term' }).click()
+    await page.getByRole('button', { name: 'Clear schedule' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Clear schedule' }).click()
     await page.getByRole('button', { name: 'Load example schedule' }).click()
     await page.getByRole('button', { name: 'Remove HIST 2610' }).click()
     await expect(heading(page, 'Weekly schedule')).toBeVisible()
-    await expect(mine).toHaveText('My courses 3')
+    await expect(mine).toHaveText('In schedule 3')
   })
 
   test('asks once for what a first visit shows', async ({ page }) => {
@@ -879,7 +854,11 @@ test.describe('on the website', () => {
     const staff = (code: string) => row(code).locator('.staff > span:not(.visually-hidden)')
     await expect(row('BIOL 1710').locator('.past-grades')).toHaveText('Past grades 3.20 GPA')
     // The summary leaves out most of those who taught this course, so the others are only counted.
-    await expect(staff('BIOL 1710')).toHaveText(['Kai Nguyen 4.00 GPA', 'Avery Reed 3.00 GPA', '2 more'])
+    await expect(staff('BIOL 1710')).toHaveText([
+      'Kai Nguyen 4.00 GPA',
+      'Avery Reed 3.00 GPA',
+      '2 more instructors',
+    ])
     await expect(staff('TECM 2700')).toHaveText(['2 instructors'])
     // It names everyone who taught this one, and nobody has grades in the last.
     await expect(staff('PSYC 1630')).toHaveText(['Avery Reed 2.00 GPA', 'Maya Shah', 'Noor Bennett'])
@@ -941,7 +920,7 @@ test.describe('on the website', () => {
   test('says when the planner cannot load or has no classes', async ({ page }) => {
     await page.route('**/api/v1/terms', (route) => route.abort())
     await page.goto('/planner')
-    await expect(page.getByRole('alert')).toContainText('The planner service is not answering.')
+    await expect(page.getByRole('alert')).toContainText('The planner is not responding.')
     await page.unroute('**/api/v1/terms')
     await page.route('**/api/v1/terms', (route) => route.fulfill({ json: [] }))
     await page.getByRole('button', { name: 'Try again' }).click()
@@ -977,7 +956,7 @@ test.describe('on the website', () => {
     )
     await page.goto('/planner')
     await expect(page.getByRole('status').filter({ hasText: 'Back at 5 pm.' })).toBeVisible()
-    await expect(page.getByText('Update the extension.')).toHaveCount(0)
+    await expect(page.getByText('Update the extension')).toHaveCount(0)
   })
 
   test('offers to reload and to report when the planner fails', async ({ page }) => {

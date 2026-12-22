@@ -56,8 +56,8 @@ export const byGrade = (a: string, b: string) => rank(a) - rank(b) || (a < b ? -
 // UNT's catalog defines these codes outside its grading list (docs/data.md cites the page).
 const meanings: Record<string, string> = { WA: 'administrative withdrawal', AU: 'audit' }
 
-/** What UNT says a code outside its grading list means, without guessing for the others. */
-export const codeMeaning = (code: string) => meanings[code] ?? "not defined in UNT's catalog"
+/** What UNT says a code outside its grading list means, undefined for the others. */
+export const codeMeaning = (code: string): string | undefined => meanings[code]
 
 /** Grade counts added up by code. Codes outside UNT's grading list share the Other entry. */
 export function tally(records: Pick<History, 'counts'>[]) {

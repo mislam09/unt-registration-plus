@@ -9,7 +9,7 @@ import type { Course, Filters, Meeting, Page, Preferences, Section, Term } from 
  */
 export const listingVersion = 1
 
-/** Listings saved before they had a version have the first form. */
+/** A listing without a version has the first form. */
 export type Capture = { term: string; course: Course; collected: string; version?: number }
 export type Collection = { term: Term; courses: Course[] }
 
@@ -89,7 +89,7 @@ const dayLength = 86400000
 
 type Dates = Pick<Section, 'starts' | 'ends'>
 
-/** Whether these are two dates in order, or none. Listings saved before there were any lack the fields. */
+/** Whether these are two dates in order, or none. A listing can lack the fields. */
 export const validRange = ({ starts, ends }: Dates) =>
   starts == null && ends == null ? true : isoDate(starts) && isoDate(ends) && starts <= ends
 
@@ -247,12 +247,11 @@ export function collections(saved: Capture[]) {
   for (const entry of saved) {
     const id = termId(entry.term)
     if (!terms.has(id)) {
-      const label = periodLabel(entry.term)
       terms.set(id, {
         term: {
           id,
           kind: 'public',
-          label: label + ' · myUNT',
+          label: periodLabel(entry.term),
           starts: '',
           ends: '',
           source: 'Saved courses',

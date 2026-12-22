@@ -186,8 +186,8 @@ test('names the instructors of saved courses with their averages, without a clic
     'Bernadette Okonkwo-Lindqvist 2.08 GPA',
   ])
   await expect(card('HIST 2610')).toContainText('Ines Marchetti')
-  await expect(card('CSCE 1030')).toContainText('2 saved options')
-  await expect(card('HIST 2610')).toContainText('1 saved option ')
+  await expect(card('CSCE 1030').locator('.facts')).toHaveText('3 credits · 3 open sections')
+  await expect(card('CSCE 1030').locator('.saved-date')).toHaveText('Saved today')
   await audit()
 
   // The schedule, its details and the preferences show the same answers.
@@ -392,8 +392,7 @@ test('sums up each instructor beside the sections and opens their semesters', as
   expect(await dialog.locator('.dialog-body').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
 
   await row('90001').getByRole('button', { name: 'Grades by semester for Morgan Ellery Vance' }).click()
-  await expect(dialog.getByRole('note')).toBeFocused()
-  await expect(dialog.getByRole('heading', { name: '112 students · Fall 2025' })).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: '112 students · Fall 2025' })).toBeFocused()
   await expect(dialog.getByText('Average GPA 2.85')).toBeVisible()
   await dialog.getByLabel('Semester').selectOption('All semesters')
   await expect(dialog.getByText('Average GPA 2.69')).toBeVisible()
@@ -658,12 +657,12 @@ test('leaves out a mode that a listing does not have and says how to add credits
   const dialog = page.getByRole('dialog')
   await event('MATH 1710').first().click()
   await expect(dialog.locator('.fact').first()).toHaveText('BLB 180 · Denton')
-  await expect(dialog.locator('.drawer-title p')).toHaveText('3 credits · 1 saved option')
+  await expect(dialog.locator('.drawer-title p')).toHaveText(/^3 credits · Saved /)
   await page.keyboard.press('Escape')
   await event('HIST 2610').first().click()
   await expect(dialog.locator('.fact').first()).toHaveText('BLB 180 · Denton · In person')
   await expect(dialog.locator('.drawer-title p')).toHaveText(
-    'Credits unknown · 1 saved option To add them, open Course Information on this course’s myUNT page.',
+    'Credits unknown · Saved today To add them, open Course Information on this course’s myUNT page.',
     { useInnerText: true },
   )
   await audit()
@@ -686,7 +685,7 @@ test('follows options saved and removed one by one and keeps the chosen schedule
   // of the listing stays, so only its content tells the change.
   await store(stored(keeping(programming, 1)))
   await expect(chosen()).toHaveText('Schedule 1 of 2')
-  await expect(card('CSCE 1030')).toContainText('1 saved option ')
+  await expect(card('CSCE 1030').locator('.facts')).toHaveText('3 credits · 2 open sections')
   await expect(card('CSCE 1030')).not.toContainText('Morgan Ellery Vance')
   await expect(event('CSCE 1030').first()).toHaveAccessibleName(/Lecture 002 · Tuesday/)
   await expect(event('MATH 1710').first()).toHaveAccessibleName(/Lecture 002 · /)
@@ -698,7 +697,6 @@ test('follows options saved and removed one by one and keeps the chosen schedule
   await expect(dialog.locator('.section-row')).toHaveCount(2)
   await store(stored(programming))
   await expect(dialog.locator('.section-row')).toHaveCount(3)
-  await expect(dialog.locator('.drawer-title')).toContainText('2 saved options')
   await dialog.getByRole('button', { name: 'Pin section 001' }).click()
   await page.keyboard.press('Escape')
   await expect(chosen()).toHaveText('Schedule 1 of 2')
@@ -728,7 +726,55 @@ test('names a fourth instructor and counts the others from two', async () => {
   await store(
     stored(taught('Ravi Castellan', 'Isla Moreau', 'Jonas Whitlock', 'Celia Brandt', 'Ada Finch')),
   )
-  await expect(names).toHaveText([/^Ravi Castellan 3\.17 GPA/, /./, /./, '2 more'])
+  await expect(names).toHaveText([/^Ravi Castellan 3\.17 GPA/, /./, /./, '2 more instructors'])
+})
+
+test('offers the ways back that saved courses have', async () => {
+  await store(stored(offering(calculus, [['001', 'Ravi Castellan', [1, 3], 720, { mode: 'Hybrid' }]])))
+  await open()
+  const tab = page.getByRole('button', { name: /^In schedule/ })
+  const search = page.getByLabel('Find courses')
+  const list = page.locator('.course-list')
+  // Without a course there is nothing to clear, and the way leads to those saved.
+  await tab.click()
+  await expect(tab).toHaveText('In schedule 0')
+  await expect(page.getByRole('button', { name: 'Clear schedule' })).toHaveCount(0)
+  await expect(list.locator('.hint')).toHaveText('No courses addedSaved courses')
+  await audit()
+  await list.getByRole('button', { name: 'Saved courses' }).press('Enter')
+  await expect(search).toBeFocused()
+  await expect(page.locator('.course-row')).toHaveCount(3)
+
+  // The modes offered are those that the saved sections have.
+  await page.getByRole('button', { name: 'Filters' }).click()
+  const mode = page.getByRole('dialog').getByRole('combobox', { name: 'Instruction mode' })
+  await expect(mode.locator('option')).toHaveText(['Any mode', 'In person', 'Hybrid'])
+  await mode.selectOption('Hybrid')
+  await page.getByRole('button', { name: 'Apply filters' }).click()
+  await expect(page.locator('.course-row strong')).toHaveText('MATH 1710')
+  await search.fill('HIST')
+  await expect(list.locator('.hint')).toHaveText(
+    'No courses match “HIST”Try fewer filters.Clear filters',
+  )
+  await list.getByRole('button', { name: 'Clear filters' }).click()
+  await expect(page.locator('.course-row strong')).toHaveText('HIST 2610')
+  await page.getByRole('button', { name: 'Add HIST 2610' }).click()
+  await tab.click()
+  await expect(page.locator('.saved-head')).toHaveText('Clear schedule')
+})
+
+test('leaves a page of saved courses that has none left', async () => {
+  const { course, ...capture } = history
+  const codes = Array.from({ length: 10 }, (_, i) => 'ZZZZ 100' + i)
+  await store(stored(...codes.map((code) => ({ ...capture, course: { ...course, code } }))))
+  await open()
+  const rows = page.locator('.course-row')
+  await expect(rows).toHaveCount(12)
+  await page.getByRole('button', { name: 'Next', exact: true }).click()
+  await expect(rows.locator('strong')).toHaveText('ZZZZ 1009')
+  await worker.evaluate(() => chrome.storage.local.remove('listing:public-2027-Spring:ZZZZ 1009'))
+  await expect(rows).toHaveCount(12)
+  await expect(page.locator('.pager')).toHaveCount(0)
 })
 
 test('says which saved options are left out because they are not open', async () => {
@@ -745,7 +791,7 @@ test('says which saved options are left out because they are not open', async ()
   await open()
   // Only a course of the schedule can have options left out of it.
   const reason = card('CSCE 1030').locator('.left-out')
-  await expect(card('CSCE 1030')).toContainText('2 saved options')
+  await expect(card('CSCE 1030').locator('.saved-date')).toHaveText(/^Saved /)
   await expect(reason).toHaveCount(0)
   await page.getByRole('button', { name: 'Add 3 saved courses' }).click()
   await expect(chosen()).toHaveText('Schedule 1 of 2')
@@ -761,14 +807,14 @@ test('says which saved options are left out because they are not open', async ()
   await page.setViewportSize({ width: 1366, height: 844 })
 
   // Its button leads to the setting, and back once the setting is changed.
-  await reason.getByRole('button', { name: 'Open-sections setting' }).click()
+  await reason.getByRole('button', { name: /^Change setting\s?, only use open sections$/ }).click()
   const setting = page.getByRole('dialog').getByRole('checkbox', { name: 'Only use open sections' })
   await expect(setting).toBeFocused()
   await setting.uncheck()
   await page.getByRole('button', { name: 'Apply preferences' }).click()
   await expect(chosen()).toHaveText('Schedule 1 of 4')
   await expect(reason).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /^My courses/ })).toBeFocused()
+  await expect(page.getByRole('button', { name: /^In schedule/ })).toBeFocused()
 })
 
 test('says when saved options leave no schedule and where to add more', async () => {
@@ -814,15 +860,21 @@ test('keeps the names while grades fail, and tries again on request', async () =
     failing ? route.fulfill({ status: 500, body: '' }) : route.fallback(),
   )
   await openWithPlan()
-  const problem = page.locator('.discovery').getByText('Grades did not load.')
-  await expect(problem).toBeVisible()
+  const problem = page.locator('.discovery .grades-failed')
+  await expect(problem).toHaveText('Grades did not load. Try again')
   await expect(card('CSCE 1030').locator('.staff')).toContainText('Tomas Quill')
   // Nothing is known of any of them, so the bar has no average.
   await expect(page.locator('.option-bar')).toContainText('Schedule 1 of')
   await expect(page.locator('.instructor-average')).toHaveCount(0)
   await audit()
   await event('CSCE 1030').first().click()
-  await expect(page.getByRole('dialog').getByText('Grades did not load.')).toBeVisible()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.locator('.warning')).toHaveText('Grades did not load. Try again')
+  await dialog.getByRole('button', { name: 'Grade history' }).click()
+  await expect(dialog.getByRole('alert')).toHaveText('Grades did not load. Try again')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Preferences' }).click()
+  await expect(dialog.locator('.warning')).toHaveText('Grades did not load. Try again')
   await page.keyboard.press('Escape')
   failing = false
   await page.locator('.discovery').getByRole('button', { name: 'Try again' }).click()

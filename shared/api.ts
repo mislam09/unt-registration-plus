@@ -92,14 +92,14 @@ export async function request<T>(
     const problem = status === 400 ? await response.json().catch(() => null) : null
     const hint =
       status === 429
-        ? 'Scheduling is busy. Try again shortly.'
+        ? 'The planner is busy. Try again in a minute.'
         : status === 422
           ? 'A course is no longer listed this term.'
           : status === 413
             ? 'This schedule has too many saved options. Remove a course or some of its options.'
             : status === 400
               ? 'Check your filters, pinned sections and preferences.'
-              : 'The planner service is unavailable.'
+              : 'The planner is not available right now.'
     // The service writes whole sentences for students and short phrases for developers.
     const told = typeof problem?.detail === 'string' && /^[A-Z].*\.$/.test(problem.detail)
     throw new ServiceError(told ? problem.detail : hint, status)
@@ -110,8 +110,9 @@ export async function request<T>(
   })
   if (!shape(answer))
     throw new ServiceError(
-      'The planner service sent an answer this version cannot read. ' +
-        (inExtension ? 'Update the extension to read it.' : 'Reload the page to update it.'),
+      inExtension
+        ? 'This version is out of date. Update the extension.'
+        : 'This page is out of date. Reload it.',
       response.status,
     )
   return answer

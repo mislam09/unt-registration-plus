@@ -16,7 +16,6 @@ import {
   reviewsUrl,
   sharesText,
   shortNames,
-  taughtText,
 } from './instructors'
 import type { History, TaughtCourse } from './model'
 
@@ -405,10 +404,8 @@ describe('the records of a course', () => {
     expect(line({ A: 5 })).toBe('Last taught Summer 2025 · 4.00 GPA in 1 other course')
     expect(line({ P: 5 })).toBe('Last taught Summer 2025 · Grades in 1 other course')
   })
-  it('name the students and the newest semester', () => {
-    const course = summaryOf({ A: 1200, F: 35 })
-    expect(taughtText(course)).toBe('1,235 students · last taught Fall 2025')
-    expect(averageText(course)).toBe('3.89 GPA · 1,235 students')
+  it('name the average and the students', () => {
+    expect(averageText(summaryOf({ A: 1200, F: 35 }))).toBe('3.89 GPA · 1,235 students')
     expect(averageText(summaryOf({ A: 2, B: 1 }))).toBe('3 students')
   })
   it('name the main grade of a course without an average', () => {

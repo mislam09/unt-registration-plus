@@ -160,12 +160,16 @@ export function Agenda({
   items: Choice[]
   term: Term
   average: AverageOf
-  open: (course: Course) => void
+  open: (course: Course, classNumber: string) => void
 }) {
   return (
     <div className="agenda">
       {items.map(({ course: c, section: s, color }) => (
-        <button key={s.classNumber} className={'agenda-row c' + color} onClick={() => open(c)}>
+        <button
+          key={s.classNumber}
+          className={'agenda-row c' + color}
+          onClick={() => open(c, s.classNumber)}
+        >
           <span>
             <strong>
               {c.code} <StatusFlag section={s} />
@@ -578,7 +582,7 @@ function Event({
   lines?: People
   average: AverageOf
   style: CSSProperties
-  open: (c: Course) => void
+  open: (c: Course, classNumber: string) => void
 }) {
   const length = e.end - e.start
   const when = eventDates(e, term)
@@ -658,7 +662,7 @@ function Event({
       data-minutes={lane ? length : undefined}
       data-lane={lane ? laneKey(e, day) : undefined}
       data-people={lane ? undefined : laneKey(e, day)}
-      onClick={() => open(course)}
+      onClick={() => open(course, s.classNumber)}
     >
       <span
         className={
@@ -788,7 +792,7 @@ export function Week({
   term: Term
   blocked: Block[]
   average: AverageOf
-  open: (c: Course) => void
+  open: (c: Course, classNumber: string) => void
 }) {
   const { start, end, columns } = layout(items, blocked)
   const scroll = useRef<HTMLDivElement>(null)
@@ -937,7 +941,7 @@ export function Week({
           <CalendarDays />
           No set times
           {untimed.map(({ course: c, section: s, color }) => (
-            <button className={'c' + color} key={s.classNumber} onClick={() => open(c)}>
+            <button className={'c' + color} key={s.classNumber} onClick={() => open(c, s.classNumber)}>
               <span>
                 {[c.code, s.number, knownMode(s), lastNames(c, s, average)].filter(Boolean).join(' · ')}
                 {sectionDates(s, term) && ' · '}

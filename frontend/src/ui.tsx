@@ -8,9 +8,7 @@ export function failureText(error: unknown) {
   const { name, message } = (error ?? {}) as Partial<Error>
   const unanswered = error instanceof TypeError || name === 'TimeoutError'
   if (!unanswered) return message || 'Please try again.'
-  return navigator.onLine
-    ? 'The planner service is not answering. Try again in a few minutes.'
-    : offlineMessage
+  return navigator.onLine ? 'The planner is not responding. Try again in a few minutes.' : offlineMessage
 }
 
 /**
@@ -65,9 +63,13 @@ export function useResource<T>(
 
 /**
  * A failure message for display beside a Try again button, without closing advice to try again
- * that would repeat it, as in "Scheduling is busy. Try again shortly."
+ * that would repeat it, as in "The planner is busy. Try again in a minute."
  */
 export const beside = (message: string) => message.replace(/ ?Try again[^.]*\.$/, '') || message
+
+/** What stands beside the Try again of grades that did not load, whichever view shows them. */
+export const gradesFailure = (error: string) =>
+  'Grades did not load.' + (error === offlineMessage ? ' ' + offlineMessage : '')
 
 /** The element focused just after the last retry began, until a failure shows or focus moves. */
 let retried: Element | null = null

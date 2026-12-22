@@ -7,7 +7,7 @@ import type { CourseRecords } from '../../shared/instructors'
 import { days, range, timeValue, toMinutes } from './calendar'
 import { recordOf, teachersOf, useRecords } from './records'
 import type { Teacher } from './records'
-import { Modal, TryAgain, beside } from './ui'
+import { Modal, TryAgain, gradesFailure } from './ui'
 
 const checks = {
   openOnly: 'Only use open sections',
@@ -103,7 +103,7 @@ function PreferredInstructors({
       <div role="status">
         {grades.error ? (
           <p className="warning">
-            Grades did not load. {beside(grades.error)}{' '}
+            {gradesFailure(grades.error)}{' '}
             <TryAgain className="text" retry={grades.retry}>
               Try again
             </TryAgain>

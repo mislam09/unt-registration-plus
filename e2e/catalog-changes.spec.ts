@@ -53,7 +53,7 @@ test('a plan of the demo term stays out of the plan for a term of UNT', async ({
   })
   await page.goto('/planner')
   await expect(heading(page, 'Example schedule')).toBeVisible()
-  await expect(page.getByLabel('Academic term')).toHaveValue('spring-2027')
+  await expect(page.getByLabel('Term')).toHaveValue('spring-2027')
   await expect(page.locator('.event').first()).toBeVisible()
   await expect(page.locator('.schedule').getByText('BIOL 1710')).toHaveCount(0)
   await expect(page.getByRole('alert')).toHaveCount(0)

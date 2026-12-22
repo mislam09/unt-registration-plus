@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import type { Locator, Page, Route } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
+import type { Course } from '../shared/model'
 import { readFile } from 'node:fs/promises'
 import packageJson from '../package.json' with { type: 'json' }
 import { keepExample, madeUpTerm, planMadeUpTerm } from './made-up-term'
@@ -31,7 +32,7 @@ test('search, inspect, pin, save, compare and persist a new plan', async ({ page
   await search.fill('csce1030')
   await courseRow(page, 'CSCE 1030', 'Computer Science I').click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByText(/Linked with Lab/).first()).toBeVisible()
+  await expect(dialog.getByText(/^Goes with Lab \d+/).first()).toBeVisible()
   await dialog.getByRole('button', { name: 'Pin section 001' }).click()
   await dialog.getByText('Grade history').click()
   await expect(dialog.getByText(/\d students · |No grade history for CSCE 1030/)).toBeVisible()
@@ -71,12 +72,17 @@ test('search, inspect, pin, save, compare and persist a new plan', async ({ page
 })
 test('filters, empty results and recoverable failures', async ({ page }) => {
   await page.getByRole('button', { name: 'Filters' }).click()
-  await expect(page.locator('#campuses option')).toHaveText([
+  const choices = (label: string) => page.getByRole('combobox', { name: label }).locator('option')
+  await expect(choices('Campus')).toHaveText([
+    'Any campus',
     'Denton',
     'Discovery Park',
     'Frisco',
     'Inspire Park',
   ])
+  await expect(choices('Instruction mode')).toHaveText(['Any mode', 'In person', 'Hybrid', 'Online'])
+  await expect(choices('Status')).toHaveText(['Any status', 'Open', 'Closed', 'Waitlist'])
+  await expect(page.getByLabel('Credits')).toHaveAttribute('placeholder', 'Any credits')
   await expect(page.getByLabel('Subject')).toHaveAttribute('placeholder', 'Any subject')
   await expect(page.getByLabel('Subject')).toHaveAttribute('title', 'Letters only, such as CSCE')
   await expect(page.getByLabel('Instructor')).toHaveAttribute('placeholder', 'Any instructor')
@@ -84,16 +90,27 @@ test('filters, empty results and recoverable failures', async ({ page }) => {
   await page.getByRole('button', { name: 'Apply filters' }).click()
   await expect(page.locator('.course-row')).toHaveCount(1)
   await page.getByLabel('Find courses').fill('not a subject')
-  await expect(page.getByText('No courses found')).toBeVisible()
+  const hint = page.locator('.course-list .hint')
+  await expect(hint.locator('strong')).toHaveText('No courses match “not a subject”')
+  await expect(hint.locator('p').first()).toHaveText('Try fewer filters.')
+  // It clears what the text blames and leaves what was typed.
+  await page.getByRole('button', { name: 'Clear filters' }).press('Enter')
+  await expect(page.getByLabel('Find courses')).toBeFocused()
+  await expect(page.getByLabel('Find courses')).toHaveValue('not a subject')
+  await expect(page.getByRole('button', { name: 'Filters', exact: true })).toBeVisible()
+  await expect(hint.locator('p').first()).toHaveText(
+    'Try another course code, class number or instructor.',
+  )
   let answered = () => {}
   const held = new Promise<void>((resolve) => (answered = resolve))
   await page.route('**/api/v1/courses?*', async (route) => {
     await held
     await route.fulfill({ status: 503, body: '' })
   })
-  await page.getByText('Reset search').click()
+  await hint.getByRole('button', { name: 'Clear search' }).click()
+  await expect(page.getByLabel('Find courses')).toBeFocused()
   answered()
-  await expect(page.getByRole('alert')).toContainText('unavailable')
+  await expect(page.getByRole('alert')).toContainText('not available right now')
   // A retry takes its button away, and when it fails again the new Try again takes the focus.
   answered = () => {}
   const again = new Promise<void>((resolve) => (answered = resolve))
@@ -109,6 +126,223 @@ test('filters, empty results and recoverable failures', async ({ page }) => {
   await page.unroute('**/api/v1/courses?*')
   await page.getByRole('button', { name: 'Try again' }).click()
   await expect(page.locator('.course-row')).toHaveCount(12)
+})
+test('courses stay in the list while the next ones load', async ({ page }) => {
+  const list = page.locator('.course-list')
+  const rows = page.locator('.course-row')
+  let answered = () => {}
+  let held = Promise.resolve()
+  let fails = false
+  await page.route('**/api/v1/courses?*', async (route) => {
+    await held
+    if (fails) return route.fulfill({ status: 503, body: '' })
+    // A second page of the first five courses follows the twelve of the made-up term.
+    const url = new URL(route.request().url())
+    const later = url.searchParams.get('offset') === '12'
+    url.searchParams.set('offset', '0')
+    const { items } = await (await route.fetch({ url: url.href })).json()
+    await route.fulfill({
+      json: { items: later ? items.slice(0, 5) : items, hasMore: !later && items.length === 12 },
+    })
+  })
+  await page.reload()
+  await expect(rows).toHaveCount(12)
+  await expect(list).toHaveAttribute('aria-busy', 'false')
+  held = new Promise<void>((resolve) => (answered = resolve))
+  // The button of the next page keeps the focus, and asks for one page at a time.
+  const next = page.getByRole('button', { name: 'Next', exact: true })
+  await next.press('Enter')
+  await expect(list).toHaveAttribute('aria-busy', 'true')
+  await expect(rows).toHaveCount(12)
+  await expect(page.getByText('Finding courses…')).toHaveCount(0)
+  await expect(next).toHaveAttribute('aria-disabled', 'true')
+  await expect(next).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.pager span')).toHaveText('Page 2')
+  await audit(page)
+  answered()
+  await expect(rows).toHaveCount(5)
+  await expect(list).toHaveAttribute('aria-busy', 'false')
+  await expect(page.locator('.pager span')).toHaveText('Page 2')
+  // It keeps the focus on the last page too, as its neighbor does on the first.
+  await expect(next).toBeDisabled()
+  await expect(next).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.pager span')).toHaveText('Page 2')
+  const previous = page.getByRole('button', { name: 'Previous', exact: true })
+  await previous.press('Enter')
+  await expect(rows).toHaveCount(12)
+  await expect(previous).toBeDisabled()
+  await expect(previous).toBeFocused()
+
+  // What an empty search says goes with the search that found nothing.
+  const search = page.getByLabel('Find courses')
+  await search.fill('no such course')
+  await expect(list.locator('.hint strong')).toHaveText('No courses match “no such course”')
+  held = new Promise<void>((resolve) => (answered = resolve))
+  fails = true
+  await search.fill('BIOL')
+  await expect(list).toHaveAttribute('aria-busy', 'true')
+  await expect(list.locator('.hint strong')).toHaveText('No courses match “no such course”')
+  answered()
+  await expect(list.getByRole('alert')).toHaveText('The planner is not available right now. Try again')
+  await expect(list.locator('.hint')).toHaveCount(0)
+  await expect(rows).toHaveCount(0)
+  // What was found before a failure does not come back with a retry.
+  held = new Promise<void>((resolve) => (answered = resolve))
+  fails = false
+  await list.getByRole('button', { name: 'Try again' }).click()
+  await expect(list.locator('.hint')).toHaveText('Finding courses…')
+  answered()
+  await expect(rows.first()).toContainText('BIOL')
+})
+test('clearing the filters keeps what was typed since the last answer', async ({ page }) => {
+  const search = page.getByLabel('Find courses')
+  await page.getByLabel('Open only').check()
+  await search.fill('no such course')
+  const clear = page.getByRole('button', { name: 'Clear filters' })
+  await expect(clear).toBeVisible()
+  let answered = () => {}
+  const held = new Promise<void>((resolve) => (answered = resolve))
+  await page.route('**/api/v1/courses?*', async (route) => {
+    await held
+    await route.continue()
+  })
+  await search.fill('BIOL 1710')
+  await clear.click()
+  await expect(search).toHaveValue('BIOL 1710')
+  answered()
+  await expect(page.locator('.course-row strong')).toHaveText('BIOL 1710')
+})
+test('the only filter beside the list is not counted twice', async ({ page }) => {
+  const filters = page.getByRole('button', { name: /^Filters/ })
+  await page.getByLabel('Open only').check()
+  await expect(filters).toHaveText('Filters')
+  await page.getByLabel('Find courses').fill('no such course')
+  await expect(page.locator('.hint p').first()).toHaveText('Try fewer filters.')
+  await page.getByLabel('Find courses').fill('')
+  await filters.click()
+  const dialog = page.getByRole('dialog')
+  const clear = dialog.getByRole('button', { name: 'Clear filters' })
+  await dialog.getByRole('combobox', { name: 'Campus' }).selectOption('Frisco')
+  await dialog.getByRole('button', { name: 'Apply filters' }).click()
+  await expect(filters).toHaveText('Filters (1)')
+  // It clears them at once, the check box too, and has nothing to do after that.
+  await filters.click()
+  await clear.click()
+  await expect(dialog).toHaveCount(0)
+  await expect(filters).toHaveText('Filters')
+  await expect(page.getByLabel('Open only')).not.toBeChecked()
+  await filters.click()
+  await expect(clear).toBeDisabled()
+})
+/** Gives CSCE 1030 closed labs of Theo Kim until it has this many sections. */
+async function lengthen(page: Page, count: number) {
+  await page.route(/\/api\/v1\/courses(\/batch)?\?/, async (route) => {
+    const response = await route.fetch()
+    const body = await response.json()
+    const courses: Course[] = body.items ?? body
+    const course = courses.find((c) => c.code === 'CSCE 1030')
+    if (course) {
+      const lab = course.sections.find((s) => s.classNumber === '11103')!
+      for (let n = course.sections.length; n < count; n++)
+        course.sections.push({
+          ...lab,
+          classNumber: '119' + n,
+          number: '9' + n,
+          instructors: [{ id: 'theo', name: 'Theo Kim' }],
+        })
+    }
+    await route.fulfill({ json: body })
+  })
+  await page.reload()
+}
+test('a long list of sections can be narrowed to an instructor or the open ones', async ({ page }) => {
+  await lengthen(page, 8)
+  await courseRow(page, 'CSCE 1030', 'Computer Science I').click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.locator('.sections-title')).toHaveText('8 sections')
+  await expect(dialog.getByLabel('Open only')).toHaveCount(0)
+
+  await page.unroute(/\/api\/v1\/courses(\/batch)?\?/)
+  await lengthen(page, 9)
+  await courseRow(page, 'CSCE 1030', 'Computer Science I').click()
+  const title = dialog.locator('.sections-title')
+  const rows = dialog.locator('section.section-row')
+  await expect(title).toHaveText('9 sections')
+  await expect(rows).toHaveCount(9)
+  const instructor = dialog.getByRole('combobox', { name: 'Instructor' })
+  await expect(instructor.locator('option')).toHaveCount(6)
+  await expect(instructor.locator('option').first()).toHaveText('All instructors')
+  await instructor.selectOption('Kai Nguyen')
+  await expect(title).toHaveText('2 of 9 sections')
+  await expect(title).toHaveAttribute('aria-live', 'polite')
+  await expect(rows).toHaveCount(2)
+  await dialog.getByLabel('Open only').check()
+  await expect(title).toHaveText('1 of 9 sections')
+  await expect(rows).toContainText('#11101')
+  await audit(page)
+  await page.setViewportSize({ width: 320, height: 844 })
+  expect(await dialog.locator('.dialog-body').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
+  await instructor.selectOption('All instructors')
+  await expect(title).toHaveText('5 of 9 sections')
+  await instructor.selectOption('Theo Kim')
+  await expect(title).toHaveText('0 of 9 sections')
+  await expect(rows).toHaveCount(0)
+  await expect(dialog.getByText('No section matches.')).toBeVisible()
+  await audit(page)
+  await dialog.getByRole('button', { name: 'Show all' }).press('Enter')
+  await expect(rows).toHaveCount(9)
+  await expect(title).toHaveText('9 sections')
+  await expect(instructor).toBeFocused()
+  await expect(dialog.getByLabel('Open only')).not.toBeChecked()
+})
+test('a section in the schedule and those that a search found come first and stay there', async ({
+  page,
+}) => {
+  await keepExample(page)
+  await page.getByLabel('Find courses').fill('Mina Chen')
+  await courseRow(page, 'CSCE 1030', 'Computer Science I').click()
+  const dialog = page.getByRole('dialog')
+  const rows = dialog.locator('section.section-row')
+  // The example pins 11002, and its schedule has a lab. The search found 11003 too.
+  const numbers = () =>
+    rows.evaluateAll((all) => all.map((row) => row.id.replace('section-', '')).filter(Boolean))
+  const before = await numbers()
+  expect(before[0]).toBe('11002')
+  expect(before[1]).toMatch(/^1110[12]$/)
+  expect(before[2]).toBe('11003')
+  expect(before.slice(3)).toEqual(before.slice(3).toSorted())
+  await expect(rows.nth(2).locator('.match')).toHaveText('Search match')
+  // A pin moves nothing while the details are open.
+  const last = rows.filter({ has: page.getByRole('button', { name: 'Pin section 001' }) })
+  await last.getByRole('button', { name: 'Pin section 001' }).click()
+  await expect(last.locator('.match')).toContainText('Pinned')
+  expect(await numbers()).toEqual(before)
+})
+test('an event opens the details at its own section', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 700 })
+  await page
+    .getByRole('button', { name: /^CSCE 1030 Lab · / })
+    .first()
+    .click()
+  const dialog = page.getByRole('dialog')
+  const place = async () => {
+    const body = (await dialog.locator('.dialog-body').boundingBox())!
+    const lab = dialog
+      .locator('section.section-row', { hasText: 'In this schedule' })
+      .filter({ has: page.locator('.section-head', { hasText: /^Lab/ }) })
+    const box = (await lab.boundingBox())!
+    return Math.round(box.y - body.y)
+  }
+  // At the top, with its line behind the one of the tabs, below the title that stays in view.
+  await expect.poll(place).toBeLessThanOrEqual(1)
+  expect(await place()).toBeGreaterThanOrEqual(-2)
+  await expect(dialog.getByRole('heading', { name: 'Computer Science I' })).toBeInViewport()
+  await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused()
+  // Each tab starts at its top.
+  await dialog.getByRole('button', { name: 'Grade history' }).click()
+  expect(await dialog.locator('.dialog-body').evaluate((e) => e.scrollTop)).toBe(0)
 })
 test('blocked time disqualifies the pinned lecture of the example', async ({ page }) => {
   await page.getByRole('button', { name: 'Preferences' }).click()
@@ -225,7 +459,7 @@ test('optional courses without an eligible section say why they are left out', a
   const hint = page.getByText('Mark a course optional to see schedules that leave it out.')
   await expect(hint).toBeVisible()
   const saved = page.getByText('Schedules include every course unless you mark it optional.')
-  await page.getByRole('button', { name: 'My courses 4' }).click()
+  await page.getByRole('button', { name: 'In schedule 4' }).click()
   await expect(saved).toBeVisible()
   await page.getByRole('checkbox', { name: 'Optional CSCE 1030' }).check()
   const notice = page.locator('.omitted p')
@@ -238,7 +472,7 @@ test('optional courses without an eligible section say why they are left out', a
   await expect(page.getByRole('heading', { name: 'No schedule fits' })).toBeVisible()
   await expect(page.getByText(art)).toBeVisible()
   await expect(hint).toBeVisible()
-  await page.getByRole('button', { name: 'My courses 5' }).click()
+  await page.getByRole('button', { name: 'In schedule 5' }).click()
   await page.getByRole('checkbox', { name: 'Optional ART 1300' }).check()
   await expect(notice).toHaveText(['Optional courses not scheduled: ART 1300, CSCE 1030', art, csce])
 
@@ -304,7 +538,7 @@ test('a search stopped because the planner was busy suggests trying again', asyn
       return route.fulfill({
         status: 429,
         headers: { 'Retry-After': '1' },
-        json: { status: 429, detail: 'Scheduling is busy. Try again.' },
+        json: { status: 429, detail: 'Too many requests at once. Try again.' },
       })
     if (answers > 4) return route.fallback()
     const response = await route.fetch()
@@ -329,7 +563,7 @@ test('a search stopped because the planner was busy suggests trying again', asyn
   await notice.getByRole('button', { name: 'Try again' }).press('Enter')
   const alert = page.locator('.schedule-board').getByRole('alert')
   await expect(alert).toHaveText(
-    'Could not update schedules. Scheduling is busy. Showing the last results. Try again',
+    'Could not update schedules. The planner is busy. Showing the last results. Try again',
   )
   await expect(page.getByText('some schedules may be missing', { exact: false })).toHaveCount(0)
   await expect(page.locator('.plan-view')).toHaveClass(/stale/)
@@ -366,7 +600,7 @@ test('a course marked optional is left out when it cannot fit', async ({ page })
   await expect(status).toHaveAttribute('role', 'status')
   await expect(status).toBeEmpty()
 
-  await page.getByRole('button', { name: 'My courses 5' }).click()
+  await page.getByRole('button', { name: 'In schedule 5' }).click()
   await expect(
     page.getByText('Schedules include every course unless you mark it optional.'),
   ).toBeVisible()
@@ -399,7 +633,7 @@ test('a course marked optional is left out when it cannot fit', async ({ page })
   await page.keyboard.press('Escape')
 
   await page.reload()
-  await page.getByRole('button', { name: 'My courses 5' }).click()
+  await page.getByRole('button', { name: 'In schedule 5' }).click()
   await expect(optional).toBeChecked()
   await expect(notice).toHaveText('Optional course not scheduled: ART 1300')
   // A course that fits is scheduled even when optional, and nothing is reported missing.
@@ -470,7 +704,7 @@ test('basic WCAG checks, keyboard focus and course drawer', async ({ page }) => 
   expect(labels).toContain('CSCE 1030 Lab')
   const button = courseRow(page, 'CSCE 1030', 'Computer Science I')
   await expect(button).toHaveAccessibleName(
-    /^CSCE 1030 Computer Science I 3 credits · 5 open sections (Past grades \d|No grades yet)/,
+    /^CSCE 1030 Computer Science I 3 credits · 5 open sections 1 pinned (Past grades \d|No grades yet)/,
   )
   await button.focus()
   await page.keyboard.press('Enter')
@@ -511,9 +745,17 @@ test('removing a course can be undone with its pins and exclusions', async ({ pa
   await page.keyboard.press('Escape')
   await expect.poll(async () => (await stored())?.prefs.excluded).toEqual(['11001'])
   const before = await stored()
-  await page.getByRole('button', { name: /^My courses/ }).click()
+  await page.getByRole('button', { name: /^In schedule/ }).click()
   const rows = page.locator('.discovery .course-row strong')
   await expect(rows).toHaveText(['CSCE 1030', 'MATH 1710', 'ENGL 1310', 'HIST 2610'])
+  // Every row says what is chosen of its course.
+  const facts = (code: string) => page.locator('[data-course="' + code + '"] .facts')
+  await expect(facts('CSCE 1030')).toHaveText([
+    /^3 credits · \d+ open sections$/,
+    '1 pinned · 1 excluded',
+  ])
+  await expect(facts('ENGL 1310').nth(1)).toHaveText('1 pinned')
+  await expect(facts('MATH 1710')).toHaveCount(1)
 
   const top = () => page.locator('.workspace').evaluate((e) => e.getBoundingClientRect().top)
   const place = await top()
@@ -522,8 +764,8 @@ test('removing a course can be undone with its pins and exclusions', async ({ pa
   await page.getByRole('button', { name: 'Remove CSCE 1030' }).press('Enter')
   const status = page.getByRole('status').filter({ hasText: 'Removed CSCE 1030' })
   // The announcement leaves out the names of the buttons beside it.
-  await expect(status).toHaveText('Removed CSCE 1030, clearing its pinned and excluded sections.')
-  await expect(page.getByRole('button', { name: 'My courses 3' })).toBeVisible()
+  await expect(status).toHaveText('Removed CSCE 1030 and its pinned and excluded sections.')
+  await expect(page.getByRole('button', { name: 'In schedule 3' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Undo removing CSCE 1030' })).toBeFocused()
   await expect.poll(async () => (await stored())?.prefs.pinned).toEqual(['13002'])
   await expect(page.locator('.plan-view')).toHaveCSS('opacity', '1')
@@ -543,6 +785,13 @@ test('removing a course can be undone with its pins and exclusions', async ({ pa
   await expect(dialog.getByRole('status')).toHaveText('')
   await dialog.getByRole('button', { name: 'Remove from schedule' }).press('Enter')
   await expect(dialog.getByRole('status')).toHaveText('Removed MATH 1710.')
+  // It can be undone there too, with the focus on the button that stays.
+  await dialog.getByRole('button', { name: 'Undo' }).press('Enter')
+  await expect(dialog.getByRole('status')).toHaveText('')
+  await expect(dialog.getByRole('button', { name: 'Undo' })).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: 'Remove from schedule' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(dialog.getByRole('status')).toHaveText('Removed MATH 1710.')
   // The button takes the accent colour over a short transition.
   await expect(dialog.getByRole('button', { name: 'Add to schedule' })).toHaveCSS(
     'background-color',
@@ -555,13 +804,13 @@ test('removing a course can be undone with its pins and exclusions', async ({ pa
   await expect(rows).toHaveText(['CSCE 1030', 'MATH 1710', 'ENGL 1310', 'HIST 2610'])
   await page.getByRole('button', { name: 'Remove ENGL 1310' }).click()
   await expect(
-    page.getByRole('status').filter({ hasText: 'Removed ENGL 1310, clearing its pinned section.' }),
+    page.getByRole('status').filter({ hasText: 'Removed ENGL 1310 and its pinned section.' }),
   ).toBeVisible()
   // Saving another course keeps the offer, and the undo keeps that course too.
   await page.getByRole('button', { name: 'Explore' }).click()
   await page.getByRole('button', { name: 'Add BIOL 1710' }).click()
   await page.getByRole('button', { name: 'Undo removing ENGL 1310' }).click()
-  await page.getByRole('button', { name: /^My courses/ }).click()
+  await page.getByRole('button', { name: /^In schedule/ }).click()
   await expect(rows).toHaveText(['CSCE 1030', 'MATH 1710', 'ENGL 1310', 'HIST 2610', 'BIOL 1710'])
   await expect
     .poll(async () => (await stored())?.prefs.pinned.toSorted())
@@ -570,9 +819,9 @@ test('removing a course can be undone with its pins and exclusions', async ({ pa
   await page.getByRole('button', { name: 'Remove BIOL 1710' }).click()
   await page.getByRole('button', { name: 'Dismiss' }).press('Enter')
   await expect(page.getByRole('button', { name: /^Undo/ })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'My courses 4' })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'In schedule 4' })).toBeFocused()
 
-  // On a phone the schedule view hides My courses, so dismissing moves the focus to the
+  // On a phone the schedule view hides the tab, so dismissing moves the focus to the
   // schedule's heading instead.
   await page.setViewportSize({ width: 390, height: 844 })
   await page.getByRole('button', { name: 'Schedule', exact: true }).click()
@@ -581,13 +830,13 @@ test('removing a course can be undone with its pins and exclusions', async ({ pa
   await dialog.getByRole('button', { name: 'Remove from schedule' }).click()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: 'Undo removing HIST 2610' })).toBeFocused()
-  await expect(page.getByRole('button', { name: /^My courses/ })).toBeHidden()
+  await expect(page.getByRole('button', { name: /^In schedule/ })).toBeHidden()
   await page.getByRole('button', { name: 'Dismiss' }).press('Enter')
   await expect(page.getByRole('heading', { name: 'Weekly schedule' })).toBeFocused()
 })
 test('a course keeps its color while others come and go', async ({ page }) => {
   const color = (element: Locator) => element.evaluate((e) => getComputedStyle(e).backgroundColor)
-  await page.getByRole('button', { name: /^My courses/ }).click()
+  await page.getByRole('button', { name: /^In schedule/ }).click()
   const row = (code: string) => page.locator('.course-row[data-course="' + code + '"]')
   const dot = (code: string) => color(row(code).locator('i'))
   const event = (code: string) => page.getByRole('button', { name: new RegExp('^' + code + ' · ') })
@@ -606,11 +855,11 @@ test('a course keeps its color while others come and go', async ({ page }) => {
   // The next course takes the free color, and the plan keeps each color for the next visit.
   await page.getByRole('button', { name: 'Explore' }).click()
   await page.getByRole('button', { name: 'Add BIOL 1710' }).click()
-  await page.getByRole('button', { name: 'My courses 4' }).click()
+  await page.getByRole('button', { name: 'In schedule 4' }).click()
   await expect(row('BIOL 1710')).toBeVisible()
   expect(await dot('BIOL 1710')).toBe(colors[0])
   await page.reload()
-  await page.getByRole('button', { name: 'My courses 4' }).click()
+  await page.getByRole('button', { name: 'In schedule 4' }).click()
   await expect(row('BIOL 1710')).toBeVisible()
   expect(await Promise.all([...rest, 'BIOL 1710'].map(dot))).toEqual([...colors.slice(1), colors[0]])
 })
@@ -941,7 +1190,7 @@ test('keeps the current schedule visible while new options load', async ({ page 
   await page.keyboard.press('Escape')
   await expect(page.getByText('Updating…')).toBeVisible()
   await expect(page.locator('.plan-view.updating .event')).toHaveCount(11)
-  await expect(page.getByText('Generating schedules')).toHaveCount(0)
+  await expect(page.getByText('Building schedules')).toHaveCount(0)
   release()
   await expect(page.getByText('Updating…')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /HIST 2610 · Lecture 001 · Tuesday/ })).toBeVisible()
@@ -956,11 +1205,11 @@ test('drops courses and sections the catalog no longer lists', async ({ page }) 
     localStorage.setItem(key, JSON.stringify(ws))
   })
   await page.reload()
-  await expect(page.getByRole('status').filter({ hasText: 'Removed ZZZZ 9999' })).toContainText(
-    'Cleared pinned or excluded sections',
+  await expect(page.getByRole('status').filter({ hasText: 'Removed ZZZZ 9999' })).toHaveText(
+    /^Removed ZZZZ 9999 because .* no longer lists it\. Class 99999 is no longer listed for .*, so your choice for it was removed\.$/,
   )
   await expect(page.locator('.event')).toHaveCount(11)
-  await expect(page.getByRole('button', { name: 'My courses 4' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'In schedule 4' })).toBeVisible()
   await page.getByRole('button', { name: 'Dismiss' }).click()
   await expect(page.locator('.notice')).toHaveCount(0)
 })
@@ -1001,23 +1250,27 @@ test('planner tabs for the same term stay in step', async ({ page, context }) =>
   await keepExample(page)
   const other = await context.newPage()
   await other.goto(planner)
-  await expect(other.getByRole('button', { name: 'My courses 4' })).toBeVisible()
+  await expect(other.getByRole('button', { name: 'In schedule 4' })).toBeVisible()
   await page.getByRole('button', { name: 'Add BIOL 1710' }).click()
-  await expect(page.getByRole('button', { name: 'My courses 5' })).toBeVisible()
-  await expect(other.getByRole('button', { name: 'My courses 5' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'In schedule 5' })).toBeVisible()
+  await expect(other.getByRole('button', { name: 'In schedule 5' })).toBeVisible()
   await expect(other.getByRole('button', { name: 'Remove BIOL 1710' })).toBeVisible()
 })
-test('My courses reports loading and failures instead of an empty list', async ({ page }) => {
+test('the courses in the schedule report loading and failures instead of an empty list', async ({
+  page,
+}) => {
   await page.route('**/api/v1/courses/batch?*', (route) => route.fulfill({ status: 429, body: '' }))
   await page.reload()
-  await page.getByRole('button', { name: /^My courses/ }).click()
+  await page.getByRole('button', { name: /^In schedule/ }).click()
   // Like every failure, it leaves the advice to try again to its button.
-  await expect(page.locator('.discovery').getByRole('alert')).toHaveText('Scheduling is busy. Try again')
+  await expect(page.locator('.discovery').getByRole('alert')).toHaveText(
+    'The planner is busy. Try again',
+  )
   await page.unroute('**/api/v1/courses/batch?*')
   await page.route('**/api/v1/courses/batch?*', (route) => route.fulfill({ status: 503, body: '' }))
   await page.reload()
-  await page.getByRole('button', { name: /^My courses/ }).click()
-  await expect(page.locator('.discovery').getByRole('alert')).toContainText('unavailable')
+  await page.getByRole('button', { name: /^In schedule/ }).click()
+  await expect(page.locator('.discovery').getByRole('alert')).toContainText('not available right now')
   await expect(page.getByText('No courses added')).toHaveCount(0)
   await page.unroute('**/api/v1/courses/batch?*')
   await page.locator('.discovery').getByRole('button', { name: 'Try again' }).click()
@@ -1027,7 +1280,7 @@ test('schedule generation failures can be retried or cleared', async ({ page }) 
   await page.route('**/api/v1/schedules/generate', (route) => route.fulfill({ status: 503, body: '' }))
   await page.reload()
   await expect(page.locator('.plan-view').or(page.locator('.empty')).getByRole('alert')).toContainText(
-    'The planner service is unavailable.',
+    'The planner is not available right now.',
   )
   // Clearing is offered only when the service refuses the saved selections themselves.
   await expect(page.getByRole('button', { name: 'Clear schedule' })).toHaveCount(0)
@@ -1046,7 +1299,7 @@ test('schedule generation failures can be retried or cleared', async ({ page }) 
   await page.reload()
   await expect(page.getByRole('alert')).toHaveText('A course is no longer listed this term.')
   await page.getByRole('button', { name: 'Clear schedule' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Clear this term' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Clear schedule' }).click()
   await expect(page.getByRole('heading', { name: 'Build your week' })).toBeVisible()
 })
 test('a failed schedule update keeps the last schedules on screen', async ({ page }) => {
@@ -1060,7 +1313,7 @@ test('a failed schedule update keeps the last schedules on screen', async ({ pag
   await page.getByRole('dialog').getByRole('button', { name: 'Pin section 001' }).click()
   await page.keyboard.press('Escape')
   await expect(notice).toHaveText(
-    'Could not update schedules. The planner service is unavailable. Showing the last results. Try again',
+    'Could not update schedules. The planner is not available right now. Showing the last results. Try again',
   )
   await expect(view).toHaveClass(/stale/)
   // Kept schedules fade back in from the updating state and must stay legible.
@@ -1083,8 +1336,8 @@ test('a failed schedule update keeps the last schedules on screen', async ({ pag
   // A message's own advice to try again is left to the button.
   const heading = page.getByRole('heading', { name: 'Weekly schedule' })
   for (const [failure, message] of [
-    [(route: Route) => route.fulfill({ status: 429, body: '' }), 'Scheduling is busy.'],
-    [(route: Route) => route.abort(), 'The planner service is not answering.'],
+    [(route: Route) => route.fulfill({ status: 429, body: '' }), 'The planner is busy.'],
+    [(route: Route) => route.abort(), 'The planner is not responding.'],
   ] as const) {
     await page.unroute('**/api/v1/schedules/generate')
     let answered = () => {}
@@ -1144,7 +1397,7 @@ test('a failed saved-course request keeps the last schedules and is retried', as
   await page.route(batch, (route) => route.fulfill({ status: 503, body: '' }))
   await page.getByRole('button', { name: 'Add BIOL 1710' }).click()
   await expect(board.getByRole('alert')).toHaveText(
-    'Could not update schedules. The planner service is unavailable. Showing the last results. Try again',
+    'Could not update schedules. The planner is not available right now. Showing the last results. Try again',
   )
   await expect(page.locator('.event')).toHaveCount(11)
   await page.unroute(batch)
@@ -1155,7 +1408,7 @@ test('a failed saved-course request keeps the last schedules and is retried', as
   // Without schedules to keep, the board's own Try again loads the courses again.
   await page.route(batch, (route) => route.fulfill({ status: 503, body: '' }))
   await page.reload()
-  await expect(board.getByRole('alert')).toHaveText('The planner service is unavailable. Try again')
+  await expect(board.getByRole('alert')).toHaveText('The planner is not available right now. Try again')
   await page.unroute(batch)
   await board.getByRole('button', { name: 'Try again' }).click()
   await expect(page.locator('.event', { hasText: 'BIOL 1710' }).first()).toBeVisible()
@@ -1220,7 +1473,7 @@ for (const action of ['add', 'remove']) {
     await page.getByRole('button', { name: adding ? 'Add BIOL 1710' : 'Remove HIST 2610' }).click()
     await expect(page.locator('.plan-view')).toHaveClass(/stale/)
     await expect(
-      page.getByRole('button', { name: adding ? 'My courses 5' : 'My courses 3' }),
+      page.getByRole('button', { name: adding ? 'In schedule 5' : 'In schedule 3' }),
     ).toBeVisible()
     await expect(summary).toHaveText(original)
     await expect(events).toHaveText(prior)
@@ -1345,11 +1598,11 @@ test('a failed update after an empty result shows the failure alone', async ({ p
   await page.getByRole('button', { name: 'Apply preferences' }).click()
   await expect(page.getByText('No schedule fits')).toBeVisible()
   await page.route('**/api/v1/schedules/generate', (route) => route.fulfill({ status: 429, body: '' }))
-  await page.getByRole('button', { name: /^My courses/ }).click()
+  await page.getByRole('button', { name: /^In schedule/ }).click()
   await page.getByRole('checkbox', { name: 'Optional CSCE 1030' }).check()
   const board = page.locator('.schedule-board')
   // The busy message leaves its advice to try again to the button.
-  await expect(board.getByRole('alert')).toHaveText('Scheduling is busy. Try again')
+  await expect(board.getByRole('alert')).toHaveText('The planner is busy. Try again')
   // The earlier result's reasons and advice no longer apply to the optional course.
   await expect(board).not.toContainText('No schedule fits')
   await expect(board).not.toContainText('CSCE 1030 cannot be scheduled')
@@ -1360,7 +1613,7 @@ test('a failed update after an empty result shows the failure alone', async ({ p
 test('a failed term list at startup can be retried', async ({ page }) => {
   await page.route('**/api/v1/terms', (route) => route.fulfill({ status: 503, body: '' }))
   await page.reload()
-  await expect(page.getByRole('alert')).toContainText('The planner service is unavailable.')
+  await expect(page.getByRole('alert')).toContainText('The planner is not available right now.')
   // Without a term there is no about dialog to open, so the app's name is plain text.
   await expect(page.locator('.startup .brand')).toHaveText('UNT Registration Plus')
   await expect(page.getByRole('button', { name: /UNT Registration Plus/ })).toHaveCount(0)
@@ -1574,8 +1827,7 @@ test('grade history groups codes outside the grading list and says what UNT defi
   await expect(labels).toHaveText(['A', 'B', 'C', 'D', 'F', 'W', 'Other'])
   const other = dialog.getByRole('group', { name: 'Other codes' })
   await expect(other).toContainText('10.0%')
-  const meanings =
-    "Other codes: AU 1 (audit), WA 6 (administrative withdrawal), WB 3 (not defined in UNT's catalog)."
+  const meanings = 'Other codes: AU 1 (audit), WA 6 (administrative withdrawal), WB 3.'
   await expect(other).toHaveAccessibleDescription(meanings)
   await expect(dialog.getByText(meanings)).toBeVisible()
   await audit(page)
@@ -1865,7 +2117,7 @@ test('a made-up term shows past grades as a term of UNT does', async ({ page }) 
     await page.setViewportSize({ width: 1366, height: 844 })
     await page.reload()
     await courseRow(page, 'CSCE 1030', 'Test course 001').click()
-    await expect(dialog.locator('.drawer-title p').first()).toHaveText('3 credits · 1 option')
+    await expect(dialog.locator('.drawer-title p').first()).toHaveText('3 credits')
     await expect(dialog.locator('.section-row')).toContainText(
       '3.60 GPA · 10 students · last taught Fall 2025',
     )
@@ -3020,7 +3272,7 @@ test('a variable-credit course shows its range and turns the plan total into one
   await expect(row).toHaveAccessibleName(/^PHYS 1710 Mechanics 3–4 credits · 2 open sections /)
   await row.click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.locator('.drawer-title p').first()).toHaveText('3–4 credits · 2 options')
+  await expect(dialog.locator('.drawer-title p').first()).toHaveText('3–4 credits')
   await dialog.getByRole('button', { name: 'Add to schedule' }).click()
   await page.keyboard.press('Escape')
   await expect(summary).toHaveText(/^5 courses · 16–17 credits · \d class days$/)
@@ -3070,15 +3322,21 @@ test('saved listings with unconfirmed instruction modes never show the raw value
     matches: [],
   })
   const courses = [
-    course('CSCE 1030', [
-      section('7001', 'Unconfirmed', 'scheduled', [{ day: 1, start: 540, end: 640 }]),
-      section('7002', 'Unconfirmed', 'async'),
-      section('7003', 'Online', 'async'),
-    ]),
+    {
+      ...course('CSCE 1030', [
+        section('7001', 'Unconfirmed', 'scheduled', [{ day: 1, start: 540, end: 640 }]),
+        section('7002', 'Unconfirmed', 'async'),
+        section('7003', 'Online', 'async'),
+      ]),
+      options: [
+        ['7001', '7002'],
+        ['7001', '7003'],
+      ],
+    },
     course('ENGL 1310', [section('7010', 'Unconfirmed', 'async')]),
   ]
   const plan = {
-    classes: { 'CSCE 1030': ['7001'], 'ENGL 1310': ['7010'] },
+    classes: { 'CSCE 1030': ['7001', '7002'], 'ENGL 1310': ['7010'] },
     penalty: 0,
     breakdown: { outsideHours: 0, gaps: 0, instructors: 0, days: 0, transfers: 0, longDays: 0 },
     days: 1,
@@ -3127,23 +3385,24 @@ test('saved listings with unconfirmed instruction modes never show the raw value
 
   await page.getByRole('button', { name: 'List', exact: true }).click()
   const row = (code: string) => page.locator('.agenda-row', { hasText: code })
-  await expect(row('CSCE 1030')).toContainText('Mon · 9:00–10:40 AM')
-  await expect(row('CSCE 1030')).toContainText('Location to be announced')
+  const lecture = row('CSCE 1030').first()
+  await expect(lecture).toContainText('Mon · 9:00–10:40 AM')
+  await expect(lecture).toContainText('Location to be announced')
   await expect(row('ENGL 1310')).toContainText('No set times')
   await expect(row('ENGL 1310')).toContainText('Instruction mode unknown')
   await expect(page.locator('.agenda')).not.toContainText('Unconfirmed')
 
-  await row('CSCE 1030').click()
+  await lecture.click()
   const dialog = page.getByRole('dialog')
-  const fact = (id: string) =>
-    dialog
-      .locator('.section-row', { hasText: '#' + id })
-      .locator('.fact')
-      .first()
+  const details = (id: string) => dialog.locator('.section-row', { hasText: '#' + id })
+  const fact = (id: string) => details(id).locator('.fact').first()
   await expect(fact('7001')).toHaveText('Location to be announced')
   await expect(fact('7002')).toHaveText('Instruction mode unknown')
   await expect(fact('7003')).toHaveText('Online')
   await expect(dialog.locator('.dialog-body')).not.toContainText('Unconfirmed')
+  // Sections without a name of their kind are named together.
+  await expect(details('7001')).toContainText('Goes with sections 002 and 003')
+  await expect(details('7002')).toContainText('Goes with section 001')
   await audit(page)
 })
 test('offers grade history recorded under an identical instructor name', async ({ page }) => {
@@ -3228,9 +3487,10 @@ test('offers grade history recorded under an identical instructor name', async (
   // Part of a team-taught label, or a similar spelling, is not the same name.
   await expect(link('003')).toHaveCount(0)
   await expect(link('004')).toHaveCount(0)
-  // The name is plain text, and the link beside it says which site it searches.
+  // The name is plain text, and the link beside it says which site has the reviews.
   const search = row('001').getByRole('link')
-  await expect(search).toHaveText('Rate My Professors: search for Avery Reed')
+  await expect(search).toHaveText('Reviews')
+  await expect(search).toHaveAccessibleName('Reviews of Avery Reed on Rate My Professors')
   await expect(search).toHaveAttribute(
     'href',
     'https://www.ratemyprofessors.com/search/professors?q=Avery%20Reed%20University%20of%20North%20Texas',
@@ -3253,11 +3513,9 @@ test('offers grade history recorded under an identical instructor name', async (
   const heading = (n: number) => dialog.getByRole('heading', { name: n + ' students · ' })
   await link('001').click()
   await expect(dialog.getByRole('button', { name: 'Grade history', pressed: true })).toBeVisible()
-  // The link leaves the page, so focus moves to the note that says what is now shown.
-  await expect(dialog.getByRole('note')).toBeFocused()
-  await expect(dialog.getByRole('note')).toHaveText(
-    'Grades recorded under the name “Avery Reed” in Fall 2018 and Spring 2018.',
-  )
+  // The link leaves the page, so focus moves to what is now shown.
+  await expect(heading(10)).toBeFocused()
+  await expect(dialog.getByRole('note')).toHaveCount(0)
   await expect(instructor).toHaveValue('Avery Reed')
   await expect(semester).toHaveValue('2018 Fall')
   await expect(semester.locator('option')).toHaveText([
@@ -3283,6 +3541,8 @@ test('offers grade history recorded under an identical instructor name', async (
   await dialog.getByRole('button', { name: 'Sections' }).click()
   await link('002').focus()
   await page.keyboard.press('Enter')
+  // Records that spell the name in another way say so first.
+  await expect(dialog.getByRole('note')).toHaveText('Also recorded as “Kai Nguyen”.')
   await expect(dialog.getByRole('note')).toBeFocused()
   await expect(semester).toHaveValue('2018 Spring')
   await expect(instructor).toHaveValue('Kai Nguyen')
@@ -3295,9 +3555,7 @@ test('offers grade history recorded under an identical instructor name', async (
   await dialog.getByRole('button', { name: 'Sections' }).click()
   await expect(link('005')).toHaveAccessibleName('Grades by semester for Mina McDonald')
   await link('005').click()
-  await expect(dialog.getByRole('note')).toHaveText(
-    'Grades recorded under the name “Mina McDonald” in Spring 2018 and “Mina Mcdonald” in Fall 2017.',
-  )
+  await expect(dialog.getByRole('note')).toHaveText('Also recorded as “Mina Mcdonald”.')
   await expect(semester).toHaveValue('2018 Spring')
   await expect(instructor).toHaveValue('Mina McDonald')
   await expect(heading(4)).toBeVisible()
@@ -3310,7 +3568,9 @@ test('offers grade history recorded under an identical instructor name', async (
   await expect(dialog.getByRole('note')).toHaveCount(0)
 
   await dialog.getByRole('button', { name: 'Sections' }).click()
-  await dialog.getByRole('button', { name: 'Grade history', exact: true }).click()
+  const tab = dialog.getByRole('button', { name: 'Grade history', exact: true })
+  await tab.click()
+  await expect(tab).toBeFocused()
   await expect(instructor).toHaveValue('')
   await expect(dialog.getByRole('note')).toHaveCount(0)
   await expect(heading(15)).toBeVisible()

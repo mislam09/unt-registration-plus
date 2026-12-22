@@ -1,4 +1,6 @@
-import { useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import {
   Check,
   ChevronLeft,
@@ -11,18 +13,19 @@ import {
 } from 'lucide-react'
 import { api } from '../../shared/api'
 import { campusNames, filterLocal } from '../../shared/public'
-import type { Course, CourseGrades, Filters, Term } from '../../shared/model'
+import type { Course, CourseGrades, Filters, Preferences, Term } from '../../shared/model'
 import { days, timeValue, toMinutes } from './calendar'
 import { creditText } from '../../shared/credits'
 import { classSearch, pages } from '../../shared/site'
 import { seatsAsOf } from './export'
-import { leftOut, optionCount, savedDate } from './listings'
+import { leftOut, savedDate } from './listings'
 import type { Listings } from './listings'
 import { instructorsInShort, instructorsOf, shortAverage, useRecords, useSummaries } from './records'
 import { averageText, totals } from '../../shared/instructors'
 import type { InstructorRecord } from '../../shared/instructors'
 import { counted } from '../../shared/grades'
-import { Failure, Modal, TryAgain, beside, useResource } from './ui'
+import { Failure, Modal, TryAgain, gradesFailure, useResource } from './ui'
+import { knownMode } from './Week'
 
 type PanelProps = {
   local?: Listings
@@ -40,20 +43,26 @@ type PanelProps = {
   unplanned: string[]
   addUnplanned: () => void
   open: (c: Course) => void
-  /** Whether schedules use only open sections, and the way to that preference. */
-  openOnly: boolean
+  prefs: Pick<Preferences, 'openOnly' | 'pinned' | 'excluded'>
+  /** Opens the preference to use only open sections. */
   editOpenOnly: () => void
   reset: () => void
   selected: boolean
   setSelected: (show: boolean) => void
 }
 
+/** The filters that are set, without the search text. */
+const chosen = (filters: Filters) =>
+  Object.entries(filters).filter(([key, value]) => key !== 'q' && value.trim())
+
 function FilterDialog({
   filters,
+  modes,
   close,
   apply,
 }: {
   filters: Filters
+  modes: string[]
   close: () => void
   apply: (filters: Filters) => void
 }) {
@@ -86,38 +95,45 @@ function FilterDialog({
           </label>
           <label>
             Credits
-            <input type="number" min={0} max={30} step={0.5} placeholder="Any" {...field('credits')} />
+            <input
+              type="number"
+              min={0}
+              max={30}
+              step={0.5}
+              placeholder="Any credits"
+              {...field('credits')}
+            />
           </label>
           <label>
             Instructor
             <input placeholder="Any instructor" maxLength={80} {...field('instructor')} />
           </label>
           <label>
-            Availability
+            Status
             <select {...field('status')}>
               <option value="">Any status</option>
-              {['Open', 'Closed', 'Waitlist', 'Unknown'].map((v) => (
+              {['Open', 'Closed', 'Waitlist'].map((v) => (
                 <option key={v}>{v}</option>
               ))}
             </select>
           </label>
           <label>
             Campus
-            <input list="campuses" placeholder="Any campus" {...field('campus')} />
-            <datalist id="campuses">
+            <select {...field('campus')}>
+              <option value="">Any campus</option>
               {campusNames.map((name) => (
                 <option key={name}>{name}</option>
               ))}
-            </datalist>
+            </select>
           </label>
           <label>
-            Instruction
-            <input list="modes" placeholder="Any method" {...field('mode')} />
-            <datalist id="modes">
-              <option>In person</option>
-              <option>Hybrid</option>
-              <option>Online</option>
-            </datalist>
+            Instruction mode
+            <select {...field('mode')}>
+              <option value="">Any mode</option>
+              {modes.map((mode) => (
+                <option key={mode}>{mode}</option>
+              ))}
+            </select>
           </label>
           <label className="span">
             Meeting day
@@ -149,7 +165,14 @@ function FilterDialog({
           )}
         </div>
         <div className="dialog-actions">
-          <button type="button" onClick={() => setForm({ q: filters.q })}>
+          <button
+            type="button"
+            disabled={!chosen(form).length}
+            onClick={() => {
+              apply({ q: filters.q })
+              close()
+            }}
+          >
             Clear filters
           </button>
           <button className="primary" disabled={invalid}>
@@ -189,7 +212,21 @@ function Instructors({ course, records }: { course: Course; records?: Instructor
           </span>
         )
       })}
-      {others > 0 && <span>{shown.length ? others + ' more' : counted(others, 'instructor')}</span>}
+      {others > 0 && <span>{counted(others, shown.length ? 'more instructor' : 'instructor')}</span>}
+    </small>
+  )
+}
+
+/** Facts on one line, such as "3 credits · 5 open sections", which wraps only between them. */
+function Facts({ children }: { children: ReactNode[] }) {
+  return (
+    <small className="facts">
+      {children.filter(Boolean).map((fact, i) => (
+        <Fragment key={i}>
+          {i > 0 && ' · '}
+          <span>{fact}</span>
+        </Fragment>
+      ))}
     </small>
   )
 }
@@ -206,6 +243,46 @@ function PastGrades({ grades }: { grades?: CourseGrades | null }) {
   )
 }
 
+/** What stands in place of courses when none matches a search, with the way back to some. */
+function NoCourses({
+  term,
+  local,
+  filters: { q = '', ...filters },
+  clear,
+}: {
+  term: Term
+  local: boolean
+  filters: Filters
+  /** Clears the filters alone, or everything. */
+  clear: (what: 'filters' | 'search') => void
+}) {
+  const filtered = chosen(filters).length > 0
+  const text = q.trim()
+  return (
+    <div className="hint">
+      <strong>{text ? 'No courses match “' + text + '”' : 'No courses match these filters'}</strong>
+      <p>
+        {filtered
+          ? 'Try fewer filters.'
+          : term.scope
+            ? 'The planner covers ' + term.scope + '.'
+            : 'Try another course code, class number or instructor.'}
+      </p>
+      <button className="secondary" onClick={() => clear(filtered ? 'filters' : 'search')}>
+        {filtered ? 'Clear filters' : 'Clear search'}
+      </button>
+      {!local && (
+        <p>
+          The <a href={pages.home}>Chrome extension</a> plans any other UNT class.
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** The courses that the service and the saved listings give at a time. */
+const pageLength = 12
+
 export function Discovery({
   local,
   term,
@@ -220,7 +297,7 @@ export function Discovery({
   unplanned,
   addUnplanned,
   open,
-  openOnly,
+  prefs,
   editOpenOnly,
   reset,
   selected,
@@ -230,16 +307,28 @@ export function Discovery({
   const [offset, setOffset] = useState(0)
   const [filtering, setFiltering] = useState(false)
   const list = useRef<HTMLDivElement>(null)
+  const search = useRef<HTMLInputElement>(null)
   const query = useResource(
-    JSON.stringify([term.id, local?.contents, filters, offset]),
-    (signal) =>
-      local
-        ? Promise.resolve(filterLocal(local.courses, filters, offset))
-        : api.search(term.id, filters, offset, signal),
+    JSON.stringify([term.id, filters, offset]),
+    async (signal) => ({ filters, offset, ...(await api.search(term.id, filters, offset, signal)) }),
     170,
+    !local,
   )
-  const count = Object.entries(filters).filter(([key, v]) => key !== 'q' && v).length
-  const courses = selected ? saved : query.data?.items || []
+  const loading = !local && query.loading
+  // The last results stay while the next ones load, and a failure takes their place. Saved courses
+  // are at hand, so a course that is no longer saved goes at once.
+  const found = local
+    ? { filters, offset, ...filterLocal(local.courses, filters, offset) }
+    : (query.data ?? (query.error ? undefined : query.previous))
+  useEffect(() => {
+    // Neither a retry nor another search brings back the results from before a failure.
+    if (query.error) query.discardPrevious()
+  }, [query.error])
+  // The last page of saved courses goes with the last of its courses.
+  if (local && offset && !found?.items.length) setOffset(offset - pageLength)
+  // Open only has a check box of its own beside the count.
+  const count = chosen(filters).filter(([key, value]) => key !== 'status' || value !== 'Open').length
+  const courses = selected ? saved : (found?.items ?? [])
   // A catalog has many courses, so those outside the plan show what the summaries say of instructors.
   const complete = courses.filter((c) => local || codes.includes(c.code))
   const records = useRecords(complete)
@@ -255,34 +344,51 @@ export function Discovery({
     setOffset(0)
     list.current?.scrollTo(0, 0)
   }
+  /** Searches anew from a button that goes with what it replaces, so the search takes the focus. */
+  function searchFor(next: Filters) {
+    flushSync(() => {
+      change(next)
+      setSelected(false)
+    })
+    search.current?.focus()
+  }
+  /** What a button of the pager does. It keeps the focus while a page loads and at either end. */
+  const turn = (pages: number, possible: boolean) => ({
+    'aria-disabled': loading || !possible,
+    onClick() {
+      if (loading || !possible) return
+      setOffset(offset + pages * pageLength)
+      list.current?.scrollTo(0, 0)
+    },
+  })
   return (
     <aside className="discovery" aria-label="Courses">
       <nav className="tabs" aria-label="Course lists">
         <button aria-pressed={!selected} onClick={() => setSelected(false)}>
-          {local ? 'From myUNT' : 'Explore'}
+          {local ? 'Saved courses' : 'Explore'}
         </button>
         <button aria-pressed={selected} onClick={() => setSelected(true)}>
-          My courses <span>{codes.length}</span>
+          In schedule <span>{codes.length}</span>
         </button>
       </nav>
       {selected ? (
-        <div className="saved-head">
-          <b>My courses</b>
-          {codes.length > 0 && (
+        codes.length > 0 && (
+          <div className="saved-head">
+            {codes.length > 1 && (
+              <small>Schedules include every course unless you mark it optional.</small>
+            )}
             <button className="text" onClick={reset}>
               <Trash2 />
-              Clear all
+              Clear schedule
             </button>
-          )}
-          {codes.length > 1 && (
-            <small>Schedules include every course unless you mark it optional.</small>
-          )}
-        </div>
+          </div>
+        )
       ) : (
         <div className="search-panel">
           <label className="search">
             <Search />
             <input
+              ref={search}
               aria-label="Find courses"
               placeholder="Course, class number or instructor"
               maxLength={80}
@@ -327,8 +433,8 @@ export function Discovery({
           </button>
         </div>
       )}
-      <div className="course-list" ref={list}>
-        {!selected && query.loading && (
+      <div className="course-list" ref={list} aria-busy={!selected && loading}>
+        {!selected && loading && !found && (
           <div className="hint" role="status">
             Finding courses…
           </div>
@@ -340,36 +446,25 @@ export function Discovery({
           </div>
         )}
         {selected && savedState.error && <Failure message={savedState.error} retry={savedState.retry} />}
-        {!courses.length && (selected ? !codes.length : query.data) && (
+        {selected && !codes.length && (
           <div className="hint">
-            <strong>{selected ? 'No courses added' : 'No courses found'}</strong>
-            <p>
-              {!selected
-                ? (term.scope ? 'The planner covers ' + term.scope + '. ' : '') +
-                  'Try a different course code or clear your filters.'
-                : local
-                  ? 'Add a course you saved from myUNT to your schedule.'
-                  : 'Explore the catalog and add a course to your schedule.'}
-            </p>
-            <button
-              className="secondary"
-              onClick={() => {
-                change({})
-                setSelected(false)
-              }}
-            >
-              {selected ? 'Explore courses' : 'Reset search'}
+            <strong>No courses added</strong>
+            <button className="secondary" onClick={() => searchFor({})}>
+              {local ? 'Saved courses' : 'Find courses'}
             </button>
-            {!selected && !local && (
-              <p>
-                The <a href={pages.home}>Chrome extension</a> plans any other UNT class.
-              </p>
-            )}
           </div>
+        )}
+        {!selected && found && !found.items.length && (
+          <NoCourses
+            term={term}
+            local={!!local}
+            filters={found.filters}
+            clear={(what) => searchFor(what === 'filters' ? { q: filters.q } : {})}
+          />
         )}
         {gradesError && (
           <p className="hint grades-failed" role="status">
-            Grades did not load. {beside(gradesError)}{' '}
+            {gradesFailure(gradesError)}{' '}
             <TryAgain
               className="text"
               retry={() => {
@@ -388,7 +483,12 @@ export function Discovery({
             : c.sections
           const openCount = matching.filter((s) => s.status === 'Open').length
           const age = local && savedDate(local.savedAt[c.code])
-          const missing = local && added && openOnly && leftOut(c)
+          const missing = local && added && prefs.openOnly && leftOut(c)
+          const numbers = c.sections.map((s) => s.classNumber)
+          const marked = (['pinned', 'excluded'] as const).map((mark) => {
+            const count = added ? prefs[mark].filter((id) => numbers.includes(id)).length : 0
+            return count > 0 && count + ' ' + mark
+          })
           return (
             <div
               className={'course-row' + (added ? ' c' + colors[c.code] : '')}
@@ -401,20 +501,22 @@ export function Discovery({
                   {c.code}
                 </strong>
                 <span>{c.title}</span>
-                <small>
-                  {creditText(c)} <span>·</span>{' '}
-                  {openCount
-                    ? openCount + ' open ' + (openCount === 1 ? 'section' : 'sections')
-                    : 'No open sections'}
-                </small>
-                {age && (
-                  <small>
-                    {optionCount(c, term)} <span>·</span>{' '}
-                    <span className={age.old ? 'saved-date old' : 'saved-date'}>{age.text}</span>
-                  </small>
-                )}
+                <Facts>
+                  {[creditText(c), openCount ? counted(openCount, 'open section') : 'No open sections']}
+                </Facts>
+                {marked.some(Boolean) && <Facts>{marked}</Facts>}
+                {age && <small className={age.old ? 'saved-date old' : 'saved-date'}>{age.text}</small>}
                 {!local && <PastGrades grades={summaries.of(c.code)} />}
                 <Instructors course={c} records={recordsOf(c)} />
+              </button>
+              <button
+                className={'add icon' + (added && !selected ? ' included' : '')}
+                aria-label={(added ? 'Remove ' : 'Add ') + c.code}
+                title={(added ? 'Remove ' : 'Add ') + c.code}
+                disabled={!added && room <= 0}
+                onClick={() => toggle(c)}
+              >
+                {selected ? <X /> : added ? <Check /> : <Plus />}
               </button>
               {selected && added && codes.length > 1 && (
                 <label className="check optional">
@@ -426,45 +528,25 @@ export function Discovery({
                   Optional<span className="visually-hidden"> {c.code}</span>
                 </label>
               )}
-              <button
-                className={'add icon' + (added ? ' included' : '')}
-                aria-label={(added ? 'Remove ' : 'Add ') + c.code}
-                disabled={!added && room <= 0}
-                onClick={() => toggle(c)}
-              >
-                {added ? <Check /> : <Plus />}
-              </button>
               {missing && (
                 <p className="left-out">
                   {missing}{' '}
                   <button className="text" onClick={editOpenOnly}>
-                    Open-sections setting
+                    Change setting<span className="visually-hidden">, only use open sections</span>
                   </button>
                 </p>
               )}
             </div>
           )
         })}
-        {!selected && (offset > 0 || query.data?.hasMore) && (
+        {!selected && (offset > 0 || !!found?.offset || found?.hasMore) && (
           <div className="pager">
-            <button
-              disabled={!offset}
-              onClick={() => {
-                setOffset(offset - 12)
-                list.current?.scrollTo(0, 0)
-              }}
-            >
+            <button {...turn(-1, offset > 0)}>
               <ChevronLeft />
               Previous
             </button>
-            <span>Page {offset / 12 + 1}</span>
-            <button
-              disabled={!query.data?.hasMore}
-              onClick={() => {
-                setOffset(offset + 12)
-                list.current?.scrollTo(0, 0)
-              }}
-            >
+            <span>Page {offset / pageLength + 1}</span>
+            <button {...turn(1, !!found?.hasMore)}>
               Next
               <ChevronRight />
             </button>
@@ -474,10 +556,7 @@ export function Discovery({
       {room <= 0 && <p className="hint">Ten courses chosen. Remove one to add another.</p>}
       {local && (
         <div className="list-note">
-          <span>
-            <b>Saved from myUNT</b>
-            <small>Open a course there to save more options and update its seats.</small>
-          </span>
+          <small>Open a course in myUNT to save more options and update its seats.</small>
           <a href={classSearch} target="_blank" rel="noreferrer">
             Open class search
           </a>
@@ -496,7 +575,18 @@ export function Discovery({
           </span>
         </div>
       )}
-      {filtering && <FilterDialog filters={filters} close={() => setFiltering(false)} apply={change} />}
+      {filtering && (
+        <FilterDialog
+          filters={filters}
+          modes={
+            local
+              ? [...new Set(local.courses.flatMap((c) => c.sections.map(knownMode)))].filter(Boolean)
+              : ['In person', 'Hybrid', 'Online']
+          }
+          close={() => setFiltering(false)}
+          apply={change}
+        />
+      )}
     </aside>
   )
 }

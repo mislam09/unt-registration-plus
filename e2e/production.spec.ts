@@ -563,7 +563,7 @@ test.describe('planner', () => {
           const tab = page.getByRole('button', { name: /^Courses \(\d+\)$/ })
           if (await tab.isVisible()) await tab.click()
           await expect(page.getByLabel('Find courses')).toBeVisible()
-          await page.getByRole('button', { name: /^My courses/ }).click()
+          await page.getByRole('button', { name: /^In schedule/ }).click()
           for (const code of newest.example.codes)
             await expect(page.locator('.course-link', { hasText: code })).toBeVisible()
         },

@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { initial, storageKey } from './state'
 import type { Workspace } from './state'
 import type { Store } from './storage'
-import { usePlannerWorkspace } from './workspace'
+import { droppedText, usePlannerWorkspace } from './workspace'
 import type { Listings } from './listings'
 import type { Course, Plan, Term } from '../../shared/model'
 
@@ -40,6 +40,22 @@ test('takes over a plan from another tab only when it says something else', asyn
   await act(async () => tell(storageKey(term), other({ day: 3, end: 540, start: 480 })))
   expect(seen.at(-1)!.prefs.blocked).toEqual([{ ...block, day: 3 }])
   await act(async () => root.unmount())
+})
+
+test('names the courses and classes that a term no longer lists', () => {
+  const term = { id: 'spring-2027', kind: 'official', label: 'Spring 2027' } as Term
+  const said = (missing: string[], stale: string[]) => droppedText({ missing, stale }, term)
+  expect(said([], ['21002'])).toBe(
+    'Class 21002 is no longer listed for Spring 2027, so your choice for it was removed.',
+  )
+  expect(said([], ['21002', '21004'])).toBe(
+    'Classes 21002 and 21004 are no longer listed for Spring 2027, so your choices for them were removed.',
+  )
+  expect(said(['ART 1300'], [])).toBe('Removed ART 1300 because Spring 2027 no longer lists it.')
+  expect(said(['ART 1300', 'MATH 1710'], ['21002'])).toBe(
+    'Removed ART 1300 and MATH 1710 because Spring 2027 no longer lists them. ' +
+      'Class 21002 is no longer listed for Spring 2027, so your choice for it was removed.',
+  )
 })
 
 test('opens the present example of a term, with the preferences set, unless the courses are the student’s', async () => {

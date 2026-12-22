@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Course, Term } from '../../shared/model'
-import { byTerm, choice, leftOut, newest, openingTerm, optionCount, savedDate } from './listings'
+import type { Course } from '../../shared/model'
+import { byTerm, choice, leftOut, newest, openingTerm, savedDate } from './listings'
 
 const course = (code: string) => ({ code, sections: [], options: [] }) as unknown as Course
 const capture = (term: string, code: string, collected: string) => ({
@@ -19,7 +19,7 @@ it('groups listings by term, the newest saved first, with the time each was save
     ['public-2027-Summer', ['HIST 2610', 'MATH 1710']],
     ['public-2027-Spring', ['CSCE 1030']],
   ])
-  expect(groups.map((g) => g.name)).toEqual(['Summer 2027', 'Spring 2027'])
+  expect(groups.map((g) => g.term.label)).toEqual(['Summer 2027', 'Spring 2027'])
   expect(newest(groups[0])).toEqual({ code: 'HIST 2610', at: '2026-12-20T10:00:00.000Z' })
   expect(groups[0].savedAt).toEqual({
     'HIST 2610': '2026-12-20T10:00:00.000Z',
@@ -41,13 +41,6 @@ it('tells apart what a listing holds, whatever its date and seats', () => {
   expect(contents(one)).toBe(contents(one))
   expect(contents({ ...one, sections: [{ ...section, seats: 4, capacity: 31 }] })).toBe(contents(one))
   expect(contents({ ...one, sections: [{ ...section, status: 'Closed' }] })).not.toBe(contents(one))
-})
-
-it('counts the options, which only a listing from myUNT has the student choose', () => {
-  const options = (n: number) => ({ options: Array(n).fill(['1']) }) as Course
-  expect(optionCount(options(1), { kind: 'public' } as Term)).toBe('1 saved option')
-  expect(optionCount(options(2), { kind: 'public' } as Term)).toBe('2 saved options')
-  expect(optionCount(options(2), { kind: 'official' } as Term)).toBe('2 options')
 })
 
 it('counts the saved options that have a class which is not open', () => {

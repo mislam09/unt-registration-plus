@@ -39,7 +39,7 @@ const stored = async () =>
   (await workerOf(context)).evaluate(() => chrome.storage.local.get<Stored>(null))
 const open = async (name: string) =>
   page.goto(new URL(name + '.html', (await workerOf(context)).url()).href)
-const term = () => page.getByLabel('Academic term')
+const term = () => page.getByLabel('Term')
 const pressed = (action: string) => page.getByRole('dialog').getByRole('button', { name: action })
 const details = (code: string) => page.locator(`.course-row[data-course="${code}"] .course-link`)
 

@@ -196,8 +196,7 @@ export function ServiceMessages() {
         <p role="status">
           {outdated && (
             <>
-              <b>Update the extension.</b> The planner service needs version {meta.minExtensionVersion}{' '}
-              or later, and this is {version}.{' '}
+              <b>Update the extension</b> to keep using the planner.{' '}
               <a href={pages.update} target="_blank" rel="noreferrer">
                 How to update
               </a>

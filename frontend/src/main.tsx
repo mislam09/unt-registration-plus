@@ -19,7 +19,7 @@ import { inExtension, pages } from '../../shared/site'
 import type { Course, Term } from '../../shared/model'
 import { choices, classDays, undatedSections } from './calendar'
 import { creditTotal } from '../../shared/credits'
-import { choice, choiceKey, newest, openingTerm, readListings } from './listings'
+import { choice, choiceKey, newest, openingTerm, readListings, savedDate } from './listings'
 import type { Listings } from './listings'
 import { removeListing } from './removal'
 import { openExtensionStore, webStore } from './storage'
@@ -75,7 +75,7 @@ function focusFirstShown(...selectors: string[]) {
 }
 
 /**
- * "Removed CSCE 1030, clearing its pinned and excluded sections." or "Started your own schedule with
+ * "Removed CSCE 1030 and its pinned and excluded sections." or "Started your own schedule with
  * CSCE 1030."
  */
 function stepText(step: Step) {
@@ -89,7 +89,7 @@ function stepText(step: Step) {
   return (
     'Removed ' +
     code +
-    (count ? ', clearing its ' + kinds.join(' and ') + (count === 1 ? ' section' : ' sections') : '') +
+    (count ? ' and its ' + kinds.join(' and ') + (count === 1 ? ' section' : ' sections') : '') +
     '.'
   )
 }
@@ -111,9 +111,11 @@ function Planner({
   const { ws, update, persisted, notice, setNotice, codes, optional, saved, courses, average, result } =
     usePlannerWorkspace(term, store, local)
   const [dialog, setDialog] = useState<Dialog>(null)
-  const [opened, setOpened] = useState<Course>()
+  /** The course whose details are open, and the class number of the section they open at. */
+  const [opened, setOpened] = useState<{ course: Course; at?: string }>()
+  const openDetails = (course: Course, at?: string) => setOpened({ course, at })
   // Details of a saved course follow its listing, which can be saved again or removed meanwhile.
-  const detail = local ? local.courses.find((c) => c.code === opened?.code) : opened
+  const detail = local ? local.courses.find((c) => c.code === opened?.course.code) : opened?.course
   const [view, setView] = useState<'week' | 'list'>(() => (window.innerWidth < 680 ? 'list' : 'week'))
   const [selected, setSelected] = useState(false)
   const [mobileBrowse, browse] = useState(false)
@@ -214,7 +216,7 @@ function Planner({
     restoredRow.current = step.code
   }
   useEffect(() => {
-    // A row removed from My courses takes the focus with it, so the focus moves to Undo.
+    // A row removed from the courses in the schedule takes the focus with it, so it moves to Undo.
     if (step && document.activeElement === document.body) undoButton.current?.focus()
   }, [step])
   useEffect(() => {
@@ -237,7 +239,7 @@ function Planner({
   }, [ws, courses, saved.loading])
   function dismissUndo() {
     setStep(undefined)
-    // The notice takes its buttons away, so the focus moves to My courses or the schedule.
+    // The notice takes its buttons away, so the focus moves to the tab of the courses or the schedule.
     focusFirstShown(savedTab, '#schedule-title')
   }
   const unplanned = local?.courses.filter((c) => !codes.includes(c.code)).map((c) => c.code) ?? []
@@ -403,8 +405,8 @@ function Planner({
             error: saved.error,
             retry: saved.retry,
           }}
-          open={setOpened}
-          openOnly={prefs.openOnly}
+          open={(course) => openDetails(course)}
+          prefs={prefs}
           editOpenOnly={() => setDialog('open-only')}
           optional={optional}
           toggleOptional={(code) => update(toggleOptional(ws, code))}
@@ -480,7 +482,10 @@ function Planner({
               {!!codes.length && !pending && current && plan && (
                 <UnmetInstructors
                   unmet={unmet(shown!, term)}
-                  open={(code) => setOpened(courses.find((c) => c.code === code))}
+                  open={(code) => {
+                    const course = courses.find((c) => c.code === code)
+                    if (course) openDetails(course)
+                  }}
                 />
               )}
             </div>
@@ -512,7 +517,7 @@ function Planner({
                   <>
                     <p>
                       Start with the {unplanned.length === 1 ? 'course' : 'courses'} you saved from
-                      myUNT, then pin a section or leave the choice open.
+                      myUNT.
                     </p>
                     <button className="primary" onClick={addUnplanned}>
                       {unplanned.length === 1
@@ -528,11 +533,9 @@ function Planner({
                   </>
                 ) : (
                   <>
-                    <p>
-                      Add a course to generate schedules. You can pin a section or leave the choice open.
-                    </p>
+                    <p>Add a course to see schedules.</p>
                     <button className="primary" onClick={explore}>
-                      Explore courses
+                      Find courses
                       <ArrowRight />
                     </button>
                   </>
@@ -566,7 +569,7 @@ function Planner({
               </div>
             ) : pending ? (
               <div className="empty" role="status">
-                Generating schedules…
+                Building schedules…
               </div>
             ) : !plan ? (
               <div className="empty">
@@ -597,7 +600,7 @@ function Planner({
                   </button>
                 )}
                 <button className={shown?.busy ? 'secondary' : 'primary'} onClick={review}>
-                  Review my courses
+                  Review courses
                 </button>
                 <button className="secondary" onClick={() => setDialog('settings')}>
                   Edit preferences
@@ -614,10 +617,10 @@ function Planner({
                     term={term}
                     blocked={(shown?.prefs ?? prefs).blocked}
                     average={average}
-                    open={setOpened}
+                    open={openDetails}
                   />
                 ) : (
-                  <Agenda items={items} term={term} average={average} open={setOpened} />
+                  <Agenda items={items} term={term} average={average} open={openDetails} />
                 )}
               </div>
             )}
@@ -637,6 +640,8 @@ function Planner({
         <CourseDrawer
           key={detail.code}
           course={detail}
+          at={opened?.at}
+          saved={local && savedDate(local.savedAt[detail.code]).text}
           close={() => {
             undoAfterDetails.current = !!removal && undoable.code === detail.code
             setOpened(undefined)
@@ -646,7 +651,11 @@ function Planner({
           toggle={toggleSaved}
           plan={plan}
           term={term}
-          done={undoable?.code === detail.code ? stepText(undoable) : undefined}
+          done={
+            undoable?.code === detail.code
+              ? { text: stepText(undoable), undo: () => undo(undoable) }
+              : undefined
+          }
           returnFocus={() =>
             document.querySelector<HTMLElement>(
               '.course-row[data-course="' + CSS.escape(detail.code) + '"] .course-link',
@@ -680,15 +689,15 @@ function Planner({
         <Registration items={items} term={term} close={close} />
       )}
       {dialog === 'reset' && (
-        <Modal title="Clear this term?" close={close}>
+        <Modal title="Clear this schedule?" close={close}>
           <div className="dialog-body">
-            Remove every course, pinned section and preference from this schedule.
-            {local && ' The courses you saved from myUNT stay saved.'}
+            This removes its courses, pinned and excluded sections, and preferences.
+            {local && ' Your saved courses stay saved.'}
           </div>
           <div className="dialog-actions">
             <button onClick={close}>Cancel</button>
             <button className="primary" onClick={reset}>
-              Clear this term
+              Clear schedule
             </button>
           </div>
         </Modal>
@@ -850,7 +859,7 @@ function SavedTerms({ store, saved }: { store: Store; saved: Listings[] }) {
   return (
     <>
       <Message
-        text={arrived && newest(arrived).code + ' saved for ' + arrived.name + '.'}
+        text={arrived && newest(arrived).code + ' saved for ' + arrived.term.label + '.'}
         dismiss={markSeen}
       >
         <button
@@ -860,7 +869,7 @@ function SavedTerms({ store, saved }: { store: Store; saved: Listings[] }) {
             choose(arrived!.term.id)
           }}
         >
-          Open {arrived?.name}
+          Open {arrived?.term.label}
         </button>
       </Message>
       <Planner
