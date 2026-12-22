@@ -287,7 +287,7 @@ export const taughtText = ({ students, latest }: Totals & { latest: string }) =>
 
 /**
  * One line about an instructor: the average here, or that there is none and what other courses say,
- * such as "No grades in this course yet · 3.86 across 8 other courses".
+ * such as "No grades in this course yet · 3.86 GPA across 8 other courses".
  */
 export function instructorText({ here, earlier, elsewhere }: InstructorRecord) {
   if (here) return averageText(here)
@@ -296,7 +296,7 @@ export function instructorText({ here, earlier, elsewhere }: InstructorRecord) {
   const { gpa, courses } = elsewhere
   const others = counted(courses.length, 'other course')
   if (gpa === null) return `${none} · Grades in ${others}`
-  return `${none} · ${gpaText(gpa)} ${courses.length === 1 ? 'in' : 'across'} ${others}`
+  return `${none} · ${gpaText(gpa)} GPA ${courses.length === 1 ? 'in' : 'across'} ${others}`
 }
 
 const charted = [...letters, 'W']

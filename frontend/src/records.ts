@@ -46,12 +46,12 @@ export const summaryText = (summary: Totals & { latest: string }) =>
   averageText(summary) + ' · last taught ' + periodLabel(summary.latest)
 
 /**
- * The average alone, for beside a name: "2.50 GPA", or "3.86 in other courses" for an instructor
+ * The average alone, for beside a name: "2.50 GPA", or "3.86 GPA in other courses" for an instructor
  * without grades in this one. Empty when no average is known.
  */
 export function shortAverage({ here, elsewhere }: InstructorRecord) {
   if (here) return here.gpa === null ? '' : gpaText(here.gpa) + ' GPA'
-  return elsewhere?.gpa == null ? '' : gpaText(elsewhere.gpa) + ' in other courses'
+  return elsewhere?.gpa == null ? '' : gpaText(elsewhere.gpa) + ' GPA in other courses'
 }
 
 type Asked = { code: string; names: string[] }

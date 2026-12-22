@@ -4,14 +4,14 @@ import { classList } from './export'
 import type { Choice } from './calendar'
 import type { Course, Section, Term } from '../../shared/model'
 
-it('shows fixed credits, a variable range or unconfirmed credits', () => {
+it('shows fixed credits, a variable range or unknown credits', () => {
   expect(creditText({ credits: 3 })).toBe('3 credits')
   expect(creditText({ credits: 3, creditsMax: null })).toBe('3 credits')
   expect(creditText({ credits: 1 })).toBe('1 credit')
   expect(creditText({ credits: 0.5 })).toBe('0.5 credits')
   expect(creditText({ credits: 1, creditsMax: 6 })).toBe('1–6 credits')
   expect(creditText({ credits: 0, creditsMax: 1.5 })).toBe('0–1.5 credits')
-  expect(creditText({ credits: null })).toBe('Credits unconfirmed')
+  expect(creditText({ credits: null })).toBe('Credits unknown')
 })
 
 it('totals credits as a range only when a course is variable', () => {

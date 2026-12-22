@@ -9,7 +9,7 @@ function label(low: number, high: number) {
 
 /** "3 credits", or a range such as "1–6 credits" for a variable-credit course. */
 export function creditText({ credits, creditsMax }: Credits) {
-  return credits == null ? 'Credits unconfirmed' : label(credits, creditsMax ?? credits)
+  return credits == null ? 'Credits unknown' : label(credits, creditsMax ?? credits)
 }
 
 /** The courses' combined credits, as a range when any is variable, or null when any is unknown. */

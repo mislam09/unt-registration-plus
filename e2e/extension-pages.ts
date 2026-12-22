@@ -3,7 +3,7 @@ import type { CourseGrades, History, InstructorGrades } from '../shared/model'
 /**
  * Pages laid out like myUNT's class options and search results, for the parts of the extension that
  * depend on the layout: the ids, classes, cell sizes and equal line heights of its grid and list. The
- * colours, courses, people and numbers are invented.
+ * colors, courses, people and numbers are invented.
  */
 type Part = {
   number: string
