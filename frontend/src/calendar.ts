@@ -31,7 +31,7 @@ export function numericDates(m: Dates, term: Span) {
 }
 /** What stands for the dates of a section until its class detail on myUNT was open. */
 export const unreadDates = 'Dates in class details'
-/** The distinct dates of these meetings of a section, in words or in the numbers of `form`. */
+/** The distinct dates of these meetings of a section in order, in words or in the numbers of `form`. */
 export function heldDates(
   s: Pick<Section, 'detailDates'>,
   meetings: Dates[],
@@ -39,7 +39,10 @@ export function heldDates(
   form: typeof partialDates = partialDates,
 ) {
   if (s.detailDates === 'unread') return unreadDates
-  return [...new Set(meetings.map((m) => form(m, term)).filter(Boolean))].join(', ')
+  // Meetings are sorted by weekday first, which would list every Friday before the first Saturday.
+  const key = (m: Dates) => [m.starts, m.ends].join()
+  const byDate = [...meetings].sort((a, b) => key(a).localeCompare(key(b)))
+  return [...new Set(byDate.map((m) => form(m, term)).filter(Boolean))].join(', ')
 }
 /** The dates of a section that is held for part of the term, with or without set times. */
 export const sectionDates = (s: Section, term: Span) =>

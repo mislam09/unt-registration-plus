@@ -86,17 +86,21 @@ async function audit() {
   expect(results.violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([])
 }
 
-test('leaves out "GPA" before it cuts a last name in a week of seven days', async () => {
-  // Classes on the weekend, on dates of their own, make the columns narrow.
+/** The course with one lecture on four weekends, which makes the columns of the week narrow. */
+function onWeekends(capture: Capture): Capture {
   const weekend = ['2027-01-30', '2027-02-27', '2027-03-20', '2027-04-24'].flatMap((starts) => {
     const ends = new Date(Date.parse(starts) + 86400000).toISOString().slice(0, 10)
     return [6, 7].map((day) => ({ day, starts, ends }))
   })
-  const { course, ...capture } = keeping(calculus, 1)
+  const { course, ...rest } = keeping(capture, 1)
   const [section] = course.sections
   const meetings = weekend.map((dates) => ({ ...section.meetings[0], ...dates, start: 480, end: 680 }))
   const own: Section = { ...section, detailDates: 'read', meetings }
-  await store(stored({ ...capture, course: { ...course, sections: [own] } }))
+  return { ...rest, course: { ...course, sections: [own] } }
+}
+
+test('leaves out "GPA" before it cuts a last name in a week of seven days', async () => {
+  await store(stored(onWeekends(calculus)))
   await openWithPlan()
   const saturday = event('MATH 1710').first()
   await expect(saturday).toHaveAccessibleName(
@@ -114,6 +118,60 @@ test('leaves out "GPA" before it cuts a last name in a week of seven days', asyn
   // No line ends between a month and its day.
   const lines = (dates: Element[]) => dates.map((date) => date.getClientRects().length)
   expect(await saturday.locator('.date').evaluateAll(lines)).toEqual([1, 1, 1, 1])
+})
+
+test('shows an instructor in every short class of a week of seven days', async () => {
+  const at = (days: number[], start: number, end: number) => ({
+    meetings: days.map((day) => ({ ...history.course.sections[0].meetings[0], day, start, end })),
+  })
+  await store({
+    ...stored(onWeekends(calculus)),
+    // Where the start of the class fits beside a code depends on both.
+    ...stored(offering(history, [['001', 'Wren Halloway', [], 0, at([1, 3, 5], 545, 595)]])),
+    ...stored(offering(programming, [['001', 'Morgan Ellery Vance', [], 0, at([1, 3], 620, 675)]])),
+  })
+  await openWithPlan()
+  /** What each event of a course shows in full. */
+  const shown = (code: string) =>
+    event(code)
+      .locator('.event-box')
+      .evaluateAll((boxes) =>
+        boxes.map((box) => {
+          const edge = box.getBoundingClientRect()
+          const parts = [...box.querySelectorAll('strong > span, .event-people > span > span')]
+          return parts
+            .filter((part) => {
+              const { left, right, top, bottom } = part.getBoundingClientRect()
+              const inside = left >= edge.left && right <= edge.right
+              return inside && top >= edge.top && bottom <= edge.bottom + 0.5
+            })
+            .map((part) => (part as HTMLElement).innerText.replace(/GPA|\s+/g, ' ').trim())
+            .join(' · ')
+        }),
+      )
+  for (const [width, height] of [
+    [1280, 800],
+    [1366, 768],
+    [1440, 900],
+    [1920, 950],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height })
+    if (width === 390) await page.getByRole('button', { name: 'Week', exact: true }).click()
+    const size = width + ' px'
+    await expect
+      .poll(() => shown('HIST 2610'), size)
+      .toEqual(Array(3).fill(expect.stringMatching(/^HIST 2610 · (Wren · )?Halloway 3\.71$/)))
+    await expect
+      .poll(() => shown('CSCE 1030'), size)
+      .toEqual(Array(2).fill(expect.stringMatching(/^CSCE 1030 · (Morgan Ellery · )?Vance 2\.69$/)))
+    // The time stays in the name, whether it is shown or not.
+    await expect(event('HIST 2610').first()).toHaveAccessibleName(
+      'HIST 2610 · Section 001 · Monday · 9:05–9:55 AM · BLB 180 · Wren Halloway 3.71 GPA',
+    )
+    await expect(event('HIST 2610').first()).toHaveAttribute('title', / · 9:05–9:55 AM · /)
+  }
+  await audit()
 })
 
 test('names the instructors of saved courses with their averages, without a click', async () => {
@@ -193,7 +251,11 @@ test('shows instructors and their averages in the week, the list and the compari
   }
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'List', exact: true }).click()
-  await expect(page.locator('.agenda-row').first()).toContainText('Morgan Ellery Vance 2.69 GPA')
+  const row = page.locator('.agenda-row').first()
+  await expect(row).toContainText('Morgan Ellery Vance 2.69 GPA')
+  // The section stands with its number, and the class number after both.
+  await expect(row.locator('strong').first()).toHaveText('CSCE 1030')
+  await expect(row.locator('small').first()).toHaveText('Lecture 001 · #90001')
   await audit()
 })
 
@@ -405,24 +467,26 @@ test('prefers a person in all of their sections, also with a choice saved for on
   await expect.poll(plan).toMatchObject({ prefs: { preferredInstructors: [] } })
 })
 
+const lindqvist = 'Bernadette Okonkwo-Lindqvist'
+/** Classes on Tuesday and Thursday only, but for one section that would add two days. */
+const twoDays = [
+  offering(calculus, [
+    ...[660, 750, 840, 930].map((start, i): Offered => [
+      '00' + (i + 1),
+      'Ravi Castellan',
+      [2, 4],
+      start,
+    ]),
+    ['005', lindqvist, [1, 3], 720],
+  ]),
+  offering(programming, [
+    ['001', 'Morgan Ellery Vance', [2, 4], 840],
+    ['002', 'Morgan Ellery Vance', [2, 4], 930],
+  ]),
+]
+
 test('says of how many schedules it lists the best and how to see a preferred instructor', async () => {
-  // Classes on Tuesday and Thursday only, but for one section that would add two days.
-  const others: Offered[] = [660, 750, 840, 930].map((start, i) => [
-    '00' + (i + 1),
-    'Ravi Castellan',
-    [2, 4],
-    start,
-  ])
-  const lindqvist = 'Bernadette Okonkwo-Lindqvist'
-  await store({
-    ...stored(offering(calculus, [...others, ['005', lindqvist, [1, 3], 720]])),
-    ...stored(
-      offering(programming, [
-        ['001', 'Morgan Ellery Vance', [2, 4], 840],
-        ['002', 'Morgan Ellery Vance', [2, 4], 930],
-      ]),
-    ),
-  })
+  await store(stored(...twoDays))
   await openWithPlan(6)
   const place = page.locator('.arrows')
   await expect(place).toHaveText(/^Schedule 1 of 5best of at least \d+$/)
@@ -504,6 +568,45 @@ test('says that no schedule fits a preferred instructor and shows why once pinne
   await expect(page.getByRole('heading', { name: 'No compatible schedule' })).toBeVisible()
   await expect(page.getByText('HIST 2610 and MATH 1710 overlap in every combination')).toBeVisible()
   await expect(page.locator('#schedule-title')).toBeFocused()
+})
+
+test('tells a preferred instructor whom a pin brings from one whom no schedule has', async () => {
+  const sections: Offered[] = [
+    ['001', 'Wren Halloway', [2, 4], 570],
+    ['060', 'Ines Marchetti', [2, 4], 480, { status: 'Waitlist' }],
+  ]
+  await store(stored(...twoDays, offering(history, sections)))
+  await openWithPlan(6)
+  await page.getByRole('button', { name: 'Preferences' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('checkbox', { name: 'Reduce gaps between classes' }).uncheck()
+  await dialog.getByRole('checkbox', { name: 'Keep more days free' }).check()
+  await dialog.getByRole('checkbox', { name: new RegExp(lindqvist) }).check()
+  await dialog.getByRole('checkbox', { name: /Ines Marchetti/ }).check()
+  await dialog.getByRole('button', { name: 'Apply preferences' }).click()
+  const line = page.locator('.unmet')
+  const blocked = 'No schedule that fits has Ines Marchetti (HIST 2610). Pin section 060 to see why.'
+  await expect(line).toHaveText(
+    `None of these has ${lindqvist} (MATH 1710). Pin section 005 to see one that does. ${blocked}`,
+  )
+  await audit()
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    expect(await line.evaluate((e) => e.scrollWidth <= e.clientWidth), width + ' px').toBe(true)
+  }
+  await page.setViewportSize({ width: 1366, height: 844 })
+
+  // The pin does what the line says of each.
+  await line.getByRole('button', { name: 'MATH 1710' }).click()
+  await dialog.getByRole('button', { name: 'Pin section 005' }).click()
+  await page.keyboard.press('Escape')
+  await expect(event('MATH 1710').first()).toHaveAccessibleName(/Section 005 .* Okonkwo-Lindqvist/)
+  await expect(line).toHaveText(blocked)
+  await line.getByRole('button', { name: 'HIST 2610' }).click()
+  await dialog.getByRole('button', { name: 'Pin section 060' }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('heading', { name: 'No compatible schedule' })).toBeVisible()
+  await expect(page.getByText(/HIST 2610 cannot be scheduled because of .*open-sections/)).toBeVisible()
 })
 
 test('shortens names in the week to last names, never to what follows them', async () => {

@@ -21,7 +21,7 @@ export function bestOf({
     : 'best that fit'
 }
 
-/** The preferred instructors whom no listed schedule has, and what the student can do about it. */
+/** Preferred instructors whom no listed schedule has, for the same reason. */
 export type Unmet = {
   teachers: Teacher[]
   /** Sections of theirs that can be pinned. Without any, their class times are not confirmed. */
@@ -31,31 +31,45 @@ export type Unmet = {
 }
 
 /**
- * Preferred instructors whom none of these schedules has. A schedule without them can rank higher, so
- * others may well have them. Those with a pinned section are left out, as only an optional course can
- * miss its pin and the planner names that course already.
+ * Preferred instructors whom none of these schedules has, first those whom another schedule can have. A
+ * schedule without them can rank higher, so others may well have them. Those with a pinned section are
+ * left out, as only an optional course can miss its pin and the planner names that course already.
  */
 export function unmet({
   plans,
   courses,
   prefs,
   truncated,
-}: Pick<Schedules, 'plans' | 'courses' | 'prefs' | 'truncated'>): Unmet {
+}: Pick<Schedules, 'plans' | 'courses' | 'prefs' | 'truncated'>): Unmet[] {
   const { preferredInstructors: chosen, pinned, openOnly } = prefs
-  if (!chosen.length) return { teachers: [], pins: [], blocked: false }
+  if (!chosen.length) return []
   const used = new Set([...pinned, ...plans.flatMap((plan) => Object.values(plan.classes).flat())])
   // A catalog knows a person by one id in all courses, and one course with them is enough.
   const met = courses
     .flatMap((c) => c.sections.filter((s) => used.has(s.classNumber)))
     .flatMap((s) => s.instructors.map((i) => i.id))
-  const teachers = courses
+  const allListed = !truncated && plans.length < planLimit
+  const missing = courses
     .flatMap(teachersOf)
     .filter(({ ids }) => ids.some((id) => chosen.includes(id)) && !ids.some((id) => met.includes(id)))
-  const timed = teachers.flatMap((t) => t.sections).filter((s) => s.timing !== 'unknown')
-  const eligible = timed.filter((s) => !openOnly || s.status === 'Open')
-  return {
-    teachers,
-    pins: (eligible.length ? eligible : timed).map((s) => s.number),
-    blocked: !eligible.length || (!truncated && plans.length < planLimit),
-  }
+    .map((teacher) => {
+      const timed = teacher.sections.filter((s) => s.timing !== 'unknown')
+      const eligible = timed.filter((s) => !openOnly || s.status === 'Open')
+      return {
+        teacher,
+        pins: (eligible.length ? eligible : timed).map((s) => s.number),
+        blocked: !eligible.length || allListed,
+      }
+    })
+  return [
+    missing.filter((m) => !m.blocked),
+    missing.filter((m) => m.blocked && m.pins.length),
+    missing.filter((m) => !m.pins.length),
+  ]
+    .filter((group) => group.length)
+    .map((group) => ({
+      teachers: group.map((m) => m.teacher),
+      pins: group.flatMap((m) => m.pins),
+      blocked: group[0].blocked,
+    }))
 }

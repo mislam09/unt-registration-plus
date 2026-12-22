@@ -1040,8 +1040,8 @@ button.event:hover:not(:disabled) {
   display: inline;
   white-space: inherit;
 }
-/* A brief event has its code and time side by side, above its instructors. AM and PM, and an end that
-   does not fit, take no room but stay in its name. */
+/* A brief event has its code and time side by side, above its instructors. AM and PM, and an end or a
+   whole time that does not fit, take no room but stay in its name. */
 .event-box.brief {
   flex-flow: row wrap;
   justify-content: flex-start;
@@ -2113,7 +2113,8 @@ dialog .ranking {
     transition: none !important;
   }
 }
-.visually-hidden {
+.visually-hidden,
+.brief.nothing > .event-when {
   position: absolute;
   width: 1px;
   height: 1px;

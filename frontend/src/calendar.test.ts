@@ -202,6 +202,15 @@ describe('part-of-term meetings', () => {
       expect(times(unread.section, term)).toBe('Sat / Sun · 8:00–11:20 AM · Dates in class details')
       expect(sectionDates(unread.section, term)).toBe('Dates in class details')
     })
+    it('are in order of date when each day of the week has a row for each date', () => {
+      const held = (day: number, ...on: string[]) =>
+        on.map((date) => meeting(day, 480, 680, { starts: '2027-' + date, ends: '2027-' + date }))
+      const { section } = own('read', [
+        ...held(5, '01-29', '02-26', '03-19'),
+        ...held(6, '01-30', '02-27', '03-20'),
+      ])
+      expect(sectionDates(section, term)).toBe('Jan 29, Jan 30, Feb 26, Feb 27, Mar 19, Mar 20')
+    })
     it('share one event for each day of the week', () => {
       const [saturday, sunday] = layout([read], []).columns.slice(5)
       expect(saturday.events).toHaveLength(1)
