@@ -35,11 +35,11 @@ export type Command =
 /** Saved options by class numbers. No section among them was read before `collected`. */
 export type Chosen = { options: string[][]; collected: string }
 
-/** A course's grades in the newest release and the instructors who taught it last. */
+/** A course's grades in the newest release and some of its instructors, those of its latest semester first. */
 export type CourseLine = Totals & {
-  /** The newest semester, such as "2025 Fall". */
+  /** The newest semester, such as "2025 Fall". An instructor's own is that of their last class here. */
   latest: string
-  recent: { name: string; gpa: number | null }[]
+  instructors: { name: string; latest: string; gpa: number | null }[]
   /** Instructors in the release who are not among them. */
   others: number
 }

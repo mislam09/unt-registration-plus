@@ -47,11 +47,14 @@ const shownNames = [3, 2]
 
 /**
  * Who taught a course last, such as "Lately: Foxgrove 3.00 · Merrowby 2.98 · 1 more". A course that
- * was last taught years ago names the semester.
+ * was last taught years ago names the semester. The words hold for everyone named after them, and the
+ * other instructors are only counted.
  */
-function Lately({ latest, recent, others }: CourseLine) {
+function Lately({ latest, instructors, others }: CourseLine) {
   const lately = isLately(latest)
+  const recent = instructors.filter((one) => (lately ? isLately(one.latest) : one.latest === latest))
   if (lately && !recent.length) return null
+  const earlier = instructors.length - recent.length + others
   const short = shortNames(recent.map(({ name }) => name))
   // The semester takes the space of a name.
   const [wide, narrow] = shownNames.map((count) => (lately ? count : count - 1))
@@ -61,7 +64,7 @@ function Lately({ latest, recent, others }: CourseLine) {
       {gpa !== null && <b>{gpaText(gpa)}</b>}
     </span>
   ))
-  const more = (count: number) => Math.max(0, recent.length - count) + others
+  const more = (count: number) => (recent.length ? Math.max(0, recent.length - count) + earlier : 0)
   return (
     <>
       {lately ? <span>Lately:</span> : <span className="taught">Last taught {periodLabel(latest)}</span>}

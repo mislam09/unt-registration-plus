@@ -295,10 +295,13 @@ export const sampleCourses = Array.from({ length: 50 }, (_, i): [string, string]
 ])
 
 const lastFall = new Date().getFullYear() - 1 + ' Fall'
+/** More than two years ago throughout the year. */
+const yearsAgo = new Date().getFullYear() - 3 + ' Fall'
 
 /**
  * Their grades in short. Every seventh course has none, and the fourth only a few. The fifth was last
- * taught years ago, and the sixth has no letter grades.
+ * taught years ago, and the sixth has no letter grades. The first names only someone who taught it years
+ * before the others, and the last instructors of the second and the fifth taught them before the first.
  */
 export const sampleSummaries: CourseGrades[] = sampleCourses.flatMap(([code], i) => {
   if (i % 7 === 6) return []
@@ -317,9 +320,10 @@ export const sampleSummaries: CourseGrades[] = sampleCourses.flatMap(([code], i)
       i === 3
         ? record('', '', 2, 1, 1)
         : record('', '', 20 + ((i * 7 + k * 5) % 30), 14, 9 + k * 3, 3, 4 + k)
+    const earlier = i === 0 || (i === 1 && k > 0) ? yearsAgo : i === 4 && k > 1 ? '2017 Fall' : latest
     return {
       name: people[(i + k) % people.length],
-      latest,
+      latest: earlier,
       semesters: 1 + k,
       counts: own.counts,
       sample: own.sample,
