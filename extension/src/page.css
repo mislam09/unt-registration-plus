@@ -332,7 +332,7 @@ tr.opens:hover {
    ends. With a zoom such as 125%, a strip of the row behind it would show below it otherwise. */
 .whole td {
   position: sticky;
-  bottom: -1px;
+  bottom: -2px;
   border-top-color: var(--field);
   background-color: var(--soft);
 }
@@ -469,7 +469,7 @@ tr.opens:hover {
   }
   .whole {
     position: sticky;
-    bottom: -1px;
+    bottom: -2px;
     background-color: var(--soft);
   }
   table,
