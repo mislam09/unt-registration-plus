@@ -40,6 +40,13 @@ def test_term_roundtrip():
     }
 
 
+def test_the_demo_has_an_example_schedule():
+    assert demo().example.model_dump() == {
+        "courses": ["CSCE 1030", "MATH 1710", "ENGL 1310", "HIST 2610"],
+        "pinned": ["11002", "13002"],
+    }
+
+
 def test_demo_term_cannot_pass_for_a_semester():
     sample = demo()
     assert (sample.term, sample.term_label) == ("demo", "Demo term (fictional classes)")
@@ -114,9 +121,31 @@ def test_instructor_case_variants_are_consistent():
         (lambda data: dates(data, "3000-08-29", "3000-07-07"), "class 11001: .* reversed"),
         (lambda data: dates(data, "3000-07-09", "3000-07-14"), "class 11001: .* no Tuesday"),
         (lambda data: dates(data, "9999-12-29", "9999-12-31"), "class 11001: .* no Tuesday"),
-        (lambda data: dates(data, "3000-06-30", "3000-08-29"), "class 11001: .* outside the term"),
+        (lambda data: dates(data, "3000-05-22", "3000-08-29"), "class 11001: .* outside the term"),
         (lambda data: dates(data, "9999-12-28", "9999-12-31"), "class 11001: .* outside the term"),
-        (lambda data: dates(data, "3000-09-08", "3000-11-07"), "class 11001: .* outside the term"),
+        (lambda data: dates(data, "3000-09-08", "3000-12-16"), "class 11001: .* outside the term"),
+        (lambda data: part(data, "3000-07-07", None), "class 11001: section needs both dates"),
+        (lambda data: part(data, "3000-08-29", "3000-07-07"), "class 11001: section .* reversed"),
+        (lambda data: part(data, "3000-05-22", "3000-08-29"), "class 11001: .* outside the term"),
+        (
+            lambda data: (
+                part(data, "3000-07-07", "3000-08-29"),
+                dates(data, "3000-07-07", "3000-08-30"),
+            ),
+            "class 11001: meeting runs outside the section's dates",
+        ),
+        (lambda data: example(data, [], []), "example.courses"),
+        (lambda data: example(data, ["CSCE 1030"] * 2, []), "example repeats a course"),
+        (lambda data: example(data, ["CSCE 1030"], ["11001"] * 2), "example repeats a course"),
+        (lambda data: example(data, ["CSCE 1030", "ZZ 1"], []), "example lists ZZ 1, not in this"),
+        (
+            lambda data: example(data, ["CSCE 1030"], ["11001", "11103"]),
+            "example pins 11001, 11103, not together in an option of CSCE 1030",
+        ),
+        (
+            lambda data: example(data, ["CSCE 1030"], ["11001", "12001"]),
+            "example pins 12001, in none of its courses",
+        ),
     ],
 )
 def test_errors_identify_the_record(mutation, message):
@@ -126,10 +155,19 @@ def test_errors_identify_the_record(mutation, message):
         Catalog.model_validate(data)
 
 
+def part(data, *values, record=None):
+    """Give class 11001, or another record, these ISO dates or None."""
+    starts, ends = (value and date.fromisoformat(value) for value in values)
+    (record or data["courses"][0]["sections"][0]).update(starts=starts, ends=ends)
+
+
 def dates(data, *values):
     """Give the first meeting of class 11001, held on Tuesdays, these ISO dates or None."""
-    starts, ends = (value and date.fromisoformat(value) for value in values)
-    data["courses"][0]["sections"][0]["meetings"][0].update(starts=starts, ends=ends)
+    part(data, *values, record=data["courses"][0]["sections"][0]["meetings"][0])
+
+
+def example(data, courses, pinned):
+    data["example"] = {"courses": courses, "pinned": pinned}
 
 
 def cli(*arguments, **settings):
@@ -249,9 +287,62 @@ def test_part_of_term_dates_are_kept_and_full_term_dates_dropped():
     assert Catalog.model_validate(data).model_dump_json() == demo().model_dump_json()
 
 
-def test_snapshots_without_meeting_dates_serialize_as_before():
+def test_classes_may_lie_a_few_weeks_outside_the_term():
+    # As UNT's winter session does, which it lists under the spring term.
+    data = demo().model_dump()
+    dates(data, "3000-05-23", "3000-06-20")
+    part(data, "3000-11-01", "3000-12-15", record=data["courses"][1]["sections"][0])
+    first, second = (c.sections[0] for c in Catalog.model_validate(data).courses[:2])
+    assert first.meetings[0].ends == date(3000, 6, 20)
+    assert (second.starts, second.ends) == (date(3000, 11, 1), date(3000, 12, 15))
+
+
+def test_meetings_without_dates_run_on_those_of_their_section():
+    data = demo().model_dump()
+    dates(data, "3000-07-14", "3000-07-28")
+    part(data, *map(str, FIRST_HALF))
+    section = Catalog.model_validate(data).courses[0].sections[0]
+    assert (section.starts, section.ends) == FIRST_HALF
+    assert [(m.starts, m.ends) for m in section.meetings] == [
+        (date(3000, 7, 14), date(3000, 7, 28)),
+        FIRST_HALF,
+    ]
+    dates(data, None, None)
+    part(data, "3000-07-07", "3000-10-31")
+    assert Catalog.model_validate(data).model_dump_json() == demo().model_dump_json()
+
+
+@pytest.mark.parametrize("timing", ["async", "arranged", "unknown"])
+def test_sections_without_set_times_can_have_dates(timing):
+    data = demo().model_dump()
+    online = data["courses"][0]["sections"][2]
+    assert online["meetings"] == []
+    part(data, *map(str, SECOND_HALF), record=online)
+    online["timing"] = timing
+    section = Catalog.model_validate(data).courses[0].sections[2]
+    assert (section.timing, section.starts, section.ends) == (timing, *SECOND_HALF)
+    text = f'"timing":"{timing}","starts":"3000-09-08","ends":"3000-10-31","meetings":[]'
+    assert text in section.model_dump_json()
+
+
+def test_fields_added_later_are_left_out_while_unset():
     meeting = Meeting(day=1, start=600, end=650)
     assert meeting.model_dump_json() == '{"day":1,"start":600,"end":650,"campus":null,"room":null}'
+    data = demo().model_dump()
+    del data["example"]
+    text = Catalog.model_validate(data).model_dump_json()
+    assert '"starts":"3000-07-07","ends":"3000-10-31","courses":[{"code":"CSCE 1030"' in text
+    assert '"timing":"async","meetings":[]' in text
+
+
+def test_a_snapshot_can_name_its_scope_and_an_example():
+    data = demo().model_dump()
+    data["scope"] = " UNT's 12 courses "
+    example(data, [" csce  1030", "MATH 1710"], ["11101", "11001", "12001"])
+    catalog = Catalog.model_validate(data)
+    assert catalog.scope == "UNT's 12 courses"
+    assert catalog.example.courses == ["CSCE 1030", "MATH 1710"]
+    assert catalog.example.pinned == ["11101", "11001", "12001"]
 
 
 @pytest.mark.parametrize("value", ["01/11/2027", "2027-1-11", "2027-01-11T00:00:00", 1799625600])

@@ -83,8 +83,8 @@ def stored_sections(db: Connection, term: str) -> dict[str, tuple]:
         staff[number].append(instructor)
     rows = db.execute(
         """SELECT class_number,course_code,section_number,component,mode,status,seats,capacity,
-        timing,credits,credits_max FROM section JOIN offering USING (term_id,course_code)
-        WHERE term_id=%s""",
+        timing,starts,ends,credits,credits_max FROM section JOIN offering USING (term_id,course_code)
+        LEFT JOIN section_dates USING (term_id,class_number) WHERE term_id=%s""",
         (term,),
     )
     return {n: (*row, sorted(meetings[n]), sorted(staff[n])) for n, *row in rows}
@@ -182,6 +182,8 @@ def snapshot_sections(catalog: Catalog, sections: Sections) -> dict[str, tuple]:
             s.seats,
             s.capacity,
             s.timing,
+            s.starts,
+            s.ends,
             *credits[code],
             sorted((m.day, m.start, m.end, m.campus, m.room, m.starts, m.ends) for m in s.meetings),
             sorted(instructor_id(catalog, i) for i in s.instructors),
@@ -193,9 +195,20 @@ def snapshot_sections(catalog: Catalog, sections: Sections) -> dict[str, tuple]:
 def replace_term(db: Connection, catalog: Catalog, batch_id: int) -> None:
     """Delete the term, and with it every row of its previous snapshot, and insert it anew."""
     db.execute("DELETE FROM term WHERE id=%s", (catalog.term,))
+    example = catalog.example
     db.execute(
-        "INSERT INTO term VALUES (%s,%s,%s,%s,%s)",
-        (catalog.term, catalog.term_label, catalog.starts, catalog.ends, batch_id),
+        """INSERT INTO term (id,label,starts,ends,batch_id,scope,example_codes,example_pinned)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
+        (
+            catalog.term,
+            catalog.term_label,
+            catalog.starts,
+            catalog.ends,
+            batch_id,
+            catalog.scope,
+            example and example.courses,
+            example and example.pinned,
+        ),
     )
 
 
@@ -250,6 +263,11 @@ def write_sections(db: Connection, term: str, sections: Sections) -> None:
             )
             for code, s in sections
         ),
+    )
+    copy_rows(
+        db,
+        "COPY section_dates FROM STDIN",
+        ((term, s.class_number, s.starts, s.ends) for _, s in sections if s.starts),
     )
     copy_rows(
         db,

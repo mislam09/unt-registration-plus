@@ -165,8 +165,8 @@ public class Catalog {
 
         Map<String, List<Section>> sections = new HashMap<>();
         db.sql("""
-                select * from section where term_id=:term and course_code in (:codes)
-                order by section_number,class_number
+                select * from section left join section_dates using(term_id,class_number)
+                where term_id=:term and course_code in (:codes) order by section_number,class_number
                 """).params(args).query(rs -> {
             while (rs.next()) {
                 String id = rs.getString("class_number");
@@ -174,6 +174,7 @@ public class Catalog {
                         .add(new Section(id, rs.getString("section_number"), rs.getString("component"),
                                 rs.getString("mode"), rs.getString("status"), rs.getObject("seats", Integer.class),
                                 rs.getObject("capacity", Integer.class), rs.getString("timing"),
+                                rs.getObject("starts", LocalDate.class), rs.getObject("ends", LocalDate.class),
                                 staff.getOrDefault(id, List.of()), meetings.getOrDefault(id, List.of())));
             }
             return sections;

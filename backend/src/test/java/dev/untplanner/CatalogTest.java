@@ -49,6 +49,25 @@ class CatalogTest {
                 .andExpect(jsonPath("$[1].source").value("Fixture"));
     }
 
+    @Test
+    void termsSayWhatTheyCoverAndGiveAnExampleOnlyWhereTheImportDid() throws Exception {
+        db.update("""
+                update term set scope = 'Two courses', example_codes = '{ZZ 2,ZZ 1}', example_pinned = '{200}'
+                where id = 'fixture'""");
+        db.update("update term set example_codes = '{ZZ 1}', example_pinned = '{}' where id = 'later'");
+        db.update("insert into term values ('plain','Plain',current_date-90,current_date,-1)");
+        var today = db.queryForObject("select current_date", LocalDate.class);
+        http.perform(get("/api/v1/terms")).andExpect(status().isOk()).andExpect(content().string("""
+                [{"id":"later","label":"Later sample","starts":"%s","ends":"%s","source":"Fixture",\
+                "kind":"synthetic","collected":"%s","scope":null,"example":{"codes":["ZZ 1"],"pinned":[]}},\
+                {"id":"fixture","label":"Sample","starts":"%3$s","ends":"%s","source":"Fixture",\
+                "kind":"synthetic","collected":"%3$s","scope":"Two courses",\
+                "example":{"codes":["ZZ 2","ZZ 1"],"pinned":["200"]}},\
+                {"id":"plain","label":"Plain","starts":"%s","ends":"%3$s","source":"Fixture",\
+                "kind":"synthetic","collected":"%3$s","scope":null,"example":null}]""".formatted(today.plusDays(120),
+                today.plusDays(210), today, today.plusDays(90), today.minusDays(90))));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"q=zz1","q=logic","q=Alex","q=200","instructor=pat","mode=Hybrid",
             "subject=zz&day=2&from=600&to=850","status=Open&credits=3","credits=3","credits=3.00",
@@ -344,6 +363,17 @@ class CatalogTest {
                 .andExpect(jsonPath("$.sections[0].meetings[*].ends").value(equalTo(Arrays.asList(null, null))));
     }
 
+    @Test
+    void sectionsReportTheirDatesAlsoWithoutSetTimes() throws Exception {
+        db.update("update section set timing = 'arranged' where term_id = 'fixture' and class_number = '203'");
+        db.update("insert into section_dates values ('fixture','203',date '2026-12-14',date '2027-01-08')");
+        http.perform(get("/api/v1/courses?term=fixture&q=ZZ 2")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].sections[*].timing").value(equalTo(List.of("scheduled", "arranged"))))
+                .andExpect(jsonPath("$.items[0].sections[*].starts").value(
+                        equalTo(Arrays.asList(null, "2026-12-14"))))
+                .andExpect(jsonPath("$.items[0].sections[*].ends").value(equalTo(Arrays.asList(null, "2027-01-08"))));
+    }
+
     // Exact bytes, so that a JSON library or a change of its defaults cannot reorder, escape or
     // reformat members unnoticed.
     @Test
@@ -354,12 +384,13 @@ class CatalogTest {
                         {"code":"ZZ 1","title":"Logic","credits":3.0,"creditsMax":null,"description":"",\
                         "prerequisites":"","corequisites":"","sections":[{"classNumber":"200","number":"001",\
                         "component":"Lecture",\
-                        "mode":"Hybrid","status":"Open","seats":1,"capacity":20,"timing":"scheduled","instructors":\
-                        [{"id":"test:1","name":"Alex Test"},{"id":"test:2","name":"Pat Test"}],"meetings":[{"day":1,\
+                        "mode":"Hybrid","status":"Open","seats":1,"capacity":20,"timing":"scheduled",\
+                        "starts":null,"ends":null,"instructors":[{"id":"test:1","name":"Alex Test"},{"id":"test:2","name":"Pat Test"}],"meetings":[{"day":1,\
                         "start":600,"end":650,"campus":"Denton","room":null,"starts":null,"ends":null},{"day":2,\
                         "start":800,"end":850,"campus":"Discovery Park","room":"X","starts":"%s","ends":"%s"}]},\
                         {"classNumber":"201","number":"301","component":"Lab","mode":"In person","status":"Open",\
-                        "seats":1,"capacity":20,"timing":"scheduled","instructors":[],"meetings":[{"day":3,\
+                        "seats":1,"capacity":20,"timing":"scheduled","starts":null,"ends":null,"instructors":[],\
+                        "meetings":[{"day":3,\
                         "start":660,"end":720,"campus":"Denton","room":"Y","starts":null,"ends":null}]}],\
                         "options":[["200","201"]],"matches":[]}""".formatted(today.plusDays(7), today.plusDays(48))));
         http.perform(get("/api/v1/grades").param("code", "ZZ 1")).andExpect(content().string("""

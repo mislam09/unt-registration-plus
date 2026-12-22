@@ -13,6 +13,8 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.sql.Array;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.*;
@@ -32,16 +34,27 @@ class CatalogController {
         this.db = db;
     }
 
+    /** The courses of a term's example schedule and the classes pinned in them. */
+    record Example(List<String> codes, List<String> pinned) {}
+
+    /** {@code scope} says what the catalog covers. It and {@code example} are null when the import gave none. */
     record Term(String id, String label, LocalDate starts, LocalDate ends,
-                String source, String kind, LocalDate collected) {}
+                String source, String kind, LocalDate collected, String scope, Example example) {}
 
     @GetMapping("/terms")
     ResponseEntity<List<Term>> terms(@RequestHeader(name=HttpHeaders.ORIGIN, required=false) String origin) {
         return Caching.keep(TERMS, origin, db.sql("""
-                select t.id,t.label,t.starts,t.ends,s.label as source,s.kind,b.collected_on as collected
+                select t.id,t.label,t.starts,t.ends,s.label,s.kind,b.collected_on,t.scope,t.example_codes,t.example_pinned
                 from term t join import_batch b on b.id=t.batch_id join source s on s.id=b.source_id
                 where s.kind <> 'benchmark' order by t.starts desc,t.id
-                """).query(Term.class).list());
+                """).query((rs, n) -> new Term(rs.getString(1), rs.getString(2), rs.getObject(3, LocalDate.class),
+                rs.getObject(4, LocalDate.class), rs.getString(5), rs.getString(6), rs.getObject(7, LocalDate.class),
+                rs.getString(8), example(rs.getArray(9), rs.getArray(10)))).list());
+    }
+
+    private static Example example(Array codes, Array pinned) throws SQLException {
+        return codes == null ? null
+                : new Example(List.of((String[]) codes.getArray()), List.of((String[]) pinned.getArray()));
     }
 
     @GetMapping("/courses")

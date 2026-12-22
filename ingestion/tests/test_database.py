@@ -112,12 +112,22 @@ def test_failed_demo_import_keeps_the_earlier_term(db, caplog):
     assert caplog.messages == []
 
 
-def test_demo_command_reports_the_terms_it_removed(db, monkeypatch, capsys):
+@pytest.fixture
+def command(db, monkeypatch, capsys):
+    """Run a command of the importer on this connection and return its report."""
+
+    def run(*arguments):
+        monkeypatch.setattr(planner_etl.__main__, "connect", lambda: nullcontext(db))
+        monkeypatch.setattr("sys.argv", ["planner_etl", *arguments])
+        planner_etl.__main__.main()
+        return json.loads(capsys.readouterr().out)
+
+    return run
+
+
+def test_demo_command_reports_the_terms_it_removed(db, command):
     import_catalog(db, earlier_demo())
-    monkeypatch.setattr(planner_etl.__main__, "connect", lambda: nullcontext(db))
-    monkeypatch.setattr("sys.argv", ["planner_etl", "demo"])
-    planner_etl.__main__.main()
-    report = json.loads(capsys.readouterr().out)
+    report = command("demo")
     assert (report["term"], report["imported"]) == ("demo", 37)
     assert report["removed_terms"] == ["demo-2027"]
     assert stored_terms(db) == {"demo": 37}
@@ -215,6 +225,40 @@ def test_meeting_dates_are_stored_and_their_changes_counted(db):
         ("19003", 1, *first),
         ("19003", 3, first[0], shorter),
     ]
+
+
+def test_section_dates_are_stored_and_their_changes_counted(db):
+    data = demo()
+    import_catalog(db, data)
+    dated = """select class_number, timing, starts, ends
+        from section left join section_dates using (term_id, class_number)
+        where term_id='demo' and (starts is not null or timing='arranged') order by 1"""
+    assert db.execute(dated).fetchall() == []
+    sections = {s.class_number: s for c in data.courses for s in c.sections}
+    sections["11003"].starts, sections["11003"].ends = SECOND_HALF
+    sections["13004"].timing = "arranged"
+    assert import_catalog(db, data)["changes"] == {"added": 0, "removed": 0, "changed": 2}
+    assert db.execute(dated).fetchall() == [
+        ("11003", "async", *SECOND_HALF),
+        ("13004", "arranged", None, None),
+    ]
+
+
+def test_a_term_keeps_its_scope_and_example(db):
+    stored = "select scope, example_codes, example_pinned from term where id='demo'"
+    data = demo()
+    import_catalog(db, data)
+    codes = ["CSCE 1030", "MATH 1710", "ENGL 1310", "HIST 2610"]
+    assert db.execute(stored).fetchone() == (None, codes, ["11002", "13002"])
+    data.scope = "Twelve courses"
+    data.example.pinned = []
+    report = import_catalog(db, data)
+    assert not report["duplicate"]
+    assert report["changes"] == {"added": 0, "removed": 0, "changed": 0}
+    assert db.execute(stored).fetchone() == ("Twelve courses", codes, [])
+    data.scope = data.example = None
+    import_catalog(db, data)
+    assert db.execute(stored).fetchone() == (None, None, None)
 
 
 def test_credit_ranges_are_stored_and_their_changes_counted(db):
