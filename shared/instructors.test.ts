@@ -337,6 +337,11 @@ describe('the records of a course', () => {
     // Grades under the whole name leave no question.
     const own = { name: 'Robin Lee Vale', courses: [taught('ART 1300', '2025 Fall', { A: 9 })] }
     expect(elsewhere('CSCE 1030', list, [...known, own])).toEqual(['ART 1300'])
+    // Unless they are all from an older release than those without the middle name.
+    const old = { ...own, courses: [taught('CSCE 4220', '2018 Fall', { A: 9 }, older)] }
+    expect(elsewhere('CSCE 1030', list, [...known, old])).toEqual(['CSCE 2100', 'MATH 1710'])
+    expect(elsewhere('HIST 2610', list, [...known, old])).toEqual(['CSCE 4220'])
+    expect(elsewhere('CSCE 1030', [...list, 'Robin Vale'], [...known, old])).toEqual(['CSCE 4220'])
   })
   it('show the other courses of an instructor without grades here, newest first', () => {
     expect(of('Robin Vale', all)).toEqual({

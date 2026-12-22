@@ -173,15 +173,17 @@ export type CourseRecords = { course: CourseSummary | null; instructors: Instruc
 const subjectOf = (code: string) => code.split(' ')[0]
 
 /**
- * The courses under this name in the service's answer. Without any, those under the name without its
- * middle name count when they are in the subject of this course.
+ * The courses under this name in the service's answer. When the newest release has none of them, those
+ * under the name without its middle name count if they are in the subject of this course.
  */
 function taughtBy(name: string, code: string, names: string[], known: InstructorGrades[]) {
   const under = (label: string) => known.find((entry) => sameName(entry.name, label))?.courses ?? []
   const own = under(name)
-  const short = own.length ? null : withoutMiddle(name)
+  const short = withoutMiddle(name)
   if (!short || names.some((n) => sameName(n, short))) return own
   const near = under(short)
+  const newest = newestRelease([...own, ...near], (course) => course.latest)
+  if (newest.some((course) => own.includes(course))) return own
   return near.some((course) => subjectOf(course.code) === subjectOf(code)) ? near : own
 }
 
