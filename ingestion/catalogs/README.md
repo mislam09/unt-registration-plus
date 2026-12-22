@@ -10,11 +10,10 @@ A class is on a line of its own, so `git diff` shows what changed between two re
   grade records of Spring 2023, Spring 2024 and Spring 2025.
   [collect-catalog-courses.sql](../../scripts/collect-catalog-courses.sql) makes
   [the list](../../scripts/collect-catalog-courses.txt). A course that is not offered in the term is
-  left out. So is one whose page could not be read completely, and one with a class on a few single
-  dates, such as three Saturdays, which the format cannot hold.
+  left out, and so is one whose page could not be read completely.
 - **Classes.** Every section of these courses, open or not, with its dates when it does not run the
   whole regular session. UNT also lists its winter session and dual credit classes under the spring
-  term.
+  term. The dates of a class that meets on a few Saturdays only are those of its class details.
 - **Titles** are the full ones of the search results. Class pages shorten them.
 - **Instruction mode.** A class page shows only that a class is online, by its room. The other modes
   come from the filters beside the search results. A mode that these leave open is `Unconfirmed`,

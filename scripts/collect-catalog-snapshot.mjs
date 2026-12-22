@@ -87,9 +87,6 @@ function convertedSection(section, { modes, filtered = {} }, term) {
   }
 }
 
-/** The importer holds one meeting of a section for each weekday and start, not a class on three Saturdays. */
-const weekly = ({ day, start }) => day + ' ' + start
-
 /** Why a course cannot be in the snapshot, or nothing. Gaps are never filled with guesses. */
 function problem({ code, capture, unread, rest }, term) {
   if (!capture) return 'its options could not be read'
@@ -99,9 +96,7 @@ function problem({ code, capture, unread, rest }, term) {
   if (rest) return `the page shows only some of its ${rest.total} options`
   if (course.credits === null) return 'its credits could not be read'
   const undated = course.sections.find((s) => !s.starts || s.detailDates === 'unread')
-  if (undated) return `the dates of section ${undated.number} could not be read`
-  const apart = course.sections.find((s) => new Set(s.meetings.map(weekly)).size < s.meetings.length)
-  return apart ? `section ${apart.number} meets on single dates, which the importer cannot hold` : ''
+  return undated ? `the dates of section ${undated.number} could not be read` : ''
 }
 
 const byNumber = (a, b) => a.localeCompare(b, 'en', { numeric: true })
