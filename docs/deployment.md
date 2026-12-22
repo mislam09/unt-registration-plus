@@ -244,8 +244,7 @@ journal to 200 MB or 14 days. No access log is kept, and errors are logged witho
 
 CloudFront charges for every request past the monthly allowance, also for the plain `http://` ones
 that it answers itself with a redirect. A thousand of those a second cost about $65 a day, or $78 in
-Europe, and use up $100 of credit in less than two days, which closes a Free plan account together
-with the public address. So when one of the two alarms below reports, look at the distribution's
+Europe. So when one of the two alarms below reports, look at the distribution's
 requests under Monitoring in the CloudFront console. If they are above 50,000 an hour and not falling
 again, switch the address off:
 
@@ -421,11 +420,8 @@ aws cloudformation delete-stack --region us-east-2 --stack-name unt-registration
   CloudFront and the instance, requests are plain HTTP on a private connection inside AWS.
 - **Viewer addresses.** The proxy passes on only the last `X-Forwarded-For` entry, the one that
   CloudFront adds. Rate limits therefore count the real viewer, whatever a request claims.
-- **Floods.** The planner limits what each viewer can make it compute, but its proxy must hold
-  every upload, of up to 255 KiB, until it is complete. One client that keeps more than about 800
-  of them unfinished, some 200 MB every 10 seconds, makes the proxy run out of memory and restart,
-  and can repeat that. Only a limit per viewer in front of the instance, such as AWS WAF at extra
-  cost, would prevent it.
+- **Floods.** The planner limits what each viewer can make it compute, and the proxy limits how
+  large an upload is and how long it may take. Two alarms report a flood. See [Floods](#floods).
 - **Containers.** They run read-only, with memory limits, and neither as root nor with other
   privileges. Only the proxy publishes ports. The planner and PostgreSQL have no way out to the
   internet, and the proxy has no way to PostgreSQL.
