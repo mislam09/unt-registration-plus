@@ -163,20 +163,20 @@ cannot search that schema, the rollback fails after about six minutes, and its o
 lines such as
 
 ```text
-Schema "public" has a version (6) that is newer than the latest available migration (5) !
+Schema "public" has a version (7) that is newer than the latest available migration (6) !
 deploy: revision 1a2b3c4 does not become healthy, so the planner is down; ...
 The database check failed: ... column "timing" does not exist
 ```
 
 `./release.sh --rollback` once more then returns to the newer planner. To go on with the older one
-instead, restore the newest backup whose name has the older version, here `schema-5`, and name the
+instead, restore the newest backup whose name has the older version, here `schema-6`, and name the
 older revision after it. The release that ran the migration made that backup just before it. Data
 imported since then must be imported again. The backup named `before-rollback` already has the
 newer schema.
 
 ```sh
-aws s3 ls "s3://$(./provision.sh show bucket)/backups/" --region us-east-2 | grep schema-5- | tail -n 1
-./remote.sh ./restore.sh 20261221T083000Z-schema-5-before-migration.tar 1a2b3c4
+aws s3 ls "s3://$(./provision.sh show bucket)/backups/" --region us-east-2 | grep schema-6- | tail -n 1
+./remote.sh ./restore.sh 20261221T083000Z-schema-6-before-migration.tar 1a2b3c4
 ```
 
 ### Updating Caddy and PostgreSQL
@@ -263,7 +263,7 @@ restore and after each import. A run that it missed while it was off follows at 
 Dumps go to the private, versioned, encrypted bucket and expire after 30 days. The instance can
 add dumps but not delete them. Every Sunday it restores the newest one into a scratch database
 and compares the schema version and the row count of every table with those recorded when it was
-made. A name such as `20261221T083000Z-schema-5-nightly.tar` holds the time in UTC, the schema
+made. A name such as `20261221T083000Z-schema-6-nightly.tar` holds the time in UTC, the schema
 version and the reason.
 
 ```sh

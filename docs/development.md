@@ -210,11 +210,13 @@ depends on that course being offered.
 | Schedule search    | `backend`, `schedule/`                                     | Same results as trying every combination, conflict and ranking rules, limits and explanations           |
 | Limits per address | `ClientLimitsTest`, `SolverSlotsTest`, `CatalogLimitsTest` | Bursts, waiting, charging, forwarded and IPv6 addresses                                                 |
 | API contract       | `HttpContractTest`, `CatalogTest`, `ScheduleApiTest`       | Filters, error answers, body limits and headers                                                         |
+| Grades             | `GradeSummaryTest`, `InstructorGradesTest`                 | Sums that equal the records behind them, and which instructors a course names                           |
 | Service            | `ExtensionAccessTest`, `CachingTest`, `RequestLogTest`     | The extension's access, what a browser may keep, and logs without addresses or requests                 |
 | Database           | `DatabaseTest`, `SchemaMigrationTest`                      | Constraints, and migrations from an empty schema and from earlier versions                              |
 | Imports            | `ingestion/tests`                                          | Validation, replacement in one transaction, repeats, and which grade sections are counted               |
 | Page reader        | `parser.test.ts`, `buildings.test.ts`                      | Options, dates, details, unreadable rows and campus codes                                               |
-| Saved listings     | `public.test.ts`, `messages.test.ts`                       | Storage checks, and preview requests that hold no course names                                          |
+| Averages           | `instructors.test.ts`, `lookup.test.ts`, `records.test.ts` | Average GPAs, matching of names, and one request for each question about grades                         |
+| Saved listings     | `public.test.ts`, `saving.test.ts`, `fit.test.ts`          | Storage checks, single options, overlaps, and preview requests that hold no course names                |
 | Planner            | `frontend/src`, `e2e/planner*.spec.ts`                     | Search, pins, preferences, comparisons, exports, storage, recovery from errors and accessibility checks |
 | Extension          | `e2e/extension*.spec.ts`, `e2e/policy.spec.ts`             | The data notice, panel, popup and planner in Chromium, and the content security policy                  |
 | Website            | `website.test.ts`, `SiteTest`, `e2e/site.spec.ts`          | Agreement with the data notice and the credits, error pages, caching, links and accessibility checks    |

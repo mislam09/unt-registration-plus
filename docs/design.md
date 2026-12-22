@@ -12,30 +12,40 @@ found and the trade-offs behind them. The [API reference](api.md),
 | `extension/`      | Manifest V3 Chrome extension: a content script for myUNT class search, a background worker and a popup. Its build also contains the planner.        |
 | `frontend/`       | React and TypeScript planner built with Vite: courses, weekly calendar, comparisons and the registration list.                                      |
 | `site/`           | The website's landing, privacy, legal and support pages.                                                                                            |
-| `shared/`         | TypeScript types, the API client, validation of saved listings and the mapping of saved listings to anonymous requests.                             |
+| `shared/`         | TypeScript types, the API client, grade averages, validation of saved listings and the mapping of saved listings to anonymous requests.             |
 | `backend/`        | Spring Boot service on Java 21. Serves the API and the website, reads PostgreSQL through JDBC and runs the schedule search. Flyway owns the schema. |
 | `ingestion/`      | Python package `planner_etl`. Validates catalog snapshots and grade files and imports them in transactions.                                         |
 | `infrastructure/` | Production configuration and deployment scripts.                                                                                                    |
 
 ```text
 myUNT class page ─▶ content script ─▶ extension storage ─▶ planner (extension)
-                                                                │ course codes, and
-                                                                │ schedule requests without
-                                                                ▼ course names
-catalog snapshot ──┐                                     Spring Boot API ◀──▶ demo (website)
-grade files ───────┴─▶ planner_etl ─▶ PostgreSQL ──────────────▲
+                          │                                     │
+                          │   course codes, instructor names,   │
+                          │   and schedule requests that hold   │
+                          │   neither                           │
+                          └──────────────────┬──────────────────┘
+                                             ▼
+                                      Spring Boot API ◀──▶ demo (website)
+                                             ▲
+catalog snapshot ──┐                         │
+grade files ───────┴─▶ planner_etl ─▶ PostgreSQL
 ```
 
 ## Main decisions
 
 **Read the page the student has open.** UNT publishes current classes through myUNT's search
-pages. The extension reads the options a student is already looking at and saves them on request,
-so it needs no account, no crawler and no copy of the schedule on a server. The cost is that a
-saved listing is as current as its saved date, which the planner shows.
+pages. The extension reads the options a student is already looking at and saves those the student
+chooses, so it needs no account, no crawler and no copy of the schedule on a server. The cost is
+that a saved listing is as current as its saved date, which the planner shows.
+
+**Show grades where classes are chosen.** Search results, class options and the planner show the
+averages of a course and its instructors as soon as they open. One request adds up the grades of
+every listed course, because myUNT lists up to 50 at once, and the browser derives the averages
+from the counts, so that every view calculates them alike.
 
 **Keep saved classes off the server.** The planner turns saved listings into numbered groups and
-meeting times before it asks for schedules, and maps the answer back in the browser. The API can
-rank schedules without learning which courses they are for.
+meeting times before it asks for schedules, and maps the answer back in the browser. The API ranks
+schedules from a request that does not say which courses they are for.
 [privacy.md](privacy.md#what-is-sent-to-the-api) lists what a request holds.
 
 **One solver for both routes.** `/schedules/generate` loads a catalog term from the database, and
