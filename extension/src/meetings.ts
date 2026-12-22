@@ -166,10 +166,10 @@ export const ordered = (meetings: Meeting[]) =>
     (a, b) => a.day - b.day || a.start - b.start || (a.starts ?? '').localeCompare(b.starts ?? ''),
   )
 
-/** The week of a class, whatever the dates of its meetings. */
+/** The week of a class, whatever the dates of its meetings and the order of its rooms. */
 const week = (meetings: Meeting[]) => {
   const whole = joined(meetings.map((m) => ({ ...m, ...undated })))
-  return whole && ordered(whole)
+  return whole && ordered(whole).map((m) => ({ ...m, room: m.room?.split(' / ').sort() }))
 }
 
 /** Whether two lists have the same days, times and rooms, whatever their dates. */

@@ -4,7 +4,7 @@ import { fitsOf } from './fit'
 import { lookups } from './lookup'
 import { accepts, validMessage } from './messages'
 import type { Command, Consent, Message, Notification, Reply } from './messages'
-import { choose, chosen, creditsOf, drop, othersOf, Refusal } from './saving'
+import { choose, chosen, creditsOf, detailed, drop, othersOf, Refusal } from './saving'
 import { welcomeOnInstall } from './setup'
 
 void chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
@@ -62,7 +62,10 @@ async function handle(message: Command): Promise<Reply> {
     case 'drop':
       return { ok: true, chosen: await drop(message.term, message.code, message.options) }
     case 'fits':
-      return { ok: true, fits: fitsOf(message.capture, await othersOf(message.capture)) }
+      return {
+        ok: true,
+        fits: fitsOf(await detailed(message.capture), await othersOf(message.capture)),
+      }
     case 'open':
       await openPlanner(message.term, message.code)
       return { ok: true }

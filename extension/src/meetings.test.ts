@@ -127,6 +127,24 @@ describe('a class with dates of its own', () => {
     expect(sameWeek(read, meetings(grid, location, '01/11/2027 - 03/05/2027'))).toBe(true)
   })
 
+  it('has the week of its class detail in whatever order the two list its rooms', () => {
+    const saturday = (dates: string, room: string) => row(dates, 'Saturday', '8:00AM to 11:20AM', room)
+    const [january, february] = ['01/30/2027 - 01/30/2027', '02/27/2027 - 02/27/2027']
+    const schedule = Array<string>(3).fill('Saturday\n8:00AM to 11:20AM').join('\n')
+    const grid = meetings(schedule, 'FRLD 458\nFRLD 458\nFRLD 460', term)
+    expect(grid.map((m) => m.room)).toEqual(['FRLD 458 / FRLD 460'])
+    const read = (march: string, ...before: string[]) =>
+      datedMeetings([
+        saturday(january, before[0]),
+        saturday(february, before[1]),
+        saturday('03/20/2027 - 03/20/2027', march),
+      ])!
+    expect(sameWeek(grid, read('FRLD 460', 'FRLD 458', 'FRLD 458'))).toBe(true)
+    expect(sameWeek(grid, read('FRLD 458', 'FRLD 460', 'FRLD 458'))).toBe(true)
+    expect(sameWeek(grid, read('FRLD 458', 'FRLD 458', 'FRLD 458'))).toBe(false)
+    expect(sameWeek(grid, read('FRLD 458', 'FRLD 462', 'FRLD 458'))).toBe(false)
+  })
+
   it('leaves out rows without a time and reads nothing from ones it cannot date', () => {
     const timed = row(term, 'Thursday', '5:30PM to 6:50PM', 'SAGE 333')
     expect(datedMeetings([row(term, 'Thursday', 'None', 'SAGE 331'), timed])).toHaveLength(1)
