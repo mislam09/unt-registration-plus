@@ -74,14 +74,15 @@ can tell an old copy to update.
 ## Planner state
 
 The planner keeps each term's plan in the browser and asks for new schedules as the plan changes.
-A schedule stays paired with the course details and blocked times it was made from. During an
+A schedule stays paired with the course details and busy times it was made from. During an
 update the registration list is disabled, and an open registration or comparison dialog closes,
 also when the change comes from another tab. A temporary failure keeps the last schedules on
 screen with a message. An answer that refuses the request (400, 413 or 422) clears them until a new
 search succeeds.
 
-Among schedules that the service ranks equally, the planner puts the one with the highest instructor
-average first. The service does not read grades when it ranks.
+The service does not read grades when it ranks. Among schedules that leave out as many optional
+courses and have the same [penalty](#finding-schedules), the planner puts the one with the highest
+instructor average first.
 
 ## Database schema
 
@@ -97,7 +98,7 @@ schema. `planner_etl` writes the rows and the API reads them.
 | `course`             | `code`                                                    | Subject and number. Terms and grade history share these rows.                                                        |
 | `offering`           | `term_id`, `course_code`                                  | A course in one term: title, credits or credit range, description and requisites.                                    |
 | `section`            | `term_id`, `class_number`                                 | Section number, component, mode, status, seats, capacity and timing (`scheduled`, `async`, `arranged` or `unknown`). |
-| `section_dates`      | `term_id`, `class_number`                                 | The first and last day of a section held during part of the term.                                                    |
+| `section_dates`      | `term_id`, `class_number`                                 | The first and last day of a section held during part of the term, also of one without meetings.                      |
 | `meeting`            | `term_id`, `class_number`, `day`, `start_min`, `starts`   | ISO weekday, start and end in minutes from midnight, campus, room and optional dates.                                |
 | `instructor`         | `id`                                                      | Name.                                                                                                                |
 | `section_instructor` | `term_id`, `class_number`, `instructor_id`                | The instructors of each section.                                                                                     |
@@ -112,6 +113,10 @@ so an option cannot combine classes of different courses. Constraints also keep 
 capacity, meeting dates in order and credit ranges valid, so the database refuses such a row even
 if validation misses it.
 
+A class that meets only on some dates, such as three Saturdays, has a meeting for each of them, so
+the first date is part of the key of `meeting`. The dates of sections and meetings may lie outside
+those of the term, because UNT lists its winter session under the spring term.
+
 Pending migrations run in one transaction, and a failure applies none of them.
 
 ## Finding schedules
@@ -120,12 +125,13 @@ A schedule picks one option for every required course and for each optional cour
 that no two meetings overlap on a date when both are held. Meetings at two different known
 campuses also need the travel buffer between them.
 
-1. **Eligibility.** Pins, exclusions, unknown times, the open-seats setting, blocked times and
-   conflicts inside an option remove options first. If a required course has none left, the answer
+1. **Rules.** Pins, exclusions, unknown times, the open-seats setting, busy times and conflicts
+   inside an option remove options first. If a required course has none left, the answer
    names the course and the rules that removed them. An optional course gains one more option:
    leaving it out.
 2. **Ranking.** Plans sort by how many optional courses they leave out, then by a penalty, then by
-   course and class numbers, so the order never varies. The penalty counts minutes outside the
+   course and class numbers, so the order never varies. The planner then puts those with the same
+   penalty [in the order of their instructor averages](#planner-state). The penalty counts minutes outside the
    preferred hours, missed preferred instructors and, when enabled, gaps, class days, campus
    changes and days longer than eight hours. The [API reference](api.md#ranking) gives the
    weights.

@@ -239,7 +239,7 @@ conflict. Options with a section of unknown timing are left out.
 | --------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `plans`                           | At most `limit` plans, best first                                                                          |
 | `reasons`                         | Sentences that explain an empty `plans`, otherwise empty                                                   |
-| `unavailable`                     | With optional courses only: each one without an eligible option, and why                                   |
+| `unavailable`                     | With optional courses only: each one without an option that can be used, and why                           |
 | `explored`, `completed`, `pruned` | Options tried, plans scored, and options skipped because they conflict or cannot rank among the plans kept |
 | `truncated`                       | `true` when the search reached a limit. Its plans are the best found so far                                |
 | `busy`                            | Present and `true` when a busy server shortened the search, so that trying again can give a full ranking   |
@@ -261,14 +261,14 @@ Plans that leave out fewer optional courses come first, whatever their penalty. 
 penalty wins, and equal penalties are ordered by class number. A plan always schedules at least
 one course.
 
-| Counted                                 | Points                                       |
-| --------------------------------------- | -------------------------------------------- |
-| A minute outside the preferred hours    | 2                                            |
-| A course without a preferred instructor | 90, when one of its eligible options has one |
-| A minute of gap                         | 1, with `minimizeGaps`                       |
-| A class day                             | 75, with `fewerDays`                         |
-| A campus change                         | 45, with `fewerTransfers`                    |
-| A minute of a day beyond eight hours    | 1, with `shorterDays`                        |
+| Counted                                 | Points                                      |
+| --------------------------------------- | ------------------------------------------- |
+| A minute outside the preferred hours    | 2                                           |
+| A course without a preferred instructor | 90, when an option that can be used has one |
+| A minute of gap                         | 1, with `minimizeGaps`                      |
+| A class day                             | 75, with `fewerDays`                        |
+| A campus change                         | 45, with `fewerTransfers`                   |
+| A minute of a day beyond eight hours    | 1, with `shorterDays`                       |
 
 These rules score one week. When a term has part-of-term meetings, it is divided into periods at
 each date a meeting starts or ends. Each weekday of a period is scored and weighted by the

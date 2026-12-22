@@ -27,7 +27,7 @@ docker compose run --rm ingest demo
 ```
 
 The planner is then at <http://127.0.0.1:8080/planner>, with a sample term of 12 courses and 37
-fictional sections. To add grade history, import the [grade records](data.md#grade-records):
+made-up sections. To add grade history, import the [grade records](data.md#grade-records):
 
 ```sh
 docker compose run --rm ingest grades --release all
@@ -207,6 +207,11 @@ extension, so if yours is on another port, set `VITE_API_BASE` for the build.
 | Redraw the images in `docs/images`                    | `npm run screenshots`                                                  |
 | Check a deployed planner from outside                 | `scripts/check-production.sh https://HOST`                             |
 
+`npm run screenshots` needs a build and an API with the current term of UNT and its example schedule,
+because its images show real classes. It opens UNT's public class search, signed out, for about twenty
+pages. The file names the sections that it saves, which need another choice when the term changes or
+they fill up.
+
 The myUNT check saves CSCE 1030 from the first listed term and compares it with the page. It
 depends on that course being offered.
 
@@ -225,7 +230,10 @@ depends on that course being offered.
 | Page reader        | `parser.test.ts`, `buildings.test.ts`                      | Options, dates, details, unreadable rows and campus codes                                               |
 | Averages           | `instructors.test.ts`, `lookup.test.ts`, `records.test.ts` | Average GPAs, matching of names, and one request for each question about grades                         |
 | Saved listings     | `public.test.ts`, `saving.test.ts`, `fit.test.ts`          | Storage checks, single options, overlaps, and preview requests that hold no course names                |
-| Planner            | `frontend/src`, `e2e/planner*.spec.ts`                     | Search, pins, preferences, comparisons, exports, storage, recovery from errors and accessibility checks |
+| Planner            | `frontend/src`, `planner*` and `short-classes` in `e2e`    | Search, pins, preferences, comparisons, exports, storage, recovery from errors and accessibility checks |
+| Updates            | `e2e/update.spec.ts`                                       | What version 1.0.0 saved, in this version                                                               |
+| New catalogs       | `e2e/catalog-changes.spec.ts`                              | Plans in the browser after the service has other terms or classes                                       |
+| Failures           | `e2e/service-failures.spec.ts`                             | Plans while the service is slow, busy or unreachable, and a browser without room to save                |
 | Extension          | `e2e/extension*.spec.ts`, `e2e/policy.spec.ts`             | The data notice, panel, popup and planner in Chromium, and the content security policy                  |
 | Website            | `website.test.ts`, `SiteTest`, `e2e/site.spec.ts`          | Agreement with the data notice and the credits, error pages, caching, links and accessibility checks    |
 | Store package      | `extension/*.test.ts`, `e2e/release-build.spec.ts`         | Contents of the zip, repeatable builds and use without a host permission for the API                    |
