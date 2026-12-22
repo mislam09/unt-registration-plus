@@ -1455,8 +1455,9 @@ test('grade history shows the distribution for the chosen instructor', async ({ 
   await expect(bar('A')).toContainText('40.0%')
   await expect(bar('W')).toContainText('10.0%')
   // One credit, whichever release the grades are from. The page it opens names each release.
-  await expect(dialog.getByRole('link')).toHaveText(['Source: UNT public records'])
-  await expect(dialog.getByRole('link')).toHaveAttribute('href', '/legal#grade-data')
+  const link = dialog.locator('.dialog-body').getByRole('link')
+  await expect(link).toHaveText(['Source: UNT public records'])
+  await expect(link).toHaveAttribute('href', '/legal#grade-data')
   await dialog.getByLabel('Instructor').selectOption('Instructor A')
   await expect(dialog.getByRole('heading', { name: '50 students · Fall 2018' })).toBeVisible()
   await expect(bar('A')).toContainText('60.0%')
@@ -1468,7 +1469,7 @@ test('grade history shows the distribution for the chosen instructor', async ({ 
   await dialog.getByLabel('Years').selectOption({ label: 'Fall 2018 · Other release · letter' })
   await expect(dialog.getByLabel('Instructor')).toHaveValue('')
   await expect(dialog.getByRole('heading', { name: '6 students · Fall 2018' })).toBeVisible()
-  await expect(dialog.getByRole('link')).toHaveText(['Source: UNT public records'])
+  await expect(link).toHaveText(['Source: UNT public records'])
 })
 test('grade history combines every semester of the chosen years', async ({ page }) => {
   const record = (period: string, instructor: string, counts: Record<string, number>) => ({
@@ -1802,6 +1803,7 @@ test('grade history explains a course whose every section was left out', async (
       },
     }),
   )
+  await page.reload()
   await courseRow(page, 'CSCE 1030', 'Computer Science I').click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Grade history' }).click()
