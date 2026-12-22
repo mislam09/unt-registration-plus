@@ -9,6 +9,7 @@ import {
   instructorText,
   mainShare,
   namesWithoutGrades,
+  passed,
   reviewsUrl,
   sameName,
   sharesText,
@@ -98,7 +99,7 @@ const chevron = <i className="chevron" aria-hidden="true" />
 function Figures({ totals }: { totals?: Totals }) {
   return (
     <>
-      <td className="gpa">
+      <td className="gpa" title={(totals && passed(mainShare(totals))) || undefined}>
         {totals?.gpa != null ? (
           <>
             {gpaText(totals.gpa)}

@@ -53,7 +53,7 @@ test('shows the grades and latest instructors of every listed course without a c
     '2.91 average GPA · 160 students',
     '4 students',
     '2.97 average GPA · 196 students',
-    '98% P · 444 students',
+    '98% passed (P) · 444 students',
   ])
   expect(figures.filter((text) => text === 'No grades yet')).toHaveLength(7)
   expect((await texts('.lately'))[2]).toBe(
@@ -128,6 +128,20 @@ test('explains the bars where they stand', async () => {
   expect(bar[2]).toBe(1)
   await page.mouse.click(bar[0], bar[1])
   expect(await opened()).toEqual(['CSCE 1010'])
+})
+
+test('says in words what a share of P is', async () => {
+  await context.route('**/api/v1/grades?**', (route) => {
+    const records = sampleRecords.map((record) => ({ ...record, counts: { P: 9, NP: 1 }, sample: 10 }))
+    return route.fulfill({ json: { records, coverage: [] } })
+  })
+  await open()
+  await ui.click('Grades for CSCE 1085')
+  await expect.poll(async () => (await texts('.whole .gpa'))[0]).toBe('90% P')
+  const titles = await ui.each<string>(
+    'function () { return [...this.querySelectorAll("td.gpa")].map((e) => e.title) }',
+  )
+  expect(new Set(titles)).toEqual(new Set(['90% passed (P)']))
 })
 
 test('leaves the figures out with a service that does not know them', async () => {

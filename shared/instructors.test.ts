@@ -11,6 +11,7 @@ import {
   labelsFor,
   mainShare,
   namesWithoutGrades,
+  passed,
   recordedAs,
   reviewsUrl,
   sharesText,
@@ -415,6 +416,10 @@ describe('the records of a course', () => {
     expect(share({ P: 434, NP: 4, W: 6 })).toBe('98% P')
     expect(share({ P: 999, W: 1 })).toBe('99% P')
     expect(share({ P: 7 })).toBe('100% P')
+    // P alone is written out where there is room for it.
+    expect(passed(share({ P: 434, NP: 4, W: 6 }))).toBe('98% passed (P)')
+    expect(passed(share({ P: 1, NP: 9 }))).toBe('90% NP')
+    expect(passed(share({ A: 5 }))).toBe('')
     // An average says more, and codes taken together say nothing.
     expect(share({ A: 5, P: 95 })).toBe('')
     expect(share({ A: 4, B: 0, P: 3 })).toBe('')

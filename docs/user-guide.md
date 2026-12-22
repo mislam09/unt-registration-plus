@@ -49,7 +49,7 @@ semesters as well.
 - The average counts an A as 4, B as 3, C as 2, D as 1 and F as 0. It needs five of these grades. W,
   for a withdrawal, is in the bar and not in the average.
 - A course graded mostly in another way, such as pass or fail, shows the largest share in place of an
-  average, for example **98% P**. Grades other than A to F and W are gray in the bar.
+  average, for example **98% passed (P)**. Grades other than A to F and W are gray in the bar.
 - Records cover Fall 2017, Spring and Fall 2018, and every semester from Spring 2023 through
   Fall 2025.
 - They count sections of five or more students.

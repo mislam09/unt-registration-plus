@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { counted, isLately, periodLabel } from '../../shared/grades'
-import { gpaText, mainShare, shortNames } from '../../shared/instructors'
+import { gpaText, mainShare, passed, shortNames } from '../../shared/instructors'
 import { send } from './messages'
 import type { CourseLine } from './messages'
 import { Place } from './place'
@@ -112,7 +112,7 @@ function Figures({ answer }: { answer?: Answer }) {
         )}
         {share && (
           <>
-            <b>{share}</b> ·{' '}
+            <b>{passed(share)}</b> ·{' '}
           </>
         )}
         {counted(students, 'student')}
