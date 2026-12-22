@@ -120,9 +120,29 @@ class GradeSummaryTest {
                 .andExpect(jsonPath("$.courses[0].instructorCount").value(1))
                 .andExpect(jsonPath("$.courses[0].instructors[*].name").value(equalTo(List.of("Example"))));
         db.update("delete from distribution where course_code='ZZ 1' and instructor_label='Example'");
-        ask("ZZ 1").andExpect(jsonPath("$.courses[0].sample").value(30))
+        taught("2018 Fall", "Avery Reed; Jordan Lee", 5);
+        ask("ZZ 1").andExpect(jsonPath("$.courses[0].sample").value(35))
                 .andExpect(jsonPath("$.courses[0].instructorCount").value(0))
                 .andExpect(jsonPath("$.courses[0].instructors").isEmpty());
+    }
+
+    /** Adding up takes far longer than reading, and one request asks for up to fifty courses. */
+    @Test
+    void eachCourseIsAddedUpOnceUntilAnImportChangesTheGrades() throws Exception {
+        taught("2018 Fall", "Avery Reed", 20);
+        // Counts the reads of this connection, which may include some of earlier tests.
+        String reads = """
+                select coalesce(sum(seq_scan+coalesce(idx_scan,0)),0) from pg_stat_xact_user_tables
+                where relname='grade_count'""";
+        long before = db.queryForObject(reads, Long.class);
+        String answer = ask("ZZ 1", "ZZ 2").andReturn().getResponse().getContentAsString();
+        long added = db.queryForObject(reads, Long.class);
+        assertThat(added).isGreaterThan(before);
+        ask("zz 1", "ZZ 2").andExpect(content().string(answer));
+        ask("ZZ 2").andExpect(jsonPath("$.courses.length()").value(1));
+        assertThat(db.queryForObject(reads, Long.class)).isEqualTo(added);
+        taught("2018 Fall", "Avery Reed", 7);
+        ask("ZZ 1", "ZZ 2").andExpect(jsonPath("$.courses[*].sample").value(equalTo(List.of(39, 19))));
     }
 
     // Each file spells a name one way, but a release can have several files.

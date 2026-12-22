@@ -176,6 +176,10 @@ ordinary clients during an attack.
   share the effect.
 - **Refusals are cheap.** A request that would be refused at once gets its 429 before its body is
   read, and at most an eighth of the request threads may wait for one address pool.
+- **Grades are added up once.** A summary covers up to 50 courses and an answer about instructors up
+  to 20 names, and adding up all their sections takes the server far longer than reading them back.
+  It keeps each result in memory until the next import, so such a request costs less than the
+  records of one large course, and the allowance counts it like any other.
 
 Catalog and grade reads have a separate allowance, so browsing never uses up schedule requests.
 Health checks are not limited and ask the database at most once a second. All of this state is in

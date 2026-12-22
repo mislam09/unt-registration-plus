@@ -6,7 +6,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
-import java.util.stream.IntStream;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Grade records by course and by instructor. The reads behind one answer share a repeatable-read
@@ -91,6 +91,30 @@ public class GradeHistory {
         }
     }
 
+    /** An instructor's grades by course code, newest first, from the newest release that names them. */
+    private record Recorded(Release release, Map<String,Tally> courses) {}
+
+    /**
+     * What was added up since the grades last changed. One request can ask for many courses or names,
+     * and adding up takes far longer than reading one course's records, so each is added up once. Those
+     * without grades are not kept, so that the maps never outgrow the data.
+     */
+    private record Known(long newestSection, Map<String,Summary> courses, Map<String,Recorded> instructors) {
+        Known(long newestSection) {
+            this(newestSection, new ConcurrentHashMap<>(), new ConcurrentHashMap<>());
+        }
+    }
+
+    private volatile Known known = new Known(0);
+
+    /** An import that changes grades always adds sections, and their ids only rise. */
+    private Known known() {
+        long newest = db.sql("select coalesce(max(id),0) from distribution").query(Long.class).single();
+        var current = known;
+        if (current.newestSection() != newest) known = current = new Known(newest);
+        return current;
+    }
+
     public Grades of(String code) {
         return new Grades(records(code), coverage(code));
     }
@@ -157,10 +181,37 @@ public class GradeHistory {
      * different ways, so an entry covers only the newest one that has the name.
      */
     public List<Instructor> ofInstructors(List<String> names) {
-        var releases = new Release[names.size()];
-        List<Map<String,Tally>> taught = new ArrayList<>();
-        for (var name : names) taught.add(new LinkedHashMap<>());
-        var tidy = names.stream().map(name -> name.replaceAll("(?U)\\s+", " ").strip()).toArray(String[]::new);
+        var known = known().instructors();
+        Map<String,String> missing = new LinkedHashMap<>();
+        for (var name : names) if (!known.containsKey(key(name))) missing.putIfAbsent(key(name), tidy(name));
+        if (!missing.isEmpty()) known.putAll(recorded(missing));
+        var nothing = new Recorded(null, Map.of());
+        var taught = names.stream().map(name -> known.getOrDefault(key(name), nothing)).toList();
+        var titles = titles(taught.stream().flatMap(one -> one.courses().keySet().stream()).distinct().toList());
+        List<Instructor> instructors = new ArrayList<>();
+        for (int i = 0; i < names.size(); i++) {
+            var release = taught.get(i).release();
+            List<Taught> courses = new ArrayList<>();
+            taught.get(i).courses().forEach((code, course) -> courses.add(new Taught(code, titles.get(code),
+                    course.latest(), course.periods().size(), course.counts(), course.sample(),
+                    release.source(), release.url(), release.convention())));
+            instructors.add(new Instructor(names.get(i), courses));
+        }
+        return instructors;
+    }
+
+    private static String tidy(String name) {
+        return name.replaceAll("(?U)\\s+", " ").strip();
+    }
+
+    private static String key(String name) {
+        return tidy(name).toLowerCase(Locale.ROOT);
+    }
+
+    /** The grades of these names, by the same keys and without those that have none. */
+    private Map<String,Recorded> recorded(Map<String,String> names) {
+        var keys = List.copyOf(names.keySet());
+        Map<String,Recorded> found = new HashMap<>();
         db.sql("""
                 select asked.position,d.course_code,d.period,s.label,s.url,d.convention,g.grade,sum(g.count) as total
                 from unnest(:names) with ordinality as asked(name,position)
@@ -171,23 +222,16 @@ public class GradeHistory {
                 group by asked.position,d.course_code,d.period,s.label,s.url,d.convention,g.grade
                 order by %s, d.course_code
                 """.formatted(NEWEST_FIRST))
-                .param("names", tidy).query(rs -> {
-                    int name = rs.getInt(1) - 1;
+                .param("names", names.values().toArray(String[]::new)).query(rs -> {
                     var release = new Release(rs.getString(4), rs.getString(5), rs.getString(6));
-                    if (releases[name] == null) releases[name] = release;
-                    if (!release.equals(releases[name])) return;
+                    var one = found.computeIfAbsent(keys.get(rs.getInt(1) - 1),
+                            key -> new Recorded(release, new LinkedHashMap<>()));
+                    if (!release.equals(one.release())) return;
                     String period = rs.getString(3);
-                    taught.get(name).computeIfAbsent(rs.getString(2), code -> new Tally(period))
+                    one.courses().computeIfAbsent(rs.getString(2), code -> new Tally(period))
                             .add(period, rs.getString(7), rs.getInt(8));
                 });
-        var titles = titles(taught.stream().flatMap(courses -> courses.keySet().stream()).distinct().toList());
-        return IntStream.range(0, names.size()).mapToObj(i -> {
-            List<Taught> courses = new ArrayList<>();
-            taught.get(i).forEach((code, course) -> courses.add(new Taught(code, titles.get(code), course.latest(),
-                    course.periods().size(), course.counts(), course.sample(),
-                    releases[i].source(), releases[i].url(), releases[i].convention())));
-            return new Instructor(names.get(i), courses);
-        }).toList();
+        return found;
     }
 
     /** What the latest term with each course calls it, leaving out terms of made-up classes. */
@@ -205,14 +249,21 @@ public class GradeHistory {
         return titles;
     }
 
-    /**
-     * One entry for each course with grades, in the order first asked for. The database marks the
-     * sections of a course's newest release and leaves the adding up to this method, because
-     * grouping by so many texts would take it longer than reading the sections.
-     */
+    /** One entry for each course with grades, in the order first asked for. */
     public List<Summary> summaries(List<String> codes) {
-        record Course(Release release, Tally all, Map<String,Tally> instructors) {}
+        var known = known().courses();
         var asked = codes.stream().map(code -> code.strip().toUpperCase(Locale.ROOT)).distinct().toList();
+        var missing = asked.stream().filter(code -> !known.containsKey(code)).toList();
+        if (!missing.isEmpty()) for (var course : addedUp(missing)) known.put(course.code(), course);
+        return asked.stream().map(known::get).filter(Objects::nonNull).toList();
+    }
+
+    /**
+     * The database marks the sections of a course's newest release and leaves the adding up to this
+     * method, because grouping by so many texts would take it longer than reading the sections.
+     */
+    private List<Summary> addedUp(List<String> codes) {
+        record Course(Release release, Tally all, Map<String,Tally> instructors) {}
         Map<String,Course> courses = new HashMap<>();
         db.sql("""
                 with section as (
@@ -230,7 +281,7 @@ public class GradeHistory {
                 """.formatted(NEWEST_FIRST))
                 // The fifty largest courses have 31,000 rows, too many to hold for every request at once.
                 .withFetchSize(5000)
-                .param("codes", asked).query(rs -> {
+                .param("codes", codes).query(rs -> {
                     String period = rs.getString(2), instructor = rs.getString(6), grade = rs.getString(7);
                     int count = rs.getInt(8);
                     var release = new Release(rs.getString(3), rs.getString(4), rs.getString(5));
@@ -242,7 +293,7 @@ public class GradeHistory {
                     course.instructors().computeIfAbsent(instructor, name -> new Tally(period))
                             .add(period, grade, count);
                 });
-        return asked.stream().filter(courses::containsKey).map(code -> {
+        return codes.stream().filter(courses::containsKey).map(code -> {
             var course = courses.get(code);
             var all = course.all();
             var release = course.release();

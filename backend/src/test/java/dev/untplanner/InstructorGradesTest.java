@@ -108,8 +108,10 @@ class InstructorGradesTest {
 
     @Test
     void aRepeatedNameIsAnsweredEachTime() throws Exception {
-        ask("Another", "another").andExpect(jsonPath("$.instructors[*].courses[*].sample").value(
-                equalTo(List.of(6, 6))));
+        ask("Another", "another", "Nobody", "Another").andExpect(
+                jsonPath("$.instructors[*].courses[*].sample").value(equalTo(List.of(6, 6, 6))))
+                .andExpect(jsonPath("$.instructors[*].name").value(
+                        equalTo(List.of("Another", "another", "Nobody", "Another"))));
     }
 
     /** Releases count grades in different ways, so their counts are never added together. */
@@ -219,15 +221,26 @@ class InstructorGradesTest {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
     }
 
-    /** The index holds an expression, so a query that spells it differently would read the whole table. */
+    /**
+     * The index holds an expression, so a query that spells it differently would read the whole table.
+     * Each spelling of a name and each later request would otherwise read the name's sections again.
+     */
     @Test
-    void namesAreFoundThroughTheirIndex() throws Exception {
-        // PostgreSQL reads a table as small as this one whole unless told not to.
+    void eachNameIsReadOnceThroughTheIndex() throws Exception {
+        taught("2018 Fall", "ZZ 1", "Avery Reed");
+        // PostgreSQL reads a table as small as this one whole unless told not to, and may have planned
+        // the query for an earlier test.
         db.execute("set local enable_seqscan = off");
+        db.execute("set local plan_cache_mode = force_custom_plan");
         // Counts the scans of this connection, which may include some of earlier tests.
         String scans = "select pg_stat_get_xact_numscans('distribution_instructor'::regclass)";
         long before = db.queryForObject(scans, Long.class);
-        ask("Example", "Another");
+        ask("Example", "Avery Reed", "EXAMPLE", "avery  reed", "Example")
+                .andExpect(jsonPath("$.instructors[*].courses.length()").value(equalTo(List.of(2, 1, 2, 1, 2))));
         assertThat(db.queryForObject(scans, Long.class)).isEqualTo(before + 2);
+        ask("Avery Reed", "Example");
+        assertThat(db.queryForObject(scans, Long.class)).isEqualTo(before + 2);
+        taught("2018 Fall", "ZZ 2", "Avery Reed");
+        ask("Avery Reed").andExpect(jsonPath("$.instructors[0].courses.length()").value(2));
     }
 }
