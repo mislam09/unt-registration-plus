@@ -55,13 +55,13 @@ test('says who teaches a course and how they graded, without a click', async () 
   await expect
     .poll(table)
     .toEqual([
-      'Petra Anneliese Willowmere 3.50 29 Summer 2025 · 3.50 Reviews',
-      'Linnea Foxgrove 2.91 153 Fall 2025 · 2.97 Reviews',
-      'Maximiliana Theodora Featherstonehaugh-Winterbourne 2.69 111 Fall 2023 · 2.69 Reviews',
-      'Ansel Reed Larkmoor 2.56 481 Fall 2025 · 2.61 Reviews',
-      'Tobin Merrowby 2.20 79 Fall 2025 · 2.20 Reviews',
-      'Maren Dunhollow 4 Fall 2025 Reviews',
-      'Odell Brackwater No grades in this course yet · 3.44 across 3 other courses Reviews',
+      'Petra Anneliese Willowmere 3.50 29 Summer 2025 · 3.50 4 Reviews',
+      'Linnea Foxgrove 2.91 153 Fall 2025 · 2.97 3 Reviews',
+      'Maximiliana Theodora Featherstonehaugh-Winterbourne 2.69 111 Fall 2023 · 2.69 5 Reviews',
+      'Ansel Reed Larkmoor 2.56 481 Fall 2025 · 2.61 1, 2 Reviews',
+      'Tobin Merrowby 2.20 79 Fall 2025 · 2.20 4 Reviews',
+      'Maren Dunhollow 4 Fall 2025 2, 3 Reviews',
+      'Odell Brackwater No grades in this course yet · 3.44 across 3 other courses 4, 5 Reviews',
       'Whole course 2.64 857 Fall 2025 · 2.61',
     ])
   // The service learns the course and the only listed instructor without grades in it.
@@ -101,6 +101,36 @@ test('says who teaches a course and how they graded, without a click', async () 
     'Discovery Park',
     'Denton, Discovery Park',
   ])
+})
+
+test('leads from an instructor to the options with their classes', async () => {
+  // A list of 28 options with the shortest name last, as a large course can have.
+  const { parts } = sampleOptions[0]
+  const many = Array.from({ length: 28 }, (_, i) => ({
+    parts: parts.map((one, k) => ({
+      ...one,
+      classNumber: 91000 + 2 * i + k,
+      number: String(100 + 100 * k + i),
+      instructors: [i > 25 ? 'Merrowby,Tobin' : i % 9 === 4 ? 'Foxgrove,Linnea' : 'Larkmoor,Ansel Reed'],
+    })),
+  }))
+  await open(many)
+  await expect
+    .poll(table)
+    .toEqual([
+      'Linnea Foxgrove 2.91 153 Fall 2025 · 2.97 5, 14, 23 Reviews',
+      'Ansel Reed Larkmoor 2.56 481 Fall 2025 · 2.61 1–4, 6–13, 15–22, 24–26 Reviews',
+      'Tobin Merrowby 2.20 79 Fall 2025 · 2.20 27, 28 Reviews',
+      'Whole course 2.64 857 Fall 2025 · 2.61',
+    ])
+  expect((await ui.read('.caption b')).map(({ text }) => text)).toEqual(['3 instructors'])
+  const row = page.locator('tr[id$="_row_26"]')
+  await expect(row).not.toBeInViewport()
+  await ui.click('Options 27, 28 with Tobin Merrowby')
+  await expect(row).toBeInViewport({ ratio: 1 })
+  // The keyboard goes on from there.
+  expect((await ui.state('Save option 27, sections 126 and 226'))?.focused).toBe(true)
+  expect(await table()).toHaveLength(4)
 })
 
 test('keeps what a student opened while myUNT redraws the page', async () => {
@@ -426,7 +456,7 @@ test('says why grades are missing and asks again on request', async () => {
   await open()
   await expect.poll(state).toBe('The grades service is busy. Try again in a minute.')
   // The instructors stay listed with their reviews, and options can be saved.
-  expect((await table())[0]).toBe('Ansel Reed Larkmoor Reviews')
+  expect((await table())[0]).toBe('Ansel Reed Larkmoor 1, 2 Reviews')
   expect(await table()).toHaveLength(8)
   await ui.click(first)
   await expect.poll(options).toEqual(['90001 90011'])
@@ -474,7 +504,7 @@ test('says why grades are missing and asks again on request', async () => {
 test('leaves the other courses out with a service that does not know them', async () => {
   answers['/instructors'] = (route) => route.fulfill({ status: 404, json: {} })
   await open()
-  await expect.poll(table).toContain('Odell Brackwater No grades in this course yet Reviews')
+  await expect.poll(table).toContain('Odell Brackwater No grades in this course yet 4, 5 Reviews')
   expect(await ui.status()).toBe('Grades from Fall 2023 to Fall 2025')
   answers['/grades'] = (route) => route.fulfill({ json: { records: [], coverage: [] } })
   await open(sampleOptions, 'CSCE 1035')

@@ -192,9 +192,22 @@ export const namesWithoutGrades = ({ instructors }: CourseRecords) =>
 /** An average as every page writes it, such as "2.50". */
 export const gpaText = (gpa: number) => gpa.toFixed(2)
 
-/** Such as "2.50 GPA · 997 students", without the average when there is none. */
-export const averageText = ({ gpa, students }: Totals) =>
-  (gpa === null ? '' : gpaText(gpa) + ' GPA · ') + counted(students, 'student')
+/**
+ * What stands in place of the average of a course that grades in another way: the code that most
+ * students got and its share, such as "98% P". Empty where no code has half of the grades.
+ */
+export function mainShare({ gpa, shares }: Pick<Totals, 'gpa' | 'shares'>) {
+  const main = shares.find(([grade, percent]) => percent >= 50 && !letters.includes(grade))
+  if (gpa !== null || !main || main[0] === 'Other') return ''
+  const [grade, percent] = main
+  return (percent < 100 ? Math.min(99, Math.round(percent)) : 100) + '% ' + grade
+}
+
+/** Such as "2.50 GPA · 997 students" or "98% P · 444 students". */
+export function averageText(totals: Totals) {
+  const average = totals.gpa === null ? mainShare(totals) : gpaText(totals.gpa) + ' GPA'
+  return (average && average + ' · ') + counted(totals.students, 'student')
+}
 
 /** Such as "997 students · last taught Fall 2025". */
 export const taughtText = ({ students, latest }: Totals & { latest: string }) =>
@@ -216,6 +229,9 @@ export function instructorText({ here, earlier, elsewhere }: InstructorRecord) {
 
 const charted = [...letters, 'W']
 
+/** The names of the parts of a grade bar, in their order. */
+export const barParts = [...charted, 'Other']
+
 /** The seven parts of a grade bar: A, B, C, D, F and W, zero or not, and all other codes together. */
 export function barShares(shares: Share[]): Share[] {
   const part = (keep: (grade: string) => boolean) =>
@@ -226,9 +242,9 @@ export function barShares(shares: Share[]): Share[] {
   ]
 }
 
-/** Such as "A 27.4%, B 13.2%", which says in words what a bar shows. Grades nobody got are left out. */
+/** Such as "A 27.4%, B 13.2%", which says in words what a bar shows, without shares that round to none. */
 export const sharesText = (shares: Share[]) =>
   shares
-    .filter(([, percent]) => percent > 0)
+    .filter(([, percent]) => percent >= 0.05)
     .map(([grade, percent]) => `${grade} ${percent.toFixed(1)}%`)
     .join(', ')

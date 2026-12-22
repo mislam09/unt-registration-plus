@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import type { SyntheticEvent } from 'react'
-import { letters, periodLabel } from '../../shared/grades'
+import { counted, periodLabel } from '../../shared/grades'
 import type { Share } from '../../shared/grades'
 import {
+  barParts,
   barShares,
   gpaText,
   instructorText,
+  mainShare,
   namesWithoutGrades,
   reviewsUrl,
   sameName,
@@ -15,6 +17,7 @@ import type { CourseRecords, InstructorRecord, Totals } from '../../shared/instr
 import { gradeCredit, pages } from '../../shared/site'
 import { send } from './messages'
 import type { Reply } from './messages'
+import { ranges } from './ranges'
 
 /**
  * Whether the browser marks this event as the student's own input. A script that obtained a control
@@ -77,6 +80,18 @@ export function Bar({ shares }: { shares?: Share[] }) {
   )
 }
 
+/** What the colours of the bars stand for, whose own labels say it in words. */
+export const BarKey = () => (
+  <span className="parts" aria-hidden="true">
+    {barParts.map((grade) => (
+      <span key={grade}>
+        <i className={'grade-' + grade} />
+        {grade}
+      </span>
+    ))}
+  </span>
+)
+
 const chevron = <i className="chevron" aria-hidden="true" />
 
 /** The cells for an average, a bar and a number of students. */
@@ -84,11 +99,13 @@ function Figures({ totals }: { totals?: Totals }) {
   return (
     <>
       <td className="gpa">
-        {totals?.gpa != null && (
+        {totals?.gpa != null ? (
           <>
             {gpaText(totals.gpa)}
             <span className="unit"> GPA</span>
           </>
+        ) : (
+          totals && mainShare(totals)
         )}
       </td>
       <td className="spread">
@@ -115,8 +132,11 @@ type Line = Totals & {
   recent?: number | null
 }
 
+/** The options of the page that an instructor teaches, and what brings the first of them into view. */
+export type Taught = { numbers: string[]; show: () => void }
+
 /** One line of a table within the table: a semester, or another course. */
-const lines = (items: Line[]) =>
+const lines = (items: Line[], options: boolean) =>
   items.map(({ key, name, title, latest, recent, ...totals }) => (
     <tr key={key}>
       <td className="name">
@@ -125,6 +145,7 @@ const lines = (items: Line[]) =>
       </td>
       <Figures totals={totals} />
       <Last latest={latest} gpa={recent} />
+      {options && <td className="options" />}
       <td className="links" />
     </tr>
   ))
@@ -155,11 +176,16 @@ type RowProps = {
   open: boolean
   onToggle: () => void
   whole?: boolean
+  /** Null in the row of the whole course, and missing from a table without options. */
+  taught?: Taught | null
 }
 
 /** A row that opens the lines behind its figures, if there are any. */
-function Row({ name, none, totals, recent, inside, label, open, onToggle, whole }: RowProps) {
+function Row(props: RowProps) {
+  const { name, none, totals, recent, inside, label, open, onToggle, whole, taught } = props
   const opens = inside.length > 0
+  const numbers = taught && ranges(taught.numbers)
+  const stop = (e: SyntheticEvent) => e.stopPropagation()
   return (
     <>
       <tbody className={whole ? 'whole' : undefined}>
@@ -187,7 +213,21 @@ function Row({ name, none, totals, recent, inside, label, open, onToggle, whole 
               <Last latest={totals?.latest} gpa={recent} />
             </>
           )}
-          <td className="links" onClick={(e) => e.stopPropagation()}>
+          {taught !== undefined && (
+            <td className="options" onClick={stop}>
+              {taught && (
+                <button
+                  aria-label={`Options ${numbers} with ${name}`}
+                  title={taught.numbers.length > 1 ? `Options ${numbers}. Show the first` : 'Show it'}
+                  onClick={(e) => trusted(e) && taught.show()}
+                >
+                  <span className="unit">{taught.numbers.length > 1 ? 'Options ' : 'Option '}</span>
+                  {numbers}
+                </button>
+              )}
+            </td>
+          )}
+          <td className="links" onClick={stop}>
             {!whole && (
               <Link href={reviewsUrl(name)} label={`Reviews of ${name} on Rate My Professors`}>
                 Reviews
@@ -196,7 +236,7 @@ function Row({ name, none, totals, recent, inside, label, open, onToggle, whole 
           </td>
         </tr>
       </tbody>
-      {open && opens && <tbody className="more">{lines(inside)}</tbody>}
+      {open && opens && <tbody className="more">{lines(inside, taught !== undefined)}</tbody>}
     </>
   )
 }
@@ -228,6 +268,8 @@ type TableProps = {
   code: string
   /** The instructors to list before their records are known, and those without any. */
   names?: string[]
+  /** The options that each of them teaches, on a page with options. */
+  optionsOf?: (name: string) => Taught
   answer: Records
   /** The names whose lines are open, with '' for the whole course. */
   open: string[]
@@ -238,7 +280,7 @@ type TableProps = {
  * Who teaches a course and how they graded, one row each, with the whole course below. Each row has
  * the height it keeps once its figures arrive.
  */
-export function InstructorTable({ code, names, answer, open, onToggle }: TableProps) {
+export function InstructorTable({ code, names, optionsOf, answer, open, onToggle }: TableProps) {
   const { records, problem, loading, retry } = answer
   const known = records?.instructors ?? []
   const listed = names
@@ -263,13 +305,14 @@ export function InstructorTable({ code, names, answer, open, onToggle }: TablePr
       label="Grades by semester"
       open={open.includes(name)}
       onToggle={() => onToggle(name)}
+      taught={optionsOf?.(name)}
       {...props}
     />
   )
   return (
     <div className="records">
       <div className="caption">
-        <b>Instructors</b>
+        <b>{listed.length ? counted(listed.length, 'instructor') : 'Instructors'}</b>
         <p className={problem && !loading ? 'warn' : 'hint'} role="status">
           {status}
         </p>
@@ -283,7 +326,10 @@ export function InstructorTable({ code, names, answer, open, onToggle }: TablePr
         )}
       </div>
       <div className={open.length ? 'scroll tall' : 'scroll'}>
-        <table aria-label={'Grades by instructor in ' + code}>
+        <table
+          className={optionsOf ? 'with-options' : undefined}
+          aria-label={'Grades by instructor in ' + code}
+        >
           <thead>
             <tr>
               <th className="name">Instructor</th>
@@ -291,6 +337,7 @@ export function InstructorTable({ code, names, answer, open, onToggle }: TablePr
               <th className="spread">Grades</th>
               <th className="students">Students</th>
               <th className="last">Last taught · GPA</th>
+              {optionsOf && <th className="options">Options</th>}
               <th className="links">
                 <span className="spoken">Reviews</span>
               </th>
@@ -317,18 +364,12 @@ export function InstructorTable({ code, names, answer, open, onToggle }: TablePr
             label="Grades by semester"
             open={open.includes('')}
             onToggle={() => onToggle('')}
+            taught={optionsOf && null}
           />
         </table>
       </div>
       <div className="key">
-        <span aria-hidden="true">
-          {[...letters, 'W'].map((grade) => (
-            <span key={grade}>
-              <i className={'grade-' + grade} />
-              {grade}
-            </span>
-          ))}
-        </span>
+        <BarKey />
         <Link href={pages.gradeData}>{gradeCredit}</Link>
       </div>
     </div>

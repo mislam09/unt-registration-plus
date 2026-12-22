@@ -44,10 +44,12 @@ taught the course alone. Courses that the grade records do not list say so.
 
 **Class options** (`class-options.tsx`). A panel above the grid has one row for each instructor on
 the page, the highest average first, and one for the whole course. A row gives the average GPA, the
-bar, the number of students, the latest semester with its average, and a link to reviews. Selecting
-it opens the semesters. An instructor without grades in the course shows their record in other
+bar, the number of students, the latest semester with its average, the options that the instructor
+teaches, and a link to reviews. The option numbers bring the first of them into view. Selecting the
+row opens the semesters. An instructor without grades in the course shows their record in other
 courses, and the row opens the list of those. Above the table, the panel says how many options are
-saved and has **Save all**, **Remove all** and **Open planner**.
+saved and has **Save all**, **Remove all** and **Open planner**. A course graded in another way than
+A to F shows the main grade's share, such as "98% P", in place of an average.
 
 Each option in the grid gets up to four pieces, always after what myUNT put in the cell, because the
 cells keep a lecture and its lab on the same lines by their heights:

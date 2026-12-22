@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import type { SyntheticEvent } from 'react'
 import { creditText } from '../../shared/credits'
-import { distinctNames, gpaText, instructorText, sameName, shortNames } from '../../shared/instructors'
+import {
+  distinctNames,
+  gpaText,
+  instructorText,
+  mainShare,
+  sameName,
+  shortNames,
+} from '../../shared/instructors'
 import type { InstructorRecord } from '../../shared/instructors'
 import { counted, periodLabel } from '../../shared/grades'
 import type { Section } from '../../shared/model'
@@ -173,7 +180,10 @@ const campuses = (sections: Section[]) => [
 function Person({ record, name }: { record?: InstructorRecord; name?: string }) {
   const { here, earlier, elsewhere } = record ?? {}
   const [average, rest] = here
-    ? [here.gpa !== null && gpaText(here.gpa) + ' GPA', counted(here.students, 'student')]
+    ? [
+        here.gpa === null ? mainShare(here) : gpaText(here.gpa) + ' GPA',
+        counted(here.students, 'student'),
+      ]
     : elsewhere?.gpa != null
       ? [gpaText(elsewhere.gpa), name ? 'elsewhere' : 'in other courses']
       : [null, earlier ? 'last taught ' + periodLabel(earlier) : 'no grades yet']
@@ -204,6 +214,7 @@ export function ClassOptions({ listing, latest, subscribe }: Props) {
   const { fits, load: loadFits } = useFits(capture)
   const { held, stored } = saved
   const saveAll = useRef<HTMLButtonElement>(null)
+  const saveButtons = useRef(new Map<HTMLElement, HTMLButtonElement | null>())
 
   const load = useRef(() => {})
   load.current = () => {
@@ -281,6 +292,20 @@ export function ClassOptions({ listing, latest, subscribe }: Props) {
     const reply = await send({ type: 'open', ...course })
     if (!reply.ok) saved.say(reply.error)
   }
+  /** The options in which this instructor teaches a class. */
+  function optionsOf(name: string) {
+    const taught = rows.filter((row) =>
+      sectionsOf(capture!, row.classes).some((s) => s.instructors.some((i) => sameName(i.name, name))),
+    )
+    return {
+      numbers: taught.map(({ number }) => number),
+      show() {
+        const [{ row }] = taught
+        row.scrollIntoView({ block: 'center' })
+        saveButtons.current.get(row)?.focus({ preventScroll: true })
+      },
+    }
+  }
   if (!grid) return null
 
   // Until the first save is stored, the date is that of the options on the page.
@@ -352,6 +377,7 @@ export function ClassOptions({ listing, latest, subscribe }: Props) {
             <InstructorTable
               code={code}
               names={names ?? undefined}
+              optionsOf={capture ? optionsOf : undefined}
               answer={answer}
               open={open}
               onToggle={toggleOpen}
@@ -381,6 +407,7 @@ export function ClassOptions({ listing, latest, subscribe }: Props) {
               <Place key={key + ' save ' + before} at={cells.save}>
                 <div className="piece cell">
                   <button
+                    ref={(button) => void saveButtons.current.set(row.row, button)}
                     className="save"
                     aria-label={saveLabel(row.number, sections)}
                     aria-pressed={held.has(key)}

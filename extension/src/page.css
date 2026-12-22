@@ -48,7 +48,7 @@ ul {
 }
 .drawn::before {
   content: attr(data-size) / '';
-  color: rgb(0 0 0 / 0.01);
+  color: rgb(0 0 0 / 0.004);
   forced-color-adjust: none;
 }
 .drawn::after {
@@ -57,7 +57,7 @@ ul {
 /* What is out of use is inert, and painted as faintly. */
 .gone,
 button.gone {
-  color: rgb(0 0 0 / 0.01);
+  color: rgb(0 0 0 / 0.004);
   forced-color-adjust: none;
 }
 .spoken {
@@ -226,8 +226,24 @@ td {
 .last {
   width: 21%;
 }
+.options,
 .links {
   width: 9%;
+}
+.with-options th.name {
+  width: 23%;
+}
+.with-options th.gpa {
+  width: 12%;
+}
+.with-options th.spread {
+  width: 17%;
+}
+.with-options th.students {
+  width: 10%;
+}
+.with-options th.last {
+  width: 20%;
 }
 td.gpa {
   font-weight: 650;
@@ -242,8 +258,26 @@ td.links {
 .last .unit {
   color: var(--muted);
 }
+.options button {
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font:
+    500 13px/18px system-ui,
+    sans-serif;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  vertical-align: top;
+  white-space: nowrap;
+}
+.options button:hover {
+  text-decoration: underline;
+}
 .students .unit,
 .gpa .unit,
+.options .unit,
 .last .taught {
   display: none;
 }
@@ -295,6 +329,26 @@ tr.opens:hover {
   border-top-color: var(--field);
   background-color: var(--soft);
 }
+/* Instructors fade out above it as long as there are more of them below. */
+@keyframes cut {
+  from,
+  95% {
+    opacity: 1;
+  }
+}
+.whole td::before {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  height: 26px;
+  background: linear-gradient(#f6f7f900, #f6f7f9);
+  opacity: 0;
+  pointer-events: none;
+  animation: cut linear;
+  animation-timeline: scroll(nearest);
+}
 .more td {
   height: 17px;
   padding-top: 3px;
@@ -329,7 +383,7 @@ tr.opens:hover {
   min-width: 1px;
 }
 .key,
-.key > span {
+.parts {
   display: flex;
   flex-wrap: wrap;
   gap: 0 10px;
@@ -423,6 +477,15 @@ tr.opens:hover {
   .scroll td.links {
     padding-left: 8px;
   }
+  /* The options stand on a line of their own under the rest. */
+  .scroll td.options {
+    grid-area: 4 / 1 / auto / -1;
+    line-height: 18px;
+  }
+  .more td.options,
+  .whole td.options {
+    display: none;
+  }
   .spread {
     grid-area: 2 / 1 / auto / -1;
   }
@@ -452,6 +515,7 @@ tr.opens:hover {
   }
   .students .unit,
   .gpa .unit,
+  .options .unit,
   .last .taught {
     display: inline;
   }
@@ -510,7 +574,7 @@ tr.opens:hover {
     '';
   position: absolute;
   inset: 0;
-  color: rgb(0 0 0 / 0.01);
+  color: rgb(0 0 0 / 0.004);
   forced-color-adjust: none;
   white-space: pre;
 }

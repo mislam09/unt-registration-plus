@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { sharesOf } from './grades'
 import {
   averageGpa,
   averageText,
@@ -8,6 +9,7 @@ import {
   gpaText,
   instructorText,
   labelsFor,
+  mainShare,
   namesWithoutGrades,
   reviewsUrl,
   sharesText,
@@ -277,7 +279,7 @@ describe('the records of a course', () => {
   it('are one line of text for each instructor', () => {
     const text = (name: string, from = all) => instructorText(of(name, from))
     expect(text('Avery Reed')).toBe('3.29 GPA · 20 students')
-    expect(text('Mina Chen')).toBe('13 students')
+    expect(text('Mina Chen')).toBe('92% P · 13 students')
     expect(text('Sam Ortiz')).toBe('Last taught Fall 2017')
     expect(text('Robin Vale', found)).toBe('No grades in this course yet')
     expect(text('Robin Vale')).toBe('No grades in this course yet · 3.70 across 2 other courses')
@@ -293,6 +295,17 @@ describe('the records of a course', () => {
     const course = summaryOf({ A: 1200, F: 35 })
     expect(taughtText(course)).toBe('1,235 students · last taught Fall 2025')
     expect(averageText(course)).toBe('3.89 GPA · 1,235 students')
+    expect(averageText(summaryOf({ A: 2, B: 1 }))).toBe('3 students')
+  })
+  it('name the main grade of a course without an average', () => {
+    const share = (counts: Record<string, number>) => mainShare(summaryOf(counts))
+    expect(share({ P: 434, NP: 4, W: 6 })).toBe('98% P')
+    expect(share({ P: 999, W: 1 })).toBe('99% P')
+    expect(share({ P: 7 })).toBe('100% P')
+    // An average says more, and codes taken together say nothing.
+    expect(share({ A: 5, P: 95 })).toBe('')
+    expect(share({ A: 4, B: 0, P: 3 })).toBe('')
+    expect(share({ CR: 7 })).toBe('')
   })
   const summaryOf = (counts: Record<string, number>) =>
     courseRecords('CSCE 1030', [], [record('2025 Fall', 'Kai Nguyen', counts)]).course!
@@ -316,4 +329,6 @@ it('divides a grade bar into seven parts and puts them into words', () => {
     ['Other', 20],
   ])
   expect(sharesText(parts)).toBe('A 50.0%, F 20.0%, W 10.0%, Other 20.0%')
+  expect(sharesText(sharesOf({ A: 1500, F: 499, I: 1 }))).toBe('A 75.0%, F 24.9%, I 0.1%')
+  expect(sharesText(sharesOf({ A: 1500, F: 1499, I: 1 }))).toBe('A 50.0%, F 50.0%')
 })
