@@ -360,13 +360,13 @@ function Planner({
       {notice && (
         <div role="status" className="notice">
           <span>{notice}</span>
-          <button className="icon" aria-label="Dismiss notice" onClick={() => setNotice('')}>
+          <button className="icon" aria-label="Dismiss" onClick={() => setNotice('')}>
             <X />
           </button>
         </div>
       )}
       {/* The status stays in place so that its texts are announced, without the buttons' names. */}
-      <div className={undoable ? 'notice' : undefined}>
+      <div className={undoable && (removal ? 'notice removal' : 'notice')}>
         <span role="status">{undoable && stepText(undoable)}</span>
         {undoable && (
           <span className="notice-actions">
@@ -376,17 +376,13 @@ function Planner({
                 {removal ? ' removing ' + undoable.code : ' and show the example again'}
               </span>
             </button>
-            <button
-              className="icon"
-              aria-label={removal ? 'Dismiss removal notice' : 'Dismiss notice'}
-              onClick={dismissUndo}
-            >
+            <button className="icon" aria-label="Dismiss" onClick={dismissUndo}>
               <X />
             </button>
           </span>
         )}
       </div>
-      <nav aria-label="Mobile navigation" className="mobile-nav">
+      <nav aria-label="Planner views" className="mobile-nav">
         <button aria-pressed={mobileBrowse} onClick={() => browse(true)}>
           <BookOpen />
           Courses ({codes.length})
@@ -629,10 +625,7 @@ function Planner({
             )}
           </div>
           <footer>
-            <span>
-              <span>Times shown in Central Time</span>
-              {!local && <span className="footer-seats">{seatsAsOf(term)}</span>}
-            </span>
+            {!local && <span className="footer-seats">{seatsAsOf(term)}</span>}
             <span className="footer-links">
               <button onClick={() => setDialog('about')}>About</button>
               <a href={pages.privacy} target="_blank" rel="noreferrer">

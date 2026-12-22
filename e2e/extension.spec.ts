@@ -944,7 +944,7 @@ test('schedules first- and second-half sections at the same time through preview
   ).toBeVisible()
 
   // Marked optional, the conflicting course is left out instead.
-  const panels = planner.getByRole('navigation', { name: 'Course panels' })
+  const panels = planner.getByRole('navigation', { name: 'Course lists' })
   const scheduled = panels.getByRole('button', { name: / 2$/ })
   await scheduled.click()
   await planner.getByRole('checkbox', { name: 'Optional CSCE 1040' }).check()

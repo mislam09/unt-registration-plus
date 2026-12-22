@@ -144,6 +144,18 @@ select {
   width: 100%;
   height: 40px;
 }
+/* The browser's own arrow touches the border. This one is drawn, as the page allows no data: images. */
+dialog select {
+  appearance: none;
+  padding: 9px 30px 9px 10px;
+  background:
+    linear-gradient(45deg, transparent 46%, var(--muted) 46% 64%, transparent 64%) right 15px center /
+      5px 5px no-repeat,
+    linear-gradient(-45deg, transparent 46%, var(--muted) 46% 64%, transparent 64%) right 11px center /
+      5px 5px no-repeat,
+    white;
+  text-overflow: ellipsis;
+}
 input::placeholder {
   color: #72747b;
 }
@@ -922,10 +934,23 @@ footer,
   background: #e8f3ff;
   color: #1d4778;
   font-size: 13px;
-  padding: 6px 8px 6px 15px;
+  padding: 6px 28px;
 }
 .notice .icon {
   color: inherit;
+}
+/* Over the page instead of above it, so that a removal moves nothing. */
+.notice.removal {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 10;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 6px 8px 6px 16px;
+  border-radius: 15px;
+  box-shadow: 0 20px 85px #1e233236;
 }
 .notice-actions {
   display: flex;
@@ -1224,13 +1249,17 @@ footer {
   font-size: 11.5px;
   color: var(--muted);
 }
-footer > :first-child {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 16px;
-}
 footer button {
-  padding: 5px 0;
+  border: none;
+  padding: 5px 6px;
+  color: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.footer-links {
+  margin-left: auto;
 }
 /* Beside the schedule, the list of courses says it already. */
 @media (min-width: 901px) {
@@ -1534,6 +1563,9 @@ dialog.drawer {
   padding: 3px 0;
   margin: -3px 0;
   border: none;
+  line-height: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .note {
   background: var(--brand-tint);
@@ -1845,6 +1877,9 @@ dialog .ranking {
     gap: 12px;
     padding: 0 16px;
   }
+  .notice {
+    padding-inline: 16px;
+  }
   .agenda-row {
     font-size: 12px;
   }
@@ -1996,6 +2031,9 @@ dialog .ranking {
   }
   .drawer-title {
     padding: 0 16px 10px;
+  }
+  .drawer .tabs {
+    padding: 0 16px;
   }
   .drawer-title h3 {
     font-size: 18px;

@@ -496,7 +496,7 @@ test('removing a course can be undone with its pins and exclusions', async ({ pa
     .toEqual(before.prefs.pinned.toSorted())
 
   await page.getByRole('button', { name: 'Remove BIOL 1710' }).click()
-  await page.getByRole('button', { name: 'Dismiss removal notice' }).press('Enter')
+  await page.getByRole('button', { name: 'Dismiss' }).press('Enter')
   await expect(page.getByRole('button', { name: /^Undo/ })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'My courses 4' })).toBeFocused()
 
@@ -510,7 +510,7 @@ test('removing a course can be undone with its pins and exclusions', async ({ pa
   await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: 'Undo removing HIST 2610' })).toBeFocused()
   await expect(page.getByRole('button', { name: /^My courses/ })).toBeHidden()
-  await page.getByRole('button', { name: 'Dismiss removal notice' }).press('Enter')
+  await page.getByRole('button', { name: 'Dismiss' }).press('Enter')
   await expect(page.getByRole('heading', { name: 'Weekly schedule' })).toBeFocused()
 })
 test('a course keeps its color while others come and go', async ({ page }) => {
@@ -887,7 +887,7 @@ test('drops courses and sections the catalog no longer lists', async ({ page }) 
   )
   await expect(page.locator('.event')).toHaveCount(11)
   await expect(page.getByRole('button', { name: 'My courses 4' })).toBeVisible()
-  await page.getByRole('button', { name: 'Dismiss notice' }).click()
+  await page.getByRole('button', { name: 'Dismiss' }).click()
   await expect(page.locator('.notice')).toHaveCount(0)
 })
 test('draws every class in the text color of its course', async ({ page }) => {

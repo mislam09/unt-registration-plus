@@ -239,7 +239,7 @@ function Distribution({
               Average GPA <b>{gpaText(average)}</b>
             </p>
           )}
-          <div className="bars" aria-label="Distribution of recorded grades">
+          <div className="bars" role="group" aria-label="Grades">
             {grades.map((g) => (
               <Bar key={g} label={g} count={totals.get(g) || 0} sample={sample} />
             ))}
