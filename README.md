@@ -37,7 +37,7 @@ The extension is not in the Chrome Web Store yet. Until it is, add it to Chrome 
 
 ## How to use it
 
-1. Select the extension's button to open its popup, then **Public class search**, and find a course.
+1. Select the extension's icon to open its popup, then **Public class search**, and find a course.
 2. Open the course and select **Save** beside each option you want. Repeat for your other courses.
 3. Select **Open planner**, compare the schedules and register in myUNT with the class numbers.
 

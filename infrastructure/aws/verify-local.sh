@@ -311,6 +311,10 @@ succeeds env PLANNER_REVISION="$second" ./release.sh
 check "a release backs up the database before it migrates"
 grep -qE 'stored backups/[0-9TZ]+-schema-[0-9]+-before-migration.tar' "$work/last.log" || failed "no backup"
 ok
+check "its log names no setting as missing"
+grep -q 'Started PlannerApplication' "$work/last.log" || failed "the log lacks the migration"
+if grep 'is not set' "$work/last.log" >&2; then failed "a container lacks a setting"; fi
+ok
 
 echo "Exposure"
 check "only port 80 of the instance answers from outside"
@@ -756,7 +760,8 @@ refuses 'unexpected EOF' ./remote.sh ./deploy.sh --revision "$torn"
 succeeds ./release.sh --rollback
 [ "$(running)" = "unt-planner-app:$second" ] || failed "$(running) is running after the second"
 ok
-check "after a healthy deployment it returns to the one before"
+check "after a healthy deployment it returns to the one recorded before it"
+[ "$(./remote.sh cat /var/lib/unt-registration-plus/previous)" = "$first" ] || failed "names another revision"
 succeeds ./release.sh --rollback
 [ "$(running)" = "unt-planner-app:$first" ] || failed "$(running) is running"
 https "$base/courses?term=demo&q=MATH" | grep -q '"classNumber"' || failed "no courses"
@@ -879,7 +884,8 @@ no_count() {
   publish_metrics
   grep -q BackupAgeHours "$work/aws/metrics.log" || failed "no metrics"
   if grep -q RequestsLastHour "$work/aws/metrics.log"; then failed "$(cat "$work/aws/metrics.log")"; fi
-  on_host journalctl -u unt-registration-plus-metrics --no-pager | grep -q "$1" || failed "no $1 in the journal"
+  succeeds ./remote.sh journalctl -u unt-registration-plus-metrics -n 50 --no-pager
+  grep -q "$1" "$work/last.log" || failed "no $1 in the journal"
 }
 on_host rm /rehearsal/requests
 no_count InternalServiceFault
@@ -915,6 +921,16 @@ echo planted >"$bucket/$future-schema-$schema-nightly.tar"
 echo planted >"$bucket/zz.tar"
 unit restore-check || failed "the check took one"
 ok
+check "a backup can be downloaded, and uploaded again when the bucket has lost it"
+copy=$(basename "$newest")
+mkdir "$work/home"
+succeeds aws s3 cp "s3://$(./provision.sh show bucket)/backups/$copy" "$work/home/" --region us-east-2
+rm "$newest"
+succeeds aws s3 cp "$work/home/$copy" "s3://$(./provision.sh show bucket)/backups/" --region us-east-2
+succeeds aws s3 ls "s3://$(./provision.sh show bucket)/backups/" --region us-east-2
+grep -q " $copy\$" "$work/last.log" || failed "the bucket does not list it"
+ok
+# From the uploaded copy.
 check "a restore brings deleted rows back, with roles and privileges"
 superuser -c 'set client_min_messages = warning' -c 'truncate section cascade'
 [ "$(superuser -c 'select count(*) from section')" = 0 ] || failed "could not delete rows"
@@ -926,10 +942,12 @@ https "$base/courses?term=demo&q=CSCE%201030" | grep -q '"classNumber":"11001"' 
 ok
 
 echo "Rotation"
-check "a rotated password takes effect with the next release"
+check "a rotated password takes effect when the running revision is deployed again"
+deployed=$(./remote.sh cat /var/lib/unt-registration-plus/deployed)
+[ "$deployed" = "$second" ] || failed "names $deployed as the running revision"
 succeeds ./provision.sh rotate app-password
 previous_app_password=$app_password app_password=$(secret db/app-password)
-succeeds env PLANNER_REVISION="$second" ./release.sh
+succeeds ./remote.sh ./deploy.sh --revision "$deployed"
 if psql_as planner_app "$previous_app_password" -c 'select 1' >/dev/null 2>&1; then failed "the old password works"; fi
 psql_as planner_app "$app_password" -c 'select 1' >/dev/null || failed "the new password does not work"
 ok

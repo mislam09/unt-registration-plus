@@ -99,16 +99,21 @@ def ssm():
 
 
 def s3():
+    region = option("--region")
+    given = [value for value in rest if not value.startswith("--") and value != region]
     if action == "ls":
-        allow(key_of(rest[-1]) == "backups/")
-        path = object_path(rest[-1])
+        allow(key_of(given[0]) == "backups/")
+        path = object_path(given[0])
         names = sorted(path.iterdir()) if path.is_dir() else [path] if path.exists() else []
         for entry in names:
             print(f"2026-12-21 08:30:00 {entry.stat().st_size:10} {entry.name}")
         sys.exit(0 if names else 1)
     if action != "cp":
         fail("AccessDenied")
-    source, target = [value for value in rest if not value.startswith("--")]
+    source, target = given
+    # The CLI keeps the file's name when the target ends with a slash.
+    if target.endswith("/"):
+        target += source.rpartition("/")[2]
     if target.startswith("s3://"):
         allow(key_of(target).startswith("backups/"))
         object_path(target).parent.mkdir(parents=True, exist_ok=True)

@@ -17,7 +17,7 @@ to get it. To add a copy from a GitHub release yourself:
 A page then opens with a short notice of what the extension reads, keeps and sends. Select **Agree
 and turn on** to start. Refresh any myUNT page that was already open.
 
-Select the extension's button to open its popup. To keep the button in view, select the puzzle piece
+Select the extension's icon to open its popup. To keep the icon in view, select the puzzle piece
 in Chrome's toolbar and pin **UNT Registration Plus**. If you chose **Not now**, the extension stays
 off until you agree to the notice in the popup.
 

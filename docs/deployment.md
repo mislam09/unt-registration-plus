@@ -59,6 +59,8 @@ cd unt-registration-plus/infrastructure/aws
 1. **Guardrails** (free). A budget of $20 a month, counted before credits, that sends email at
    50, 80 and 100 percent, and the topic that alarms notify. Confirm the subscription in the
    message AWS sends. A budget named `unt-registration-plus-monthly` that already exists is kept.
+   Without the free `t4g.small` hours, the emails at 50 and 80 percent come every month, around the
+   18th and the 28th, and only those at 100 percent report unusual spending.
 
    ```sh
    ./provision.sh guardrails YOU@EXAMPLE.COM
@@ -92,14 +94,18 @@ cd unt-registration-plus/infrastructure/aws
    ```
 
 5. **Data.** Import the grade releases that the project uses and the demo term with its fictional
-   classes, which the website's demo shows. A term's catalog comes from a file in the
-   [snapshot format](data.md#catalog-snapshots). Every import ends with a backup.
+   classes, which the website's demo shows. Every import ends with a backup.
 
    ```sh
    ./remote.sh ./deploy.sh import grades --release all
    ./remote.sh ./deploy.sh import demo
+   ```
+
+   A term's catalog comes from a file in the [snapshot format](data.md#catalog-snapshots):
+
+   ```sh
    aws s3 cp term.json "s3://$(./provision.sh show bucket)/imports/term.json" --region us-east-2
-   ./remote.sh ./deploy.sh import catalog term.json     # only with a catalog file
+   ./remote.sh ./deploy.sh import catalog term.json
    ```
 
 6. **Extension.** Build the store package for that address. It is written to `dist` as a zip, with
@@ -150,11 +156,17 @@ On the instance, `deploy.sh`
    `./release.sh --rollback`**.
 
 `./release.sh --rollback` returns to the last healthy revision after a release that failed on the
-instance, and otherwise to the one before the current. A release that failed on your own
+instance, and otherwise to the one before the current, which
+`./remote.sh cat /var/lib/unt-registration-plus/previous` prints. A release that failed on your own
 computer, while building or uploading, changed nothing and needs no rollback. The instance keeps
 the images of two revisions, and the bucket those of the last 30 days:
 `./remote.sh ./deploy.sh --revision SHORT_SHA`. Both change only the images. To go back with the
 settings in `infrastructure/aws` too, check the older commit out and run `./release.sh`.
+
+An older planner may not answer every request that the published extension sends, and `deploy.sh`
+still reports it as healthy. So run the check from outside after a rollback too, with the zip of the
+published extension. If its API or extension tests fail, `./release.sh --rollback` once more returns
+to the newer planner.
 
 A commit that changes `host.yaml` or `edge.yaml` also needs `./provision.sh host` before its release
 or `./provision.sh edge` after it. Both update what exists and keep the instance, its database and
@@ -202,6 +214,8 @@ docker buildx imagetools inspect postgres:17-alpine
 
 A new major version of PostgreSQL cannot read the old one's files. Change the image and the
 volume's name in `compose.yaml` and `deploy.sh` together, release, and restore the latest backup.
+From version 18 on, the volume's mount in `compose.yaml` must be `/var/lib/postgresql` instead of
+`/var/lib/postgresql/data`, or PostgreSQL does not start.
 
 ## Operations
 
@@ -229,8 +243,9 @@ The SSH server is switched off.
 | Backup         | None for 26 hours, or the instance reports nothing. Read the backup unit's journal.       |
 | Restore check  | The newest backup did not restore. Read the check's journal and make a new backup.        |
 
-The journals: `./remote.sh journalctl -u unt-registration-plus-backup --no-pager`, or
-`-restore-check` or `-metrics`.
+The newest entries of a unit's journal:
+`./remote.sh journalctl -u unt-registration-plus-backup -n 50 --no-pager`, or `-restore-check` or
+`-metrics` in place of `-backup`.
 
 The alarms watch the instance, so none notices a planner that fails while its instance runs, or
 trouble at CloudFront. As an optional step, let any outside uptime service request
@@ -246,12 +261,13 @@ CloudFront charges for every request past the monthly allowance, also for the pl
 that it answers itself with a redirect. A thousand of those a second cost about $65 a day, or $78 in
 Europe. So when one of the two alarms below reports, look at the distribution's
 requests under Monitoring in the CloudFront console. If they are above 50,000 an hour and not falling
-again, switch the address off:
+again, switch the address off, which keeps its name:
 
 ```sh
-./provision.sh edge off     # stops the public address and keeps its name
-./provision.sh edge         # switches it on again
+./provision.sh edge off
 ```
+
+`./provision.sh edge` switches it on again.
 
 - The **requests** alarm sees both kinds. Every five minutes the instance copies CloudFront's count
   for the hour that ended ten minutes before, because the newest counts are still incomplete. More
@@ -268,7 +284,7 @@ again, switch the address off:
   the alarm, raise its `Threshold` in `host.yaml` and run `./provision.sh host`.
 
 A flood that stays just below 50,000 an hour, or 14 a second, costs up to $32 a month. The budget's
-emails report that, up to a day late.
+email at 100 percent reports that, up to a day late.
 
 ### Backups
 
@@ -283,35 +299,61 @@ version and the reason.
 ```sh
 ./remote.sh ./backup.sh manual
 aws s3 ls "s3://$(./provision.sh show bucket)/backups/" --region us-east-2
-./remote.sh ./restore.sh latest      # or a name from that list
 ```
+
+Download one to your home directory, because a release refuses a checkout with new files:
+
+```sh
+aws s3 cp "s3://$(./provision.sh show bucket)/backups/NAME.tar" ~/ --region us-east-2
+```
+
+Restore the latest, or give a name from the list in its place:
+
+```sh
+./remote.sh ./restore.sh latest
+```
+
+To undo an import, restore by name the backup listed just before the import's own, whose name ends
+in `after-import`. `latest` would bring the import back.
 
 `restore.sh` first restores beside the running database and compares, so a bad dump changes
 nothing. `latest` is the newest dump that holds imported data. It ignores files whose name does
 not have the form above or lies in the future. A restore also fails when the dump's schema lacks a
 table or column that the planner reads. The planner is then down until you restore another one, such
 as the newest named `before-restore`. Before switching the service off for longer than 30 days,
-download a dump.
+download a backup.
 
 ### Rotating secrets
 
+A new value takes effect with a deployment. This deploys the running revision again, whatever is
+checked out:
+
 ```sh
-./provision.sh rotate app-password && ./release.sh
-./provision.sh rotate origin-secret && ./release.sh; ./provision.sh edge
+running=$(./remote.sh cat /var/lib/unt-registration-plus/deployed) &&
+  ./provision.sh rotate app-password &&
+  ./remote.sh ./deploy.sh --revision "$running"
 ```
 
-`owner-password` and `ingest-password` work like the first. The second line interrupts service
-for a few minutes, between the instance and CloudFront learning the new value, so its release
-reports that the address does not answer.
+`owner-password` and `ingest-password` work the same way. `origin-secret` interrupts service for a
+few minutes, between the instance and CloudFront learning the new value:
+
+```sh
+running=$(./remote.sh cat /var/lib/unt-registration-plus/deployed) &&
+  ./provision.sh rotate origin-secret &&
+  ./remote.sh ./deploy.sh --revision "$running" &&
+  ./provision.sh edge
+```
 
 ## Rebuilding from nothing
 
 To replace a broken instance, or to move to a newer Ubuntu image, run these in order. The
-address stays the same. Service stops from the second command to the last, about half an hour.
+address stays the same. Leave the first command out if the instance no longer answers. The second
+deletes the instance and its database, and service stops from then until the last one is done, about
+half an hour.
 
 ```sh
-./remote.sh ./backup.sh manual                  # if the instance still answers
-./provision.sh host --replace-instance          # deletes the old instance and its database
+./remote.sh ./backup.sh manual
+./provision.sh host --replace-instance
 ./release.sh
 ./remote.sh ./restore.sh latest
 ./provision.sh edge
@@ -321,16 +363,16 @@ address stays the same. Service stops from the second command to the last, about
 moves it. Then run the check of [step 7](#first-deployment). Changes that were made only on the
 instance, such as edits to `.env`, are gone.
 
-If the stacks or the account are gone too, all you need is this repository and a downloaded
-backup:
+If the stacks or the account are gone too, all you need is this repository and a
+[downloaded backup](#backups):
 
 1. Do steps 1 to 4 of the [first deployment](#first-deployment), without step 3 if the edge
    stack still exists.
 2. Upload and restore the backup.
 
    ```sh
-   aws s3 cp BACKUP.tar "s3://$(./provision.sh show bucket)/backups/" --region us-east-2
-   ./remote.sh ./restore.sh BACKUP.tar
+   aws s3 cp ~/NAME.tar "s3://$(./provision.sh show bucket)/backups/" --region us-east-2
+   ./remote.sh ./restore.sh NAME.tar
    ```
 
 3. If the edge stack still exists, run `./provision.sh edge`, which moves its address to the new
@@ -374,12 +416,13 @@ neither delete versions nor change releases. The database holds no personal data
      --query 'sort_by(Versions, &LastModified)[].[LastModified, Key, VersionId]' --output text
    ```
 
-5. Copy one from before the break-in to a new name, and restore it by that name, not as `latest`.
-   Then switch the address on again. Import anything newer again.
+5. Copy one from before the break-in to a new name, with the second and third column of its line as
+   `KEY` and `VERSION_ID`, and restore it by that name, not as `latest`. Then switch the address on
+   again. Import anything newer again.
 
    ```sh
    aws s3api copy-object --region us-east-2 --bucket "$bucket" --key backups/clean.tar \
-     --copy-source "$bucket/KEY?versionId=VERSION_ID"     # the second and third column
+     --copy-source "$bucket/KEY?versionId=VERSION_ID"
    ./remote.sh ./restore.sh clean.tar
    ./provision.sh edge
    ```
@@ -394,15 +437,20 @@ AWS keeps the content for 90 days, but the planner and its address stop, and wit
 installed extension. So upgrade before you publish the extension, and at the latest before that
 date:
 
-1. Download a backup.
-2. Upgrade to the Paid plan in Billing. This cannot be undone. Remaining credits still apply
-   until they expire.
+1. [Download a backup](#backups).
+2. Upgrade to the Paid plan at [settings.aws.com](https://settings.aws.com) under **Billing** >
+   **Upgrade**, or in the Billing console if the account has no AWS Settings. This cannot be undone.
+   Remaining credits still apply until they expire.
 3. Set a spend limit there, if the account offers one. It stops everything in the account when
-   it is reached, so choose one above the expected cost; the minimum is $20.
+   it is reached, so choose one above the expected cost; the minimum is $20. Leave **Pause idle
+   resources** and **Pause top cost drivers** off, because each can stop the instance before that.
+   Once the limit is reached, raise it within 90 days, or AWS deletes the data. Then start the
+   instance in the EC2 console if it is still stopped.
 4. Expect about $17.56 a month before tax after the `t4g.small` trial ends, on 31 December 2027
    at the latest.
 
-To stop paying instead, download a backup, switch the address off and delete the host stack.
+To stop paying instead, [download a backup](#backups), switch the address off and delete the host
+stack.
 This deletes the instance, its disk and its IP address. The bucket and the distribution stay and
 cost almost nothing, but the backups in the bucket still expire after 30 days.
 
