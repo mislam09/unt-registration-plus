@@ -6,7 +6,16 @@ import { connect } from 'node:tls'
 import packageJson from '../package.json' with { type: 'json' }
 import { notice, noticeKey, noticeVersion } from '../shared/consent'
 import { periodLabel } from '../shared/grades'
-import type { Course, History, Meeting, Plan, Preferences, Term } from '../shared/model'
+import type {
+  Course,
+  CourseGrades,
+  History,
+  InstructorGrades,
+  Meeting,
+  Plan,
+  Preferences,
+  Term,
+} from '../shared/model'
 
 // The builds define this constant, which the checks of API answers read as they load.
 Object.assign(globalThis, { __VERSION__: packageJson.version })
@@ -327,6 +336,28 @@ test.describe('API', () => {
     expect(students).toBeGreaterThan(1000)
     expect(share).toBeGreaterThan(0.1)
     expect(share).toBeLessThan(0.9)
+  })
+
+  test('adds up the same grades for a course and its instructors', async ({ request }) => {
+    const url = api + '/grades?code=' + encodeURIComponent(course)
+    const { records }: { records: History[] } = await read(await request.get(url), 200, 3600)
+    // The extension asks for all courses of a list at once. One without grades is left out.
+    const codes = new URLSearchParams([course, 'ZZZZ 0000'].map((code) => ['code', code]))
+    const answer = await read(await request.get(api + '/grades/summary?' + codes), 200, 3600)
+    expect(shapes.summaries(answer)).toBe(true)
+    const [found, ...others]: CourseGrades[] = answer.courses
+    expect(found.code).toBe(course)
+    expect(others).toEqual([])
+    const newest = records.filter((r) => r.url === found.url)
+    const students = (some: History[]) => some.reduce((total, r) => total + r.sample, 0)
+    expect(found.sample).toBe(students(newest))
+    const [{ name, sample }] = found.instructors
+    expect(sample).toBe(students(newest.filter((r) => r.instructor === name)))
+    const names = new URLSearchParams({ name })
+    const known = await read(await request.get(api + '/instructors?' + names), 200, 3600)
+    expect(shapes.instructors(known)).toBe(true)
+    const [{ courses }]: InstructorGrades[] = known.instructors
+    expect(courses.find(({ code }) => code === course)?.sample).toBe(sample)
   })
 
   test('schedules courses of the demo term', async ({ request }) => {
