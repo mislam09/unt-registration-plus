@@ -198,14 +198,33 @@ test('optional courses without an eligible section say why they are left out', a
   await expect(saved).toHaveCount(0)
   await expect(page.getByRole('checkbox', { name: /^Optional/ })).toHaveCount(0)
 })
-test('a truncated search suggests narrowing it rather than optional courses', async ({ page }) => {
-  await page.route('**/api/v1/schedules/generate', (route) =>
+test('a search with too many combinations suggests a pin rather than optional courses', async ({
+  page,
+}) => {
+  const generate = '**/api/v1/schedules/generate'
+  await page.route(generate, (route) =>
     route.fulfill({ json: { plans: [], reasons: [], truncated: true } }),
   )
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Try a narrower search' })).toBeVisible()
-  await expect(page.getByText('Search limit reached.', { exact: false })).toBeVisible()
+  const empty = page.locator('.empty')
+  await expect(empty.getByRole('heading', { name: 'Too many combinations' })).toBeVisible()
+  await expect(empty.getByText('Pin a section to narrow them down.')).toBeVisible()
+  await expect(page.locator('.unmet')).toHaveCount(0)
   await expect(page.getByText('Mark a course optional', { exact: false })).toHaveCount(0)
+  await audit(page)
+  // Beside the schedules that were found, one line says it.
+  await page.unroute(generate)
+  await page.route(generate, async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), truncated: true } })
+  })
+  await page.reload()
+  await expect(page.locator('.event')).toHaveCount(11)
+  await expect(page.locator('.unmet')).toHaveText(
+    'There are too many combinations to check them all. Pin a section to narrow them down.',
+  )
+  await expect(empty).toHaveCount(0)
+  await audit(page)
 })
 test('a search stopped because the planner was busy suggests trying again', async ({ page }) => {
   // The first answer is empty and the second has the full plans, both saying the planner was
@@ -227,20 +246,18 @@ test('a search stopped because the planner was busy suggests trying again', asyn
     await route.fulfill({ response, json: { ...(await response.json()), truncated: true, busy: true } })
   })
   await page.reload()
-  const notice = page.locator('.warning')
-  await expect(page.getByRole('heading', { name: 'Try again in a minute' })).toBeVisible()
-  await expect(notice).toHaveText(
-    /^The planner was busy, so the search stopped early\. Results may be incomplete\. Trying again in a minute may find more\./,
-  )
-  await expect(page.getByText('Search limit reached.', { exact: false })).toHaveCount(0)
-  await expect(page.getByRole('heading', { name: 'Try a narrower search' })).toHaveCount(0)
+  const notice = page.locator('.unmet')
+  await expect(page.getByRole('heading', { name: 'The planner is busy' })).toBeVisible()
+  await expect(page.locator('.empty').getByRole('button', { name: 'Try again' })).toHaveClass('primary')
+  await expect(notice).toHaveCount(0)
+  await expect(page.getByText('combinations', { exact: false })).toHaveCount(0)
   await audit(page)
   // Each Try again goes once the planner answers, so the focus moves to the heading.
   const heading = page.getByRole('heading', { name: 'Example schedule' })
   await page.locator('.empty').getByRole('button', { name: 'Try again' }).press('Enter')
   await expect(page.locator('.event')).toHaveCount(11)
   await expect(heading).toBeFocused()
-  await expect(notice).toContainText('The planner was busy')
+  await expect(notice).toHaveText('The planner is busy, so some schedules may be missing. Try again')
   // A refused retry keeps the plans on screen, marked out of date and kept out of registration.
   const registration = page.getByRole('button', { name: 'Registration list' })
   await expect(registration).toBeEnabled()
@@ -249,7 +266,7 @@ test('a search stopped because the planner was busy suggests trying again', asyn
   await expect(alert).toHaveText(
     'Could not update schedules. Scheduling is busy. Showing the last results. Try again',
   )
-  await expect(page.getByText('The planner was busy', { exact: false })).toHaveCount(0)
+  await expect(page.getByText('some schedules may be missing', { exact: false })).toHaveCount(0)
   await expect(page.locator('.plan-view')).toHaveClass(/stale/)
   await expect(page.locator('.event')).toHaveCount(11)
   await expect(registration).toBeDisabled()
@@ -938,7 +955,7 @@ test('schedule generation failures can be retried or cleared', async ({ page }) 
     'The planner service is unavailable.',
   )
   // Clearing is offered only when the service refuses the saved selections themselves.
-  await expect(page.getByRole('button', { name: 'Clear my courses' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Clear schedule' })).toHaveCount(0)
   await page.unroute('**/api/v1/schedules/generate')
   await page.getByRole('button', { name: 'Try again' }).press('Enter')
   await expect(page.getByRole('heading', { name: 'Example schedule' })).toBeFocused()
@@ -948,12 +965,12 @@ test('schedule generation failures can be retried or cleared', async ({ page }) 
     route.fulfill({
       status: 422,
       contentType: 'application/problem+json',
-      body: JSON.stringify({ status: 422, detail: 'HIST 2610 is not offered in Spring 2027 (demo).' }),
+      body: JSON.stringify({ status: 422, detail: 'Course not offered in term' }),
     }),
   )
   await page.reload()
-  await expect(page.getByRole('alert')).toContainText('HIST 2610 is not offered in Spring 2027 (demo).')
-  await page.getByRole('button', { name: 'Clear my courses' }).click()
+  await expect(page.getByRole('alert')).toHaveText('A course is no longer listed this term.')
+  await page.getByRole('button', { name: 'Clear schedule' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Clear this term' }).click()
   await expect(page.getByRole('heading', { name: 'Build your week' })).toBeVisible()
 })
@@ -975,7 +992,7 @@ test('a failed schedule update keeps the last schedules on screen', async ({ pag
   await expect(view).toHaveCSS('opacity', '1')
   await expect(page.locator('.event')).toHaveCount(11)
   await expect(page.getByText('Schedule 1 of 5')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Clear my courses' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Clear schedule' })).toHaveCount(0)
   await audit(page)
   // The kept schedules leave out the pin that failed, so they are compared with a warning and
   // not offered for registration.
@@ -1030,7 +1047,7 @@ test('a failed schedule update keeps the last schedules on screen', async ({ pag
     // The retry failed, so the new notice's Try again takes the focus.
     await expect(notice.getByRole('button', { name: 'Try again' })).toBeFocused()
     await expect(page.locator('.event')).toHaveCount(11)
-    await expect(page.getByRole('button', { name: 'Clear my courses' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Clear schedule' })).toHaveCount(0)
   }
 
   await page.unroute('**/api/v1/schedules/generate')
@@ -1143,16 +1160,24 @@ for (const action of ['add', 'remove']) {
   })
 }
 
-for (const status of [400, 422]) {
-  test(`a refused update hides old schedules through retry (${status})`, async ({ page }) => {
+for (const [status, detail, message] of [
+  [400, 'Too many pinned sections for one course. Unpin to continue.', null],
+  [400, 'Invalid linked option', 'Check your filters, pinned sections and preferences.'],
+  [
+    413,
+    'Request exceeds 256 KiB. Reduce the number of sections.',
+    'This schedule has too many saved options. Remove a course or some of its options.',
+  ],
+] as const)
+  test(`a refused update hides old schedules and says what to change (${status}, ${detail})`, async ({
+    page,
+  }) => {
     const events = page.locator('.event')
     const board = page.locator('.schedule-board')
     const register = page.getByRole('button', { name: 'Registration list' })
     await expect(events).toHaveCount(11)
-    const detail = 'Section 14001 is not offered in Spring 2027 (demo).'
-    const generate = '**/api/v1/schedules/generate'
     await page.route(
-      generate,
+      '**/api/v1/schedules/generate',
       (route) =>
         route.fulfill({
           status,
@@ -1164,27 +1189,59 @@ for (const status of [400, 422]) {
     await page.getByRole('button', { name: /^HIST 2610 United States History/ }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Pin section 001' }).click()
     await page.keyboard.press('Escape')
-    await expect(board.getByRole('alert')).toHaveText(detail + ' Try again')
-    await expect(events).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Clear my courses' })).toBeVisible()
-    await expect(register).toBeDisabled()
-
-    let release = () => {}
-    const held = new Promise<void>((resolve) => (release = resolve))
-    await page.route(generate, async (route) => {
-      await held
-      await route.continue()
-    })
-    await board.getByRole('button', { name: 'Try again' }).click()
-    await expect(board.getByText('Generating schedules…')).toBeVisible()
+    await expect(board.getByRole('alert')).toHaveText(message ?? detail)
     await expect(events).toHaveCount(0)
     await expect(register).toBeDisabled()
-    release()
+    // The same request would be refused again, so there is no Try again.
+    await expect(board.locator('.empty').getByRole('button')).toHaveText([
+      ...['Review courses', 'Edit preferences', 'Clear schedule'],
+    ])
+    await audit(page)
+    await board.getByRole('button', { name: 'Edit preferences' }).click()
+    await expect(page.getByRole('dialog', { name: 'Schedule preferences' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await board.getByRole('button', { name: 'Review courses' }).click()
+    const saved = page.locator('.discovery .course-row')
+    await expect(saved).toHaveCount(4)
+    // The next change is asked about anew.
+    await page.getByRole('button', { name: 'Remove HIST 2610' }).click()
+    await expect(events.first()).toBeVisible()
     await expect(register).toBeEnabled()
-    await register.click()
-    await expect(page.getByRole('dialog')).toContainText('#14001')
   })
-}
+test('a course that the term dropped meanwhile leaves the plan with Update courses', async ({
+  page,
+}) => {
+  await expect(page.locator('.event')).toHaveCount(11)
+  const board = page.locator('.schedule-board')
+  const register = page.getByRole('button', { name: 'Registration list' })
+  // A new catalog came after the page had loaded its courses.
+  await page.route('**/api/v1/courses/batch?*', async (route) => {
+    const response = await route.fetch()
+    const courses: { code: string }[] = await response.json()
+    await route.fulfill({ response, json: courses.filter((c) => c.code !== 'HIST 2610') })
+  })
+  await page.route('**/api/v1/schedules/generate', async (route) => {
+    if (!route.request().postDataJSON().courses.includes('HIST 2610')) return route.fallback()
+    await route.fulfill({ status: 422, json: { status: 422, detail: 'Course not offered in term' } })
+  })
+  await page.getByRole('button', { name: 'Preferences' }).click()
+  await page.getByLabel('Keep more days free').check()
+  await page.getByRole('button', { name: 'Apply preferences' }).click()
+  await expect(board.getByRole('alert')).toHaveText('A course is no longer listed this term.')
+  await expect(page.locator('.event')).toHaveCount(0)
+  await expect(register).toBeDisabled()
+  const buttons = board.locator('.empty').getByRole('button')
+  await expect(buttons).toHaveText(['Update courses', 'Clear schedule'])
+  await audit(page)
+  await buttons.first().press('Enter')
+  await expect(page.locator('.notice')).toContainText('Removed HIST 2610 because')
+  await expect(page.locator('.event').first()).toBeVisible()
+  await expect(page.locator('.event', { hasText: 'HIST 2610' })).toHaveCount(0)
+  await expect(page.locator('#schedule-title')).toBeFocused()
+  await register.click()
+  await expect(page.getByRole('dialog').locator('.compare-line').first()).toBeVisible()
+  await expect(page.getByRole('dialog')).not.toContainText('HIST 2610')
+})
 test('a failed update hides the busy notice of the schedules it keeps', async ({ page }) => {
   let busy = true
   await page.route('**/api/v1/schedules/generate', async (route) => {
@@ -1194,7 +1251,7 @@ test('a failed update hides the busy notice of the schedules it keeps', async ({
   })
   await page.reload()
   await expect(page.locator('.event')).toHaveCount(11)
-  await expect(page.getByText('The planner was busy', { exact: false })).toBeVisible()
+  await expect(page.getByText('some schedules may be missing', { exact: false })).toBeVisible()
   busy = false
   await page.getByRole('button', { name: /^HIST 2610 United States History/ }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Pin section 001' }).click()
@@ -1203,7 +1260,7 @@ test('a failed update hides the busy notice of the schedules it keeps', async ({
     'Could not update schedules.',
   )
   // Only the failure offers Try again, which also searches again in full.
-  await expect(page.getByText('The planner was busy', { exact: false })).toHaveCount(0)
+  await expect(page.getByText('some schedules may be missing', { exact: false })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(1)
 })
 test('a failed update after an empty result shows the failure alone', async ({ page }) => {

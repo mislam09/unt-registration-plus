@@ -171,28 +171,37 @@ describe('error responses', () => {
     return expect(request('/terms', list(term))).rejects
   }
 
+  const refused = 'Check your filters, pinned sections and preferences.'
+
   it('explains each client error family when the service gives no detail', async () => {
-    await fails(new Response('', { status: 400 })).toThrow(
-      new ServiceError('Check your filters, times and sections.', 400),
-    )
+    await fails(new Response('', { status: 400 })).toThrow(new ServiceError(refused, 400))
     await fails(new Response('not json', { status: 422 })).toThrow(
-      new ServiceError('A course is unavailable this term. Review your courses.', 422),
+      new ServiceError('A course is no longer listed this term.', 422),
+    )
+    await fails(new Response('', { status: 413 })).toThrow(
+      new ServiceError(
+        'This schedule has too many saved options. Remove a course or some of its options.',
+        413,
+      ),
     )
     await fails(busy(429, '0')).toThrow(new ServiceError('Scheduling is busy. Try again shortly.', 429))
     await fails(new Response('', { status: 404 })).toThrow(
       new ServiceError('The planner service is unavailable.', 404),
     )
   })
-  it('prefers the problem detail of a client error', async () => {
-    for (const status of [400, 404, 422, 429])
-      await fails(problem(status, 'HIST 2610 is not offered.')).toThrow(
-        new ServiceError('HIST 2610 is not offered.', status),
-      )
+  it('shows what the service says of a request it refuses when that is a sentence', async () => {
+    const detail = 'Too many pinned sections for one course. Unpin to continue.'
+    await fails(problem(400, detail)).toThrow(new ServiceError(detail, 400))
+    for (const words of ['Duplicate courses', 'Invalid linked option', 'term: must not be null.'])
+      await fails(problem(400, words)).toThrow(new ServiceError(refused, 400))
+    // These have the same cause each time, and the service words it for developers.
+    for (const status of [404, 413, 422, 429])
+      await fails(
+        problem(status, 'Request exceeds 256 KiB. Reduce the number of sections.'),
+      ).not.toThrow('256 KiB')
   })
   it('ignores details that are not text', async () => {
-    await fails(problem(400, { field: 'term' })).toThrow(
-      new ServiceError('Check your filters, times and sections.', 400),
-    )
+    await fails(problem(400, { field: 'term' })).toThrow(new ServiceError(refused, 400))
   })
   it('never shows server error details', async () => {
     for (const status of [500, 502, 503, 504])

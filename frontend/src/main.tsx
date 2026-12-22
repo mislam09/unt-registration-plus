@@ -124,9 +124,10 @@ function Planner({
   const undoAfterDetails = useRef(false)
   const { prefs } = ws
   const failed = saved.error ? saved : result.error ? result : undefined
-  // 400 and 422 mean the service refused the saved courses or sections themselves. Any other
-  // failure, such as a busy or unreachable service, leaves the last schedules on screen.
-  const rejected = failed?.status === 400 || failed?.status === 422
+  // These mean that the service refused the saved courses or sections themselves: 422 for a course
+  // that it no longer lists. Any other failure, such as a busy or unreachable service, leaves the last
+  // schedules on screen.
+  const rejected = [400, 413, 422].includes(failed?.status ?? 0)
   if (rejected && result.previous) result.discardPrevious()
   const previous = result.previous?.plans.length ? result.previous : undefined
   const shown = codes.length && !rejected ? (result.data ?? previous) : undefined
@@ -266,6 +267,16 @@ function Planner({
       document.getElementById('schedule-title')?.focus()
       resource.retry()
     })
+  }
+  function review() {
+    setSelected(true)
+    browse(true)
+  }
+  // The courses are not kept by the browser, so the one that the service no longer lists is dropped
+  // with a notice before the schedules are made again.
+  function updateCourses() {
+    retry(saved)
+    result.retry()
   }
   function reset() {
     setStep(undefined)
@@ -463,11 +474,11 @@ function Planner({
                 </TryAgain>
               </p>
             )}
-            {shown?.truncated && !stale && !updating && (
-              <p role="status" className="warning">
+            {shown?.truncated && plan && !stale && !updating && (
+              <p role="status" className="unmet">
                 {shown.busy
-                  ? 'The planner was busy, so the search stopped early. Results may be incomplete. Trying again in a minute may find more. '
-                  : 'Search limit reached. Pin sections to narrow the search. Results may be incomplete.'}
+                  ? 'The planner is busy, so some schedules may be missing. '
+                  : 'There are too many combinations to check them all. Pin a section to narrow them down.'}
                 {shown.busy && (
                   <button className="text" onClick={() => retry(result)}>
                     Try again
@@ -522,11 +533,17 @@ function Planner({
               </div>
             ) : problem && !stale ? (
               <div className="empty">
-                <Failure message={problem} retry={() => retry(failed!)} />
-                {rejected && (
-                  <button className="text" onClick={() => setDialog('reset')}>
-                    Clear my courses
-                  </button>
+                {rejected ? (
+                  <Refusal
+                    message={problem}
+                    outdated={failed!.status === 422}
+                    update={updateCourses}
+                    review={review}
+                    preferences={() => setDialog('settings')}
+                    clear={() => setDialog('reset')}
+                  />
+                ) : (
+                  <Failure message={problem} retry={() => retry(failed!)} />
                 )}
               </div>
             ) : pending ? (
@@ -538,11 +555,12 @@ function Planner({
                 <CalendarDays />
                 <h2>
                   {shown?.busy
-                    ? 'Try again in a minute'
+                    ? 'The planner is busy'
                     : shown?.truncated
-                      ? 'Try a narrower search'
+                      ? 'Too many combinations'
                       : 'No compatible schedule'}
                 </h2>
+                {shown?.truncated && !shown.busy && <p>Pin a section to narrow them down.</p>}
                 {shown?.reasons.map((reason) => (
                   <p key={reason}>{reason}</p>
                 ))}
@@ -560,13 +578,7 @@ function Planner({
                     Try again
                   </button>
                 )}
-                <button
-                  className={shown?.busy ? 'secondary' : 'primary'}
-                  onClick={() => {
-                    setSelected(true)
-                    browse(true)
-                  }}
-                >
+                <button className={shown?.busy ? 'secondary' : 'primary'} onClick={review}>
                   Review my courses
                 </button>
                 <button className="secondary" onClick={() => setDialog('settings')}>
@@ -668,6 +680,47 @@ function Planner({
       )}
       {dialog === 'about' && <AboutDialog term={term} local={!!local} close={close} />}
     </div>
+  )
+}
+
+/** What the service says about courses or sections that it refuses, with what the student can change. */
+function Refusal({
+  message,
+  outdated,
+  update,
+  review,
+  preferences,
+  clear,
+}: {
+  message: string
+  /** Whether a course is no longer listed, which loading the courses again settles. */
+  outdated: boolean
+  update: () => void
+  review: () => void
+  preferences: () => void
+  clear: () => void
+}) {
+  return (
+    <>
+      <p role="alert">{message}</p>
+      {outdated ? (
+        <button className="primary" onClick={update}>
+          Update courses
+        </button>
+      ) : (
+        <>
+          <button className="primary" onClick={review}>
+            Review courses
+          </button>
+          <button className="secondary" onClick={preferences}>
+            Edit preferences
+          </button>
+        </>
+      )}
+      <button className="text" onClick={clear}>
+        Clear schedule
+      </button>
+    </>
   )
 }
 

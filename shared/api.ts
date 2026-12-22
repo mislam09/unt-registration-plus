@@ -88,19 +88,21 @@ export async function request<T>(
   if (wait !== undefined) await pause(wait, signal)
   const response = first && wait === undefined ? first : await send()
   if (!response.ok) {
-    const problem = await response.json().catch(() => null)
+    const { status } = response
+    const problem = status === 400 ? await response.json().catch(() => null) : null
     const hint =
-      response.status === 429
+      status === 429
         ? 'Scheduling is busy. Try again shortly.'
-        : response.status === 422
-          ? 'A course is unavailable this term. Review your courses.'
-          : response.status === 400
-            ? 'Check your filters, times and sections.'
-            : 'The planner service is unavailable.'
-    throw new ServiceError(
-      typeof problem?.detail === 'string' && response.status < 500 ? problem.detail : hint,
-      response.status,
-    )
+        : status === 422
+          ? 'A course is no longer listed this term.'
+          : status === 413
+            ? 'This schedule has too many saved options. Remove a course or some of its options.'
+            : status === 400
+              ? 'Check your filters, pinned sections and preferences.'
+              : 'The planner service is unavailable.'
+    // The service writes whole sentences for students and short phrases for developers.
+    const told = typeof problem?.detail === 'string' && /^[A-Z].*\.$/.test(problem.detail)
+    throw new ServiceError(told ? problem.detail : hint, status)
   }
   const answer: unknown = await response.json().catch((error) => {
     if (error instanceof SyntaxError) return undefined
