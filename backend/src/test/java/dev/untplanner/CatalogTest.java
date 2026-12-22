@@ -215,23 +215,26 @@ class CatalogTest {
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {"english|210 211", "English 1310|210", "english 2|211", "ENGL|210 211",
             "math|212", "stats|212", "math stats|212", "probability statistics|212", "history|213 214", "us history|213",
+            "u.s. history|213", "U.S. History|213", "crime u.s.|215", "us crime|215", "vale j.r.|215", ".|215",
             "history reed|213", "music history|214", "us 1865|213", "eng%|", "nglish|", "english history|"})
     void theNameOfASubjectFindsItsCourses(String q, String classes) throws Exception {
         db.batchUpdate(
                 "insert into course values ('ENGL 1310','ENGL','1310'), ('ENGL 1320','ENGL','1320'),"
-                        + " ('MATH 1680','MATH','1680'), ('HIST 2610','HIST','2610'), ('MUMH 2040','MUMH','2040')",
+                        + " ('MATH 1680','MATH','1680'), ('HIST 2610','HIST','2610'), ('MUMH 2040','MUMH','2040'),"
+                        + " ('CJUS 4870','CJUS','4870')",
                 """
                 insert into offering values ('fixture','ENGL 1310','First-Year Writing I',3),
                     ('fixture','ENGL 1320','First-Year Writing II',3),
                     ('fixture','MATH 1680','Elementary Probability and Statistics',3),
                     ('fixture','HIST 2610','United States to 1865',3),
-                    ('fixture','MUMH 2040','Music Appreciation',3)""",
+                    ('fixture','MUMH 2040','Music Appreciation',3),
+                    ('fixture','CJUS 4870','U.S.Crime/Justice',3)""",
                 """
                 insert into section select 'fixture',code,number,'001','Lecture','Web','Open',1,20,'async'
                 from (values ('ENGL 1310','210'), ('ENGL 1320','211'), ('MATH 1680','212'), ('HIST 2610','213'),
-                    ('MUMH 2040','214')) s (code, number)""",
-                "insert into instructor values ('reed','Avery Reed')",
-                "insert into section_instructor values ('fixture','213','reed')");
+                    ('MUMH 2040','214'), ('CJUS 4870','215')) s (code, number)""",
+                "insert into instructor values ('reed','Avery Reed'), ('vale','J.R. Vale')",
+                "insert into section_instructor values ('fixture','213','reed'), ('fixture','215','vale')");
         http.perform(get("/api/v1/courses").param("term", "fixture").param("q", q)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[*].matches[*]").value(
                         equalTo(classes == null ? List.of() : List.of(classes.split(" ")))));

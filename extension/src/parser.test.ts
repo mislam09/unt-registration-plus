@@ -72,8 +72,10 @@ describe('public PeopleSoft pages', () => {
       return searchRows(document).map((r) => r.title)
     }
     expect(title('Mass Communication\u0007 and&nbsp; Society.')).toEqual([
-      'Mass Communication and Society.',
+      'Mass Communication and Society',
     ])
+    expect(title('Criminology. 3600. Criminology')).toEqual(['Criminology'])
+    expect(title('History of the U.S.')).toEqual(['History of the U.S.'])
     expect(title('')).toEqual([''])
     expect(title('x'.repeat(161))).toEqual([''])
     expect(title('<input value="Typed" />')).toEqual([''])

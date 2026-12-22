@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { resultTitle } from '../shared/result-title.mjs'
 
 /** Words with single spaces between them. */
 export const words = (value) => value.replace(/\s+/g, ' ').trim()
@@ -120,12 +121,6 @@ const json = JSON.stringify
 /** The parts, each on a line of its own. */
 const lines = (parts) => '\n' + parts.join(',\n') + '\n'
 
-/**
- * The title without what a few have in the search results after it, as in "Criminology. 3600. Criminology"
- * and "World Theatre After 1700."
- */
-const titleOf = ({ title }) => title.replace(/\.(?: \d{4}\. .*)?$/, '')
-
 /** The course on a line, then its sections, and its options on the last. */
 function courseText({ sections, options, ...course }) {
   const each = sections.map((section) => json(section))
@@ -169,7 +164,7 @@ export function snapshot(id, term, read) {
           return at < 0 ? a.length - b.length : place.get(a[at]) - (place.get(b[at]) ?? -1)
         })
       const { credits, creditsMax } = course
-      const title = titleOf(about)
+      const title = resultTitle(about.title)
       return { code, title, credits, ...(creditsMax && { credits_max: creditsMax }), sections, options }
     })
     .sort((a, b) => byNumber(a.code, b.code))

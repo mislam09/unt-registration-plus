@@ -66,6 +66,6 @@
     "2": ["ii"],
     "3": ["iii"],
     "stats": ["statistics", "stat"],
-    "us": ["united states", "u s"]
+    "us": ["united states", "u[. ]s"]
   }
 }

@@ -565,6 +565,7 @@ const subjects = [
   { ...course('HIST 2610', [named('213', 'Avery Reed')]), title: 'U S TO 1865' },
   { ...course('MUMH 2040', [named('214')]), title: 'Music Appreciation' },
   { ...course('ZZ 1', [named('215')]), title: 'United States Business Statistics' },
+  { ...course('CJUS 4870', [named('216', 'J.R. Vale')]), title: 'U.S.Crime/Justice' },
 ]
 it.each<[string, string[]]>([
   ['english', ['210', '211']],
@@ -575,6 +576,12 @@ it.each<[string, string[]]>([
   ['math stats', ['212']],
   ['history', ['213', '214']],
   ['us history', ['213']],
+  ['u.s. history', ['213']],
+  ['U.S. History', ['213']],
+  ['crime u.s.', ['216']],
+  ['us crime', ['216']],
+  ['vale j.r.', ['216']],
+  ['.', ['216']],
   ['history reed', ['213']],
   ['music history', ['214']],
   ['us stats', ['215']],

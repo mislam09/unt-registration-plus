@@ -272,7 +272,7 @@ export function keepListed(ws: Workspace, listed: Course[], unread: string[] = [
   return { ...next, option: codes.length === ws.codes.length ? ws.option : 0 }
 }
 
-/** The place of the schedule with the same classes as this one, or of the first without such a one. */
+/** The place of the schedule with the same classes as this one, or -1 without such a one. */
 export function placeOf({ classes }: Pick<Plan, 'classes'>, plans: Pick<Plan, 'classes'>[]) {
   const text = (chosen: Plan['classes']) =>
     JSON.stringify(
@@ -280,10 +280,7 @@ export function placeOf({ classes }: Pick<Plan, 'classes'>, plans: Pick<Plan, 'c
         .sort()
         .map((code) => [code, chosen[code].toSorted()]),
     )
-  return Math.max(
-    0,
-    plans.findIndex((plan) => text(plan.classes) === text(classes)),
-  )
+  return plans.findIndex((plan) => text(plan.classes) === text(classes))
 }
 
 /** Adds courses to the plan in the given order, up to the ten a schedule may hold. */
