@@ -172,12 +172,14 @@ describe('the snapshot of a term', () => {
     const good = only([section('200', '001')])
     const bad = (code: string, more: object) => course(code, [section('7', '001')], [['7']], more)
     const undated = section('8', '009', { starts: null, ends: null })
+    const saturdays = ['2027-01-23', '2027-02-20'].map((day) => meeting(6, { starts: day, ends: day }))
     const { text, report } = snapshot('spring-2027', term, [
       { code: 'UCAR 1000', collected: good.collected, offered: false },
       bad('ART 1300', { capture: null }),
       bad('BIOL 1710', { unread: 2 }),
       bad('CHEM 1410', { rest: { total: 60, button: 'Display 10 More' } }),
       course('ECON 1100', [undated], [['8']]),
+      course('KINE 2050', [section('9', '501', { meetings: saturdays })], [['9']]),
       { ...bad('MATH 1710', {}), code: 'MATH 1720' },
       good,
     ])
@@ -189,6 +191,7 @@ describe('the snapshot of a term', () => {
       'Left out: BIOL 1710, because 2 of its options could not be read',
       'Left out: CHEM 1410, because the page shows only some of its 60 options',
       'Left out: ECON 1100, because the dates of section 009 could not be read',
+      'Left out: KINE 2050, because section 501 meets on single dates, which the importer cannot hold',
       'Left out: MATH 1720, because the page shows something else',
     ])
   })
