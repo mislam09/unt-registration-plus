@@ -1144,6 +1144,9 @@ test('ignores hidden and unrelated frames and forgets course facts when the term
   expect(course.sections.some((s) => s.requirements)).toBe(false)
 })
 
+/** What myUNT's pages say about a request of theirs that is still running. */
+type MyUnt = { loader?: { GetInProcess(): boolean } }
+
 test('signed-out public myUNT class search', async () => {
   test.skip(process.env.LIVE_MYUNT !== '1', 'Opt-in check against the public registrar')
   test.setTimeout(85000)
@@ -1175,6 +1178,8 @@ test('signed-out public myUNT class search', async () => {
   const links = page.locator('a[id^="SSR_CLSRCH_F_WK_SSR_CMPNT_DESCR_"]:visible')
   const link = (await links.count()) > 1 ? links.nth(1) : links.first()
   const section = words(await link.innerText())
+  // While a request of its own runs, myUNT ignores the next click.
+  await page.waitForFunction(() => !(window as unknown as MyUnt).loader?.GetInProcess())
   await link.click()
   const modal = page.frameLocator('iframe[name^=ptModFrame]').first()
   await expect(modal.getByText('Class Information', { exact: true }).first()).toBeVisible(wait)
