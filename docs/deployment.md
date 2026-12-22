@@ -291,15 +291,29 @@ version and the reason.
 ```sh
 ./remote.sh ./backup.sh manual
 aws s3 ls "s3://$(./provision.sh show bucket)/backups/" --region us-east-2
-./remote.sh ./restore.sh latest      # or a name from that list
 ```
+
+Download one to your home directory, because a release refuses a checkout with new files:
+
+```sh
+aws s3 cp "s3://$(./provision.sh show bucket)/backups/NAME.tar" ~/ --region us-east-2
+```
+
+Restore the latest, or give a name from the list in its place:
+
+```sh
+./remote.sh ./restore.sh latest
+```
+
+To undo an import, restore by name the backup listed just before the import's own, whose name ends
+in `after-import`. `latest` would bring the import back.
 
 `restore.sh` first restores beside the running database and compares, so a bad dump changes
 nothing. `latest` is the newest dump that holds imported data. It ignores files whose name does
 not have the form above or lies in the future. A restore also fails when the dump's schema lacks a
 table or column that the planner reads. The planner is then down until you restore another one, such
 as the newest named `before-restore`. Before switching the service off for longer than 30 days,
-download a dump.
+download a backup.
 
 ### Rotating secrets
 
@@ -329,16 +343,16 @@ address stays the same. Service stops from the second command to the last, about
 moves it. Then run the check of [step 7](#first-deployment). Changes that were made only on the
 instance, such as edits to `.env`, are gone.
 
-If the stacks or the account are gone too, all you need is this repository and a downloaded
-backup:
+If the stacks or the account are gone too, all you need is this repository and a
+[downloaded backup](#backups):
 
 1. Do steps 1 to 4 of the [first deployment](#first-deployment), without step 3 if the edge
    stack still exists.
 2. Upload and restore the backup.
 
    ```sh
-   aws s3 cp BACKUP.tar "s3://$(./provision.sh show bucket)/backups/" --region us-east-2
-   ./remote.sh ./restore.sh BACKUP.tar
+   aws s3 cp ~/NAME.tar "s3://$(./provision.sh show bucket)/backups/" --region us-east-2
+   ./remote.sh ./restore.sh NAME.tar
    ```
 
 3. If the edge stack still exists, run `./provision.sh edge`, which moves its address to the new
@@ -410,7 +424,8 @@ date:
 4. Expect about $17.56 a month before tax after the `t4g.small` trial ends, on 31 December 2027
    at the latest.
 
-To stop paying instead, download a backup, switch the address off and delete the host stack.
+To stop paying instead, [download a backup](#backups), switch the address off and delete the host
+stack.
 This deletes the instance, its disk and its IP address. The bucket and the distribution stay and
 cost almost nothing, but the backups in the bucket still expire after 30 days.
 

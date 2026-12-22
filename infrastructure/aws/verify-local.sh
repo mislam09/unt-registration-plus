@@ -921,6 +921,16 @@ echo planted >"$bucket/$future-schema-$schema-nightly.tar"
 echo planted >"$bucket/zz.tar"
 unit restore-check || failed "the check took one"
 ok
+check "a backup can be downloaded, and uploaded again when the bucket has lost it"
+copy=$(basename "$newest")
+mkdir "$work/home"
+succeeds aws s3 cp "s3://$(./provision.sh show bucket)/backups/$copy" "$work/home/" --region us-east-2
+rm "$newest"
+succeeds aws s3 cp "$work/home/$copy" "s3://$(./provision.sh show bucket)/backups/" --region us-east-2
+succeeds aws s3 ls "s3://$(./provision.sh show bucket)/backups/" --region us-east-2
+grep -q " $copy\$" "$work/last.log" || failed "the bucket does not list it"
+ok
+# From the uploaded copy.
 check "a restore brings deleted rows back, with roles and privileges"
 superuser -c 'set client_min_messages = warning' -c 'truncate section cascade'
 [ "$(superuser -c 'select count(*) from section')" = 0 ] || failed "could not delete rows"
