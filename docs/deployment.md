@@ -418,11 +418,15 @@ AWS keeps the content for 90 days, but the planner and its address stop, and wit
 installed extension. So upgrade before you publish the extension, and at the latest before that
 date:
 
-1. Download a backup.
-2. Upgrade to the Paid plan in Billing. This cannot be undone. Remaining credits still apply
-   until they expire.
+1. [Download a backup](#backups).
+2. Upgrade to the Paid plan at [settings.aws.com](https://settings.aws.com) under **Billing** >
+   **Upgrade**, or in the Billing console if the account has no AWS Settings. This cannot be undone.
+   Remaining credits still apply until they expire.
 3. Set a spend limit there, if the account offers one. It stops everything in the account when
-   it is reached, so choose one above the expected cost; the minimum is $20.
+   it is reached, so choose one above the expected cost; the minimum is $20. Leave **Pause idle
+   resources** and **Pause top cost drivers** off, because each can stop the instance before that.
+   Once the limit is reached, raise it within 90 days, or AWS deletes the data. Then start the
+   instance in the EC2 console if it is still stopped.
 4. Expect about $17.56 a month before tax after the `t4g.small` trial ends, on 31 December 2027
    at the latest.
 
