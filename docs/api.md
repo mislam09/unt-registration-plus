@@ -68,15 +68,15 @@ All three course routes need `term`. `GET /courses` returns `items` and `hasMore
 `offset` and `limit` (default 15, at most 40) with these optional filters. Blank values are
 ignored.
 
-| Filter                      | Keeps                                                                              |
-| --------------------------- | ---------------------------------------------------------------------------------- |
-| `q`                         | Part of a code, title or instructor name, or a whole class number                  |
-| `instructor`                | Part of an instructor's name                                                       |
-| `subject`, `campus`, `mode` | Whole values, ignoring case. `campus` needs every meeting of a section to be there |
-| `status`                    | `Open`, `Closed`, `Waitlist` or `Unknown`                                          |
-| `credits`                   | Courses with that many credits, or a range that includes it (0–30, one decimal)    |
-| `day`                       | Sections that meet on that day                                                     |
-| `from`, `to`                | Sections whose every meeting starts at or after `from` and ends at or before `to`  |
+| Filter                      | Keeps                                                                                                                                                            |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `q`                         | Part of a code, title or instructor name, or a whole class number. Several words can match in different places, and 1, 2 or 3 also finds I, II or III in a title |
+| `instructor`                | Part of an instructor's name                                                                                                                                     |
+| `subject`, `campus`, `mode` | Whole values, ignoring case. `campus` needs every meeting of a section to be there                                                                               |
+| `status`                    | `Open`, `Closed`, `Waitlist` or `Unknown`                                                                                                                        |
+| `credits`                   | Courses with that many credits, or a range that includes it (0–30, one decimal)                                                                                  |
+| `day`                       | Sections that meet on that day                                                                                                                                   |
+| `from`, `to`                | Sections whose every meeting starts at or after `from` and ends at or before `to`                                                                                |
 
 Sections without meetings never match `day`, `from`, `to` or `campus`. Filters ignore meeting
 dates.
