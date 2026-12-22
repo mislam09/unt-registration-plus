@@ -9,8 +9,7 @@ describes the inputs, the rules and what the grade records contain. Commands ass
 
 [ingestion/catalogs](../ingestion/catalogs/README.md) has the classes that the website's planner
 shows. The file for Spring 2027 covers UNT's 200 most-taken undergraduate courses. It leaves out
-those that are not offered in that term, and has every class that UNT's public class search lists
-for the others.
+those that students cannot take in that term, and has every class of the others that they can still add.
 
 | Command                                | Effect                                                             |
 | -------------------------------------- | ------------------------------------------------------------------ |
