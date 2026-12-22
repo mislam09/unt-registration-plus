@@ -28,11 +28,11 @@ Version 1 only gains optional fields. Clients should ignore fields they do not k
 | `POST /schedules/generate` | Ranked schedules for courses in a catalog term                                                                 |
 | `POST /schedules/preview`  | Ranked schedules for unnamed groups of sections, as the extension sends them                                   |
 
-The examples below use the demo term. This sets `TERM` to its ID:
+The examples below use the demo term. This sets `TERM_ID` to its ID:
 
 ```sh
 API=http://127.0.0.1:8080/api/v1
-TERM=$(curl -fsS $API/terms | jq -r '.[] | select(.kind == "synthetic").id')
+TERM_ID=$(curl -fsS $API/terms | jq -r '.[] | select(.kind == "synthetic").id')
 ```
 
 ## Service information
@@ -71,7 +71,7 @@ Sections without meetings never match `day`, `from`, `to` or `campus`. Filters i
 dates.
 
 ```sh
-curl -fsS "$API/courses?term=$TERM&q=CSCE&day=2&status=Open"
+curl -fsS "$API/courses?term=$TERM_ID&q=CSCE&day=2&status=Open"
 ```
 
 | Object  | Fields                                                                                                                                                                        |
@@ -175,7 +175,7 @@ instructor is answered from the newest release that has them, as
 
 ```sh
 curl -fsS "$API/schedules/generate" -H 'Content-Type: application/json' -d '{
-  "term": "'"$TERM"'",
+  "term": "'"$TERM_ID"'",
   "courses": ["CSCE 1030", "MATH 1710", "ENGL 1310"],
   "optional": ["ENGL 1310"],
   "limit": 5,
@@ -407,7 +407,7 @@ itself, with a 405 in Spring Boot's JSON error format.
 
 ```sh
 curl -sS "$API/schedules/generate" -H 'Content-Type: application/json' \
-  -d '{"term":"'"$TERM"'","courses":["CSCE 1030"],"limit":5}'
+  -d '{"term":"'"$TERM_ID"'","courses":["CSCE 1030"],"limit":5}'
 ```
 
 ```json
