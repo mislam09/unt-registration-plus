@@ -150,11 +150,17 @@ On the instance, `deploy.sh`
    `./release.sh --rollback`**.
 
 `./release.sh --rollback` returns to the last healthy revision after a release that failed on the
-instance, and otherwise to the one before the current. A release that failed on your own
+instance, and otherwise to the one before the current, which
+`./remote.sh cat /var/lib/unt-registration-plus/previous` prints. A release that failed on your own
 computer, while building or uploading, changed nothing and needs no rollback. The instance keeps
 the images of two revisions, and the bucket those of the last 30 days:
 `./remote.sh ./deploy.sh --revision SHORT_SHA`. Both change only the images. To go back with the
 settings in `infrastructure/aws` too, check the older commit out and run `./release.sh`.
+
+An older planner may not answer every request that the published extension sends, and `deploy.sh`
+still reports it as healthy. So run the check from outside after a rollback too, with the zip of the
+published extension. If its API or extension tests fail, `./release.sh --rollback` once more returns
+to the newer planner.
 
 A commit that changes `host.yaml` or `edge.yaml` also needs `./provision.sh host` before its release
 or `./provision.sh edge` after it. Both update what exists and keep the instance, its database and

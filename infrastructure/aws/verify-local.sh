@@ -760,7 +760,8 @@ refuses 'unexpected EOF' ./remote.sh ./deploy.sh --revision "$torn"
 succeeds ./release.sh --rollback
 [ "$(running)" = "unt-planner-app:$second" ] || failed "$(running) is running after the second"
 ok
-check "after a healthy deployment it returns to the one before"
+check "after a healthy deployment it returns to the one recorded before it"
+[ "$(./remote.sh cat /var/lib/unt-registration-plus/previous)" = "$first" ] || failed "names another revision"
 succeeds ./release.sh --rollback
 [ "$(running)" = "unt-planner-app:$first" ] || failed "$(running) is running"
 https "$base/courses?term=demo&q=MATH" | grep -q '"classNumber"' || failed "no courses"
