@@ -1056,6 +1056,11 @@ done
 preflight 502 https://example.com
 if printf '%s\n' "$response" | grep -qi '^access-control-'; then failed "admits another site"; fi
 ok
+check "a visitor of the website gets a page that says to reload"
+headers 502 "https://localhost:$port/planner"
+printf '%s\n' "$response" | grep -qix 'content-type: text/html; charset=utf-8' || failed "no page: $response"
+grep -q 'Back in a minute' "$work/body" || failed "$(cat "$work/body")"
+ok
 check "metrics report that the planner is down"
 publish_metrics
 grep -q 'PlannerDown,Unit=None,Value=1$' "$work/aws/metrics.log" || failed "$(cat "$work/aws/metrics.log")"

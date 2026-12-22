@@ -92,6 +92,16 @@
 			header Access-Control-Allow-Headers Content-Type
 			respond 204
 		}
+		# A visitor of the website gets a short page instead of the browser's own error.
+		@page {
+			not path /api/*
+			expression {err.status_code} in [502, 503, 504]
+		}
+		header @page {
+			Content-Type "text/html; charset=utf-8"
+			Cache-Control no-store
+		}
+		respond @page `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>UNT Registration Plus</title><h1>Back in a minute</h1><p>The website is restarting. Reload this page in a minute.</p></html>` {err.status_code}
 		# In the planner's words, because it never sees all of a body that is too large.
 		@large expression {err.status_code} == 413
 		header @large Content-Type application/problem+json
