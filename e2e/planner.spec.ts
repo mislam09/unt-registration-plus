@@ -1205,17 +1205,17 @@ test('the chosen comparison option is the schedule shown', async ({ page }) => {
 
   const agenda = async () => {
     await page.getByRole('button', { name: 'List', exact: true }).click()
-    const rows = (await page.locator('.agenda-row > span:first-child > strong').allInnerTexts()).map(
-      (t) => t.replace(/\s+/g, ' ').trim(),
+    const rows = (await page.locator('.agenda-row > span:first-child').allInnerTexts()).map((t) =>
+      t.replace(/\s+/g, ' ').replace(/ · #\d+$/, ''),
     )
     await page.getByRole('button', { name: 'Week', exact: true }).click()
     return rows
   }
-  // "CSCE 1030 Lecture 002 + Lab 102" → ["CSCE 1030 · 002", "CSCE 1030 · 102"]
+  // "CSCE 1030 Lecture 002 + Lab 102" → ["CSCE 1030 Lecture 002", "CSCE 1030 Lab 102"]
   const expected = second
     .flatMap((line) => {
       const [code, rest] = [line.slice(0, line.indexOf('\n')), line.slice(line.indexOf('\n') + 1)]
-      return rest.split(' + ').map((part) => code.trim() + ' · ' + part.trim().split(/\s+/)[1])
+      return rest.split(' + ').map((part) => code.trim() + ' ' + part.trim().replace(/\s+/g, ' '))
     })
     .sort()
   expect((await agenda()).sort()).toEqual(expected)
