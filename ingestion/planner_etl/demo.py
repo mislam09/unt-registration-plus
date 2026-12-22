@@ -1,4 +1,4 @@
-"""A term of fictional classes for the public demo, local development and browser tests."""
+"""A term of fictional classes for local development and browser tests."""
 
 import logging
 from datetime import date
@@ -239,6 +239,10 @@ def demo() -> Catalog:
         term_label="Demo term (fictional classes)",
         starts=STARTS,
         ends=ENDS,
+        example={
+            "courses": ["CSCE 1030", "MATH 1710", "ENGL 1310", "HIST 2610"],
+            "pinned": ["11002", "13002"],
+        },
         courses=courses,
     )
 

@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.util.*;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 import static dev.untplanner.schedule.Ranking.*;
@@ -71,6 +72,7 @@ public final class Scheduler {
      * the time between readings stays short however much work one option or plan takes.
      */
     static final long CLOCK_WORK = 1 << 16, NODE_WORK = 64;
+    /** Of the options left after merging those at the same times. */
     private static final int MAX_OPTIONS = 480;
     private static final int EXPLAIN_NODES = 10_000;
 
@@ -121,6 +123,8 @@ public final class Scheduler {
     private Segments segments;
     private BitSet[] conflicts;
     private long[] remainingCost;
+    /** Per level, the most weighted minutes that the meetings of one option last. */
+    private long[] fullest;
     /** Per level, how many courses from there on have no option but being left out. */
     private int[] remainingOmissions;
     private int omitted;
@@ -195,6 +199,7 @@ public final class Scheduler {
         if (search.reasons.isEmpty()) {
             if (optimized) {
                 search.domains = merge(search.domains);
+                search.checkSize();
                 search.index();
                 if (!search.truncated) search.visit(0, new BitSet(), 0);
             } else {
@@ -211,8 +216,13 @@ public final class Scheduler {
     }
 
     private void prepare(List<Course> courses, LocalDate starts, LocalDate ends) {
-        segments = Segments.of(starts, ends, courses.stream().flatMap(c -> c.sections().stream())
-                .flatMap(s -> s.meetings().stream()).toList());
+        var listed = courses.stream().flatMap(c -> c.sections().stream()).flatMap(s -> s.meetings().stream()).toList();
+        // Meetings without dates run through the span, which one held before or after it does not touch.
+        boolean beyond = starts != null && listed.stream().anyMatch(m -> m.starts() != null
+                && (m.starts().isBefore(starts) || m.ends().isAfter(ends)));
+        UnaryOperator<Meeting> dated = m -> !beyond || m.starts() != null ? m
+                : new Meeting(m.day(), m.start(), m.end(), m.campus(), m.room(), starts, ends);
+        segments = Segments.of(starts, ends, listed.stream().map(dated).toList());
         int count = 0;
         Set<String> available = new HashSet<>();
         for (Course c : courses) {
@@ -224,9 +234,9 @@ public final class Scheduler {
             var bundles = new ArrayList<List<Section>>();
             var times = new ArrayList<List<Meeting>>();
             var rejected = EnumSet.noneOf(Rejection.class);
-            for (List<String> numbers : c.options()) {
+            for (List<String> numbers : pins.isEmpty() ? within(c.options(), sections, starts, ends) : c.options()) {
                 List<Section> bundle = numbers.stream().map(sections::get).toList();
-                var meetings = bundle.stream().flatMap(s -> s.meetings().stream()).toList();
+                var meetings = bundle.stream().flatMap(s -> s.meetings().stream()).map(dated).toList();
                 Rejection rejection = rejection(numbers, pins, bundle, meetings);
                 if (rejection == null) {
                     bundles.add(bundle);
@@ -249,9 +259,6 @@ public final class Scheduler {
                     bound += OUTSIDE * Ranking.outside(m, prefs) * segments.activeWeight(m);
                     days |= 1 << m.day();
                 }
-                if (count >= MAX_OPTIONS) {
-                    throw new IllegalArgumentException("Too many options. Pin sections to narrow the search.");
-                }
                 options.add(new Option(count++, c.code(), numbers, meetings, miss, bound, days, List.of(numbers),
                         false));
             }
@@ -267,8 +274,7 @@ public final class Scheduler {
             domains.add(options);
             removed.add(rejected);
         }
-        // Leaving out an optional course is one more option, numbered after the eligible ones so
-        // that only those count toward the option limit.
+        // Leaving out an optional course is one more option.
         for (int i = 0; i < courses.size(); i++) {
             String code = courses.get(i).code();
             if (!optional.contains(code)) continue;
@@ -285,6 +291,19 @@ public final class Scheduler {
             throw new IllegalArgumentException((one ? "Pinned section " : "Pinned sections ") + String.join(", ", missing)
                     + (one ? " is" : " are") + " not listed for these courses. Unpin to continue.");
         }
+    }
+
+    /**
+     * The options without a class that is over before the span or begins after it, or all if none is
+     * left. A session before the term is taken in addition to the term, so a student who wants a
+     * class of it pins it.
+     */
+    private static List<List<String>> within(List<List<String>> options, Map<String,Section> sections,
+                                             LocalDate starts, LocalDate ends) {
+        if (starts == null) return options;
+        var kept = options.stream().filter(numbers -> numbers.stream().map(sections::get).noneMatch(s ->
+                s.starts() != null && (s.ends().isBefore(starts) || s.starts().isAfter(ends)))).toList();
+        return kept.isEmpty() ? options : kept;
     }
 
     private boolean preferred(Section section) {
@@ -362,6 +381,13 @@ public final class Scheduler {
         return all;
     }
 
+    /** Refuses more branches than the search is meant for. Leaving out an optional course is not counted. */
+    private void checkSize() {
+        if (domains.stream().flatMap(List::stream).filter(o -> !o.omits).count() > MAX_OPTIONS) {
+            throw new IllegalArgumentException("Too many options. Pin sections to narrow the search.");
+        }
+    }
+
     /** Sorts the merged options and finds their conflicts, unless the time limit passes first. */
     private void index() {
         int count = domains.stream().mapToInt(List::size).sum();
@@ -370,6 +396,7 @@ public final class Scheduler {
         packed = new int[count][];
         labels = new String[count];
         remainingCost = new long[domains.size() + 1];
+        fullest = new long[domains.size()];
         remainingOmissions = new int[domains.size() + 1];
         var campusIds = new HashMap<String,Integer>();
         int capacity = 0;
@@ -395,6 +422,8 @@ public final class Scheduler {
                 }
                 conflicts[option.id] = blocked;
                 packed[option.id] = pack(option.meetings, campusIds, segments);
+                fullest[i] = Math.max(fullest[i], option.meetings.stream()
+                        .mapToLong(m -> (m.end() - m.start()) * segments.activeWeight(m)).sum());
             }
         }
         timeline = new Timeline(capacity, domains.size(), segments);
@@ -426,7 +455,7 @@ public final class Scheduler {
             if (!scheduledNone() && !finished()) offerMembers();
             return;
         }
-        boolean tracked = prefs.fewerDays() || prefs.fewerTransfers() || prefs.shorterDays();
+        boolean tracked = prefs.minimizeGaps() || prefs.fewerDays() || prefs.fewerTransfers() || prefs.shorterDays();
         for (Option option : domains.get(level)) {
             if (exhausted()) return;
             if (blocked.get(option.id)) {
@@ -435,8 +464,8 @@ public final class Scheduler {
             }
             long nextBound = bound + option.lowerBound;
             if (tracked) work += timeline.place(packed[option.id]);
-            // Gaps can shrink when another course fills them, so they never bound a branch. Days,
-            // campus changes and daily span excess cannot fall as meetings are added: see Timeline.place().
+            // Days, campus changes and daily span excess cannot fall as meetings are added: see
+            // Timeline.place(). Gaps can, so branch() counts only what later courses cannot fill.
             long fixed = nextBound + (prefs.fewerDays() ? DAY * timeline.days : 0)
                     + (prefs.fewerTransfers() ? TRANSFER * timeline.transfers : 0)
                     + (prefs.shorterDays() ? timeline.excess : 0);
@@ -488,9 +517,34 @@ public final class Scheduler {
             if (first.omits) least++;
         }
         if (worst == null) return next;
+        if (prefs.minimizeGaps() && compare(least, minimum + timeline.gaps, worst) >= 0) {
+            minimum = Math.max(minimum, fixed + timeline.gaps + unfilled(level, next));
+        }
         int order = compare(least, minimum, worst);
         if (order < 0) return next;
         return order == 0 && precedes(level, next, worst) ? next : null;
+    }
+
+    /**
+     * The least that the courses after {@code level} can add to the penalty when each takes back the
+     * minutes of its meetings that lie in the gaps so far. The result is negative when they can fill
+     * more than their own penalties add. An option is compared by its own bound less those minutes,
+     * and a course whose only option is being left out adds nothing.
+     */
+    private long unfilled(int level, BitSet next) {
+        long total = 0;
+        for (int i = level + 1; i < domains.size(); i++) {
+            long least = Long.MAX_VALUE;
+            for (Option o : domains.get(i)) {
+                // No later option is cheaper, and none fills more than the fullest.
+                if (o.omits ? least != Long.MAX_VALUE : o.lowerBound - fullest[i] >= least) break;
+                if (next.get(o.id)) continue;
+                work += (long) o.meetings.size() * segments.count();
+                least = Math.min(least, o.lowerBound - timeline.filled(packed[o.id]));
+            }
+            total += least;
+        }
+        return total;
     }
 
     /** Compares a count of omitted courses and a weighted penalty with a plan's, as plans are ordered. */
@@ -758,7 +812,8 @@ public final class Scheduler {
 
     /**
      * Per-day meeting timelines of a partial plan in each date segment, with occupied days, campus
-     * changes and minutes of daily span beyond eight hours, each weighted as Ranking weights them.
+     * changes, minutes of daily span beyond eight hours and minutes between meetings, each weighted
+     * as Ranking weights them.
      * Removal must undo placement in reverse order.
      */
     static final class Timeline {
@@ -767,7 +822,7 @@ public final class Scheduler {
         private final int[][] starts, ends, campuses;
         private final long[] undo;
         private int depth;
-        long days, transfers, excess;
+        long days, transfers, excess, gaps;
 
         Timeline(int capacity, int levels) {
             this(capacity, levels, Segments.WEEK);
@@ -780,20 +835,21 @@ public final class Scheduler {
             starts = new int[sizes.length][capacity];
             ends = new int[sizes.length][capacity];
             campuses = new int[sizes.length][capacity];
-            undo = new long[3 * levels];
+            undo = new long[4 * levels];
         }
 
         /**
          * Adds packed meetings that overlap none already placed in a segment where both are
          * active. In each segment, inserting a meeting between campuses a and b adds
          * [a!=x]+[x!=b]-[a!=b] >= 0 changes, and it can only occupy a day or widen its span, so
-         * all three totals are lower bounds for every completion of the branch. Returns the
+         * these three totals are lower bounds for every completion of the branch. Returns the
          * insertions plus the meetings already on their days, which bounds the work done.
          */
         long place(int[] slots) {
             undo[depth++] = days;
             undo[depth++] = transfers;
             undo[depth++] = excess;
+            undo[depth++] = gaps;
             long work = 0;
             for (int k = 0; k < slots.length; k += 5) {
                 int d = slots[k], start = slots[k + 1], campus = slots[k + 3];
@@ -807,6 +863,8 @@ public final class Scheduler {
                     else excess -= weight * Math.max(0, en[n - 1] - st[0] - LONG_DAY);
                     int at = n;
                     while (at > 0 && st[at - 1] > start) at--;
+                    int end = slots[k + 2];
+                    if (n > 0) gaps += weight * (at == 0 ? st[0] - end : at == n ? start - en[n - 1] : start - end);
                     if (campus >= 0) {
                         int before = -1, after = -1;
                         for (int i = at - 1; i >= 0 && before < 0; i--) before = ca[i];
@@ -819,13 +877,33 @@ public final class Scheduler {
                     System.arraycopy(en, at, en, at + 1, n - at);
                     System.arraycopy(ca, at, ca, at + 1, n - at);
                     st[at] = start;
-                    en[at] = slots[k + 2];
+                    en[at] = end;
                     ca[at] = campus;
                     sizes[line] = n + 1;
                     excess += weight * Math.max(0, en[n] - st[0] - LONG_DAY);
                 }
             }
             return work;
+        }
+
+        /**
+         * The weighted minutes of packed meetings, which overlap none placed, that lie between the
+         * first and the last meeting of their day. The gaps of a completed plan are its days' spans
+         * less its meetings. A meeting outside the span lengthens it by no less than it lasts, so
+         * only those minutes can make the gaps of a branch smaller.
+         */
+        long filled(int[] slots) {
+            long minutes = 0;
+            for (int k = 0; k < slots.length; k += 5) {
+                int start = slots[k + 1];
+                for (int mask = slots[k + 4]; mask != 0; mask &= mask - 1) {
+                    int line = 8 * Integer.numberOfTrailingZeros(mask) + slots[k], n = sizes[line];
+                    if (n > 0 && start > starts[line][0] && start < ends[line][n - 1]) {
+                        minutes += weights[line] * (slots[k + 2] - start);
+                    }
+                }
+            }
+            return minutes;
         }
 
         /** Removes the meetings placed last and restores the totals from before they were placed. */
@@ -841,6 +919,7 @@ public final class Scheduler {
                     sizes[line] = n;
                 }
             }
+            gaps = undo[--depth];
             excess = undo[--depth];
             transfers = undo[--depth];
             days = undo[--depth];

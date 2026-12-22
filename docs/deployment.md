@@ -93,20 +93,18 @@ cd unt-registration-plus/infrastructure/aws
    ./release.sh
    ```
 
-5. **Data.** Import the grade releases that the project uses and the demo term with its fictional
-   classes, which the website's demo shows. Every import ends with a backup.
+5. **Data.** Import the grade releases that the project uses and the classes that the website's
+   planner shows. The second command names a catalog of
+   [ingestion/catalogs](../ingestion/catalogs/README.md), which the release has brought along. Every
+   import ends with a backup.
 
    ```sh
    ./remote.sh ./deploy.sh import grades --release all
-   ./remote.sh ./deploy.sh import demo
+   ./remote.sh ./deploy.sh import catalog spring-2027
    ```
 
-   A term's catalog comes from a file in the [snapshot format](data.md#catalog-snapshots):
-
-   ```sh
-   aws s3 cp term.json "s3://$(./provision.sh show bucket)/imports/term.json" --region us-east-2
-   ./remote.sh ./deploy.sh import catalog term.json
-   ```
+   The term with fictional classes is for development. Do not import it here. If it is there,
+   `./remote.sh ./deploy.sh import remove demo` deletes it.
 
 6. **Extension.** Build the store package for that address. It is written to `dist` as a zip, with
    the folder that it was made from beside it.
@@ -116,7 +114,7 @@ cd unt-registration-plus/infrastructure/aws
    VITE_API_BASE="$(infrastructure/aws/provision.sh show url)/api/v1" npm run release
    ```
 
-7. **Check.** Test HTTPS, the website, the API, the demo and the package from outside, as a
+7. **Check.** Test HTTPS, the website, its planner, the API and the package from outside, as a
    student's browser reaches them. A run takes less than a minute and changes nothing on the server.
 
    ```sh
@@ -172,6 +170,27 @@ A commit that changes `host.yaml` or `edge.yaml` also needs `./provision.sh host
 or `./provision.sh edge` after it. Both update what exists and keep the instance, its database and
 the address.
 
+### Refreshing the classes
+
+The planner shows the date on which its classes were read. To replace them, make and review the new
+file as [Course and grade data](data.md#refreshing-a-term) describes. Then upload it and import it,
+for which no release is needed:
+
+```sh
+aws s3 cp ../../ingestion/catalogs/spring-2027.json \
+  "s3://$(./provision.sh show bucket)/imports/" --region us-east-2
+./remote.sh ./deploy.sh import catalog spring-2027.json
+```
+
+A name that ends in `.json` is a file under `imports/` in the bucket. Without the ending it is a
+catalog of the deployed revision. So after a release with the new file, `import catalog spring-2027`
+does the same. Students keep planning during an import, because it replaces the term in one step. A
+term that is over is removed with `./remote.sh ./deploy.sh import remove spring-2027`. Finish with
+the [check](#updates-and-rollback) from outside, which builds the example schedule of every term.
+
+A wrong import is undone with the [backup](#backups) from before it. An older file is refused while
+the term holds a newer one.
+
 ### Going back across a migration
 
 Migrations only move forward, so after a rollback the older planner runs on the newer schema. If
@@ -179,21 +198,24 @@ that schema lacks a table or column that it reads, the rollback fails after abou
 output contains lines such as
 
 ```text
-Schema "public" has a version (7) that is newer than the latest available migration (6) !
+Schema "public" has a version (8) that is newer than the latest available migration (7) !
 deploy: revision 1a2b3c4 does not become healthy, so the planner is down; ...
 The database check failed: ... column "timing" does not exist
 ```
 
 `./release.sh --rollback` once more then returns to the newer planner. To go on with the older one
-instead, restore the newest backup whose name has the older version, here `schema-6`, and name the
+instead, restore the newest backup whose name has the older version, here `schema-7`, and name the
 older revision after it. The release that ran the migration made that backup just before it. Data
 imported since then must be imported again. The backup named `before-rollback` already has the
 newer schema.
 
 ```sh
-aws s3 ls "s3://$(./provision.sh show bucket)/backups/" --region us-east-2 | grep schema-6- | tail -n 1
-./remote.sh ./restore.sh 20261221T083000Z-schema-6-before-migration.tar 1a2b3c4
+aws s3 ls "s3://$(./provision.sh show bucket)/backups/" --region us-east-2 | grep schema-7- | tail -n 1
+./remote.sh ./restore.sh 20261221T083000Z-schema-7-before-migration.tar 1a2b3c4
 ```
+
+Both the planner and the importer from before migration 7 work on its schema. They leave out what it
+added: the scope and example of a term and the dates of a section.
 
 If the instance no longer has the images of that revision, `restore.sh` takes them from the bucket,
 which keeps them for 30 days after their upload. After that, check the older commit out and run
@@ -293,7 +315,7 @@ restore and after each import. A run that it missed while it was off follows at 
 Dumps go to the private, versioned, encrypted bucket and expire after 30 days. The instance can
 add dumps but not delete them. Every Sunday it restores the newest one into a scratch database
 and compares the schema version and the row count of every table with those recorded when it was
-made. A name such as `20261221T083000Z-schema-6-nightly.tar` holds the time in UTC, the schema
+made. A name such as `20261221T083000Z-schema-7-nightly.tar` holds the time in UTC, the schema
 version and the reason.
 
 ```sh

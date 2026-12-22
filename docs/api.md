@@ -28,7 +28,8 @@ Version 1 only gains optional fields. Clients should ignore fields they do not k
 | `POST /schedules/generate` | Ranked schedules for courses in a catalog term                                                                 |
 | `POST /schedules/preview`  | Ranked schedules for unnamed groups of sections, as the extension sends them                                   |
 
-The examples below use the demo term. This sets `TERM_ID` to its ID:
+The examples below use the term with fictional classes that `python -m planner_etl demo` imports for
+development. This sets `TERM_ID` to its ID:
 
 ```sh
 API=http://127.0.0.1:8080/api/v1
@@ -50,6 +51,16 @@ both values, and the route answers while the database is down.
 
 Each term has `id`, `label`, `starts` and `ends` dates, `source`, the name of its data source,
 `kind` (`official`, `external` or `synthetic`) and `collected`, the date its data was collected.
+`scope` says which courses the term has, and `example` gives a schedule to begin with: `codes`, its
+courses, and `pinned`, the class numbers chosen for them. Both are null when the
+[snapshot](data.md#catalog-snapshots) has none.
+
+```json
+[{"id": "spring-2027", "label": "Spring 2027", "starts": "2027-01-11", "ends": "2027-05-07",
+  "source": "UNT class search", "kind": "official", "collected": "2026-12-22",
+  "scope": "UNT's 200 most-taken undergraduate courses",
+  "example": {"codes": ["ZZ 1010", "ZZ 2020"], "pinned": ["10001"]}}]
+```
 
 ## Courses
 
@@ -74,18 +85,20 @@ dates.
 curl -fsS "$API/courses?term=$TERM_ID&q=CSCE&day=2&status=Open"
 ```
 
-| Object  | Fields                                                                                                                                                                        |
-| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Course  | `code`, `title`, `credits`, `creditsMax`, `description`, `prerequisites`, `corequisites`, `sections`, `options` and `matches`                                                 |
-| Section | `classNumber`, `number`, `component`, `mode`, `status`, `seats`, `capacity`, `timing` (`scheduled`, `async` or `unknown`), `instructors` with `id` and `name`, and `meetings` |
-| Meeting | `day`, `start`, `end`, `campus`, `room`, `starts` and `ends`                                                                                                                  |
+| Object  | Fields                                                                                                                                                                                                      |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Course  | `code`, `title`, `credits`, `creditsMax`, `description`, `prerequisites`, `corequisites`, `sections`, `options` and `matches`                                                                               |
+| Section | `classNumber`, `number`, `component`, `mode`, `status`, `seats`, `capacity`, `timing` (`scheduled`, `async`, `arranged` or `unknown`), `starts`, `ends`, `instructors` with `id` and `name`, and `meetings` |
+| Meeting | `day`, `start`, `end`, `campus`, `room`, `starts` and `ends`                                                                                                                                                |
 
 - `creditsMax` is the top of a credit range whose bottom is `credits`, and null for fixed credits.
 - Each entry of `options` is a set of class numbers that must be taken together.
 - `matches` lists the sections that meet every filter. All sections are returned either way.
 - `seats`, `capacity`, `campus` and `room` are null when unknown.
-- `starts` and `ends` are inclusive `YYYY-MM-DD` dates for a meeting held during part of the term,
-  and null for one that runs all term.
+- `starts` and `ends` are inclusive `YYYY-MM-DD` dates for a section or a meeting held during part
+  of the term, and null for one that runs all term. They can lie before the term starts or after it
+  ends, as those of UNT's winter session do.
+- An `arranged` section has no meetings, because its times are up to the instructor.
 
 ## Grades
 
@@ -204,15 +217,19 @@ Every field is required.
 | `excluded`                                                   | At most 200 class numbers. Numbers no longer listed are ignored                                              |
 | `blocked`                                                    | At most 30 times to keep free, each with `day`, `start` and `end`                                            |
 
-A pin that no requested course lists returns 400 and names it. A missing offering returns 422. At
-most 480 options may remain after these rules, and more return 400.
+A class held entirely before or after the term, such as one of the winter session, is used only when
+it is pinned or its course has no others. A pin that no requested course lists returns 400 and names
+it. A missing offering returns 422. At most 480 options may remain after these rules, and more
+return 400. Options of a course with the same times, dates, campuses and match with the preferred
+instructors count once.
 
 ### Conflicts
 
 Two meetings conflict when they share a weekday, their times overlap with any travel buffer, and
-their dates share a day that falls on that weekday. A meeting without dates runs all term.
-Meetings may touch end to start. Asynchronous sections have no meetings and never conflict.
-Options with a section of unknown timing are left out.
+their dates share a day that falls on that weekday. A meeting without dates runs from the first to
+the last day of the term, so a class of the winter session before it does not conflict with it.
+Meetings may touch end to start. Asynchronous and arranged sections have no meetings and never
+conflict. Options with a section of unknown timing are left out.
 
 ### Response
 
@@ -255,8 +272,8 @@ These rules score one week. When a term has part-of-term meetings, it is divided
 each date a meeting starts or ends. Each weekday of a period is scored and weighted by the
 period's share of the term's dates on that weekday, so a class held on 8 of a term's 17 Mondays
 adds 8/17 of its Monday score. The figures returned are these weekly averages, rounded, except
-`longestDay`, which is the longest in any period. Plans are ordered by the unrounded total. A
-request that needs more than 32 different periods returns 400.
+`longestDay`, which is the longest in any period. Plans are ordered by the unrounded total. Dates
+outside the term count for nothing. A request that needs more than 32 different periods returns 400.
 
 ### Search limits
 

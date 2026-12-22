@@ -7,26 +7,36 @@ describes the inputs, the rules and what the grade records contain. Commands ass
 
 ## Catalog snapshots
 
-The repository includes one snapshot, a demo term of fictional classes, which
-`python -m planner_etl demo` imports. `python -m planner_etl example` prints it as an example of
-the input format. To check a file, run
+[ingestion/catalogs](../ingestion/catalogs/README.md) has the catalog of the website's planner:
+those of UNT's 200 most-taken undergraduate courses that are offered in Spring 2027, with every
+class that UNT's public class search lists for them.
 
-```sh
-python -m planner_etl catalog path/to/term.json --validate-only
-```
-
-and drop the flag to import it.
+| Command                                | Effect                                                             |
+| -------------------------------------- | ------------------------------------------------------------------ |
+| `python -m planner_etl catalog NAME`   | Imports a file, or a catalog of that folder, such as `spring-2027` |
+| The same with `--validate-only`        | Only checks it, without a database                                 |
+| `python -m planner_etl remove TERM_ID` | Deletes a term and its classes, and keeps all grade records        |
+| `python -m planner_etl demo`           | Imports the term with fictional classes for development and tests  |
+| `python -m planner_etl example`        | Prints that term as an example of the format                       |
 
 A snapshot names its source, data kind (`official`, `external`, `synthetic` or `benchmark`),
 collection date and term, and lists every offering with its sections, meetings, instructors and
-options.
+options. The website's planner shows the term whose kind is `synthetic` only when there is no other.
 
+- **Scope and example** are optional. `scope` says in a short phrase which courses the snapshot has,
+  such as "UNT's 200 most-taken undergraduate courses". `example` is the schedule that a first visit
+  to the planner shows. It gives up to 10 `courses` of the snapshot, and in `pinned` some of their
+  classes. The classes pinned for one course must be in one of its options.
 - **Options** list the class numbers that must be taken together, such as a lecture and its lab.
 - **Meetings** use ISO weekdays (Monday is 1) and local minutes from midnight. A section's
   meetings on one weekday must not overlap.
-- **Part-of-term meetings** give inclusive `starts` and `ends` dates, both or neither, that lie
-  within the term and include the meeting's weekday. No dates, or the term's own, mean the whole
-  term.
+- **Timing** is `scheduled` for a section with meetings. One without is `async` when it is online,
+  `arranged` when its times are up to the instructor, or `unknown`.
+- **Part-of-term sections** give inclusive `starts` and `ends` dates, both or neither. Meetings can
+  have dates of their own within those of their section, which must include the meeting's weekday.
+  Otherwise they have the section's. No dates, or the term's own, mean the whole term.
+- **Dates outside the term** can be up to 45 days before its first or after its last day, because
+  UNT lists its winter session, from 14 December to 8 January, under the spring term.
 - **Variable credits**, such as a 1–6 unit research course, give the lowest count in `credits` and
   the highest in `credits_max`. Both range from 0 to 30 with at most one decimal place. An equal
   or missing `credits_max` means fixed credits.
@@ -41,6 +51,39 @@ Each import prints a JSON summary on stdout and progress on stderr. The summary 
 sections, meetings, instructors and gaps such as sections without seat counts, and how many
 sections were added, removed or changed since the previous snapshot. A section counts as changed
 when any of its own fields, meetings or instructors differ, or its course's credits do.
+
+### Refreshing a term
+
+Seats, instructors and times change until classes start, so read the classes again before and during
+registration.
+
+1. **Collect.** From the repository root, with a new folder outside it for the pages:
+
+   ```sh
+   node scripts/collect-catalog.mjs spring-2027 ../spring-2027-pages
+   ```
+
+   This takes a little over an hour, because the script reads one page at a time with pauses, and it
+   replaces `ingestion/catalogs/spring-2027.json`. The [folder's
+   guide](../ingestion/catalogs/README.md#reading-the-classes-again) explains how it goes on after a
+   stop, and how to add another term.
+
+2. **Review.** Each class is on a line of its own. A course that is missing, or many classes that
+   changed in the same way, mean that a page was not read as it should be. From `ingestion`:
+
+   ```sh
+   git diff --stat -- catalogs
+   git diff --word-diff -- catalogs
+   python -m planner_etl catalog spring-2027 --validate-only
+   ```
+
+   The check fails when the example names a class that is no longer listed. Look at its classes on
+   the planner after the import too, because a full class cannot be in a schedule with open classes
+   only.
+
+3. **Import.** `python -m planner_etl catalog spring-2027` replaces the term in one transaction and
+   prints what changed. Commit the file. A [deployment](deployment.md#refreshing-the-classes) gets
+   it with the next release.
 
 ## Grade records
 

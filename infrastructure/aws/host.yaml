@@ -271,7 +271,7 @@ Resources:
       # No response is cached, so every HTTPS request reaches the instance and shows up in the
       # packets it sends, whether or not CloudFront's own count arrives. A refused request takes
       # one packet of at most 1,500 bytes, the grades for a page of myUNT fewer than ten, a first
-      # visit to the demo about 140 and one to the home page about 300. So a few hundred visits an
+      # visit to the planner about 160 and one to the home page about 300. So a few hundred visits an
       # hour reach this level too, and the request count tells them from a flood. A whole month of
       # refused requests at this level would cost about $27, or $32 in Europe.
       # RequestsAlarm also sees the plain HTTP requests, which CloudFront answers itself with a
@@ -296,7 +296,7 @@ Resources:
   RequestsAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      # A first visit takes 7 requests for the home page and 10 for the demo. On myUNT the
+      # A first visit takes 7 requests for the home page and 18 for the planner. On myUNT the
       # extension sends one for a page of search results, with all its courses, and one or two for
       # a page of class options. So a thousand students would each have to open at least ten pages
       # of results and twenty of class options in one hour.

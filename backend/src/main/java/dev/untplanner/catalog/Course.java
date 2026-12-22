@@ -25,7 +25,16 @@ public record Course(String code, String title, BigDecimal credits, BigDecimal c
         }
     }
 
+    /** Inclusive {@code starts} and {@code ends} are both null when the section runs the whole term. */
     public record Section(String classNumber, String number, String component, String mode,
                           String status, Integer seats, Integer capacity, String timing,
-                          List<Instructor> instructors, List<Meeting> meetings) {}
+                          LocalDate starts, LocalDate ends,
+                          List<Instructor> instructors, List<Meeting> meetings) {
+        public Section(String classNumber, String number, String component, String mode, String status,
+                       Integer seats, Integer capacity, String timing, List<Instructor> instructors,
+                       List<Meeting> meetings) {
+            this(classNumber, number, component, mode, status, seats, capacity, timing, null, null, instructors,
+                    meetings);
+        }
+    }
 }

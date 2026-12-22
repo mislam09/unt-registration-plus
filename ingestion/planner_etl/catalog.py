@@ -2,12 +2,13 @@ import calendar
 import itertools
 import re
 from collections import Counter
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Annotated, Literal, Self
 
 from pydantic import (
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
     StringConstraints,
@@ -18,9 +19,18 @@ from pydantic import (
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
 Identifier = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,64}$")]
 ClassNumber = Annotated[str, StringConstraints(pattern=r"^\d{1,8}$")]
-# Omitted when unset so snapshots without meeting dates keep their checksums.
-MeetingDate = Annotated[date | None, Field(strict=True, exclude_if=lambda v: v is None)]
+CourseCode = Annotated[
+    str,
+    BeforeValidator(lambda v: " ".join(v.upper().split()) if isinstance(v, str) else v),
+    StringConstraints(pattern=r"^[A-Z]{2,8} [0-9]{1,6}[A-Z]?$"),
+]
+# Fields added since the first snapshots are omitted when unset, so that those keep their checksums.
+OMITTED = Field(exclude_if=lambda v: v is None)
+PartDate = Annotated[date | None, Field(strict=True), OMITTED]
 Credits = Annotated[Decimal, Field(ge=0, le=30, decimal_places=1)]
+# How far a class may lie outside its term's dates. UNT lists its winter session, which starts four
+# weeks before the regular session, under the spring term.
+MARGIN = timedelta(days=45)
 
 
 class Record(BaseModel):
@@ -60,8 +70,8 @@ class Meeting(Record):
     end: int = Field(gt=0, le=1440, strict=True)
     campus: Text | None = None
     room: Text | None = None
-    starts: MeetingDate = None
-    ends: MeetingDate = None
+    starts: PartDate = None
+    ends: PartDate = None
 
     @model_validator(mode="after")
     def check_interval(self) -> Self:
@@ -78,7 +88,10 @@ class Section(Record):
     status: Literal["Open", "Closed", "Waitlist", "Unknown"]
     seats: int | None = Field(default=None, ge=0, strict=True)
     capacity: int | None = Field(default=None, ge=0, strict=True)
-    timing: Literal["scheduled", "async", "unknown"]
+    timing: Literal["scheduled", "async", "arranged", "unknown"]
+    # The dates of a section held during part of the term, which one without meetings can have too.
+    starts: PartDate = None
+    ends: PartDate = None
     meetings: list[Meeting] = Field(default_factory=list, max_length=32)
     instructors: list[Instructor] = Field(default_factory=list, max_length=20)
 
@@ -98,11 +111,16 @@ class Section(Record):
             raise ValueError(f"class {number}: timing disagrees with meeting list")
         if len({i.id for i in self.instructors}) != len(self.instructors):
             raise ValueError(f"class {number}: duplicate instructor")
+        for name, part in [("section", self), *(("meeting", m) for m in self.meetings)]:
+            if (part.starts is None) != (part.ends is None):
+                raise ValueError(f"class {number}: {name} needs both dates or neither")
+            if part.starts and part.starts > part.ends:
+                raise ValueError(f"class {number}: {name} dates are reversed")
         for m in self.meetings:
-            if (m.starts is None) != (m.ends is None):
-                raise ValueError(f"class {number}: meeting needs both dates or neither")
-            if m.starts and m.starts > m.ends:
-                raise ValueError(f"class {number}: meeting dates are reversed")
+            if self.starts and not m.starts:
+                m.starts, m.ends = self.starts, self.ends
+            if self.starts and (m.starts < self.starts or m.ends > self.ends):
+                raise ValueError(f"class {number}: meeting runs outside the section's dates")
             # Comparing day counts instead of adding them cannot overflow near date.max.
             if m.starts and (m.ends - m.starts).days < (m.day - m.starts.isoweekday()) % 7:
                 day = calendar.day_name[m.day - 1]
@@ -115,22 +133,16 @@ class Section(Record):
 
 
 class Offering(Record):
-    code: str = Field(pattern=r"^[A-Z]{2,8} [0-9]{1,6}[A-Z]?$")
+    code: CourseCode
     title: Text
     credits: Credits
-    # The highest count for variable credits, whose lowest is credits. Omitted when fixed, like
-    # meeting dates, so earlier snapshots keep their checksums.
-    credits_max: Annotated[Credits | None, Field(exclude_if=lambda v: v is None)] = None
+    # The highest count for variable credits, whose lowest is credits.
+    credits_max: Annotated[Credits | None, OMITTED] = None
     description: str = ""
     prerequisites: str = ""
     corequisites: str = ""
     sections: list[Section] = Field(min_length=1)
     options: list[list[ClassNumber]] = Field(min_length=1)
-
-    @field_validator("code", mode="before")
-    @classmethod
-    def normalize(cls, value: str) -> str:
-        return " ".join(value.upper().split()) if isinstance(value, str) else value
 
     @model_validator(mode="after")
     def check_credits(self) -> Self:
@@ -159,6 +171,14 @@ class Offering(Record):
         return self
 
 
+class Example(Record):
+    """The schedule that a planner shows to someone who has not chosen courses yet."""
+
+    # The scheduler takes at most ten courses.
+    courses: list[CourseCode] = Field(min_length=1, max_length=10)
+    pinned: list[ClassNumber] = Field(default_factory=list)
+
+
 class Catalog(Record):
     source: Identifier
     label: Text
@@ -169,6 +189,9 @@ class Catalog(Record):
     term_label: Text
     starts: date
     ends: date
+    # What the snapshot covers, such as "UNT's 200 most-taken undergraduate courses".
+    scope: Annotated[Text | None, OMITTED] = None
+    example: Annotated[Example | None, OMITTED] = None
     courses: list[Offering] = Field(min_length=1)
 
     @model_validator(mode="after")
@@ -191,11 +214,39 @@ class Catalog(Record):
                 for i in s.instructors:
                     if names.setdefault(i.id, i.name).casefold() != i.name.casefold():
                         raise ValueError(f"inconsistent instructor id {i.id}")
-                for m in s.meetings:
-                    if m.starts and (m.starts < self.starts or m.ends > self.ends):
-                        raise ValueError(f"class {s.class_number}: meeting runs outside the term")
-                    if (m.starts, m.ends) == (self.starts, self.ends):
-                        m.starts = m.ends = None
+                for part in (s, *s.meetings):
+                    # Comparing differences instead of moving the bounds cannot overflow.
+                    if (
+                        part.starts
+                        and max(self.starts - part.starts, part.ends - self.ends) > MARGIN
+                    ):
+                        raise ValueError(
+                            f"class {s.class_number}: dates more than {MARGIN.days} days outside the term"
+                        )
+                    if (part.starts, part.ends) == (self.starts, self.ends):
+                        part.starts = part.ends = None
+        return self
+
+    @model_validator(mode="after")
+    def check_example(self) -> Self:
+        if self.example is None:
+            return self
+        codes, pinned = self.example.courses, self.example.pinned
+        if len(set(codes)) != len(codes) or len(set(pinned)) != len(pinned):
+            raise ValueError("example repeats a course or a pinned class")
+        offered = {c.code: c for c in self.courses}
+        if missing := [code for code in codes if code not in offered]:
+            raise ValueError(f"example lists {', '.join(missing)}, not in this snapshot")
+        left = set(pinned)
+        for course in map(offered.get, codes):
+            pins = left & {s.class_number for s in course.sections}
+            if not any(pins <= set(option) for option in course.options):
+                raise ValueError(
+                    f"example pins {', '.join(sorted(pins))}, not together in an option of {course.code}"
+                )
+            left -= pins
+        if left:
+            raise ValueError(f"example pins {', '.join(sorted(left))}, in none of its courses")
         return self
 
     def summary(self) -> dict:

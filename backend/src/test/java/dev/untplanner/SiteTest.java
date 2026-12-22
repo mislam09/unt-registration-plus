@@ -51,7 +51,7 @@ class SiteTest {
         copy("shared/colors.css", "static/colors.css");
         copy("docs/images/planner-week.png", "static/images/planner-week.png");
         copy("docs/images/extension-panel.png", "static/images/extension-panel.png");
-        write("site/demo.html", "<!doctype html><title>Planner</title>");
+        write("site/planner.html", "<!doctype html><title>Planner</title>");
         write("static/assets/index-DkX2abcd.js", "// stand-in");
         properties.add("planner.site.root", () -> root.toUri().toString());
     }
@@ -120,7 +120,7 @@ class SiteTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"/, UNT Registration Plus", "/demo, Planner", "/privacy, Privacy policy", "/legal, Legal",
+    @CsvSource({"/, UNT Registration Plus", "/planner, Planner", "/privacy, Privacy policy", "/legal, Legal",
             "/support, Support"})
     void pagesAreHtmlThatBrowsersCheckBeforeReuse(String path, String title) throws Exception {
         var page = send("GET", path, "Accept", BROWSER);
@@ -137,17 +137,20 @@ class SiteTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/demo", "/privacy", "/legal", "/support"})
-    void aTrailingSlashLeadsToThePage(String path) throws Exception {
-        var result = send("GET", path + "/");
+    @CsvSource({"/planner/, /planner", "/privacy/, /privacy", "/legal/, /legal", "/support/, /support",
+            "/support/?from=a%20b&x, /support?from=a%20b&x", "/demo, /planner", "/demo/, /planner",
+            "/demo?utm=a%0D%0Ab, /planner?utm=a%0D%0Ab", "/demo/?utm=a&b=//c.example, /planner?utm=a&b=//c.example"})
+    void aTrailingSlashAndThePlannersEarlierAddressLeadToThePage(String path, String target) throws Exception {
+        var result = send("GET", path);
         assertThat(result.statusCode()).isEqualTo(308);
-        assertThat(header(result, "Location")).isEqualTo(path);
+        assertThat(header(result, "Location")).isEqualTo(target);
+        assertThat(result.body()).isEmpty();
     }
 
     @ParameterizedTest
-    @CsvSource({"/, ''", "/privacy, ''", "/robots.txt, ''", "/demo, noindex", "/api/v1/health, noindex",
+    @CsvSource({"/, ''", "/planner, ''", "/privacy, ''", "/robots.txt, ''", "/api/v1/health, noindex",
             "/api/v1/missing, noindex"})
-    void searchEnginesAreToldToLeaveOutTheDemoAndTheApi(String path, String expected) throws Exception {
+    void searchEnginesAreToldToLeaveOutTheApi(String path, String expected) throws Exception {
         assertThat(header(send("GET", path), "X-Robots-Tag")).isEqualTo(expected);
     }
 
@@ -237,6 +240,8 @@ class SiteTest {
     void aQueryMayHoldWhatBrowsersLeaveUnescaped() throws Exception {
         assertThat(sendUnchecked("GET /support?utm=a|b{c}[d]^e`f\\g", "Host: 127.0.0.1")).startsWith("HTTP/1.1 200")
                 .contains("<h1>Support</h1>");
+        assertThat(sendUnchecked("GET /demo?utm=a|b{c}[d]^e`f\\g", "Host: 127.0.0.1")).startsWith("HTTP/1.1 308")
+                .contains("\r\nLocation: /planner?utm=a|b{c}[d]^e`f\\g\r\n");
     }
 
     @Test
@@ -273,7 +278,7 @@ class SiteTest {
             var links = Pattern.compile("(?:href|src)=\"(/[^\"]*)\"").matcher(send("GET", page).body());
             while (links.find()) targets.add(links.group(1));
         }
-        assertThat(targets).contains("/", "/demo", "/privacy", "/legal", "/support", "/legal#grade-data");
+        assertThat(targets).contains("/", "/planner", "/privacy", "/legal", "/support", "/legal#grade-data");
         for (var target : targets) {
             var parts = target.split("#");
             var result = send("GET", parts[0]);

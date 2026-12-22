@@ -28,6 +28,8 @@
 !ingestion/requirements-runtime.txt
 !ingestion/planner_etl/
 !ingestion/planner_etl/*.py
+!ingestion/catalogs/
+!ingestion/catalogs/*.json
 **/*.md
 **/.env*
 **/.local

@@ -1,5 +1,5 @@
 import { chromium, expect, test as base } from '@playwright/test'
-import type { APIResponse, Page, Request, Response } from '@playwright/test'
+import type { APIRequestContext, APIResponse, Page, Request, Response } from '@playwright/test'
 import { readdir, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { connect } from 'node:tls'
@@ -29,6 +29,8 @@ const api = '/api/v1'
 const extensionOrigin = 'chrome-extension://' + 'abcdefghijklmnop'.repeat(2)
 // A course that the grade import covers and the myUNT fixtures show.
 const course = 'CSCE 1030'
+/** A term as the planner shows it: with what its catalog covers and the schedule that it opens with. */
+type PlannerTerm = Term & { scope: string; example: { codes: string[]; pinned: string[] } }
 
 /**
  * Collects what a visitor's browser would report: script errors, blocked content, failed requests
@@ -171,7 +173,7 @@ test.describe('HTTPS', () => {
 
 test.describe('public website', () => {
   const pages: Record<string, { links?: string[]; text?: RegExp[] }> = {
-    '/': { links: ['/demo', '/privacy', '/legal', '/support'] },
+    '/': { links: ['/planner', '/privacy', '/legal', '/support'] },
     '/privacy': {
       text: [/Limited Use/],
       links: ['mailto:mohammadislam5@my.unt.edu'],
@@ -245,8 +247,9 @@ test.describe('public website', () => {
     const robots = await request.get('/robots.txt')
     expect(robots.status()).toBe(200)
     expect(robots.headers()['content-type']).toMatch(/^text\/plain\b/)
-    // A crawler has to read the demo to see that it asks not to be listed.
-    expect(await robots.text()).not.toMatch(/^Disallow: *\/(demo.*)?$/im)
+    // Every page may be listed, the planner too. The API asks not to be, in a header that a crawler
+    // reads only where it may fetch the address.
+    expect(await robots.text()).not.toMatch(/^Disallow: *\//im)
     await guarded(robots)
     const icon = await request.get('/favicon.ico')
     expect(icon.status()).toBe(200)
@@ -254,14 +257,28 @@ test.describe('public website', () => {
     await guarded(icon)
   })
 
+  test('leads the earlier address of the planner to it', async ({ request }) => {
+    for (const [path, target] of [
+      ['/demo', '/planner'],
+      ['/demo/?from=a%20b&x', '/planner?from=a%20b&x'],
+    ]) {
+      const response = await request.get(path, { maxRedirects: 0 })
+      expect(response.status(), path).toBe(308)
+      expect(response.headers().location, path).toBe(target)
+      await guarded(response)
+    }
+  })
+
   test('lets browsers keep versioned files and check pages again', async ({ request }) => {
-    const page = await request.get('/demo')
+    const page = await request.get('/planner')
     expect(page.status()).toBe(200)
     expect(page.headers()['cache-control']).toMatch(/\bno-cache\b/)
-    expect(page.headers()['x-robots-tag']).toMatch(/\bnoindex\b/)
+    expect(page.headers()['x-robots-tag']).toBeUndefined()
     await guarded(page)
     const html = await page.text()
-    const again = await request.get('/demo', { headers: { 'If-None-Match': page.headers().etag } })
+    const again = await request.get('/planner', {
+      headers: { 'If-None-Match': page.headers().etag },
+    })
     expect(again.status()).toBe(304)
     for (const type of ['js', 'css']) {
       const [, file] = html.match(new RegExp(`(?:src|href)="([^"]*/assets/[^"]+\\.${type})"`)) ?? []
@@ -360,31 +377,74 @@ test.describe('API', () => {
     expect(courses.find(({ code }) => code === course)?.sample).toBe(sample)
   })
 
-  test('schedules courses of the demo term', async ({ request }) => {
+  /** The planner's terms. The one with fictional classes, for development, is not among them. */
+  async function plannerTerms(request: APIRequestContext) {
     const terms = await read(await request.get(api + '/terms'), 200, 300)
     expect(shapes.list(shapes.term)(terms)).toBe(true)
-    const demos = (terms as Term[]).filter((t) => t.kind === 'synthetic')
-    expect(demos.map((t) => t.label)).toEqual(['Demo term (fictional classes)'])
-    const [{ id: term, starts }] = demos
-    // Neither its id nor its dates can be taken for a real semester.
-    expect(term).not.toMatch(/20\d\d|spring|summer|fall/i)
-    expect(+starts.slice(0, 4)).toBeGreaterThan(2099)
+    expect(terms.length).toBeGreaterThan(0)
+    for (const term of terms as PlannerTerm[]) {
+      expect(term.kind).not.toBe('synthetic')
+      expect(term.label).toMatch(/^(Spring|Summer|Fall|Winter) 20\d\d$/)
+      expect(term.scope).toMatch(/\w/)
+      expect(term.example?.codes.length).toBeGreaterThan(0)
+    }
+    return terms as PlannerTerm[]
+  }
 
-    const found = await read(await request.get(api + '/courses', { params: { term, limit: '3' } }))
-    expect(shapes.page(found)).toBe(true)
-    const items: Course[] = found.items
-    const codes = items.map((c) => c.code)
-    expect(codes).toHaveLength(3)
+  test('finds the classes of every term', async ({ request }) => {
+    for (const { id: term, example } of await plannerTerms(request)) {
+      const list = await read(await request.get(api + '/courses', { params: { term, limit: '1' } }))
+      expect(shapes.page(list)).toBe(true)
+      expect(list.hasMore).toBe(true)
+      const [q] = example.codes
+      const found = await read(await request.get(api + '/courses', { params: { term, q } }))
+      expect(shapes.page(found)).toBe(true)
+      expect((found.items as Course[]).map((c) => c.code)).toContain(q)
+    }
+  })
+
+  test('has grades for the courses and instructors of the example schedules', async ({ request }) => {
+    for (const { id: term, example } of await plannerTerms(request)) {
+      const codes = new URLSearchParams(example.codes.map((code) => ['code', code]))
+      const summary = await read(await request.get(api + '/grades/summary?' + codes), 200, 3600)
+      expect((summary.courses as CourseGrades[]).length).toBeGreaterThan(0)
+      const params = new URLSearchParams([['term', term], ...example.codes.map((c) => ['codes', c])])
+      const courses: Course[] = await read(await request.get(api + '/courses/batch?' + params))
+      const taught = courses.flatMap((c) => c.sections.flatMap((s) => s.instructors))
+      const names = [...new Set(taught.map(({ name }) => name))].slice(0, 20)
+      const known = await read(
+        await request.get(api + '/instructors?' + new URLSearchParams(names.map((n) => ['name', n]))),
+        200,
+        3600,
+      )
+      expect((known.instructors as InstructorGrades[]).some((i) => i.courses.length > 0)).toBe(true)
+    }
+  })
+
+  test('builds the example schedule of every term', async ({ request }) => {
+    for (const { id: term, example } of await plannerTerms(request))
+      await schedules(request, term, example)
+  })
+
+  async function schedules(
+    request: APIRequestContext,
+    term: string,
+    { codes, pinned }: PlannerTerm['example'],
+  ) {
+    const params = new URLSearchParams([['term', term], ...codes.map((code) => ['codes', code])])
+    const items: Course[] = await read(await request.get(api + '/courses/batch?' + params))
+    expect(items.map((c) => c.code).sort()).toEqual([...codes].sort())
     // Browsers name the page's own origin in this request, which cross-origin rules must admit.
     const answer = await read(
       await request.post(api + '/schedules/generate', {
         headers: { Origin: site.origin },
-        data: { term, courses: codes, optional: codes.slice(1), preferences, limit: 3 },
+        data: { term, courses: codes, preferences: { ...preferences, pinned }, limit: 3 },
       }),
     )
     expect(shapes.results(answer)).toBe(true)
     expect(answer.plans.length).toBeGreaterThan(0)
     for (const plan of answer.plans as Plan[]) {
+      expect(Object.values(plan.classes).flat()).toEqual(expect.arrayContaining(pinned))
       const chosen = items.filter((c) => c.code in plan.classes)
       expect([...Object.keys(plan.classes), ...(plan.omitted ?? [])].sort()).toEqual([...codes].sort())
       for (const c of chosen)
@@ -396,7 +456,7 @@ test.describe('API', () => {
       )
       expect(meetings.filter((m, i) => meetings.slice(i + 1).some((n) => overlap(m, n)))).toEqual([])
     }
-  })
+  }
 
   test('answers the extension across origins and no other site', async ({ request }) => {
     const grades = api + '/grades?code=' + encodeURIComponent(course)
@@ -441,7 +501,7 @@ test.describe('API', () => {
     const errors: [number, () => Promise<APIResponse>][] = [
       [404, () => request.get(`${api}/missing?q=${typed}`, { headers: { Accept: 'text/html' } })],
       [400, () => request.get(`${api}/grades?course=${typed}`)],
-      [400, () => request.get(`${api}/courses?term=demo&credits=${typed}`)],
+      [400, () => request.get(`${api}/courses?term=any&credits=${typed}`)],
       [405, () => request.get(`${generate}?q=${typed}`)],
       [400, () => request.post(generate, { headers: json, data: `{"${typed}` })],
       [400, () => request.post(generate, { headers: json, data: `{"${typed}":1}` })],
@@ -469,11 +529,14 @@ test.describe('API', () => {
   })
 })
 
-test.describe('demo', () => {
+test.describe('planner', () => {
   for (const [size, width] of Object.entries({ wide: 1366, narrow: 375 }))
-    test('shows a week of fictional classes in a ' + size + ' window', async ({ page }, info) => {
+    test('shows the example schedule in a ' + size + ' window', async ({ page, request }, info) => {
+      const terms: PlannerTerm[] = await (await request.get(api + '/terms')).json()
+      const [newest] = terms.sort((a, b) => b.starts.localeCompare(a.starts))
       await page.setViewportSize({ width, height: 844 })
-      await page.goto('/demo')
+      await page.goto('/planner')
+      await expect(page.getByLabel('Academic term')).toHaveValue(newest.id)
       const views: Record<string, () => Promise<unknown>> = {
         week: async () => {
           await page.getByRole('button', { name: 'Week', exact: true }).click()
@@ -487,17 +550,19 @@ test.describe('demo', () => {
           const tab = page.getByRole('button', { name: /^Courses \(\d+\)$/ })
           if (await tab.isVisible()) await tab.click()
           await expect(page.getByLabel('Find courses')).toBeVisible()
+          await page.getByRole('button', { name: /^My courses/ }).click()
+          for (const code of newest.example.codes)
+            await expect(page.locator('.course-link', { hasText: code })).toBeVisible()
         },
       }
       for (const [view, show] of Object.entries(views)) {
         await show()
-        const banner = page.getByRole('complementary', { name: 'Demo' })
-        await expect(banner).toContainText('fictional classes')
-        // Neither the banner nor a control of the header is cut off.
-        for (const part of [banner, ...(await page.locator('header button').all())])
-          await expect(part).toBeInViewport({ ratio: 1 })
+        await expect(page.locator('body')).not.toContainText(/\b(demo|fictional)\b/i)
+        // No control of the header is cut off.
+        for (const button of await page.locator('header button').all())
+          await expect(button).toBeInViewport({ ratio: 1 })
         expect(await sideways(page)).toBe(0)
-        await page.screenshot({ path: info.outputPath(`demo-${size}-${view}.png`) })
+        await page.screenshot({ path: info.outputPath(`planner-${size}-${view}.png`) })
       }
     })
 })

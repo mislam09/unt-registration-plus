@@ -29,11 +29,13 @@ class HealthController {
     private static final String READ_CATALOG = """
             select (select row(id,label,kind,url)::text from source limit 1),
               (select row(id,source_id,collected_on)::text from import_batch limit 1),
-              (select row(id,label,starts,ends,batch_id)::text from term limit 1),
+              (select row(id,label,starts,ends,batch_id,scope,example_codes,example_pinned)::text
+                 from term limit 1),
               (select row(term_id,course_code,title,credits,credits_max,description,prerequisites,
                  corequisites)::text from offering limit 1),
               (select row(term_id,course_code,class_number,section_number,component,mode,status,seats,
                  capacity,timing)::text from section limit 1),
+              (select row(term_id,class_number,starts,ends)::text from section_dates limit 1),
               (select row(term_id,class_number,day,start_min,end_min,campus,room,starts,ends)::text
                  from meeting limit 1),
               (select row(term_id,class_number,instructor_id)::text from section_instructor limit 1),

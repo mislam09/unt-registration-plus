@@ -72,6 +72,57 @@ class PartTermTest {
     }
 
     @Test
+    void classesOutsideTheTermLeaveItsTimesAndScoresAlone() {
+        var ends = MONDAY.plusDays(111);
+        var winter = course("A", section("1", dated(1, 480, 720, -28, -3), dated(2, 480, 720, -28, -3)));
+        var term = course("B", section("2", weekly(1, 600, 660), weekly(2, 600, 660)));
+        var half = course("C", section("3", dated(1, 480, 540, 56, 111)));
+        var alone = Scheduler.solve(List.of(term, half), MONDAY, ends, defaults(), 5).plans();
+        var plans = Scheduler.solve(List.of(winter, term, half), MONDAY, ends, defaults(), 5).plans();
+        assertThat(plans).extracting(p -> p.classes().toString()).containsExactly("{A=[1], B=[2], C=[3]}");
+        assertThat(plans.getFirst().weighted()).isEqualTo(alone.getFirst().weighted());
+        assertThat(plans.getFirst().breakdown()).isEqualTo(alone.getFirst().breakdown());
+        assertThat(plans).isEqualTo(Scheduler.baseline(List.of(winter, term, half), MONDAY, ends, defaults(), 5,
+                Scheduler.Limits.NONE).plans());
+
+        // One that lasts into the term meets its classes there, and two outside it can meet each other.
+        for (var late : List.of(dated(2, 480, 720, -28, 8), dated(1, 480, 720, 105, 130))) {
+            assertThat(Scheduler.solve(List.of(course("A", section("1", late)), term), MONDAY, ends, defaults(), 5)
+                    .plans()).isEmpty();
+        }
+        var other = course("D", section("4", dated(1, 700, 760, -14, -14)));
+        assertThat(Scheduler.solve(List.of(winter, other), MONDAY, ends, defaults(), 5).plans()).isEmpty();
+    }
+
+    @Test
+    void aSessionOutsideTheTermIsPlannedOnlyWhenPinnedOrTheOnlyOne() {
+        var starts = MONDAY;
+        var ends = MONDAY.plusDays(116);
+        var winter = online("1", MONDAY.minusDays(28), MONDAY.minusDays(3));
+        var half = online("2", MONDAY.plusDays(63), ends);
+        var whole = section("3", weekly(1, 600, 660));
+        var a = course("A", winter, half, whole);
+        assertThat(Scheduler.solve(List.of(a), starts, ends, defaults(), 5).plans())
+                .extracting(p -> p.classes().get("A")).containsExactly(List.of("2"), List.of("3"));
+
+        var pinned = new Preferences(0, 540, 1020, true, true, true, true, true, Set.of(), Set.of("1"), Set.of(),
+                List.of());
+        assertThat(Scheduler.solve(List.of(a), starts, ends, pinned, 5).plans())
+                .extracting(p -> p.classes().get("A")).containsExactly(List.of("1"));
+        assertThat(Scheduler.solve(List.of(course("B", winter)), starts, ends, defaults(), 5).plans()).hasSize(1);
+
+        // A closed class of the term does not bring the earlier session back.
+        var closed = new Course.Section("4", "4", "Lecture", "In person", "Closed", 0, 30, "scheduled", List.of(),
+                List.of(weekly(1, 600, 660)));
+        assertThat(Scheduler.solve(List.of(course("C", winter, closed)), starts, ends, defaults(), 5).plans()).isEmpty();
+    }
+
+    private static Course.Section online(String number, LocalDate starts, LocalDate ends) {
+        return new Course.Section(number, number, "Lecture", "Online", "Open", 5, 30, "async", starts, ends, List.of(),
+                List.of());
+    }
+
+    @Test
     void mergingKeepsSectionsWithDifferentDatesApart() {
         var a = course("A", section("1", dated(1, 600, 660, 0, 55)), section("2", dated(1, 600, 660, 56, 111)));
         var b = course("B", section("3", dated(1, 600, 660, 0, 55)));
@@ -301,8 +352,8 @@ class PartTermTest {
         }
         var segments = Segments.of(MONDAY, MONDAY.plusDays(111), pool);
         assertThat(segments.count()).isGreaterThan(5);
-        Preferences days = measure(true, false, false), changes = measure(false, true, false);
-        Preferences spans = measure(false, false, true);
+        Preferences days = measure(false, true, false, false), changes = measure(false, false, true, false);
+        Preferences spans = measure(false, false, false, true), gaps = measure(true, false, false, false);
         var ids = new HashMap<String,Integer>();
         long totals = 0;
         for (int trial = 0; trial < 200; trial++) {
@@ -324,19 +375,37 @@ class PartTermTest {
                     chosen.add(new Scheduler.Option(step, "C" + step, List.of("" + step), meetings, false, 0, 0,
                             List.of(), false));
                 }
-                assertThat(new long[]{timeline.days, timeline.transfers, timeline.excess})
+                assertThat(new long[]{timeline.days, timeline.transfers, timeline.excess, timeline.gaps})
                         .as("trial %d step %d", trial, step)
                         .containsExactly(Ranking.score(chosen, days, segments).weighted() / Ranking.DAY,
                                 Ranking.score(chosen, changes, segments).weighted() / Ranking.TRANSFER,
-                                Ranking.score(chosen, spans, segments).weighted());
-                totals += timeline.transfers + timeline.excess;
+                                Ranking.score(chosen, spans, segments).weighted(),
+                                Ranking.score(chosen, gaps, segments).weighted());
+                totals += timeline.transfers + timeline.excess + timeline.gaps;
             }
         }
         assertThat(totals).isGreaterThan(100_000);
     }
 
-    private static Preferences measure(boolean days, boolean transfers, boolean spans) {
-        return new Preferences(0, 0, 1440, false, false, days, transfers, spans,
+    @Test
+    void onlyMeetingsBetweenOthersFillAGap() {
+        var ids = new HashMap<String,Integer>();
+        var placed = List.of(dated(1, 480, 540, 0, 111), dated(1, 900, 960, 0, 55), dated(2, 480, 540, 0, 111));
+        var others = List.of(weekly(1, 600, 660), weekly(1, 1000, 1060), weekly(1, 400, 460), weekly(2, 600, 660),
+                weekly(3, 600, 660), dated(1, 700, 750, 56, 111));
+        var all = new ArrayList<>(placed);
+        all.addAll(others);
+        var segments = Segments.of(MONDAY, MONDAY.plusDays(111), all);
+        var timeline = new Scheduler.Timeline(8, 2, segments);
+        timeline.place(Scheduler.pack(placed, ids, segments));
+        // Only in the first half of the Mondays are there two classes, with a gap of six hours.
+        assertThat(timeline.gaps).isEqualTo(360 * segments.scale() / 2);
+        assertThat(others).extracting(m -> timeline.filled(Scheduler.pack(List.of(m), ids, segments)))
+                .containsExactly(60 * segments.scale() / 2, 0L, 0L, 0L, 0L, 0L);
+    }
+
+    private static Preferences measure(boolean gaps, boolean days, boolean transfers, boolean spans) {
+        return new Preferences(0, 0, 1440, false, gaps, days, transfers, spans,
                 Set.of(), Set.of(), Set.of(), List.of());
     }
 

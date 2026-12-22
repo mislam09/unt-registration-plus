@@ -239,6 +239,44 @@ class DatabaseTest {
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"date '2027-01-11',null", "null,date '2027-01-11'",
+            "date '2027-01-12',date '2027-01-11'"})
+    void sectionDatesAreBothSetAndOrdered(String dates) {
+        insertSection();
+        db.update("insert into section_dates values ('T','1',date '2027-01-11',date '2027-01-11')");
+        db.update("delete from section_dates");
+        assertThatThrownBy(() -> db.update("insert into section_dates values ('T','1'," + dates + ")"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void aSectionWithoutSetTimesMayBeArranged() {
+        insertSection();
+        db.update("update section set timing = 'arranged'");
+        assertThatThrownBy(() -> db.update("update section set timing = 'later'"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    /** The importer of an earlier version, which runs after a rollback, writes whole rows of these columns. */
+    @Test
+    void theRowsOfAnEarlierImporterStillFit() {
+        insertSection();
+        db.update("insert into term select 'U','Test',current_date,current_date,batch_id from term");
+        assertThat(db.queryForList("""
+                select column_name from information_schema.columns
+                where table_schema = 'public' and table_name = 'section' order by ordinal_position""", String.class))
+                .containsExactly("term_id", "course_code", "class_number", "section_number", "component", "mode",
+                        "status", "seats", "capacity", "timing");
+    }
+
+    @Test
+    void anExampleHasBothItsCoursesAndItsPins() {
+        insertSection();
+        assertThatThrownBy(() -> db.update("update term set example_codes = '{ZZ 1}'"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
     @Test
     void sectionKeepsOneMeetingPerDayAndStartAcrossDateRanges() {
         insertSection();

@@ -19,108 +19,108 @@ From `backend`, with Java 21, this takes about six minutes and writes
 The times cover the search itself, with setup and ranking, and leave out SQL, HTTP and rendering.
 A _node_ is one option tried at any depth. _Pruned_ counts options skipped because they conflict,
 cannot beat the plans kept or leave a later course without a compatible option. Other work was
-running on the machine during the first two sets, with a one-minute load average of 3.4 to 5.4,
-and of 1.3 to 3.0 during the third. Load changes the times and, in searches that the time limit
-stops, the node counts.
+running on the machine, with a one-minute load average of 2.4 to 4.3. Load changes the times and, in
+searches that the time limit stops, the node counts.
 
 ### Against trying every combination
 
 [SchedulerComparisonTest](../backend/src/test/java/dev/untplanner/schedule/SchedulerComparisonTest.java)
 runs the solver and an exhaustive baseline with the same conflict and scoring rules, and requires
-the same ordered plans, scores and reasons from both. All 464 inputs match.
+the same ordered plans, scores and reasons from both. All 664 inputs match.
 
 - **Seeded**: 3–6 courses with 3–5 options of two meetings each.
 - **Varied**: 2–5 courses with linked labs, shared meeting times, closed and asynchronous
   sections, pins, exclusions, blocked times and varied preferences.
 - **Campuses**: 3–5 courses of 3–6 sections at three campuses or an unknown one, with the
   campus-change and long-day penalties on.
+- **Gaps**: 3–6 courses of 2–5 sections with short and long meetings on two days, where one course
+  often fills the gap between others, with gaps as the only or the largest penalty.
 - **5 × 20 and 6 × 15**: that many courses and options per course, on standard class times, with
   linked labs in about a third of the courses and four preference profiles.
 
 Node counts are totals. Times are medians across inputs of each input's median: seven timed runs
-for the first three tiers and three for the larger ones, after two warmups.
+for the first four tiers and three for the larger ones, after two warmups.
 
 | Tier              | Inputs | No schedule | Baseline nodes | Solver nodes | Pruned | Baseline µs | Solver µs |
 | ----------------- | -----: | ----------: | -------------: | -----------: | -----: | ----------: | --------: |
-| Seeded, 3 courses |     30 |           0 |          2,780 |        1,979 |    775 |        15.4 |      15.6 |
-| Seeded, 4 courses |     30 |           0 |         12,400 |        6,220 |  2,924 |        47.4 |      32.6 |
-| Seeded, 5 courses |     30 |           0 |         56,320 |       18,395 |  9,449 |       162.3 |      73.0 |
-| Seeded, 6 courses |     30 |           0 |        260,820 |       41,017 | 24,625 |       424.0 |     142.1 |
-| Varied            |    120 |          34 |         13,853 |        1,740 |    694 |        21.3 |      21.4 |
-| Campuses          |    200 |           2 |        215,279 |       17,462 | 13,446 |        37.6 |      18.0 |
-| 5 × 20            |     12 |           0 |     19,973,744 |       16,280 | 12,703 |   120,963.9 |     235.1 |
-| 6 × 15            |     12 |           2 |     55,428,340 |       16,987 | 12,417 |   336,657.4 |     247.5 |
-| All               |    464 |          38 |     75,963,536 |      120,080 | 77,033 |        39.3 |      22.3 |
+| Seeded, 3 courses |     30 |           0 |          2,780 |        1,721 |    992 |        24.2 |      22.8 |
+| Seeded, 4 courses |     30 |           0 |         12,400 |        3,826 |  2,514 |        67.4 |      39.2 |
+| Seeded, 5 courses |     30 |           0 |         56,320 |        7,773 |  5,432 |       200.6 |      53.7 |
+| Seeded, 6 courses |     30 |           0 |        260,820 |       13,969 | 10,222 |       603.5 |      68.6 |
+| Varied            |    120 |          34 |         13,853 |        1,578 |    736 |        23.2 |      22.5 |
+| Campuses          |    200 |           2 |        215,279 |       17,462 | 13,446 |        46.1 |      23.7 |
+| Gaps              |    200 |          24 |        189,878 |       10,489 |  7,232 |        36.1 |      23.6 |
+| 5 × 20            |     12 |           0 |     19,973,744 |        8,066 |  7,107 |   151,619.0 |     213.6 |
+| 6 × 15            |     12 |           2 |     55,428,340 |        2,761 |  2,326 |   339,075.0 |     188.7 |
+| All               |    664 |          62 |     76,153,414 |       67,645 | 50,007 |        43.2 |      26.3 |
 
-On three courses, setup takes as long as the solver saves. On the larger tiers it is about 500 to
-1,400 times faster at the median, and it finished every input in under 0.7 ms.
+On three courses, setup takes as long as the solver saves. On the larger tiers it is about 700 to
+1,800 times faster at the median, and it finished every input in under 0.6 ms.
 
-The same command compares the two on 300 more inputs with part-of-term meetings, and on 740 of all
+The same command compares the two on 300 more inputs with part-of-term meetings, and on 940 of all
 these inputs with some courses optional. They add no rows to the tables.
 
 ### Toward the request limits
 
 This set runs the solver alone, with its limits of 1,000,000 nodes and 200,000 plans but no time
 limit, on 3 to 10 courses with 5 to 40 options each, four preference profiles and five seeds.
-Times are medians of five runs.
+Times are medians of five runs. No search reaches a limit.
 
 | Courses × options | Inputs | No schedule | Median nodes | Max nodes | Truncated | Median ms | Max ms |
 | ----------------- | -----: | ----------: | -----------: | --------: | --------: | --------: | -----: |
-| 3 × 5             |     20 |          12 |            0 |        51 |         0 |      0.00 |   0.02 |
-| 3 × 10            |     20 |           0 |         51.5 |       114 |         0 |      0.03 |   0.06 |
-| 3 × 20            |     20 |           0 |          210 |       852 |         0 |      0.07 |   0.13 |
-| 3 × 40            |     20 |           0 |          120 |     1,156 |         0 |      0.09 |   0.29 |
-| 4 × 5             |     20 |           0 |           86 |       190 |         0 |      0.03 |   0.05 |
-| 4 × 10            |     20 |           0 |          125 |       431 |         0 |      0.05 |   0.11 |
-| 4 × 20            |     20 |           0 |        261.5 |     1,466 |         0 |      0.09 |   0.45 |
-| 4 × 40            |     20 |           0 |          390 |     6,178 |         0 |      0.19 |   0.76 |
-| 6 × 5             |     20 |          14 |           20 |       266 |         0 |      0.03 |   0.07 |
-| 6 × 10            |     20 |           0 |          678 |     4,815 |         0 |      0.13 |   0.96 |
-| 6 × 20            |     20 |           0 |        2,606 |    16,344 |         0 |      0.38 |   1.21 |
-| 6 × 40            |     20 |           0 |      9,442.5 |    78,692 |         0 |      0.71 |   5.15 |
-| 8 × 5             |     20 |          17 |         27.5 |       248 |         0 |      0.07 |   0.23 |
-| 8 × 10            |     20 |           6 |        278.5 |    13,360 |         0 |      0.11 |   1.47 |
-| 8 × 20            |     20 |           0 |        3,471 |   126,038 |         0 |      0.42 |   4.78 |
-| 8 × 40            |     20 |           0 |        8,232 |   661,372 |         0 |      0.92 |  40.22 |
-| 10 × 5            |     20 |          19 |            0 |       157 |         0 |      0.02 |   0.07 |
-| 10 × 10           |     20 |           6 |        1,688 |    22,782 |         0 |      0.19 |   2.41 |
-| 10 × 20           |     20 |           0 |     48,862.5 |   660,190 |         0 |      2.16 |  35.07 |
-| 10 × 40           |     20 |           3 |       32,993 | 1,000,000 |         1 |      2.46 |  32.09 |
+| 3 × 5             |     20 |          12 |            0 |        49 |         0 |      0.01 |   0.02 |
+| 3 × 10            |     20 |           0 |           48 |        96 |         0 |      0.03 |   0.04 |
+| 3 × 20            |     20 |           0 |          131 |       708 |         0 |      0.06 |   0.10 |
+| 3 × 40            |     20 |           0 |           77 |       857 |         0 |      0.09 |   0.15 |
+| 4 × 5             |     20 |           0 |         46.5 |       125 |         0 |      0.02 |   0.03 |
+| 4 × 10            |     20 |           0 |           98 |       311 |         0 |      0.05 |   0.08 |
+| 4 × 20            |     20 |           0 |        138.5 |       878 |         0 |      0.07 |   0.15 |
+| 4 × 40            |     20 |           0 |          321 |     2,742 |         0 |      0.12 |   0.32 |
+| 6 × 5             |     20 |          14 |           20 |       171 |         0 |      0.03 |   0.05 |
+| 6 × 10            |     20 |           0 |          240 |       687 |         0 |      0.07 |   0.15 |
+| 6 × 20            |     20 |           0 |        668.5 |     4,437 |         0 |      0.14 |   0.31 |
+| 6 × 40            |     20 |           0 |        2,305 |    16,483 |         0 |      0.32 |   1.16 |
+| 8 × 5             |     20 |          17 |         27.5 |       248 |         0 |      0.05 |   0.14 |
+| 8 × 10            |     20 |           6 |        163.5 |       606 |         0 |      0.10 |   0.17 |
+| 8 × 20            |     20 |           0 |      1,100.5 |    54,735 |         0 |      0.25 |   2.69 |
+| 8 × 40            |     20 |           0 |      2,654.5 |   147,529 |         0 |      0.45 |   9.84 |
+| 10 × 5            |     20 |          19 |            0 |       157 |         0 |      0.02 |   0.08 |
+| 10 × 10           |     20 |           6 |          671 |     4,665 |         0 |      0.15 |   0.28 |
+| 10 × 20           |     20 |           0 |     14,536.5 |    67,037 |         0 |      1.30 |   5.23 |
+| 10 × 40           |     20 |           3 |     13,347.5 |   640,479 |         0 |      1.18 |  39.78 |
 
-One of the 400 searches reached the node limit. It needs 2,010,450 nodes, and within the limit its
-best plan scores 1,610 against an optimum of 865.
-
-Gaps are the hardest preference, because a gap can shrink as courses are added and so gives no
-bound. Five inputs with ten courses, 465 to 474 options and only the gap penalty all use the full
-node limit, in 47 to 153 ms.
+Gaps are the hardest preference, because a gap can shrink as courses are added. So a gap counts
+toward the bound only for the minutes that the courses still to come cannot fill. Five inputs with
+ten courses, 465 to 474 options and only the gap penalty take 38,028 to 253,068 nodes and 6 to 36
+ms.
 
 ### Worst cases
 
 Four requests in
-[SearchLimitsTest](../backend/src/test/java/dev/untplanner/schedule/SearchLimitsTest.java) are
-built so that nothing can be pruned: ten groups whose options never clash, with every penalty on.
-They pass the API's validation. Each row adds a limit. Rows with the one-second time limit are
-medians of three runs and the others are single runs.
+[SearchLimitsTest](../backend/src/test/java/dev/untplanner/schedule/SearchLimitsTest.java) are built
+to take as long as possible: ten groups whose options never clash, with every penalty on, most of
+which show only in the last groups. They pass the API's validation. Each row adds a limit. Rows with
+the one-second time limit are medians of three runs and the others are single runs.
 
-| Options × meetings | Periods | Limits                |     Nodes |   Plans | Median ms |
-| ------------------ | ------: | --------------------- | --------: | ------: | --------: |
-| 480 × 5            |       1 | Nodes                 | 1,000,000 | 979,160 |   1,908.2 |
-| 480 × 5            |       1 | Nodes and plans       |   204,263 | 200,000 |     395.3 |
-| 480 × 5            |       1 | Nodes, plans and time |   204,263 | 200,000 |     390.0 |
-| 480 × 5            |      32 | Nodes                 | 1,000,000 | 979,160 |   4,804.6 |
-| 480 × 5            |      32 | Nodes and plans       |   204,263 | 200,000 |     994.7 |
-| 480 × 5            |      32 | Nodes, plans and time |   204,263 | 200,000 |     998.1 |
-| 200 × 12           |      32 | Nodes                 | 1,000,000 | 949,995 |  13,950.2 |
-| 200 × 12           |      32 | Nodes and plans       |   210,536 | 200,000 |   2,950.2 |
-| 200 × 12           |      32 | Nodes, plans and time |    71,327 |  67,753 |   1,000.1 |
-| 30 × 72            |      32 | Nodes                 |    88,572 |  59,049 | 105,042.7 |
-| 30 × 72            |      32 | Nodes and plans       |    88,572 |  59,049 | 106,391.5 |
-| 30 × 72            |      32 | Nodes, plans and time |       815 |     540 |   1,002.1 |
+| Options × meetings | Periods | Limits                |     Nodes | Plans | Median ms |
+| ------------------ | ------: | --------------------- | --------: | ----: | --------: |
+| 480 × 5            |       1 | Nodes                 | 1,000,000 |    66 |      79.2 |
+| 480 × 5            |       1 | Nodes and plans       | 1,000,000 |    66 |      80.1 |
+| 480 × 5            |       1 | Nodes, plans and time | 1,000,000 |    66 |      78.3 |
+| 480 × 5            |      32 | Nodes                 | 1,000,000 | 1,100 |   1,485.0 |
+| 480 × 5            |      32 | Nodes and plans       | 1,000,000 | 1,100 |   1,445.4 |
+| 480 × 5            |      32 | Nodes, plans and time |   754,561 | 1,077 |   1,000.1 |
+| 200 × 12           |      32 | Nodes                 | 1,000,000 |   353 |   3,568.0 |
+| 200 × 12           |      32 | Nodes and plans       | 1,000,000 |   353 |   3,571.7 |
+| 200 × 12           |      32 | Nodes, plans and time |   286,656 |   284 |   1,000.1 |
+| 30 × 72            |      32 | Nodes                 |    88,572 |    60 | 100,621.9 |
+| 30 × 72            |      32 | Nodes and plans       |    88,572 |    60 | 112,864.0 |
+| 30 × 72            |      32 | Nodes, plans and time |       699 |    55 |   1,002.5 |
 
-Counting nodes alone is not enough. The last request has only 59,049 plans, but each one has 720
-meetings on one day, so it would run for about 106 seconds within both count limits. The search
-reads the clock after a fixed amount of work instead of a fixed number of nodes, and stopped
-within 2.1 ms of the limit.
+Counting nodes alone is not enough. The last request takes only 88,572 nodes, but each of its plans
+has 720 meetings on one day, so it would run for about 100 seconds within both count limits. The
+search reads the clock after a fixed amount of work instead of a fixed number of nodes, and stopped
+within 2.5 ms of the limit.
 
 ## Sharing the server
 

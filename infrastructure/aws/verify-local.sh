@@ -57,6 +57,21 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 command -v python3 >/dev/null || failed "python3 is required"
+# The catalog that the public deployment shows: the latest term of the repository. Its searches ask
+# for the first course of the example schedule and expect one of its classes.
+catalog=$(python3 - ../../ingestion/catalogs/*.json <<'PYTHON'
+import json, sys
+from urllib.parse import quote
+catalog = max((json.load(open(path)) for path in sys.argv[1:]), key=lambda c: c["starts"])
+codes = catalog["example"]["courses"]
+course = next(c for c in catalog["courses"] if c["code"] == codes[0])
+print(catalog["term"], quote(codes[0]), course["sections"][0]["class_number"], json.dumps(codes), sep="\n")
+PYTHON
+) || failed "no catalog with an example in ingestion/catalogs"
+{ read -r term && read -r course && read -r class && read -r codes; } <<CATALOG
+$catalog
+CATALOG
+search="term=$term&q=$course"
 
 mkdir -p "$work/bin" "$work/aws/ssm/aws/service" "$work/aws/distribution"
 : >"$work/output.log"
@@ -274,8 +289,8 @@ if set(services) != {"db", "app", "proxy", "migrate", "ingest", "metadata-check"
   failed "a container runs without a limit"
 ok
 
-echo "Importing the demo catalog"
-succeeds ./remote.sh ./deploy.sh import demo
+echo "Importing the catalog $term"
+succeeds ./remote.sh ./deploy.sh import catalog "$term"
 check "an import ends with a backup"
 grep -qE 'stored backups/[0-9TZ]+-schema-[0-9]+-after-import.tar, [0-9]+ bytes, [1-9][0-9]* imported rows' "$work/last.log" ||
   failed "no backup: $(cat "$work/last.log")"
@@ -284,7 +299,13 @@ check "a catalog file imports from the bucket"
 docker run --rm "unt-planner-ingest:$first" example >"$work/term.json"
 aws s3 cp "$work/term.json" s3://rehearsal-bucket/imports/term.json
 succeeds ./remote.sh ./deploy.sh import catalog term.json
-refuses 'needs the name of a file' ./remote.sh ./deploy.sh import catalog ../releases/term.json
+grep -q '"term": "demo"' "$work/last.log" || failed "$(tail -n 3 "$work/last.log")"
+refuses 'needs a published catalog' ./remote.sh ./deploy.sh import catalog ../releases/term.json
+refuses "a published catalog (.*$term" ./remote.sh ./deploy.sh import catalog term
+ok
+check "a term is removed with its classes, once"
+succeeds ./remote.sh ./deploy.sh import remove demo
+refuses "no term demo in the database, which has $term" ./remote.sh ./deploy.sh import remove demo
 ok
 check "provision.sh edge again gets an answer from the planner"
 succeeds ./provision.sh edge
@@ -370,13 +391,14 @@ check "requests that bypass the distribution are refused"
 ok
 check "a health check on the instance needs neither header"
 on_host curl -fsS http://127.0.0.1:8081/api/v1/health | grep -q '"up"' || failed "no answer"
-[ "$(on_host curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:8081/api/v1/courses?term=demo&q=CSCE')" = 404 ] ||
+[ "$(on_host curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8081/api/v1/courses?$search")" = 404 ] ||
   failed "more than the health check answers"
 ok
 
 echo "Viewers"
 base="https://localhost:$port/api/v1"
 https() { curl -fsS --cacert "$work/ca.crt" "$@"; }
+finds_courses() { https "$base/courses?$search" | grep "\"classNumber\":\"$class\"" >/dev/null; }
 printf '%s' '{"groups":[{"slots":[{"id":1,"open":true,"preferred":false,"timing":"scheduled",
   "times":[{"day":3,"start":640,"end":810,"zone":2}]}],"options":[[1]]}],"limit":1,
   "preferences":{"travelMinutes":20,"earliest":540,"latest":1020,"openOnly":true,
@@ -397,7 +419,7 @@ requests() {
   target=$edge4
   [ "$2" = 4 ] || target="[$edge6]"
   # shellcheck disable=SC2016 # the viewer's shell expands these
-  docker exec "$name-viewer$1" sh -c '
+  docker exec -e "SEARCH=$search" "$name-viewer$1" sh -c '
     for i in $(seq 1 "$3"); do
       set -- "$1" "$2" "$3" "$4" "$5" -sS -o /dev/null -w "%{http_code}\n" --cacert /ca.crt \
         --connect-to "localhost:443:$1:443" -H "$(echo "$4" | sed "s/@/$i/")" -H "$(echo "$5" | sed "s/@/$i/")"
@@ -405,7 +427,7 @@ requests() {
         (shift 5 && curl "$@" -H "Content-Type: application/json" --data-binary @/preview.json \
           https://localhost/api/v1/schedules/preview)
       else
-        (shift 5 && curl "$@" "https://localhost/api/v1/courses?term=demo&q=CSCE")
+        (shift 5 && curl "$@" "https://localhost/api/v1/courses?$SEARCH")
       fi
     done' sh "$target" "$3" "$4" "${5:-}" "${6:-}"
 }
@@ -415,12 +437,13 @@ exhausts() {
   [ "$(printf '%s\n' "$answers" | grep -cx 200)" -le 30 ] && [ "$(printf '%s\n' "$answers" | tail -n 1)" = 429 ] ||
     failed "$(printf '%s\n' "$answers" | sort | uniq -c | tr '\n' ' ')"
 }
-check "HTTPS course search returns demo sections"
-https "$base/courses?term=demo&q=CSCE%201030" | grep -q '"classNumber":"11001"' || failed "no demo section"
+check "HTTPS course search returns the catalog's classes, the only ones there are"
+finds_courses || failed "no class of the catalog"
+[ "$(https "$base/terms" | grep -o '"id":"[^"]*"')" = "\"id\":\"$term\"" ] || failed "$(https "$base/terms")"
 ok
 check "HTTPS schedule generation returns plans"
-https -H 'Content-Type: application/json' "$base/schedules/generate" -d '{"term":"demo",
-  "courses":["CSCE 1030","MATH 1710"],"limit":3,"preferences":{"travelMinutes":20,"earliest":480,
+https -H 'Content-Type: application/json' "$base/schedules/generate" -d "{\"term\":\"$term\",\"courses\":$codes,"'
+  "limit":3,"preferences":{"travelMinutes":20,"earliest":480,
   "latest":1200,"openOnly":false,"minimizeGaps":true,"fewerDays":false,"fewerTransfers":true,
   "shorterDays":true,"preferredInstructors":[],"pinned":[],"excluded":[],"blocked":[]}}' |
   grep -q '"plans":\[{' || failed "no plans"
@@ -767,7 +790,7 @@ check "after a healthy deployment it returns to the one recorded before it"
 [ "$(recorded previous)" = "$first" ] || failed "names another revision"
 succeeds ./release.sh --rollback
 [ "$(running)" = "unt-planner-app:$first" ] || failed "$(running) is running"
-https "$base/courses?term=demo&q=MATH" | grep -q '"classNumber"' || failed "no courses"
+finds_courses || failed "no courses"
 ok
 # Runs a command that has to wait for the lock, and changes a state file before the lock is free,
 # as a deployment that it waits for would.
@@ -820,14 +843,14 @@ FROM planner
 COPY --from=jar /new.jar /app/planner.jar
 DOCKERFILE
 succeeds ./remote.sh ./deploy.sh --revision "$newer"
-https "$base/courses?term=demo&q=MATH" | grep -q '"classNumber"' || failed "the newer planner finds no courses"
+finds_courses || failed "the newer planner finds no courses"
 refuses "revision $second does not become healthy, so the planner is down" ./release.sh --rollback
 grep -q 'The database check failed: .*column "timing" does not exist' "$work/last.log" || failed "$(cat "$work/last.log")"
 # What the guide tells readers to look for, and the backup it tells them to restore.
 grep -q "has a version (9999) that is newer than the latest available migration ($schema)" "$work/last.log" ||
   failed "the rollback does not mention the newer schema"
 grep -q 'stored backups/.*-schema-9999-before-rollback.tar' "$work/last.log" || failed "no backup"
-if https "$base/courses?term=demo&q=MATH" >/dev/null 2>&1; then failed "the migration was not incompatible"; fi
+if https "$base/courses?$search" >/dev/null 2>&1; then failed "the migration was not incompatible"; fi
 ok
 newest_backup() { basename "$(find "$bucket" -name "*-schema-$1" | sort | tail -n 1)"; }
 check "a second release after the migration removes the older images"
@@ -840,18 +863,18 @@ ok
 check "a restore with a revision that was never released changes nothing"
 refuses 'no images for revision 0000000 on this host or in the bucket' ./remote.sh ./restore.sh latest 0000000
 [ "$(running)" = "unt-planner-app:$later" ] || failed "$(running) is running"
-https "$base/courses?term=demo&q=MATH" | grep -q '"classNumber"' || failed "no courses"
+finds_courses || failed "no courses"
 ok
 check "a backup of the older schema, restored with that revision, brings it back"
 succeeds ./remote.sh ./restore.sh "$(newest_backup "$schema-*")" "$second"
 [ "$(running)" = "unt-planner-app:$second" ] || failed "$(running) is running"
-https "$base/courses?term=demo&q=MATH" | grep -q '"classNumber"' || failed "no courses"
+finds_courses || failed "no courses"
 ok
 check "a restore of a schema that the planner cannot read fails and can be undone"
 refuses "revision $second does not work with .*-schema-9999-before-rollback.tar" \
   ./remote.sh ./restore.sh "$(newest_backup 9999-before-rollback.tar)"
 succeeds ./remote.sh ./restore.sh "$(newest_backup "$schema-before-restore.tar")"
-https "$base/courses?term=demo&q=MATH" | grep -q '"classNumber"' || failed "no courses"
+finds_courses || failed "no courses"
 ok
 check "the instance keeps the images of two revisions"
 [ "$(on_host docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -c '^unt-planner-')" = 4 ] ||
@@ -949,7 +972,7 @@ succeeds ./remote.sh ./restore.sh "$(basename "$newest")"
 [ "$(superuser -c 'select count(*) from section')" = "$sections" ] || failed "rows are missing"
 [ "$(psql_as planner_app "$app_password" -At -c "$privileges")" = 0 ] || failed "unexpected table privileges"
 app_cannot_write
-https "$base/courses?term=demo&q=CSCE%201030" | grep -q '"classNumber":"11001"' || failed "no demo section"
+finds_courses || failed "no courses"
 ok
 
 echo "Rotation"
@@ -1015,9 +1038,9 @@ echo "Without the planner"
 app=$(container app) proxy=$(container proxy)
 on_host docker stop -t 30 "$app" >/dev/null
 check "the extension can read the proxy's 502, and other sites cannot"
-headers 502 -H "Origin: $extension" "$base/courses?term=demo&q=CSCE"
+headers 502 -H "Origin: $extension" "$base/courses?$search"
 readable
-headers 502 -H 'Origin: https://example.com' "$base/courses?term=demo&q=CSCE"
+headers 502 -H 'Origin: https://example.com' "$base/courses?$search"
 if printf '%s\n' "$response" | grep -qi '^access-control-'; then failed "admits another site"; fi
 ok
 check "the proxy answers the extension's preflight, so Chrome sends the request"
@@ -1061,7 +1084,7 @@ check "answers that break off leave nothing of the request in the logs either"
 # PostgreSQL's log is left out, because this rehearsal makes it record every statement.
 on_host sh -c 'docker logs "$1" && docker logs "$2" && journalctl --no-pager' sh "$proxy" "$app" >"$work/request.log" 2>&1
 grep -q 'aborting with incomplete response' "$work/request.log" || failed "searched the wrong logs"
-for part in CSCE term=demo api/v1/courses api/v1/schedules "$extension" curl/ X-Forwarded-For; do
+for part in "$course" "term=$term" api/v1/courses api/v1/schedules "$extension" curl/ X-Forwarded-For; do
   if grep -qiF "$part" "$work/request.log"; then failed "$part: $(grep -iF "$part" "$work/request.log" | head -n 1)"; fi
 done
 ok
@@ -1101,7 +1124,7 @@ ok
 check "provision.sh edge moves the same address to the new instance"
 succeeds ./provision.sh edge
 grep -q '"OriginSlot": "B"' "$work/aws/stacks/unt-registration-plus-edge.json" || failed "kept the VPC origin"
-https "$base/courses?term=demo&q=CSCE%201030" | grep -q '"classNumber":"11001"' || failed "no demo section"
+finds_courses || failed "no courses"
 ok
 echo "  took $(($(date +%s) - started)) s"
 echo "Deployment rehearsal passed: $passed checks"
