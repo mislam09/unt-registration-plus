@@ -95,10 +95,6 @@ it('says in the privacy policy what the planner on this website sends', async ()
     .map(plain)
     .find((text) => text.startsWith('The planner on this website sends'))
   for (const [field, phrase] of Object.entries(words)) expect(policy, field).toContain(phrase)
-  // Copies of this release stay in use until their owners replace them.
-  expect(policy).toContain(
-    'Version 1.0.0 of the extension can also plan with the classes of this website',
-  )
 })
 
 it('says on the home page what the extension and the planner send', () => {

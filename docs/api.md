@@ -53,7 +53,8 @@ Each term has `id`, `label`, `starts` and `ends` dates, `source`, the name of it
 `kind` (`official`, `external` or `synthetic`) and `collected`, the date its data was collected.
 `scope` says which courses the term has, and `example` gives a schedule to begin with: `codes`, its
 courses, and `pinned`, the class numbers chosen for them. Both are null when the
-[snapshot](data.md#catalog-snapshots) has none.
+[snapshot](data.md#catalog-snapshots) has none. A request from an extension gets an empty list,
+because the extension plans only courses saved from myUNT.
 
 ```json
 [{"id": "spring-2027", "label": "Spring 2027", "starts": "2027-01-11", "ends": "2027-05-07",
@@ -68,15 +69,15 @@ All three course routes need `term`. `GET /courses` returns `items` and `hasMore
 `offset` and `limit` (default 15, at most 40) with these optional filters. Blank values are
 ignored.
 
-| Filter                      | Keeps                                                                              |
-| --------------------------- | ---------------------------------------------------------------------------------- |
-| `q`                         | Part of a code, title or instructor name, or a whole class number                  |
-| `instructor`                | Part of an instructor's name                                                       |
-| `subject`, `campus`, `mode` | Whole values, ignoring case. `campus` needs every meeting of a section to be there |
-| `status`                    | `Open`, `Closed`, `Waitlist` or `Unknown`                                          |
-| `credits`                   | Courses with that many credits, or a range that includes it (0–30, one decimal)    |
-| `day`                       | Sections that meet on that day                                                     |
-| `from`, `to`                | Sections whose every meeting starts at or after `from` and ends at or before `to`  |
+| Filter                      | Keeps                                                                                                                                                            |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `q`                         | Part of a code, title or instructor name, or a whole class number. Several words can match in different places, and 1, 2 or 3 also finds I, II or III in a title |
+| `instructor`                | Part of an instructor's name                                                                                                                                     |
+| `subject`, `campus`, `mode` | Whole values, ignoring case. `campus` needs every meeting of a section to be there                                                                               |
+| `status`                    | `Open`, `Closed`, `Waitlist` or `Unknown`                                                                                                                        |
+| `credits`                   | Courses with that many credits, or a range that includes it (0–30, one decimal)                                                                                  |
+| `day`                       | Sections that meet on that day                                                                                                                                   |
+| `from`, `to`                | Sections whose every meeting starts at or after `from` and ends at or before `to`                                                                                |
 
 Sections without meetings never match `day`, `from`, `to` or `campus`. Filters ignore meeting
 dates.
@@ -217,11 +218,12 @@ Every field is required.
 | `excluded`                                                   | At most 200 class numbers. Numbers no longer listed are ignored                                              |
 | `blocked`                                                    | At most 30 times to keep free, each with `day`, `start` and `end`                                            |
 
-A class held entirely before or after the term, such as one of the winter session, is used only when
-it is pinned or its course has no others. A pin that no requested course lists returns 400 and names
-it. A missing offering returns 422. At most 480 options may remain after these rules, and more
-return 400. Options of a course with the same times, dates, campuses and match with the preferred
-instructors count once.
+A class whose section dates are entirely before or after the term, such as one of the winter
+session, is used only when it is pinned or its course has no others. What `reasons` and
+`unavailable` say about a course names such a class when a pin would make it usable. A pin that no
+requested course lists returns 400 and names it. A missing offering returns 422. At most 480
+options may remain after these rules, and more return 400. Options of a course with the same times,
+dates, campuses and match with the preferred instructors count once.
 
 ### Conflicts
 

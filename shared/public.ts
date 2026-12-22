@@ -297,27 +297,35 @@ function offersCredits({ credits, creditsMax }: Course, value: number) {
   return credits !== null && value >= credits && value <= (creditsMax ?? credits)
 }
 
+/** The number of a course in a sequence, which titles write in Roman numerals. */
+const sequenceNumbers = new Map([
+  ['1', /\b(1|i)\b/i],
+  ['2', /\b(2|ii)\b/i],
+  ['3', /\b(3|iii)\b/i],
+])
+
+/** Whether each of several words is in the text, and 1, 2 or 3 in the title, as in the catalog API. */
+function hasWords(words: string[], text: string, title: string) {
+  const has = (word: string) => sequenceNumbers.get(word)?.test(title) ?? text.includes(word)
+  return words.length > 1 && words.every(has)
+}
+
 export function filterLocal(courses: Course[], given: Filters, offset: number): Page {
   const filters: Filters = {}
   for (const [key, value] of Object.entries(given))
     if (value?.trim()) filters[key as keyof Filters] = value.trim()
   const contains = (text: string, query = '') => text.toLowerCase().includes(query.toLowerCase())
+  const words = [...new Set(filters.q?.toLowerCase().split(/\s+/))].slice(0, 8)
   const result: Course[] = []
   for (const course of courses) {
     if (filters.subject && course.code.split(' ')[0] !== filters.subject.toUpperCase()) continue
     if (filters.credits && !offersCredits(course, +filters.credits)) continue
     const matches = course.sections.filter((section) => {
       const names = section.instructors.map((i) => i.name).join(' ')
-      if (
-        filters.q &&
-        !contains(
-          [course.title, course.code, course.code.replace(' ', ''), names, section.classNumber].join(
-            ' ',
-          ),
-          filters.q,
-        )
-      )
-        return false
+      const text = [course.title, course.code, course.code.replace(' ', ''), names, section.classNumber]
+        .join(' ')
+        .toLowerCase()
+      if (!contains(text, filters.q) && !hasWords(words, text, course.title)) return false
       if (filters.status && section.status !== filters.status) return false
       if (filters.mode && section.mode.toLowerCase() !== filters.mode.toLowerCase()) return false
       if (!contains(names, filters.instructor)) return false

@@ -98,7 +98,8 @@ final class Segments {
             from = next;
         }
         if (counts.size() > MAX) {
-            throw new IllegalArgumentException("Too many different meeting date ranges. Remove a course to continue.");
+            throw new IllegalArgumentException("These classes have too many different dates to compare. "
+                    + "Remove a course to continue.");
         }
         long[] dates = new long[8];
         for (long[] count : counts) {

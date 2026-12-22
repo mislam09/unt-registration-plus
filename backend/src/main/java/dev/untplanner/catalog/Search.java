@@ -2,6 +2,9 @@ package dev.untplanner.catalog;
 
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
 
 public record Search(
         @NotBlank @Size(max = 64) @Pattern(regexp = TEXT) String term,
@@ -39,6 +42,12 @@ public record Search(
 
     static boolean hasControl(String value) {
         return value.chars().anyMatch(Character::isISOControl);
+    }
+
+    /** The first eight different words of {@code q} in lower case. */
+    List<String> words() {
+        return Arrays.stream(q.toLowerCase(Locale.ROOT).split("[\\s\\p{Z}]+")).filter(word -> !word.isEmpty())
+                .distinct().limit(8).toList();
     }
 
     int size() {

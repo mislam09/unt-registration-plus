@@ -269,7 +269,7 @@ test.describe('public website', () => {
     }
   })
 
-  test('lets browsers keep versioned files and check pages again', async ({ request }) => {
+  test('lets browsers keep files and check pages again', async ({ request }) => {
     const page = await request.get('/planner')
     expect(page.status()).toBe(200)
     expect(page.headers()['cache-control']).toMatch(/\bno-cache\b/)
@@ -289,6 +289,13 @@ test.describe('public website', () => {
       expect(cache).toEqual(['immutable', 'max-age=31536000', 'public'])
       if (secure) expect(asset.headers()['content-encoding']).toMatch(/^(br|gzip|zstd)$/)
       await guarded(asset)
+    }
+    for (const path of ['/fonts/inter-latin-wght-normal.woff2', '/images/planner-week.png']) {
+      const file = await request.get(path)
+      expect(file.status(), path).toBe(200)
+      const cache = file.headers()['cache-control']?.split(/, */).sort()
+      expect(cache, path).toEqual(['max-age=86400', 'public'])
+      await guarded(file)
     }
   })
 })
@@ -487,6 +494,9 @@ test.describe('API', () => {
       expect(response.headers()['access-control-allow-credentials']).toBeUndefined()
       if (allowed(response) !== '*') expect(response.headers().vary).toMatch(/\bOrigin\b/i)
     }
+    // The extension plans only the courses saved from myUNT.
+    const terms = await request.get(api + '/terms', { headers: { Origin: extensionOrigin } })
+    expect(await read(terms)).toEqual([])
     for (const origin of ['https://example.com', 'https://' + extensionOrigin.slice(19), 'null']) {
       expect(allowed(await from(origin)), origin).toBeUndefined()
       expect(allowed(await ask(origin)), origin).toBeUndefined()

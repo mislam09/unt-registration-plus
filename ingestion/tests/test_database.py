@@ -269,6 +269,24 @@ def test_meeting_dates_are_stored_and_their_changes_counted(db):
     ]
 
 
+def test_meetings_at_one_time_on_other_dates_are_stored(db):
+    data = demo()
+    section = data.courses[0].sections[0]
+    first, second = section.meetings[0], section.meetings[0].model_copy()
+    (first.starts, first.ends), (second.starts, second.ends) = FIRST_HALF, SECOND_HALF
+    # One of them has no room.
+    second.campus = second.room = None
+    section.meetings.append(second)
+    import_catalog(db, data)
+    assert db.execute(
+        """select campus, room, starts, ends from meeting
+        where term_id='demo' and class_number=%s and day=%s order by starts""",
+        (section.class_number, first.day),
+    ).fetchall() == [(first.campus, first.room, *FIRST_HALF), (None, None, *SECOND_HALF)]
+    data.scope = "Another snapshot"
+    assert import_catalog(db, data)["changes"] == {"added": 0, "removed": 0, "changed": 0}
+
+
 def test_section_dates_are_stored_and_their_changes_counted(db):
     data = demo()
     import_catalog(db, data)

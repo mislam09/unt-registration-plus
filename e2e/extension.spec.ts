@@ -767,7 +767,7 @@ test('brings the exact dates of a class from its details to the planner and its 
   await add.click()
   await dialog.getByRole('button', { name: 'Add to schedule' }).click()
   await dialog.getByRole('button', { name: 'Close' }).click()
-  await expect(planner.getByRole('heading', { name: 'No compatible schedule' })).toBeVisible()
+  await expect(planner.getByRole('heading', { name: 'No schedule fits' })).toBeVisible()
   await expect(
     planner.getByText(
       'The exact dates of CSCE 1030 section 301 are in its class details. ' +
@@ -938,10 +938,8 @@ test('schedules first- and second-half sections at the same time through preview
 
   // Sections in the same half still conflict.
   await pin('CSCE 1040', '081')
-  await expect(planner.getByRole('heading', { name: 'No compatible schedule' })).toBeVisible()
-  await expect(
-    planner.getByText('CSCE 1030 and CSCE 1040 overlap in every combination of eligible options.'),
-  ).toBeVisible()
+  await expect(planner.getByRole('heading', { name: 'No schedule fits' })).toBeVisible()
+  await expect(planner.getByText('CSCE 1030 and CSCE 1040 overlap in every combination.')).toBeVisible()
 
   // Marked optional, the conflicting course is left out instead.
   const panels = planner.getByRole('navigation', { name: 'Course panels' })

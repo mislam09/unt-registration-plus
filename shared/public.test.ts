@@ -83,7 +83,7 @@ it('marks optional groups and maps the courses a plan leaves out back to their c
   // Reasons for optional courses without an eligible option are keyed and worded by course code.
   fetch.mockImplementation(
     respond([plan({ C0: ['1'] }, ['C1'])], {
-      C1: 'C1 cannot be scheduled because of the open-sections setting. Turn off “Only use open sections” in Preferences.',
+      C1: 'C1 cannot be scheduled because of sections that are not open. Turn off “Only use open sections” in Preferences.',
     }),
   )
   const closed = await preview(courses, prefs, new AbortController().signal, ['ZZ 2'])
@@ -92,7 +92,7 @@ it('marks optional groups and maps the courses a plan leaves out back to their c
   ).toEqual([false, true])
   expect(closed.unavailable).toEqual({
     'ZZ 2':
-      'ZZ 2 cannot be scheduled because of the open-sections setting. Turn off “Only use open sections” in Preferences.',
+      'ZZ 2 cannot be scheduled because of sections that are not open. Turn off “Only use open sections” in Preferences.',
   })
   // Requests without optional courses get no omitted or unavailable lists.
   fetch.mockImplementation(respond([plan({ C0: ['1'] })]))
@@ -519,6 +519,44 @@ it.each<[Filters, string[]]>([
   ],
 ])('filters captured meetings like the catalog API: %o', (filters, classes) => {
   expect(filterLocal(sample, filters, 0).items.flatMap((c) => c.matches)).toEqual(classes)
+})
+const named = (classNumber: string, ...names: string[]) => ({
+  ...section(classNumber, 'Web', []),
+  instructors: names.map((name) => ({ id: name, name })),
+})
+const titled = [
+  {
+    ...course('CSCE 1030', [named('210', 'Avery Reed'), named('211', 'Robin Hale')]),
+    title: 'Computer Science I',
+  },
+  { ...course('CSCE 1040', [named('212', 'Avery Reed', 'Jordan Lee')]), title: 'Computer Science II' },
+  { ...course('CHEM 1410', [named('213')]), title: 'General Chemistry I for Science Majors' },
+  { ...course('ART 1450', [named('214')]), title: 'Drawing 1: 50% Line' },
+]
+it.each<[string, string[]]>([
+  ['computer science 1', ['210', '211']],
+  ['Computer Science 2', ['212']],
+  ['computer science 3', []],
+  ['comp sci', ['210', '211', '212']],
+  ['sci comp', ['210', '211', '212']],
+  ['chemistry 1 majors', ['213']],
+  ['drawing line 1', ['214']],
+  ['csce 1', ['210', '211', '212']],
+  ['science 1', ['210', '211', '213']],
+  ['csce science 1', ['210', '211']],
+  ['science reed', ['210', '212']],
+  ['csce1030  hale', ['211']],
+  ['lee avery', ['212']],
+  ['reed hale', []],
+  ['i 1', ['210', '211', '213', '214']],
+  ['constructor science', []],
+  ['% line', ['214']],
+  ['% science', []],
+  ['comp_ sci', []],
+  // Only the first eight words count.
+  ['c o m p u t e r zz', ['210', '211', '212']],
+])('the search %o finds its words in any order and place, like the API', (q, classes) => {
+  expect(filterLocal(titled, { q }, 0).items.flatMap((c) => c.matches)).toEqual(classes)
 })
 const credited = [
   { ...course('ZZ 1', [section('200', 'Web', [])]), credits: 3 },

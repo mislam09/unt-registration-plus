@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -47,6 +48,13 @@ class CatalogTest {
         http.perform(get("/api/v1/terms")).andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].id").value(equalTo(List.of("later", "fixture"))))
                 .andExpect(jsonPath("$[1].source").value("Fixture"));
+    }
+
+    @Test
+    void anExtensionGetsNoTerms() throws Exception {
+        http.perform(get("/api/v1/terms").header("Origin", "chrome-extension://abcdefghijklmnopabcdefghijklmnop"))
+                .andExpect(status().isOk()).andExpect(content().string("[]"));
+        http.perform(get("/api/v1/terms")).andExpect(jsonPath("$.length()").value(2));
     }
 
     @Test
@@ -174,6 +182,35 @@ class CatalogTest {
         http.perform(get("/api/v1/courses?term=fixture&" + query)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[?(@.code == 'ZZ 2')].matches[*]").value(
                         equalTo(classes == null ? List.of() : List.of(classes))));
+    }
+
+    // Only the first eight words count.
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {"computer science 1|210 211", "Computer Science 2|212", "computer science 3|",
+            "comp sci|210 211 212", "sci comp|210 211 212", "chemistry 1 majors|213", "drawing line 1|214",
+            "csce 1|210 211 212", "science 1|210 211 213", "csce science 1|210 211", "science reed|210 212",
+            "csce1030  hale|211", "csce1030\u00a0hale|211", "lee avery|212", "reed hale|", "i 1|210 211 213 214",
+            "% line|214", "% science|", "comp_ sci|", "c o m p u t e r zz|210 211 212"})
+    void severalWordsAreFoundInAnyOrderAndPlace(String q, String classes) throws Exception {
+        db.batchUpdate(
+                "insert into course values ('CSCE 1030','CSCE','1030'), ('CSCE 1040','CSCE','1040'),"
+                        + " ('CHEM 1410','CHEM','1410'), ('ART 1450','ART','1450')",
+                """
+                insert into offering values ('fixture','CSCE 1030','Computer Science I',3),
+                    ('fixture','CSCE 1040','Computer Science II',3), ('later','CSCE 1040','Computer Science III',3),
+                    ('fixture','CHEM 1410','General Chemistry I for Science Majors',3),
+                    ('fixture','ART 1450','Drawing 1: 50% Line',3)""",
+                """
+                insert into section select 'fixture',code,number,'001','Lecture','Web','Open',1,20,'async'
+                from (values ('CSCE 1030','210'), ('CSCE 1030','211'), ('CSCE 1040','212'), ('CHEM 1410','213'),
+                    ('ART 1450','214')) s (code, number)""",
+                "insert into instructor values ('reed','Avery Reed'), ('hale','Robin Hale'), ('lee','Jordan Lee')",
+                """
+                insert into section_instructor values ('fixture','210','reed'), ('fixture','211','hale'),
+                    ('fixture','212','reed'), ('fixture','212','lee')""");
+        http.perform(get("/api/v1/courses").param("term", "fixture").param("q", q)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].matches[*]").value(
+                        containsInAnyOrder(classes == null ? new String[0] : classes.split(" "))));
     }
 
     @Test
@@ -361,6 +398,20 @@ class CatalogTest {
         http.perform(get("/api/v1/courses/{code}","ZZ 1").param("term","later"))
                 .andExpect(jsonPath("$.sections[0].meetings[*].starts").value(equalTo(Arrays.asList(null, null))))
                 .andExpect(jsonPath("$.sections[0].meetings[*].ends").value(equalTo(Arrays.asList(null, null))));
+    }
+
+    @Test
+    void aClassCanMeetAtOneTimeOnSeparateDates() throws Exception {
+        db.update("delete from meeting where term_id = 'fixture' and class_number = '202'");
+        db.update("update section set status = 'Open' where term_id = 'fixture' and class_number = '202'");
+        for (var day : List.of("2027-02-20", "2027-01-23")) {
+            db.update("insert into meeting values ('fixture','202',6,780,950,'Frisco','F',?::date,?::date)", day, day);
+        }
+        http.perform(get("/api/v1/courses?term=fixture&q=202")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].sections[0].meetings[*].starts").value(
+                        equalTo(List.of("2027-01-23", "2027-02-20"))));
+        http.perform(generate("fixture", "ZZ 2")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.plans[0].classes['ZZ 2']").value(equalTo(List.of("202"))));
     }
 
     @Test

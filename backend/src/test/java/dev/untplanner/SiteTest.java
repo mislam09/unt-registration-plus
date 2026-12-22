@@ -53,6 +53,7 @@ class SiteTest {
         copy("docs/images/extension-panel.png", "static/images/extension-panel.png");
         write("site/planner.html", "<!doctype html><title>Planner</title>");
         write("static/assets/index-DkX2abcd.js", "// stand-in");
+        write("static/fonts/inter.woff2", "stand-in");
         properties.add("planner.site.root", () -> root.toUri().toString());
     }
 
@@ -173,13 +174,23 @@ class SiteTest {
 
     @ParameterizedTest
     @CsvSource({"/site.css, text/css", "/colors.css, text/css", "/mark.svg, image/svg+xml",
-            "/favicon.ico, image/", "/apple-touch-icon.png, image/png", "/images/planner-week.png, image/png",
-            "/THIRD-PARTY-NOTICES.txt, text/plain"})
+            "/favicon.ico, image/", "/apple-touch-icon.png, image/png", "/THIRD-PARTY-NOTICES.txt, text/plain"})
     void filesWithAFixedNameAreCheckedBeforeReuse(String path, String type) throws Exception {
+        isServed(path, type, "no-cache");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"/fonts/inter.woff2, font/woff2", "/images/planner-week.png, image/png"})
+    void fontsAndPicturesAreKeptForADayAndMissingOnesAreNot(String path, String type) throws Exception {
+        isServed(path, type, "max-age=86400, public");
+        isErrorPage(send("GET", path + ".gone"), 404, "Page not found");
+    }
+
+    private void isServed(String path, String type, String cacheControl) throws Exception {
         var file = send("GET", path);
         assertThat(file.statusCode()).isEqualTo(200);
         assertThat(header(file, "Content-Type")).startsWith(type);
-        assertThat(header(file, "Cache-Control")).isEqualTo("no-cache");
+        assertThat(header(file, "Cache-Control")).isEqualTo(cacheControl);
         assertThat(header(file, "Last-Modified")).isEmpty();
         assertThat(send("GET", path, "If-None-Match", header(file, "ETag")).statusCode()).isEqualTo(304);
     }

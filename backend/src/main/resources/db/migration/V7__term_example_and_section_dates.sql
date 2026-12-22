@@ -11,6 +11,12 @@ ALTER TABLE section
     DROP CONSTRAINT section_timing_check,
     ADD CONSTRAINT section_timing_check CHECK (timing IN ('scheduled', 'async', 'arranged', 'unknown'));
 
+-- A section can meet at the same time on a few separate dates, such as three Saturdays, so the dates
+-- also tell its meetings apart.
+ALTER TABLE meeting
+    DROP CONSTRAINT meeting_pkey,
+    ADD UNIQUE NULLS NOT DISTINCT (term_id, class_number, day, start_min, starts);
+
 -- Inclusive dates of the sections held during part of the term, also of those without meetings. They
 -- and the dates of meetings may lie outside the term's own: UNT lists its winter session under the
 -- spring term, whose regular session starts later. As columns of section they would break the
