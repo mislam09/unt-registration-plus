@@ -47,6 +47,6 @@ body:
     attributes:
       label: Extension version
       description: Shown on the extension's card in chrome://extensions.
-      placeholder: 1.0.0
+      placeholder: 1.1.0
     validations:
       required: true

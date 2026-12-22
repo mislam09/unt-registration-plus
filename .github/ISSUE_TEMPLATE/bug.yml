@@ -31,10 +31,8 @@ body:
     id: extension
     attributes:
       label: Extension version
-      description: Shown on the extension's card in chrome://extensions.
-      placeholder: 1.0.0
-    validations:
-      required: true
+      description: Shown on the extension's card in chrome://extensions. Leave it empty for the planner on the website.
+      placeholder: 1.1.0
   - type: input
     id: browser
     attributes:
