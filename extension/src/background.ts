@@ -54,7 +54,7 @@ async function handle(message: Command): Promise<Reply> {
     case 'choose':
       return { ok: true, chosen: await choose(message.capture) }
     case 'refresh':
-      return { ok: true, chosen: await choose(message.capture, false) }
+      return { ok: true, chosen: await choose(message.capture, message.changed) }
     case 'drop':
       return { ok: true, chosen: await drop(message.term, message.code, message.options) }
     case 'fits':

@@ -221,14 +221,26 @@ export function ClassOptions({ listing, latest, subscribe }: Props) {
     if (compared.current !== shown) void loadFits()
     compared.current = shown
   }, [shown])
-  // Once for each state of the page, the saved options that it shows take over their seats.
+  // Once for each state of the page, the saved options that it shows take over what is new on it. A
+  // class that reads as before keeps its saved seats, which another tab may have read since.
   const updated = useRef<string>(undefined)
+  const before = useRef<Listing['read']>(new Map())
   useEffect(() => {
     if (!capture || !shown || stored === undefined || updated.current === shown) return
     updated.current = shown
     const kept = new Set(stored?.options.map(optionKey))
     const options = capture.course.options.filter((option) => kept.has(optionKey(option)))
-    if (options.length) saved.change({ type: 'refresh', capture: dated(capture, options, read) })
+    const shownClasses = [...new Set(options.flat())]
+    const changed = shownClasses.filter((n) => read.get(n) !== before.current.get(n))
+    before.current = read
+    if (!options.length) return
+    const dates = changed.map((n) => read.get(n)!).sort()
+    const part = dated(capture, options, read)
+    saved.change({
+      type: 'refresh',
+      capture: { ...part, collected: dates[0] ?? part.collected },
+      changed,
+    })
   }, [shown, stored === undefined])
 
   const options = capture?.course.options ?? []

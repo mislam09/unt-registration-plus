@@ -137,8 +137,10 @@ left out, and the student is told which course to save again.
 - **Removing** the last option removes the listing and its part of the plan, as **Remove** in the
   popup does ([privacy.md](privacy.md#what-stays-in-the-browser)).
 - **Refreshing.** When the page shows a saved option, the listing takes over its current seats, times
-  and instructors without a click. Requirements and the instruction mode from a class detail stay
-  until the student opens a newer one or the class moves to other times or rooms.
+  and instructors without a click. A class that still reads as it did before keeps what is saved, so
+  expanding Course Information in an older tab adds the description and changes no seats.
+  Requirements and the instruction mode from a class detail stay until the student opens a newer one
+  or the class moves to other times or rooms.
 - **Dates.** A listing carries the oldest date at which any of its sections was read. A page left
   open counts from when it showed a class as it is now, and never replaces a newer reading from
   another tab.

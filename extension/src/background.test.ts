@@ -30,7 +30,7 @@ const commands = [
   { type: 'summaries', codes: ['CSCE 1030'] },
   { type: 'chosen', ...course },
   { type: 'choose', capture: one },
-  { type: 'refresh', capture: one },
+  { type: 'refresh', capture: one, changed: first },
   { type: 'fits', capture: one },
   { type: 'drop', ...course },
   { type: 'open', ...course },

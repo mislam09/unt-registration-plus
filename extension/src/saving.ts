@@ -25,6 +25,17 @@ function updated(read: Section, saved: Section | undefined): Section {
   }
 }
 
+/**
+ * A saved section with what its class detail shows now. Its seats and the rest stay as saved, because
+ * the page read them before.
+ */
+function supplemented(saved: Section, read: Section): Section {
+  const { mode, requirements } = updated(read, saved)
+  return same([read.number, read.timing, read.meetings], [saved.number, saved.timing, saved.meetings])
+    ? { ...saved, mode, ...(requirements !== undefined && { requirements }) }
+    : saved
+}
+
 /** A grid position can be reused for a different instructor, so a saved ID stays with its name. */
 function identified(section: Section, saved: Section | undefined): Section {
   const ids = new Map(
@@ -43,19 +54,26 @@ const inOrder = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: tr
 /**
  * The listing that holds these options, taken from what the page shows now and, for options it does
  * not show, from what was saved. A page that was read before the listing was saved, in a tab left open,
- * adds sections and changes none. The date is the oldest at which any section in the listing was read.
- * Options and sections follow their numbers, so that the order in which they were saved makes no
- * difference.
+ * adds sections and changes none. Nor do sections outside `changed`, if it is given. The date is the
+ * oldest at which any section in the listing was read. Options and sections follow their numbers, so
+ * that the order in which they were saved makes no difference.
  */
-export function combined(options: string[][], read: Capture, saved?: Capture): Capture {
+export function combined(
+  options: string[][],
+  read: Capture,
+  saved?: Capture,
+  changed?: string[],
+): Capture {
   const shown = new Map(read.course.sections.map((s) => [s.classNumber, s]))
   const kept = new Map(saved?.course.sections.map((s) => [s.classNumber, s]))
   const current = !saved || read.collected >= saved.collected
-  const taken = (number: string) => shown.has(number) && (current || !kept.has(number))
+  const taken = (number: string) =>
+    shown.has(number) && (!kept.has(number) || (current && (changed?.includes(number) ?? true)))
   const held = [...new Set(options.flat())]
   const sections = held.map((number) => {
     const before = kept.get(number)
-    return identified(taken(number) ? updated(shown.get(number)!, before) : before!, before)
+    if (taken(number)) return identified(updated(shown.get(number)!, before), before)
+    return changed && shown.has(number) ? supplemented(before!, shown.get(number)!) : before!
   })
   const dates = held.map((number) => (taken(number) ? read.collected : saved!.collected))
   const numberOf = new Map(sections.map((s) => [s.classNumber, s.number]))
@@ -106,15 +124,18 @@ const oneByOne = <T>(change: () => Promise<T>): Promise<T> =>
 export const chosen = async (term: string, code: string) =>
   chosenOf(await savedAt(listingKey(term, code)))
 
-/** Adds these options to the saved ones, or with `add` false only updates those already among them. */
-export const choose = (capture: Capture, add = true) =>
+/**
+ * Adds these options to the saved ones. With `changed`, the classes that were read anew, it only updates
+ * those already among them.
+ */
+export const choose = (capture: Capture, changed?: string[]) =>
   oneByOne(async () => {
     const saved = await savedAt(storageKey(capture))
     const before = new Map(saved?.course.options.map((option) => [optionKey(option), option]))
-    const given = capture.course.options.filter((option) => add || before.has(optionKey(option)))
+    const given = capture.course.options.filter((option) => !changed || before.has(optionKey(option)))
     if (!given.length) return chosenOf(saved)
     for (const option of given) before.set(optionKey(option), option)
-    const listing = combined([...before.values()], partOf(capture, given), saved)
+    const listing = combined([...before.values()], partOf(capture, given), saved, changed)
     if (!same(listing, saved)) await store(listing)
     return chosenOf(listing)
   })

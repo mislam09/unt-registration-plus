@@ -44,7 +44,7 @@ const saveButtons = [
   'Save option 4, sections 002 and 304',
   'Save option 5, sections 003 and 305',
 ]
-const [first, second, third] = saveButtons
+const [first, second, third, fourth] = saveButtons
 const put = async (entries: object) =>
   (await workerOf(context)).evaluate((values) => chrome.storage.local.set(values), entries)
 /** The table of instructors as it reads, one text for each row. */
@@ -230,6 +230,67 @@ test('keeps two tabs of one course in step', async () => {
   await there.click('Remove all')
   await expect.poll(ui.spoken).toContain('0 of 5 options saved')
   expect(await options()).toBeUndefined()
+})
+
+test('keeps newer seats from a tab that was read before', async () => {
+  const other = await context.newPage()
+  const there = injected(other)
+  await open()
+  await expect.poll(ui.status).toBe('Grades from Fall 2023 to Fall 2025')
+  // The other tab shows fewer seats in a class of the third option by now.
+  const full = structuredClone(sampleOptions)
+  full[2].parts[0].seats = 'Open Seats 1 of 60'
+  await open(full, undefined, other)
+  await expect.poll(() => there.count(third)).toBe(1)
+  await there.click(third)
+  const seats = async () =>
+    (await stored(context))[listing]?.course.sections.find((s) => s.number === '001')?.seats
+  await expect.poll(seats).toBe(1)
+
+  // Saving in the first tab dates the listing back to its reading, which must not make its seats count.
+  await ui.click(fourth)
+  await expect.poll(async () => (await options())?.length).toBe(2)
+  await page.evaluate(() => {
+    document.querySelector('[aria-expanded]')!.setAttribute('aria-expanded', 'true')
+    document.querySelector('[hidden]')!.removeAttribute('hidden')
+  })
+  await expect.poll(async () => (await stored(context))[listing].course.credits).toBe(3)
+  expect(await seats()).toBe(1)
+  // It does count once the page itself shows another number.
+  await page.evaluate(() => {
+    for (const e of document.querySelectorAll('span[id*="DESCR50_1"]'))
+      if (e.closest('tr')!.textContent!.includes('Section 001')) e.textContent = 'Open Seats 3 of 60'
+  })
+  await expect.poll(seats).toBe(3)
+})
+
+test('compares and explains more options than one listing can hold', async () => {
+  const [{ parts }] = sampleOptions
+  const many = Array.from({ length: 139 }, (_, i) => ({
+    parts: [parts[0], { ...parts[1], number: String(501 + i), classNumber: 91001 + i }],
+  }))
+  await open(sampleOptions)
+  await ui.click(first)
+  await expect.poll(options).toEqual(['90001 90011'])
+  const base = (await stored(context))[listing]
+  await put(other('MATH 1710', base, [1, 660, 710]))
+  await open(many)
+  // Reading so many pieces through the accessibility tree would take seconds.
+  const drawn = () =>
+    ui.each<string>(
+      'function () { return [...this.querySelectorAll("[data-text]")].map((e) => e.dataset.text) }',
+    )
+  const overlaps = async () => (await drawn()).filter((text) => text === 'Overlaps MATH 1710').length
+  await expect.poll(overlaps).toBe(139)
+  expect(await drawn()).toContain('0 of 139 options saved, 1 more hidden')
+  const limit = 'A course can have up to 120 saved options.'
+  await ui.click('Save all')
+  await expect.poll(drawn).toContain(limit)
+  expect(await options()).toEqual(['90001 90011'])
+  // Single options can still be saved at any place of the page.
+  await ui.click('Save option 139, sections 400 and 639')
+  await expect.poll(async () => (await options())?.length).toBe(2)
+  expect(await drawn()).not.toContain(limit)
 })
 
 test('leaves saved options alone that a filter of myUNT hides', async () => {

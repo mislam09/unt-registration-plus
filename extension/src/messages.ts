@@ -21,8 +21,11 @@ export type Command =
   | { type: 'chosen'; term: string; code: string }
   /** Saves these options beside the ones saved before. */
   | { type: 'choose'; capture: Capture }
-  /** Updates those of these options that are still saved, and adds none. */
-  | { type: 'refresh'; capture: Capture }
+  /**
+   * Updates those of these options that are still saved, and adds none. The classes in `changed` were
+   * read anew. The others only bring what the page tells beside its grid.
+   */
+  | { type: 'refresh'; capture: Capture; changed: string[] }
   /** Removes these options, or all of the course's without `options`. */
   | { type: 'drop'; term: string; code: string; options?: string[][] }
   /** How each of these options fits the saved options of the other courses of the term. */
@@ -158,10 +161,14 @@ export function validMessage(value: unknown): value is Message {
       )
     case 'open':
       return (m.term === undefined || semester(m.term)) && (m.code === undefined || course(m.code))
-    case 'choose':
     case 'refresh':
+    case 'choose':
     case 'fits':
-      return validCapture(m.capture) && JSON.stringify(m.capture).length <= listingLimit
+      return (
+        validCapture(m.capture) &&
+        JSON.stringify(m.capture).length <= listingLimit &&
+        (m.type !== 'refresh' || upTo(sectionLimit, m.changed, classNumber))
+      )
     default:
       return false
   }

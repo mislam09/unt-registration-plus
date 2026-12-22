@@ -147,7 +147,7 @@ describe('updating the options that the page shows', () => {
     const [first, second] = options
     await choose(partOf(at(18), [first]))
     const now = { ...edited(first[0], { seats: 1 }), collected: at(20).collected }
-    expect(await choose(partOf(now, [first, second]), false)).toEqual({
+    expect(await choose(partOf(now, [first, second]), [...first, ...second])).toEqual({
       options: [first],
       collected: now.collected,
     })
@@ -155,11 +155,37 @@ describe('updating the options that the page shows', () => {
   })
 
   it('writes nothing when nothing is saved or nothing changed', async () => {
-    expect(await choose(partOf(page, [options[0]]), false)).toBeNull()
-    await choose(partOf(page, [options[0]]))
+    const [first] = options
+    expect(await choose(partOf(page, [first]), first)).toBeNull()
+    await choose(partOf(page, [first]))
     set.mockClear()
-    await choose(partOf(page, [options[0]]), false)
+    await choose(partOf(page, [first]), first)
     expect(set).not.toHaveBeenCalled()
+  })
+
+  it('takes only the course and class details from classes that read as before', async () => {
+    const [first] = options
+    const [lecture, lab] = first
+    await choose({ ...partOf(edited(lab, { seats: 0 }), [first]), collected: at(18).collected })
+    // The page was read before, and shows a description and a class detail now.
+    const later = edited(lab, { seats: 30, mode: 'Hybrid', requirements: 'Majors only' })
+    const described = {
+      ...later,
+      collected: at(20).collected,
+      course: { ...later.course, description: 'Synthetic description' },
+    }
+    expect((await choose(partOf(described, [first]), [lecture]))!.collected).toBe(at(18).collected)
+    expect(saved()!.course.description).toBe('Synthetic description')
+    expect(sectionOf(saved(), lab)).toMatchObject({
+      seats: 0,
+      mode: 'Hybrid',
+      requirements: 'Majors only',
+    })
+    // A detail of a class that has moved since is about its old times.
+    const [meeting] = sectionOf(page, lab)!.meetings
+    const moved = edited(lab, { requirements: 'Another', meetings: [{ ...meeting, start: 1 }] })
+    await choose(partOf(moved, [first]), [])
+    expect(sectionOf(saved(), lab)!.requirements).toBe('Majors only')
   })
 })
 

@@ -80,7 +80,7 @@ describe('commands', () => {
     ['a class number that is no number', { type: 'drop', ...course, options: [['listing:x']] }],
     ['a term in a list', { type: 'open', term: ['2027 Spring'] }],
     ['an empty listing', { type: 'choose', capture: {} }],
-    ['an update without a listing', { type: 'refresh' }],
+    ['an update without a listing', { type: 'refresh', changed: [] }],
     ['a comparison without a listing', { type: 'fits', capture: null }],
   ])('refuse %s', (_, message) => {
     expect(validMessage(message)).toBe(false)
@@ -147,6 +147,14 @@ describe('saved listings', () => {
   it('are matched by the class numbers of an option in any order', () => {
     expect(optionKey(['90011', '90001'])).toBe(optionKey(['90001', '90011']))
     expect(optionKey(['90011'])).not.toBe(optionKey(['90001', '90011']))
+  })
+
+  it('are updated with the classes that were read anew', () => {
+    const refresh = (changed: unknown) => validMessage({ type: 'refresh', capture, changed })
+    expect(refresh([])).toBe(true)
+    expect(refresh(course.options[0])).toBe(true)
+    for (const changed of [undefined, '90001', [90001], ['listing:x'], Array(151).fill('1')])
+      expect(refresh(changed)).toBe(false)
   })
 
   it('are cut down to an option and its sections', () => {
