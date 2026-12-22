@@ -60,9 +60,9 @@ export function Place({ at, before = false, beside = false, children }: Props) {
 let rules: CSSStyleSheet | undefined
 
 /**
- * Two rules for the page itself. myUNT centres the class cells of an option, which keeps a lecture and
- * its lab on the same lines only while every cell is equally high. And a search result tells the pieces
- * in it how wide it is, and leaves them room beside a long title.
+ * The rules for the page itself. myUNT centres the class cells of an option, which keeps a lecture and
+ * its lab on the same lines only while every cell is equally high. A search result tells the pieces in
+ * it how wide it is, and leaves them room beside a long title.
  */
 const pageRules = `
 tr[id^="SSR_CLS_DTLS_VW$"] > td { vertical-align: top }
