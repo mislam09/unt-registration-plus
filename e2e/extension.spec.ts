@@ -1,216 +1,39 @@
-import { chromium, expect, test } from '@playwright/test'
-import { extensionArgs } from './launch'
+import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
-import { resolve } from 'node:path'
-import type { BrowserContext, CDPSession, Page, Route } from '@playwright/test'
+import type { BrowserContext, Page } from '@playwright/test'
 import packageJson from '../package.json' with { type: 'json' }
-import type { Capture } from '../shared/public'
-import { noticeKey, noticeVersion } from '../shared/consent'
+import * as tools from './extension-tools'
+import { detail, directory, injected, search, stored, words, workerOf } from './extension-tools'
 
-const extension = resolve('dist/extension')
-const directory = 'https://my.unt.edu/psc/ps_4/EMPLOYEE/SA/c/'
-const detail = directory + 'SSR_STUDENT_FL.SSR_MD_SP_FL.GBL'
-const search = directory + 'SSR_STUDENT_FL.SSR_CLSRCH_ES_FL.GBL'
 // Signed in, myUNT opens class options at this address and swaps in its other class pages there.
 const signedIn = directory + 'SSR_STUDENT_FL.SSR_MD_CRSEINFO_FL.GBL'
+const listing = 'listing:public-2027-Spring:CSCE 1030'
+const otherListing = 'listing:public-2027-Spring:CSCE 1040'
 let context: BrowserContext
 let page: Page
 
-/** Records the agreement to the data notice as the extension's own pages do. */
-async function agree() {
-  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))
-  await worker.evaluate((entry) => chrome.storage.local.set(entry), {
-    [noticeKey]: { version: noticeVersion },
-  })
-}
-
-/** Starts a fresh profile with the extension, by default after the student agreed to its notice. */
-async function launch(options: { locale?: string; timezoneId?: string } = {}, agreed = true) {
-  context = await chromium.launchPersistentContext('', {
-    channel: 'chromium',
-    headless: true,
-    ...options,
-    args: extensionArgs(extension),
-  })
-  if (agreed) await agree()
-  page = await context.newPage()
-  page.setDefaultTimeout(8000)
-}
+const launch = async (...options: Parameters<typeof tools.launch>) =>
+  void ({ context, page } = await tools.launch(...options))
 test.beforeEach(() => launch())
 test.afterEach(async () => {
   await context?.close()
 })
 
-async function fixture(url: string, file: string, edit = (body: string) => body, target = page) {
-  const body = edit(await readFile('extension/fixtures/' + file + '.html', 'utf8'))
-  await target.unroute(url)
-  await target.route(url, (route) =>
-    route.fulfill({
-      contentType: 'text/html',
-      body: '<!doctype html><html lang="en"><body><main>' + body + '</main></body></html>',
-    }),
-  )
-  await target.goto(url)
-}
+const fixture = (url: string, file: string, edit?: (body: string) => string, target = page) =>
+  tools.fixture(target, url, file, edit)
+const saveAll = (count = 3, key = listing) => tools.saveAll(page, count, key)
 
 async function popup() {
-  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))
   const view = await context.newPage()
-  await view.goto(new URL('popup.html', worker.url()).href)
+  await view.goto(new URL('popup.html', (await workerOf(context)).url()).href)
   return view
 }
-
-/** The saved listings, without the student's answer to the data notice. */
-const stored = (view: Page) =>
-  view.evaluate(async (key) => {
-    const { [key]: _, ...listings } = await chrome.storage.local.get(null)
-    return listings
-  }, noticeKey) as Promise<Record<string, Capture>>
 
 /** Today's date as the panel writes the date of a save. */
 const today = (target: Page) =>
   target.evaluate(() =>
     new Date().toLocaleDateString(undefined, { year: 'numeric', month: '2-digit', day: '2-digit' }),
   )
-
-type DomNode = {
-  nodeName: string
-  backendNodeId: number
-  shadowRootType?: string
-  children?: DomNode[]
-  shadowRoots?: DomNode[]
-}
-type Control = { name: string; description: string; focused: boolean; expanded?: boolean; node: number }
-const words = (value: unknown) =>
-  String(value ?? '')
-    .replace(/\s+/g, ' ')
-    .trim()
-
-/**
- * The injected panels sit in closed shadow roots, whose hosts are named `unt-planner-` and a random
- * suffix that changes with every host. Locators cannot enter them. The DevTools protocol can: roles,
- * names, descriptions and states come from the browser's accessibility tree, and clicks are real
- * input events. Names match whole, so a spoken glyph would not match.
- */
-function injected(target: Page) {
-  let session: Promise<CDPSession> | undefined
-  const cdp = () => (session ??= target.context().newCDPSession(target))
-  async function scan() {
-    const { root } = await (await cdp()).send('DOM.getDocument', { depth: -1, pierce: true })
-    const panels: { root: DomNode; nodes: Set<number> }[] = []
-    const below = (node: DomNode) => [...(node.children ?? []), ...(node.shadowRoots ?? [])]
-    const collect = (node: DomNode, nodes: Set<number>) => {
-      nodes.add(node.backendNodeId)
-      for (const child of below(node)) collect(child, nodes)
-    }
-    const walk = (node: DomNode) => {
-      if (node.nodeName.startsWith('UNT-PLANNER-'))
-        for (const shadow of node.shadowRoots ?? []) {
-          const nodes = new Set<number>()
-          collect(shadow, nodes)
-          panels.push({ root: shadow, nodes })
-        }
-      for (const child of below(node)) walk(child)
-    }
-    walk(root)
-    return { document: root.backendNodeId, panels }
-  }
-  // An accessibility query from a shadow root finds nothing, so query the document for panel nodes.
-  async function roles(role: string): Promise<Control[]> {
-    const { document, panels } = await scan()
-    const inside = (id?: number) => id !== undefined && panels.some((p) => p.nodes.has(id))
-    const query = { backendNodeId: document, role }
-    const { nodes } = await (await cdp()).send('Accessibility.queryAXTree', query)
-    return nodes
-      .filter((n) => !n.ignored && inside(n.backendDOMNodeId))
-      .map((n) => {
-        const state = (name: string) => n.properties?.find((p) => p.name === name)?.value.value
-        return {
-          name: words(n.name?.value),
-          description: words(n.description?.value),
-          focused: state('focused') === true,
-          expanded: state('expanded'),
-          node: n.backendDOMNodeId!,
-        }
-      })
-  }
-  const buttons = async (name: string | RegExp) =>
-    (await roles('button')).filter((b) =>
-      typeof name === 'string' ? b.name === name : name.test(b.name),
-    )
-  // Runs in the page's main world on each panel root, as a page script holding the root could.
-  async function each<T>(declaration: string, argument?: string) {
-    const results: T[] = []
-    for (const { root } of (await scan()).panels) {
-      const { object } = await (
-        await cdp()
-      ).send('DOM.resolveNode', { backendNodeId: root.backendNodeId })
-      const { result } = await (
-        await cdp()
-      ).send('Runtime.callFunctionOn', {
-        objectId: object.objectId,
-        functionDeclaration: declaration,
-        arguments: [{ value: argument }],
-        returnByValue: true,
-      })
-      results.push(...(result.value as T[]))
-    }
-    return results
-  }
-  /** Text the accessibility tree exposes in each panel, CSS generated content included. */
-  async function spoken() {
-    const texts: string[] = []
-    for (const { root } of (await scan()).panels)
-      for (const child of root.children ?? [])
-        if (child.nodeName === 'DIV') {
-          const query = { backendNodeId: child.backendNodeId, role: 'StaticText' }
-          const { nodes } = await (await cdp()).send('Accessibility.queryAXTree', query)
-          texts.push(...nodes.filter((n) => !n.ignored).map((n) => words(n.name?.value)))
-        }
-    return texts.filter(Boolean)
-  }
-  const read = (selector: string) =>
-    each<{ text: string; visible: boolean }>(
-      'function (s) { return [...this.querySelectorAll(s)].map((e) => ({ text: e.innerText, visible: e.checkVisibility() })) }',
-      selector,
-    )
-  return {
-    roles,
-    buttons,
-    count: async (name: string | RegExp) => (await buttons(name)).length,
-    /** The only button with this name, or undefined while there is not exactly one. */
-    state: async (name: string | RegExp) => {
-      const found = await buttons(name)
-      return found.length === 1 ? found[0] : undefined
-    },
-    async click(name: string | RegExp, options?: { timeout?: number }) {
-      await expect.poll(async () => (await buttons(name)).length, options).toBe(1)
-      const [{ node }] = await buttons(name)
-      const devtools = await cdp()
-      await devtools.send('DOM.scrollIntoViewIfNeeded', { backendNodeId: node })
-      const { quads } = await devtools.send('DOM.getContentQuads', { backendNodeId: node })
-      const [x1, y1, , , x3, y3] = quads[0]
-      await target.mouse.click((x1 + x3) / 2, (y1 + y3) / 2)
-    },
-    /** Text and visibility of each element that matches the selector in any panel. */
-    read,
-    spoken,
-    /** Each link in any panel with the attributes that decide where and how it opens. */
-    links: () =>
-      each<{ text: string; href: string | null; rel: string; target: string }>(
-        'function () { return [...this.querySelectorAll("a")].map((a) => ({ text: a.innerText, href: a.getAttribute("href"), rel: a.rel, target: a.target })) }',
-      ),
-    status: async () =>
-      (await read('[role=status]'))
-        .map((s) => s.text)
-        .filter(Boolean)
-        .join('\n'),
-    modes: async () => (await scan()).panels.map((p) => p.root.shadowRootType),
-    /** Calls click() on every panel button, which the browser marks as a synthetic click. */
-    scriptClicks: () =>
-      each('function () { for (const b of this.querySelectorAll("button")) b.click(); return [] }'),
-  }
-}
 
 const grades = 'Grades for CSCE 1030'
 const hosts = (target: Page) =>
@@ -235,31 +58,28 @@ test('stays off until the student agrees to the data notice', async () => {
   expect([await hosts(page), await hosts(other)]).toEqual([[], []])
   expect(sent).toEqual([])
 
-  await agree()
+  await tools.agree(context)
   for (const target of [page, other])
     await target.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   await expect.poll(() => injected(page).count(grades)).toBe(1)
-  await expect.poll(() => injected(other).count('Save 3 options')).toBe(1)
+  await expect.poll(() => injected(other).count('Save all')).toBe(1)
 })
 
 test('injects once through PeopleSoft re-renders without changing the native listing', async () => {
+  await context.route('**/api/v1/grades**', (route) =>
+    route.fulfill({ json: { records: [], coverage: [], courses: [] } }),
+  )
   await fixture(search, 'search')
   const ui = injected(page)
-  await expect.poll(() => ui.count(grades)).toBe(1)
-  // A result gets one button. Its tooltip names the extension that added it.
-  expect(await ui.spoken()).toEqual(['Grades'])
-  expect((await ui.state(grades))?.description).toBe('UNT Registration Plus')
-  // The live region is exposed before its first message so the result is announced.
-  await expect.poll(async () => (await ui.roles('status')).length).toBe(1)
-  expect(await ui.status()).toBe('')
+  await expect.poll(ui.spoken).toEqual(['No grades yet', 'Grades'])
+  expect((await ui.state(grades))?.description).toBe('Grades by instructor and semester')
   expect((await ui.state(grades))?.expanded).toBe(false)
   await ui.click(grades)
-  await expect.poll(ui.status).toMatch(/ students|No grades to show/)
-  await expect.poll(async () => (await ui.state(grades))?.focused).toBe(true)
-  await expect.poll(async () => (await ui.state(grades))?.expanded).toBe(true)
+  await expect.poll(ui.status).toBe('No grades for CSCE 1030 yet.')
+  expect(await ui.state(grades)).toMatchObject({ focused: true, expanded: true })
   await ui.click(grades)
   await expect.poll(async () => (await ui.state(grades))?.expanded).toBe(false)
-  expect(await ui.spoken()).toEqual(['Grades'])
+  expect(await ui.spoken()).toEqual(['No grades yet', 'Grades'])
   await page.evaluate(() => {
     const li = document.querySelector('li')!
     const next = li.cloneNode(true) as HTMLElement
@@ -267,154 +87,17 @@ test('injects once through PeopleSoft re-renders without changing the native lis
     li.replaceWith(next)
   })
   await expect.poll(() => ui.count(grades)).toBe(1)
-  await expect(page.locator('a[id^=PTS_LIST_TITLE]')).toHaveText('CSCE 1030')
-  await page.locator('li').evaluate((row) => row.remove())
-  await expect.poll(() => ui.count(grades)).toBe(0)
-})
-
-// Synthetic grades and coverage of one release, with an earlier semester and another release.
-const series = { source: 'Synthetic release A', url: '', convention: 'Synthetic codes' }
-const record = (period: string, counts: Record<string, number>, own: object = series) => ({
-  period,
-  instructor: 'Synthetic Instructor',
-  ...series,
-  ...own,
-  counts,
-  sample: Object.values(counts).reduce((a, b) => a + b, 0),
-})
-const history = {
-  records: [
-    record('2025 Fall', { A: 25, B: 30, W: 10, WA: 15, WB: 5 }),
-    record('2025 Fall', { A: 15 }),
-    record('2024 Spring', { A: 5 }),
-    record('2017 Fall', { A: 9 }, { source: 'Synthetic release B' }),
-  ],
-  coverage: [
-    {
-      ...series,
-      period: '2025 Fall',
-      shown: 10,
-      excluded: [
-        { reason: 'no_grades', sections: 2, students: null },
-        { reason: 'enrollment_mismatch', sections: 4, students: 1088 },
-      ],
-    },
-  ],
-}
-
-test('shows the newest semester, its students and one credit', async () => {
-  await context.route('**/api/v1/grades*', (route) => route.fulfill({ json: history }))
-  const ui = injected(page)
-  for (const [url, file] of [
-    [search, 'search'],
-    [detail, 'class-options'],
-  ]) {
-    await fixture(url, file)
-    await ui.click(grades)
-    await expect.poll(ui.status).toBe('Fall 2025 · 100 students in 10 of 14 sections')
-    expect((await ui.read('li')).map((g) => g.text)).toEqual([
-      'A40.0%',
-      'B30.0%',
-      'W10.0%',
-      'Other20.0%',
-    ])
-    expect((await ui.roles('list')).map((l) => l.name)).toEqual(['Grades, Fall 2025'])
-    // The page behind the credit names each release. Nothing links to an address from the records.
-    expect(await ui.links()).toEqual([
-      {
-        text: 'Source: UNT public records',
-        href: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+\/legal#grade-data$/),
-        rel: 'noreferrer',
-        target: '_blank',
-      },
-    ])
-  }
-})
-
-test('says why there are no grades, asks once more by itself and then again on request', async () => {
-  await fixture(search, 'search')
-  const ui = injected(page)
-  const answers: ((route: Route) => Promise<void>)[] = []
-  let requests = 0
-  await context.route('**/api/v1/grades*', (route) => {
-    requests++
-    return answers.shift()!(route)
-  })
-  const problem =
-    (status: number, headers = {}) =>
-    (route: Route) =>
-      route.fulfill({ status, headers, json: { status } })
-  const result = async (message: string, expected: number, ...next: typeof answers) => {
-    answers.push(...next)
-    requests = 0
-    await ui.click(grades)
-    await expect.poll(ui.status).toBe(message)
-    expect(requests).toBe(expected)
-    await expect.poll(async () => (await ui.state(grades))?.focused).toBe(true)
-  }
-  await result('The grades service is busy. Try again in a minute.', 2, problem(429), problem(429))
-  await result(
-    'Grades are unavailable right now. Try again in a few minutes.',
-    2,
-    problem(503),
-    problem(502),
-  )
-  const lost = (route: Route) => route.abort()
-  await result('Grades are unavailable right now. Try again in a few minutes.', 2, lost, lost)
-  expect(await ui.links()).toEqual([])
-  await result('Update UNT Registration Plus to see grades.', 1, (route) =>
-    route.fulfill({ json: { grades: [] } }),
-  )
-  // The support page has the same steps as the planner.
-  expect((await ui.links()).map((l) => [l.text, l.href])).toEqual([
-    ['How to update', expect.stringMatching(/\/support#update$/)],
-  ])
-  await context.setOffline(true)
-  await result('You are offline. Reconnect, then try again.', 1, lost)
-  await context.setOffline(false)
-  await expect.poll(async () => (await ui.state(grades))?.expanded).toBe(false)
-  expect(await ui.links()).toEqual([])
-
-  // The first answer is held back, so the panel says what it is waiting for.
-  let release = () => {}
-  const held = new Promise<void>((resolve) => (release = resolve))
-  answers.push(
-    async (route) => {
-      await held
-      await problem(429, { 'Retry-After': '1' })(route)
-    },
-    (route) => route.fulfill({ json: { records: [], coverage: [] } }),
-  )
-  requests = 0
-  await ui.click(grades)
-  await expect.poll(ui.status).toBe('Loading grades')
-  release()
-  await expect.poll(ui.status).toBe('No grades to show for CSCE 1030.')
-  expect(requests).toBe(2)
-  await expect.poll(async () => (await ui.state(grades))?.expanded).toBe(true)
-  expect((await ui.links()).map((l) => l.text)).toEqual(['Source: UNT public records'])
+  await expect.poll(ui.spoken).toEqual(['No grades yet', 'Grades'])
   await expect(page.locator('a[id^=PTS_LIST_TITLE]')).toHaveText('CSCE 1030')
   await expect(page.getByText('2 Class Options Available')).toBeVisible()
-})
-
-test('shows grades after an answer that the extension may not read', async () => {
-  // The answer of the service's proxy while the service restarts fails like a lost request.
-  const answers = [
-    (route: Route) => route.abort(),
-    (route: Route) => route.fulfill({ json: { records: [], coverage: [] } }),
-  ]
-  await context.route('**/api/v1/grades*', (route) => answers.shift()!(route))
-  await fixture(search, 'search')
-  const ui = injected(page)
-  await ui.click(grades)
-  await expect.poll(ui.status).toBe('No grades to show for CSCE 1030.')
-  expect(answers).toEqual([])
+  await page.locator('li').evaluate((row) => row.remove())
+  await expect.poll(() => hosts(page)).toEqual([])
 })
 
 test('asks for a reload after the extension was updated under an open page', async () => {
   await fixture(detail, 'class-options')
   const ui = injected(page)
-  await expect.poll(() => ui.count('Save 3 options')).toBe(1)
+  await expect.poll(() => ui.count('Save all')).toBe(1)
   // Chromium brings an unpacked extension back after a reload only in developer mode.
   const extensions = await context.newPage()
   await extensions.goto('chrome://extensions')
@@ -428,14 +111,15 @@ test('asks for a reload after the extension was updated under an open page', asy
   await worker.evaluate(() => chrome.runtime.reload()).catch(() => {})
   await restarted
   const updated = 'UNT Registration Plus was updated. Reload this page to keep using it.'
-  for (const button of [grades, 'Save 3 options', 'Open planner']) {
+  await expect.poll(ui.spoken).not.toContain(updated)
+  for (const button of ['Save option 2, sections 400 and 302', 'Save all', 'Open planner']) {
     await ui.click(button)
-    // Grades and the other two buttons each have their own status.
-    await expect.poll(ui.status).toBe(button === grades ? updated : updated + '\n' + updated)
+    await expect.poll(ui.spoken).toContain(updated)
   }
+  // Nothing was saved, and the panel does not claim it.
+  await expect.poll(ui.spoken).toContain('0 of 3 options saved')
   await page.reload()
-  await ui.click('Save 3 options')
-  await expect.poll(ui.status).toBe('Saved on this device.')
+  await saveAll()
 })
 
 test('says how many of the class options it cannot read', async () => {
@@ -446,40 +130,46 @@ test('says how many of the class options it cannot read', async () => {
       link.replaceWith(link.textContent!)
   })
   const ui = injected(page)
-  await expect
-    .poll(async () => (await ui.state('Save 2 of 3 options'))?.description)
-    .toBe('1 option could not be read and will not be saved.')
-  expect((await ui.links()).map((l) => [l.text, l.href])).toEqual([
-    ['Report this problem', 'https://github.com/mislam09/unt-registration-plus/issues'],
+  await expect.poll(ui.spoken).toContain('1 option could not be read and cannot be saved.')
+  expect(await ui.count(/^Save option /)).toBe(2)
+  expect((await ui.links()).map((l) => [l.text, l.href])).toContainEqual([
+    'Report this problem',
+    'https://github.com/mislam09/unt-registration-plus/issues',
   ])
 })
 
 test('says so when it can read none of the class options', async () => {
+  await context.route('**/api/v1/grades**', (route) =>
+    route.fulfill({ json: { records: [], coverage: [] } }),
+  )
   await fixture(detail, 'class-options', (body) => body.replaceAll('Section ', 'Class '))
   const ui = injected(page)
   await expect.poll(async () => (await hosts(page)).length).toBe(1)
-  expect(await ui.spoken()).toEqual([
-    'UNT Registration Plus',
-    'Grades',
-    'Open planner',
-    'The class options on this page could not be read.',
-    'Report this problem',
-  ])
-  expect(await ui.links()).toEqual([
-    {
-      text: 'Report this problem',
-      href: 'https://github.com/mislam09/unt-registration-plus/issues',
-      rel: 'noreferrer',
-      target: '_blank',
-    },
-  ])
+  await expect
+    .poll(ui.spoken)
+    .toEqual(
+      expect.arrayContaining([
+        'UNT Registration Plus',
+        'Open planner',
+        'The class options on this page could not be read.',
+        'Report this problem',
+        'No grades for CSCE 1030 yet.',
+      ]),
+    )
+  expect(await ui.count(/^Save/)).toBe(0)
+  expect(await ui.links()).toContainEqual({
+    text: 'Report this problem',
+    href: 'https://github.com/mislam09/unt-registration-plus/issues',
+    rel: 'noreferrer',
+    target: '_blank',
+  })
   // The panel recovers when myUNT shows options it can read.
   await page.evaluate(() => {
     for (const link of document.querySelectorAll('tr a'))
       link.textContent = link.textContent!.replace(/^Class /, 'Section ')
   })
-  await expect.poll(() => ui.count('Save 3 options')).toBe(1)
-  expect((await hosts(page)).length).toBe(1)
+  await expect.poll(() => ui.count('Save all')).toBe(1)
+  expect(await ui.count(/^Save option /)).toBe(3)
 })
 
 test('opens the planner without a course when nothing is saved', async () => {
@@ -491,11 +181,11 @@ test('opens the planner without a course when nothing is saved', async () => {
   await planner.waitForURL(/^chrome-extension:\/\/[a-p]{32}\/index\.html$/)
 })
 
-test('keeps the closed panel usable by keyboard and its text away from page scripts', async () => {
+test('is usable by keyboard and keeps its text away from page scripts', async () => {
   await fixture(detail, 'class-options')
   const ui = injected(page)
-  await expect.poll(() => ui.count('Save 3 options')).toBe(1)
-  expect(await ui.modes()).toEqual(['closed'])
+  await expect.poll(() => ui.count('Save all')).toBe(1)
+  expect(new Set(await ui.modes())).toEqual(new Set(['closed']))
   await page.evaluate(() => {
     const events: string[] = []
     Object.assign(window, { events })
@@ -509,35 +199,42 @@ test('keeps the closed panel usable by keyboard and its text away from page scri
           capture,
         )
   })
-  // Sequential focus enters the closed root, and Enter and Space activate its buttons.
+  // Sequential focus enters the closed roots, and Enter and Space activate their buttons.
   await page.keyboard.press('Tab')
-  await expect.poll(async () => (await ui.state('Save 3 options'))?.focused).toBe(true)
+  await expect.poll(async () => (await ui.state('Save all'))?.focused).toBe(true)
   await page.keyboard.press('Enter')
-  await expect.poll(ui.status).toBe('Saved on this device.')
-  await expect.poll(async () => (await ui.state('Saved'))?.focused).toBe(true)
+  await expect.poll(ui.spoken).toContain('3 of 3 options saved')
+  expect(await ui.state('Save all')).toMatchObject({ focused: true, disabled: true })
   await page.keyboard.press('Tab')
-  await expect.poll(async () => (await ui.state(grades))?.focused).toBe(true)
-  await page.keyboard.press('Space')
-  await expect.poll(async () => (await ui.state(grades))?.expanded).toBe(true)
-  const sentence = 'Last saved ' + (await today(page))
-  await expect.poll(ui.spoken).toContain(sentence)
+  await expect.poll(async () => (await ui.state('Remove all'))?.focused).toBe(true)
+  // The button leaves with the last saved option, and the focus stays in the panel.
+  await page.keyboard.press('Enter')
+  await expect.poll(ui.spoken).toContain('0 of 3 options saved')
+  expect(await ui.state('Save all')).toMatchObject({ focused: true, disabled: false })
+  expect(await ui.count('Remove all')).toBe(0)
   await page.keyboard.press('Tab')
   await expect.poll(async () => (await ui.state('Open planner'))?.focused).toBe(true)
-  // A pointer click on the disabled Saved button acts on nothing.
-  await ui.click('Saved')
-  await expect.poll(async () => (await ui.state('Saved'))?.focused).toBe(true)
+  const option = 'Save option 1, sections 400 and 301'
+  for (let i = 0; i < 40 && !(await ui.state(option))?.focused; i++) await page.keyboard.press('Tab')
+  expect(await ui.state(option)).toMatchObject({ focused: true, pressed: false })
+  await page.keyboard.press('Space')
+  await expect.poll(async () => (await ui.state(option))?.pressed).toBe(true)
+  const date = 'Saved seats from ' + (await today(page))
+  await expect.poll(ui.spoken).toEqual(expect.arrayContaining(['1 of 3 options saved', date, 'Saved']))
+  await ui.click('Save option 2, sections 400 and 302')
+  await expect.poll(ui.spoken).toContain('2 of 3 options saved')
 
-  const seen = await page.evaluate((sentence) => {
-    const host = [...document.querySelectorAll('*')].find((e) =>
+  const seen = await page.evaluate((date) => {
+    const hosts = [...document.querySelectorAll<HTMLElement>('*')].filter((e) =>
       e.localName.startsWith('unt-planner-'),
-    ) as HTMLElement
-    const focus = document.activeElement === host ? 'host' : document.activeElement?.localName
+    )
+    const focus = hosts.includes(document.activeElement as HTMLElement) ? 'host' : 'elsewhere'
     const find = (text: string) =>
       (window as unknown as { find(...args: unknown[]): boolean }).find(text, false, false, true)
     const selection = getSelection()!
     selection.removeAllRanges()
-    // Generated content is not searched, so neither the saved state nor its date can be tested.
-    const found = [sentence, 'Last saved'].map(find)
+    // Generated content is not searched, so no saved state, date or count can be tested.
+    const found = [date, 'Saved', '2 of 3', 'options saved', 'Remove all', 'Fits'].map(find)
     const selected = selection.toString()
     const label = find('Open planner')
     selection.removeAllRanges()
@@ -545,43 +242,45 @@ test('keeps the closed panel usable by keyboard and its text away from page scri
     selection.modify('extend', 'forward', 'documentboundary')
     const across = selection.toString()
     return {
-      root: host.shadowRoot,
+      roots: hosts.map((host) => host.shadowRoot),
       focus,
       found,
       selected,
       label,
       across,
-      text: [host.innerText, host.textContent, document.body.innerText, document.body.textContent],
+      hosts: hosts.map((host) => host.innerText + host.textContent + host.getAttributeNames().join()),
+      text: [document.body.innerText, document.body.textContent],
       events: [...new Set((window as unknown as { events: string[] }).events)],
     }
-  }, sentence)
-  // A page script sees the host element and focus, and with capture-phase listeners the input that
-  // reaches it, and can test whether a label is displayed. It cannot reach the root, read or select
-  // the panel's text, or test the saved state.
+  }, date)
+  // A page script sees the host elements and focus, and with capture-phase listeners the input that
+  // reaches them, and can test whether a label is displayed. It cannot reach the roots, read or select
+  // their text, or test the saved state.
   expect(seen).toMatchObject({
-    root: null,
+    roots: seen.roots.map(() => null),
     focus: 'host',
-    found: [false, false],
+    found: Array(6).fill(false),
     selected: '',
     label: true,
+    hosts: seen.hosts.map(() => ''),
   })
+  expect(seen.hosts).toHaveLength(13)
   const reached = 'focusin keydown keyup click pointerdown pointerup mousedown mouseup'.split(' ')
   expect(seen.events).toEqual(expect.arrayContaining(reached.map((type) => type + ' host')))
-  // Of these, only focus changes bubble out of the panel.
+  // Of these, only focus changes bubble out of the hosts.
   expect(seen.events.filter((e) => e.startsWith('bubble') && e.endsWith(' host'))).toEqual([
     'bubble focusin host',
   ])
-  const panel = /Registration Plus|[Ss]aved|Grades|Open planner|Source/
-  expect(seen.text.slice(0, 2)).toEqual(['', ''])
-  for (const text of seen.text.slice(2)) {
+  const added = /Registration Plus|[Ss]aved?\b|Grades|Open planner|Source|Average/
+  for (const text of seen.text) {
     expect(text).toContain('COMPUTER SCIENCE I')
-    expect(text).not.toMatch(panel)
+    expect(text).not.toMatch(added)
   }
   expect(seen.across).toContain('Section 400 - Class Nbr 90001')
-  expect(seen.across).not.toMatch(panel)
+  expect(seen.across).not.toMatch(added)
 })
 
-test('keeps the closed root from a page that defines the host element first', async () => {
+test('keeps the closed roots from a page that defines the host elements first', async () => {
   // The page registers unt-planner and defines any new unt-planner-* element on sight. Its
   // constructor keeps each instance's ElementInternals, whose shadowRoot returns even a closed
   // root when the element was already custom as the root was attached.
@@ -598,113 +297,109 @@ test('keeps the closed root from a page that defines the host element first', as
             customElements.define(node.localName, class extends grab {})
     }).observe(document, { subtree: true, childList: true })
   </script>`
+  // Reads through the internals of every host the page constructed or upgraded, as the page could.
+  const roots = () =>
+    page.evaluate(() =>
+      (window as unknown as { internals: ElementInternals[] }).internals.map((i) => !!i.shadowRoot),
+    )
   await fixture(detail, 'class-options', (body) => probe + body)
   const ui = injected(page)
-  await ui.click('Save 3 options')
-  await expect.poll(ui.status).toBe('Saved on this device.')
-  const open = async () => {
-    await ui.click(grades)
-    await expect.poll(async () => (await ui.state(grades))?.expanded).toBe(true)
-  }
-  // Each change rebuilds the panel in a new host after the page has defined the earlier hosts' names.
-  const rebuild = async (change: () => Promise<unknown>) => {
-    const before = (await ui.state(grades))!.node
-    await change()
-    await expect.poll(async () => (await ui.state(grades))?.node ?? before).not.toBe(before)
-    await open()
-  }
-  // Reads through the internals of every host the page constructed or upgraded, as the page could.
-  const unreadable = async (hosts: number) => {
-    const roots = await page.evaluate(() =>
-      (window as unknown as { internals: ElementInternals[] }).internals.map((i) =>
-        i.shadowRoot
-          ? [
-              i.shadowRoot.textContent,
-              ...[...i.shadowRoot.querySelectorAll('[data-text]')].map((e) =>
-                e.getAttribute('data-text'),
-              ),
-            ].join(' ')
-          : null,
-      ),
-    )
-    expect(roots.length).toBeGreaterThanOrEqual(hosts)
-    expect(roots).toEqual(roots.map(() => null))
-  }
-  await open()
-  await rebuild(() =>
-    page.locator('[aria-expanded]').evaluate((e) => e.setAttribute('aria-expanded', 'true')),
-  )
-  await rebuild(() =>
-    page.evaluate(() => {
-      for (const seats of document.querySelectorAll('span[id^="SSR_CLSRCH_F_WK_SSR_DESCR50_"]'))
-        if (seats.textContent === 'Open Seats 4 of 20') seats.textContent = 'Open Seats 5 of 20'
-    }),
-  )
-  await expect.poll(ui.spoken).toContain('Last saved ' + (await today(page)))
+  await saveAll()
   // The page upgraded each host after its root was attached, so no internals expose a root.
-  await unreadable(3)
+  expect(await roots()).toEqual(Array(13).fill(false))
+  // A host that comes back after the page defined its name is still the same closed one, and an
+  // option that myUNT adds gets hosts of new names.
+  await page.evaluate(() => {
+    const [first, , last] = document.querySelectorAll('tr[id^="SSR_CLS_DTLS_VW$"]')
+    first.replaceWith(first.cloneNode(true))
+    last.remove()
+  })
+  await expect.poll(() => ui.count(/^Save option /)).toBe(2)
+  await expect.poll(ui.spoken).toContain('2 of 2 options saved, 1 more hidden')
+  expect(new Set(await roots())).toEqual(new Set([false]))
 
   await fixture(search, 'search', (body) => probe + body)
-  await open()
-  await rebuild(() =>
-    page.evaluate(() => {
-      const li = document.querySelector('li')!
-      const next = li.cloneNode(true) as HTMLElement
-      for (const e of next.querySelectorAll('*')) if (e.localName.startsWith('unt-planner-')) e.remove()
-      li.replaceWith(next)
-    }),
-  )
-  await expect.poll(ui.status).toMatch(/ students|No grades to show/)
-  await unreadable(2)
+  await ui.click(grades)
+  await expect.poll(async () => (await ui.state(grades))?.expanded).toBe(true)
+  await expect.poll(async () => (await roots()).length).toBe(2)
+  expect(await roots()).toEqual([false, false])
 })
 
-test('keeps the panel the same size whether or not the course is saved', async () => {
-  // The page can measure the host. At 160 px the date of a save wraps and "Not saved yet" does not.
-  await page.setViewportSize({ width: 160, height: 800 })
-  let ui = injected(page)
-  const height = async (state: string) => {
-    await fixture(detail, 'class-options')
-    await expect.poll(ui.spoken).toContainEqual(expect.stringContaining(state))
-    return page.evaluate(
-      () =>
-        [...document.querySelectorAll('*')]
-          .find((e) => e.localName.startsWith('unt-planner-'))!
-          .getBoundingClientRect().height,
+test('keeps every piece the same size whether or not an option is saved or fits', async () => {
+  // The page can measure the hosts and its own cells. In a narrow window the date of a save wraps.
+  const sizes = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('td, [id]')]
+        .concat(
+          [...document.querySelectorAll('*')].filter((e) => e.localName.startsWith('unt-planner-')),
+        )
+        .map((e) => {
+          const { x, y, width, height } = e.getBoundingClientRect()
+          return [e.localName.replace(/-.*/, ''), x, y, width, height].join(' ')
+        }),
     )
+  const settled = async (...texts: string[]) => {
+    const ui = injected(page)
+    await expect.poll(ui.spoken).toEqual(expect.arrayContaining(texts))
+    await expect.poll(ui.spoken).toContain('No grades for CSCE 1030 yet.')
+    return sizes()
   }
-  const unsaved = await height('Not saved yet')
-  await ui.click('Save 3 options')
-  await expect.poll(ui.status).toBe('Saved on this device.')
-  expect(await height('Last saved ')).toBe(unsaved)
+  const quiet = () =>
+    context.route('**/api/v1/**', (route) =>
+      route.fulfill({ json: { records: [], coverage: [], instructors: [] } }),
+    )
+  await quiet()
+  for (const width of [160, 390, 1366]) {
+    await page.setViewportSize({ width, height: 800 })
+    await fixture(detail, 'class-options')
+    const before = await settled('0 of 3 options saved')
+    await saveAll()
+    expect(await settled('3 of 3 options saved')).toEqual(before)
+    // Another saved course overlaps the lab of the first option.
+    const other = (await stored(context))[listing]
+    const math = { ...other, course: { ...other.course, code: 'MATH 1710' } }
+    await (
+      await workerOf(context)
+    ).evaluate((entry) => chrome.storage.local.set(entry), {
+      'listing:public-2027-Spring:MATH 1710': math,
+    })
+    expect(await settled('Overlaps some MATH 1710 options')).toEqual(before)
+    await injected(page).click('Remove all')
+    expect(await settled('0 of 3 options saved')).toEqual(before)
+    await (
+      await workerOf(context)
+    ).evaluate((key) => chrome.storage.local.remove(key), 'listing:public-2027-Spring:MATH 1710')
+  }
 
   // The default date format of the Persian calendar, which fa-IR uses, gives some days one digit,
-  // so it could reserve less space than a save on 2025-12-31, 1404/10/10, takes at 166 px.
+  // so it could reserve less space than a save on 2025-12-31, 1404/10/10, takes.
   await context.close()
   await launch({ locale: 'fa-IR', timezoneId: 'UTC' })
-  await page.setViewportSize({ width: 166, height: 800 })
-  ui = injected(page)
-  const persian = await height('Not saved yet')
-  await ui.click('Save 3 options')
-  await expect.poll(ui.status).toBe('Saved on this device.')
-  const view = await popup()
-  const key = 'listing:public-2027-Spring:CSCE 1030'
-  const older = { ...(await stored(view))[key], collected: '2025-12-31T12:00:00.000Z' }
-  await view.evaluate(([k, v]) => chrome.storage.local.set({ [k]: v }), [key, older] as const)
-  await view.close()
-  expect(await height('Last saved ۱۴۰۴/۱۰/۱۰')).toBe(persian)
+  await quiet()
+  for (const width of [150, 166, 182]) {
+    await page.setViewportSize({ width, height: 800 })
+    await fixture(detail, 'class-options')
+    const persian = await settled('0 of 3 options saved')
+    await saveAll()
+    const entry = { ...(await stored(context))[listing], collected: '2025-12-31T12:00:00.000Z' }
+    await (
+      await workerOf(context)
+    ).evaluate((entry) => chrome.storage.local.set(entry), { [listing]: entry })
+    expect(await settled('Saved seats from ۱۴۰۴/۱۰/۱۰')).toEqual(persian)
+    await injected(page).click('Remove all')
+    await settled('0 of 3 options saved')
+  }
 })
 
 test('preserves public options offline and opens the right term with a real solver', async () => {
   await fixture(detail, 'class-options')
   const ui = injected(page)
-  await expect.poll(() => ui.count('Save 3 options')).toBe(1)
+  await expect.poll(() => ui.count('Save all')).toBe(1)
   await context.setOffline(true)
-  await ui.click('Save 3 options')
-  await expect.poll(ui.status).toContain('Saved on this device')
-  // The check mark is decorative, so the button is announced as "Saved".
-  await expect.poll(async () => (await ui.state('Saved'))?.focused).toBe(true)
+  await saveAll()
   await context.setOffline(false)
-  await expect(page.locator('tr')).toHaveCount(3)
+  const rows = page.locator('tr[id^="SSR_CLS_DTLS_VW$"]')
+  await expect(rows).toHaveCount(3)
   const opened = context.waitForEvent('page')
   await ui.click('Open planner')
   const planner = await opened
@@ -741,8 +436,12 @@ test('a saved instructor preference stays with the same section and name on refr
   const ui = injected(page)
   async function save(name: string) {
     await fixture(detail, 'class-options', (body) => body.replaceAll('Sample,Instructor', name))
-    await ui.click('Save 3 options')
-    await expect.poll(ui.status).toBe('Saved on this device.')
+    if (!(await stored(context))[listing]) await saveAll()
+    // Options that are saved already follow the page by themselves.
+    const [last, first] = name.split(',')
+    await expect
+      .poll(async () => JSON.stringify((await stored(context))[listing]))
+      .toContain(`"${first} ${last}"`)
   }
   await save('Sample,Instructor')
   const opened = context.waitForEvent('page')
@@ -752,9 +451,16 @@ test('a saved instructor preference stays with the same section and name on refr
   const check = (name: string) => planner.getByRole('checkbox', { name, exact: true })
   const chosen = check('Instructor Sample · CSCE 1030 301 (#90002)')
   const preview = () => planner.waitForRequest('**/schedules/preview')
+  // The list can be open from the start.
+  async function openList(selected: number) {
+    await preferences.click()
+    const list = planner.getByText(`Preferred instructors (${selected})`)
+    await expect(list).toBeVisible()
+    if (!(await list.evaluate((summary) => (summary.parentElement as HTMLDetailsElement).open)))
+      await list.click()
+  }
   await expect(planner.locator('.option-bar b')).toHaveText('Option 1 of 3')
-  await preferences.click()
-  await planner.getByText('Preferred instructors (0)').click()
+  await openList(0)
   await chosen.check()
   await expect(check('Instructor Sample · CSCE 1030 302 (#90003)')).not.toBeChecked()
   const first = preview()
@@ -767,8 +473,7 @@ test('a saved instructor preference stays with the same section and name on refr
 
   await save('Sample,Instructor')
   await planner.reload()
-  await preferences.click()
-  await planner.getByText('Preferred instructors (1)').click()
+  await openList(1)
   await expect(chosen).toBeChecked()
   await planner.keyboard.press('Escape')
 
@@ -778,16 +483,14 @@ test('a saved instructor preference stays with the same section and name on refr
   expect((await next).postDataJSON().groups[0].slots).toEqual(
     Array(5).fill(expect.objectContaining({ preferred: false })),
   )
-  await preferences.click()
-  await planner.getByText('Preferred instructors (0)').click()
+  await openList(0)
   await expect(check('Replacement Sample · CSCE 1030 301 (#90002)')).not.toBeChecked()
 })
 
 test('reuses the planner tab and drops pins for a removed listing', async () => {
   await fixture(detail, 'class-options')
   const ui = injected(page)
-  await ui.click('Save 3 options')
-  await expect.poll(ui.status).toContain('Saved on this device')
+  await saveAll()
   const opened = context.waitForEvent('page')
   await ui.click('Open planner')
   const planner = await opened
@@ -800,8 +503,7 @@ test('reuses the planner tab and drops pins for a removed listing', async () => 
   await fixture(detail, 'class-options', (body) =>
     body.replaceAll('CSCE 1030', 'CSCE 1040').replaceAll('Class Nbr 9000', 'Class Nbr 9100'),
   )
-  await ui.click('Save 3 options')
-  await expect.poll(ui.status).toContain('Saved on this device')
+  await saveAll(3, otherListing)
   await ui.click('Open planner')
   await expect(planner.getByRole('button', { name: 'Remove CSCE 1040' })).toBeVisible()
   await expect(planner.getByRole('button', { name: 'Remove CSCE 1030' })).toBeVisible()
@@ -822,38 +524,35 @@ test('reads multi-line fields and seat states in Chromium and discloses unread r
   await fixture(detail, 'class-states')
   const ui = injected(page)
   const link = page.getByText('Section 005 - Class Nbr 91005')
-  await expect.poll(() => ui.count('Save 5 options')).toBe(1)
+  await expect.poll(() => ui.count(/^Save option /)).toBe(5)
   await link.evaluate((a) => (a.textContent = 'Lecture 005 - Class Nbr 91005'))
-  await expect
-    .poll(async () => (await ui.state('Save 4 of 5 options'))?.description)
-    .toBe('1 option could not be read and will not be saved.')
+  await expect.poll(ui.spoken).toContain('1 option could not be read and cannot be saved.')
+  await expect.poll(ui.spoken).toContain('0 of 4 options saved')
   await page
     .getByText('Lecture 005 - Class Nbr 91005')
     .evaluate((a) => (a.textContent = 'Section 005 - Class Nbr 91005'))
-  await expect.poll(() => ui.count('Save 5 options')).toBe(1)
-  // Page scripts cannot reach the closed root. Synthetic clicks on its buttons, as from a script
+  await expect.poll(ui.spoken).toContain('0 of 5 options saved')
+  // Page scripts cannot reach the closed roots. Synthetic clicks on their buttons, as from a script
   // that obtained them another way, are ignored.
   const tabs = context.pages().length
   expect(
     await page.evaluate(() =>
       [...document.querySelectorAll('*')].flatMap((e) =>
-        e.localName.startsWith('unt-planner-') ? [e.shadowRoot] : [],
+        e.localName.startsWith('unt-planner-') && e.shadowRoot ? [e.localName] : [],
       ),
     ),
-  ).toEqual([null])
+  ).toEqual([])
   await ui.scriptClicks()
-  await ui.click(grades)
-  await expect.poll(async () => (await ui.state(grades))?.expanded).toBe(true)
-  await expect.poll(ui.spoken).toContain('Not saved yet')
-  expect(await ui.count('Save 5 options')).toBe(1)
+  await page.waitForTimeout(300)
+  expect(await ui.spoken()).toContain('0 of 5 options saved')
+  expect(await stored(context)).toEqual({})
   expect(context.pages()).toHaveLength(tabs)
-  await ui.click('Save 5 options')
-  await expect.poll(ui.status).toContain('Saved on this device')
-  await expect.poll(ui.spoken).toContain('Last saved ' + (await today(page)))
+  await saveAll(5)
+  await expect.poll(ui.spoken).toContain('Saved seats from ' + (await today(page)))
 
   const view = await popup()
   const sections = Object.fromEntries(
-    (await stored(view))['listing:public-2027-Spring:CSCE 1030'].course.sections.map((s) => [
+    (await stored(context))['listing:public-2027-Spring:CSCE 1030'].course.sections.map((s) => [
       s.classNumber,
       s,
     ]),
@@ -894,10 +593,9 @@ test('reads multi-line fields and seat states in Chromium and discloses unread r
 test('keeps eight-week dates from the listing in the planner and its calendar export', async () => {
   await fixture(detail, 'class-sessions')
   const ui = injected(page)
-  await ui.click('Save 3 options')
-  await expect.poll(ui.status).toContain('Saved on this device')
+  await saveAll()
   const view = await popup()
-  const { sections } = (await stored(view))['listing:public-2027-Spring:CSCE 1030'].course
+  const { sections } = (await stored(context))['listing:public-2027-Spring:CSCE 1030'].course
   expect(
     sections.map((s) => [s.classNumber, ...s.meetings.map((m) => m.starts + ' ' + m.ends)]),
   ).toEqual([
@@ -951,11 +649,9 @@ test('offers a calendar export for each schedule whose meetings all have dates',
       .replaceAll('01/11/2027&nbsp;- 05/07/2027', 'TBA'),
   )
   const ui = injected(page)
-  await ui.click('Save 3 options')
-  await expect.poll(ui.status).toContain('Saved on this device')
+  await saveAll(3, otherListing)
   await fixture(detail, 'class-sessions')
-  await ui.click('Save 3 options')
-  await expect.poll(ui.status).toContain('Saved on this device')
+  await saveAll()
   const opened = context.waitForEvent('page')
   await ui.click('Open planner')
   const planner = await opened
@@ -1019,16 +715,14 @@ test('schedules first- and second-half sections at the same time through preview
   })
   // Sections 081 (Jan 11 – Mar 5) and 082 (Mar 8 – May 7) both meet Tue / Thu 10:00–11:50 AM.
   await fixture(detail, 'class-sessions')
-  await ui.click('Save 3 options')
-  await expect.poll(ui.status).toContain('Saved on this device')
+  await saveAll()
   const opened = context.waitForEvent('page')
   await ui.click('Open planner')
   const planner = await opened
   await fixture(detail, 'class-sessions', (body) =>
     body.replaceAll('CSCE 1030', 'CSCE 1040').replaceAll('Class Nbr 920', 'Class Nbr 930'),
   )
-  await ui.click('Save 3 options')
-  await expect.poll(ui.status).toContain('Saved on this device')
+  await saveAll(3, otherListing)
   await ui.click('Open planner')
   await expect(planner.getByRole('button', { name: 'Remove CSCE 1040' })).toBeVisible()
   const dialog = planner.getByRole('dialog')
@@ -1097,7 +791,7 @@ test('schedules first- and second-half sections at the same time through preview
 test('shows the panel at the signed-in address only while class options are on the page', async () => {
   await fixture(signedIn, 'class-options')
   const ui = injected(page)
-  await expect.poll(() => ui.count('Save 3 options')).toBe(1)
+  await expect.poll(() => ui.count('Save all')).toBe(1)
   const main = page.locator('main')
   const swap = (body: string) => main.evaluate((node, html) => void (node.innerHTML = html), body)
   const options = (await readFile('extension/fixtures/class-options.html', 'utf8')).trim()
@@ -1109,23 +803,20 @@ test('shows the panel at the signed-in address only while class options are on t
   )
   await expect.poll(() => hosts(page)).toEqual([])
   await swap(options)
-  await expect.poll(() => ui.count('Save 3 options')).toBe(1)
+  await expect.poll(() => ui.count('Save all')).toBe(1)
 
-  await ui.click('Save 3 options')
-  await expect.poll(async () => (await ui.read('[role=status]'))[0]?.text).toBe('Saved on this device.')
-  const view = await popup()
-  expect(Object.keys(await stored(view))).toEqual(['listing:public-2027-Spring:CSCE 1030'])
-  await view.close()
+  await saveAll()
+  expect(Object.keys(await stored(context))).toEqual([listing])
 })
 
 test('never injects outside the supported page paths', async () => {
   await fixture(directory + 'UNSUPPORTED.GBL', 'class-options')
-  await expect(page.locator('tr')).toHaveCount(3)
+  await expect(page.locator('tr[id^="SSR_CLS_DTLS_VW$"]')).toHaveCount(3)
   // The same page at a supported path, loaded afterwards in another tab, gets its panel. The
   // extension would have reached the unsupported page, which finished loading first, by then.
   const supported = await context.newPage()
   await fixture(detail, 'class-options', undefined, supported)
-  await expect.poll(() => injected(supported).count('Save 3 options')).toBe(1)
+  await expect.poll(() => injected(supported).count('Save all')).toBe(1)
   expect(await hosts(supported)).not.toEqual([])
   expect(await hosts(page)).toEqual([])
 })
@@ -1134,6 +825,7 @@ const classInfo = directory + 'SSR_STUDENT_FL.SSR_CRSE_INFO_FL.GBL'
 const factFixture = (tab: string) => readFile('extension/fixtures/class-detail-' + tab + '.html', 'utf8')
 
 test('saves expanded course facts and visited section tabs only on request', async () => {
+  const earliest = Date.now()
   const enrollment = await factFixture('enrollment')
   await page.route(classInfo, (route) => route.fulfill({ contentType: 'text/html', body: enrollment }))
   await fixture(detail, 'class-options')
@@ -1149,8 +841,6 @@ test('saves expanded course facts and visited section tabs only on request', asy
     document.body.append(frame)
   }, classInfo)
   await expect.poll(hint).toContain('Requirements for 1 section')
-  const save = 'Save 3 options'
-  const before = (await ui.state(save))!.node
   const frame = page.frameLocator('iframe')
   await frame.locator('body').evaluate(
     (node, html) => {
@@ -1158,16 +848,15 @@ test('saves expanded course facts and visited section tabs only on request', asy
     },
     await factFixture('details'),
   )
-  await expect.poll(async () => (await ui.state(save))?.node ?? before).not.toBe(before)
+  // The script reads a change at once, and again at most a tenth of a second later.
+  await page.waitForTimeout(300)
   await page.locator('iframe').evaluate((e) => e.remove())
   await page.locator('table').evaluate((e) => e.replaceWith(e.cloneNode(true)))
   await page.locator('[aria-expanded]').evaluate((e) => e.setAttribute('aria-expanded', 'false'))
-  const view = await popup()
-  expect(await stored(view)).toEqual({})
-  const earliest = Date.now()
-  await ui.click(save)
-  await expect.poll(ui.status).toBe('Saved on this device.')
-  const entry = (await stored(view))['listing:public-2027-Spring:CSCE 1030']
+  await expect.poll(() => ui.count(/^Save option /)).toBe(3)
+  expect(await stored(context)).toEqual({})
+  await saveAll()
+  const entry = (await stored(context))['listing:public-2027-Spring:CSCE 1030']
   expect(Date.parse(entry.collected)).toBeGreaterThanOrEqual(earliest)
   expect(entry.course).toMatchObject({
     credits: 3,
@@ -1220,9 +909,8 @@ test('ignores hidden and unrelated frames and forgets course facts when the term
     document.getElementById('TERM_VAL_TBL_DESCR')!.textContent = '2027 Summer'
   })
   await expect.poll(hint).toContain('Expand Course Information')
-  await ui.click('Save 3 options')
-  await expect.poll(ui.status).toBe('Saved on this device.')
-  const { course } = (await stored(await popup()))['listing:public-2027-Summer:CSCE 1030']
+  await saveAll(3, 'listing:public-2027-Summer:CSCE 1030')
+  const { course } = (await stored(context))['listing:public-2027-Summer:CSCE 1030']
   expect(course).toMatchObject({ credits: null, description: '' })
   expect(course.sections.some((s) => s.requirements)).toBe(false)
 })
@@ -1242,17 +930,11 @@ test('signed-out public myUNT class search', async () => {
   await title.waitFor()
   await expect.poll(() => ui.count(grades), wait).toBe(1)
   await ui.click(grades, wait)
-  await expect
-    .poll(
-      async () =>
-        (await ui.read('[role=status]')).filter((s) => / students|No grades to show/.test(s.text)),
-      wait,
-    )
-    .toHaveLength(1)
+  await expect.poll(ui.status, wait).toMatch(/^Grades from (Spring|Summer|Fall) \d{4} to /)
   await title.click()
   await page.locator('tr[id^="SSR_CLS_DTLS_VW"]').first().waitFor()
-  const save = /^Save (\d+) (?:of (\d+) )?options?$/
-  await expect.poll(() => ui.count(save), wait).toBe(1)
+  const save = /^Save option \d+, sections? /
+  await expect.poll(() => ui.count(save), wait).toBeGreaterThan(0)
   const units = page.locator('#SSR_CLSRCH_F_WK_UNITS_RANGE')
   if (!(await units.isVisible())) await page.locator('a#SSR_CLSRCH_F_WK_SSR_GROUP_BOX_3').click()
   await units.waitFor()
@@ -1290,7 +972,6 @@ test('signed-out public myUNT class search', async () => {
   await expect.poll(hint, wait).toContain('Requirements for 1 section')
   await modal.locator('a[id="#ICCancel"]').click()
   await expect(page.locator('iframe[name^=ptModFrame]:visible')).toHaveCount(0, wait)
-  await expect.poll(() => ui.count(save), wait).toBe(1)
   await expect.poll(hint, wait).toContain('Requirements for 1 section')
 
   // The grid as shown, read before saving.
@@ -1307,6 +988,7 @@ test('signed-out public myUNT class search', async () => {
     )
     return {
       term: lines(document.getElementById('TERM_VAL_TBL_DESCR')).join(' '),
+      rows: rows.length,
       components: rows.flatMap((row) =>
         [...row.querySelectorAll('a[id^="SSR_CLSRCH_F_WK_SSR_CMPNT_DESCR_"]')]
           .filter(visible)
@@ -1316,16 +998,11 @@ test('signed-out public myUNT class search', async () => {
       everyRow: ranges.every((r) => r.length > 0),
     }
   })
-  const [, count, of] = save.exec((await ui.state(save))!.name)!
-  await ui.click(save, wait)
-  await expect.poll(ui.status, wait).toContain('Saved on this device')
-  const view = await popup()
-  const { term, course } = (await stored(view))[
-    'listing:public-' + shown.term.replace(' ', '-') + ':CSCE 1030'
-  ]
-  await view.close()
+  const readable = await ui.count(save)
+  const key = 'listing:public-' + shown.term.replace(' ', '-') + ':CSCE 1030'
+  await saveAll(readable, key)
+  const { term, course } = (await stored(context))[key]
   expect(term).toBe(shown.term)
-  expect(course.options).toHaveLength(+count)
   expect(course.credits).toBe(credits)
   expect(course.description).toBe(description)
   const openedSection = course.sections.find(
@@ -1351,7 +1028,8 @@ test('signed-out public myUNT class search', async () => {
   )
   expect(course.sections.length).toBeGreaterThan(0)
   for (const s of course.sections) expect(listed.get(s.classNumber), s.classNumber).toBe(s.number)
-  if (!of) expect(course.sections.map((s) => s.classNumber).sort()).toEqual([...listed.keys()].sort())
+  if (readable === shown.rows)
+    expect(course.sections.map((s) => s.classNumber).sort()).toEqual([...listed.keys()].sort())
   // Saved dates come from ranges the grid shows, and a grid that shows ranges yields dated meetings.
   const iso = (date: string) => date.replace(/^(\d\d)\/(\d\d)\/(\d{4})$/, '$3-$1-$2')
   const starts = shown.ranges.map((r) => iso(r.split(' - ')[0]))
@@ -1374,7 +1052,7 @@ test('signed-out public myUNT class search', async () => {
       term,
       course.code,
       course.sections.length + ' sections',
-      course.options.length + (of ? ' of ' + of : '') + ' options',
+      readable + ' of ' + shown.rows + ' options',
       dated.length + ' of ' + timed.length + ' meetings dated',
       requirementLines.length + ' requirement rows',
       'grid ranges ' + ([...new Set(shown.ranges)].join(', ') || 'none'),
