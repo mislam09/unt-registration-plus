@@ -150,7 +150,8 @@ sections. Remove a pin, turn off **Only use open sections** or make a course opt
 2. Select **Copy class numbers**, then **Open myUNT**, and add them to your cart there. **Download
    list** saves them with their times as a text file.
 3. Select **Download calendar** to save the schedule as a file for Google Calendar, Apple Calendar or
-   Outlook. The button appears when at least one class has dates. The file leaves out classes without set
+   Outlook. It repeats each class every week, holidays and spring break included, so delete those days in
+   your calendar. The button appears when at least one class has dates. The file leaves out classes without set
    times, and a class marked **Dates in class details** until you open its **Meeting Information** in
    myUNT.
 
