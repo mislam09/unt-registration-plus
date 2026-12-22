@@ -147,7 +147,7 @@ export function usePlannerWorkspace(term: Term, store: Store, local?: Listings) 
       if (!ws.option && !onlyMarked(before.answer.prefs, answer.prefs)) return
     } else if (before.option !== undefined && (!ws.option || ws.option === before.option)) return
     const place = placeOf(chosen, schedules.plans)
-    if (arrived && place >= 0) ranked.current.option = undefined
+    if (arrived) ranked.current.option = place < 0 ? 0 : undefined
     const option = Math.max(0, place)
     if (option !== ws.option) update({ ...ws, option })
   })

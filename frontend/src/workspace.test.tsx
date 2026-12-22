@@ -154,8 +154,8 @@ let opened = 0
 
 /**
  * The planner of a course with a class each by Ada Finch, Ravi Moss and Mina Vale, in this order. `rank`
- * gives the penalty of each class for the preferences of a request. The grades, which put Ada Finch last,
- * arrive with `giveGrades`.
+ * gives the penalty of each class for the preferences of a request, or `Infinity` for one that does not fit.
+ * The grades, which put Ada Finch last, arrive with `giveGrades`.
  */
 async function openPlanner(rank: (prefs: Preferences) => number[]) {
   const term = { id: 'spring-2027', kind: 'official', label: 'Spring 2027' } as Term
@@ -183,8 +183,10 @@ async function openPlanner(rank: (prefs: Preferences) => number[]) {
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url.includes('/courses/batch')) return Response.json([offered])
     if (url.includes('/schedules/generate')) {
-      const plans = rank(JSON.parse(String(init!.body)).preferences).map(plan)
-      plans.sort((a, b) => a.penalty - b.penalty)
+      const plans = rank(JSON.parse(String(init!.body)).preferences)
+        .map(plan)
+        .filter((p) => p.penalty < Infinity)
+        .sort((a, b) => a.penalty - b.penalty)
       return Response.json({ plans, reasons: [], truncated: false })
     }
     return url.includes('/grades?') ? graded : new Promise(() => {})
@@ -274,6 +276,18 @@ test('keeps the schedule of a pin when its grades arrive later', async () => {
     await page.shows([ravi, mina, ada], option ? 0 : 2)
     await page.close()
   }
+})
+
+test('keeps the schedule chosen after a pin that the one before does not fit', async () => {
+  const page = await openPlanner(({ pinned }) => (pinned.length ? [0, Infinity, 0] : [0, 1, 2]))
+  await page.shows([ada, ravi, mina], 0)
+  await page.change({ option: 1 })
+  await page.pin([0])
+  await page.shows([ada, mina], 0)
+  await page.change({ option: 1 })
+  await page.giveGrades()
+  await page.shows([mina, ada], 0)
+  await page.close()
 })
 
 test('keeps a schedule chosen in another tab when the student pins a class in it', async () => {
