@@ -1,6 +1,6 @@
 #!/bin/sh
 # Publish the six custom metrics that host.yaml has alarms on. A timer runs this every five
-# minutes. The backup alarm also fires when no metrics arrive.
+# minutes. The planner and backup alarms also fire when no metrics arrive.
 set -eu
 cd "$(dirname "$0")"
 . ./lib.sh
