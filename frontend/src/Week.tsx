@@ -92,7 +92,7 @@ export function StatusFlag({ section }: { section: Section }) {
   return (
     <span className={'flag ' + section.status.toLowerCase()}>
       <CircleAlert aria-hidden />
-      {section.status}
+      <span>{section.status}</span>
     </span>
   )
 }
