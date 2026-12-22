@@ -377,6 +377,12 @@ tr.opens:hover {
 .bar.full {
   background: white;
 }
+/* The colors are the information, so a high contrast theme keeps them. */
+.bar,
+.bar > i,
+.key i {
+  forced-color-adjust: none;
+}
 .bar > i {
   flex: 1 1 0;
   min-width: 1px;

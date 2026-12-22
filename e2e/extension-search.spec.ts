@@ -128,6 +128,19 @@ test('explains the bars where they stand', async () => {
   expect(bar[2]).toBe(1)
   await page.mouse.click(bar[0], bar[1])
   expect(await opened()).toEqual(['CSCE 1010'])
+
+  // Their colors tell the grades apart, so they stay when a high contrast theme replaces all others.
+  const colors = () =>
+    ui.each<string>(
+      `function () {
+        return [...this.querySelectorAll('.bar, .bar > i, .key i')]
+          .map((e) => getComputedStyle(e))
+          .map((style) => style.backgroundColor + style.backgroundImage)
+      }`,
+    )
+  const usual = await colors()
+  await page.emulateMedia({ forcedColors: 'active' })
+  expect(await colors()).toEqual(usual)
 })
 
 test('says in words what a share of P is', async () => {
