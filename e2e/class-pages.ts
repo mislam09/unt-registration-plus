@@ -1,3 +1,5 @@
+import { record } from './extension-pages'
+
 /**
  * Class options pages for the store images: four courses that a student might plan together. The
  * course codes and titles are UNT's. The sections, class numbers, seats and instructors are invented.
@@ -114,6 +116,20 @@ export const classPages: ClassPage[] = [
   },
 ]
 
+/** Invented grades of the instructors of the first course, for the panel over its class options. */
+export const classGrades = {
+  records: [
+    record('2025 Fall', 'Linnea Foxgrove', 71, 58, 31, 9, 14, 12),
+    record('2025 Spring', 'Linnea Foxgrove', 64, 61, 28, 11, 17, 15),
+    record('2024 Fall', 'Linnea Foxgrove', 60, 55, 33, 12, 18, 14),
+    record('2025 Fall', 'Tobin Merrowby', 48, 52, 39, 16, 27, 21),
+    record('2024 Fall', 'Tobin Merrowby', 51, 49, 37, 18, 24, 19),
+    record('2025 Fall', 'Ansel Larkmoor', 22, 17, 8, 2, 4, 3),
+    record('2025 Summer', 'Maren Dunhollow', 19, 6, 2, 0, 1, 1),
+  ],
+  coverage: [],
+}
+
 const field = (id: string, value: string) => `<span id="${id}">${value}</span>`
 const fact = (label: string, id: string, value: string) =>
   `<dt>${label}</dt><dd>${field(id, value)}</dd>`
@@ -134,7 +150,7 @@ function row({ sections }: ClassPage, option: string[], index: number) {
       `Section ${number} - Class Nbr ${classNumber}</a></div>`,
   )
   const cells = [
-    String(index + 1),
+    `<a id="SSR_CLSRCH_F_WK_SSR_OPTION_DESCR$${index}">${index + 1}</a>`,
     field(`SSR_DER_CS_GRP_SSR_DESCR$${index}`, open ? 'Open' : 'Closed'),
     links.join(''),
     lines('MTG_DT_LONG', () => '01/11/2027 - 05/07/2027'),
@@ -156,14 +172,15 @@ export const classPage = (page: ClassPage) => `<!doctype html>
 <html lang="en">
   <head>
     <style>
-      body { margin: 0; padding: 26px 32px; font: 14px/1.45 sans-serif; color: #222 }
+      body { margin: 0; padding: 18px 32px; font: 14px/1.45 sans-serif; color: #222 }
       header { display: flex; align-items: baseline; gap: 12px; font-size: 21px; font-weight: 600 }
       header p { margin: 0 0 0 auto; font-size: 13px; font-weight: 400; color: #666 }
-      h2 { margin: 18px 0 8px; font-size: 16px }
-      dl { display: grid; grid-template-columns: 120px 1fr; gap: 6px 0; margin: 0 0 18px }
+      h2 { margin: 10px 0 6px; font-size: 16px }
+      dl { display: grid; grid-template-columns: 90px 1fr 90px 2fr; gap: 4px 0; margin: 0 0 12px }
+      dd:first-of-type { grid-column: 2 / -1 }
       dt { color: #666 }
       dd { margin: 0 }
-      table { width: 100%; margin-top: 18px; border-collapse: collapse; font-size: 13px }
+      table { width: 100%; margin-top: 12px; border-collapse: collapse; font-size: 13px }
       th { padding: 6px 12px 6px 0; text-align: left; color: #666; font-weight: 600 }
       td { padding: 11px 12px 11px 0; border-top: 1px solid #ddd; vertical-align: top; white-space: nowrap }
       td div + div { margin-top: 6px }
@@ -173,7 +190,7 @@ export const classPage = (page: ClassPage) => `<!doctype html>
     <header>
       ${field('SSR_CRSE_INFO_V_SSS_SUBJ_CATLG', page.code)}
       ${field('SSR_CRSE_INFO_V_COURSE_TITLE_LONG', page.title)}
-      <p>Sample class page</p>
+      <p>Sample class page with fictional instructors and grades</p>
     </header>
     <div>${field('TERM_VAL_TBL_DESCR', '2027 Spring')}</div>
     <div class="psc_collapsible">
