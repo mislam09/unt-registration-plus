@@ -2072,6 +2072,34 @@ test('a class away from the main campus shows its campus in the week', async ({ 
   }
   await audit(page)
 })
+test('the lists of a phone keep dates whole and class numbers beside their classes', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const flagged = { status: 'Waitlist' }
+  await testCatalog(page, [
+    course('ACCT 2010', '401', [meeting(1, 600, 680, firstHalf)], flagged),
+    course('HIST 2620', '434', [meeting(2, 600, 680, secondHalf)], flagged),
+    course('MATH 1710', '001', [meeting(3, 600, 680, [null, null])]),
+  ])
+  await page.getByRole('button', { name: 'Registration list' }).click()
+  const lines = page.getByRole('dialog').locator('.compare-line')
+  await expect(lines).toHaveCount(3)
+  const drawn = await lines.evaluateAll((all) =>
+    all.map((line) => {
+      const [text, number] = [...line.children].map((part) => part.getBoundingClientRect())
+      return {
+        beside: number.left >= text.right && number.top < text.bottom,
+        dates: [...line.querySelectorAll('.date')].map((date) => date.getClientRects().length),
+      }
+    }),
+  )
+  expect(drawn).toEqual([
+    { beside: true, dates: [1] },
+    { beside: true, dates: [1] },
+    { beside: true, dates: [] },
+  ])
+})
 test('a class that has begun says so wherever it can be chosen', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-22T12:00:00'))
   const winter = { starts: '2026-12-14', ends: '2027-01-08' }

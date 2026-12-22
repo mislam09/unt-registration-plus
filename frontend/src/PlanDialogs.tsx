@@ -18,7 +18,7 @@ import { InstructorAverage } from './OptionBar'
 import { taughtBy } from './records'
 import type { AverageOf } from './records'
 import { Modal, useResource } from './ui'
-import { OwnDates, StartedFlag, StatusFlag, timesAndCampus } from './Week'
+import { OwnDates, StartedFlag, StatusFlag, timesAndCampus, wholeDates } from './Week'
 
 /** What a schedule could do better by these preferences, in the order the student set them. */
 function shortcomings(plan: Plan, plans: Plan[], prefs: Preferences) {
@@ -126,8 +126,8 @@ export function Compare({
                 .filter((s) => plan.classes[c.code]?.includes(s.classNumber))
                 .map((s) => (
                   <p key={s.classNumber}>
-                    {s.component} {s.number} · {timesAndCampus(s, term)} <StatusFlag section={s} />{' '}
-                    <StartedFlag section={s} term={term} />
+                    {s.component} {s.number} · {wholeDates(timesAndCampus(s, term))}{' '}
+                    <StatusFlag section={s} /> <StartedFlag section={s} term={term} />
                     <small>{taughtBy(c.code, [s], average)}</small>
                   </p>
                 ))}
@@ -200,7 +200,7 @@ export function Registration({
               <strong>{c.code}</strong>
               {credits[i] && ' · ' + credits[i]} · {s.component} {s.number} <StatusFlag section={s} />{' '}
               <StartedFlag section={s} term={term} />
-              <small>{timesAndCampus(s, term)}</small>
+              <small>{wholeDates(timesAndCampus(s, term))}</small>
               {dates[i] && <small>{dates[i]}</small>}
             </span>
             <b>#{s.classNumber}</b>

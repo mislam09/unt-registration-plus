@@ -1752,6 +1752,11 @@ summary {
   padding: 9px 0;
   border-bottom: 1px solid #e7e9ee;
 }
+/* A class number stays beside its class, also when a flag makes that line long. */
+.compare-line > span {
+  flex: 1;
+  min-width: 0;
+}
 .compare-line small {
   display: block;
 }

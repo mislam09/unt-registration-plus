@@ -1,5 +1,5 @@
 import { ArrowDown, CalendarDays, CalendarRange, CircleAlert, Clock3, MapPin } from 'lucide-react'
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import {
   clock,
@@ -58,6 +58,18 @@ const awayCampus = ({ campus }: Meeting) =>
 /** The days, times and dates of a section, then its campuses when they are known ones other than Denton. */
 export const timesAndCampus = (s: Section, term: Term) =>
   [times(s, term), ...new Set(s.meetings.map(awayCampus))].filter(Boolean).join(' · ')
+
+/** The same text with each date and range of dates whole, so that no line ends within "Jan 11 – Mar 5". */
+export const wholeDates = (text: string) =>
+  text.split(/([A-Z][a-z]{2} \d+(?: – (?:[A-Z][a-z]{2} )?\d+)?)/).map((part, i) =>
+    i % 2 ? (
+      <span className="date" key={i}>
+        {part}
+      </span>
+    ) : (
+      <Fragment key={i}>{part}</Fragment>
+    ),
+  )
 
 /** Rooms and campuses, or for sections without one, the instruction mode or a placeholder. */
 export function locations(s: Section) {
@@ -156,7 +168,7 @@ export function Agenda({
           </span>
           <span>
             <strong>
-              {times(s, term)} <StartedFlag section={s} term={term} />
+              {wholeDates(times(s, term))} <StartedFlag section={s} term={term} />
             </strong>
             <small>{locations(s)}</small>
           </span>
