@@ -1002,6 +1002,26 @@ footer,
   color: #704614;
   background: #fff1d6;
 }
+/* Leads to classes below the visible part of the week. */
+.later {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--bar-y) + 10px);
+  transform: translateX(-50%);
+  z-index: 6;
+  max-width: calc(100% - 24px);
+  padding: 6px 13px;
+  background: white;
+  border-color: #d2d4db;
+  box-shadow: 0 4px 16px #1e233224;
+  color: var(--brand);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.later svg {
+  width: 14px;
+  height: 14px;
+}
 .event {
   display: block;
   position: absolute;

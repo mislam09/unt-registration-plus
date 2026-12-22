@@ -2005,6 +2005,61 @@ async function partialTerm(page: Page) {
     course('CHEM 1410', '084', [meeting(3, 640, 810, [null, null])]),
   ])
 }
+test('classes below the visible hours are named with a way to them', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  const all: Dates = [null, null]
+  await testCatalog(page, [
+    course('CSCE 1030', '001', [meeting(1, 480, 530, all)]),
+    course('ART 1300', '002', [meeting(4, 1130, 1210, all)]),
+    course('MATH 1710', '003', [meeting(2, 1120, 1260, all), meeting(4, 1220, 1260, all)]),
+    course('HIST 2610', '004', [meeting(5, 1140, 1190, all)]),
+  ])
+  // The earliest comes first, and a course with two such classes is named once.
+  const later = page.getByRole('button', { name: /^Later: / })
+  await expect(later).toHaveText('Later: MATH 1710, ART 1300 + 1')
+  const math = page.getByRole('button', { name: /^MATH 1710 · Lecture 003 · Tuesday/ })
+  await expect(math).not.toBeInViewport()
+  await audit(page)
+  await later.click()
+  await expect(math).toBeInViewport({ ratio: 0.99 })
+  await expect(math).toBeFocused()
+  // At the end of the week nothing is left to name.
+  await page.locator('.calendar-scroll').evaluate((area) => area.scrollTo(0, area.scrollHeight))
+  await expect(later).toHaveCount(0)
+  await page.locator('.calendar-scroll').evaluate((area) => area.scrollTo(0, 0))
+  await expect(later).toHaveCount(1)
+  // Nor in a window with room for the whole week.
+  await page.setViewportSize({ width: 1280, height: 1500 })
+  await expect(later).toHaveCount(0)
+})
+test('a class that has begun says so wherever it can be chosen', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-22T12:00:00'))
+  const winter = { starts: '2026-12-14', ends: '2027-01-08' }
+  const online = course('TECM 2700', '700', [])
+  Object.assign(online.sections[0], { ...winter, mode: 'Online', timing: 'async' })
+  await testCatalog(page, [online, course('HIST 2610', '001', [meeting(1, 540, 590, [null, null])])])
+  const started = page.locator('.flag', { hasText: 'Already started' })
+  const dialog = page.getByRole('dialog')
+  await expect(page.locator('.async')).toContainText('Already started')
+  await page.getByRole('button', { name: 'List', exact: true }).click()
+  await expect(page.locator('.agenda-row').filter({ has: started })).toHaveCount(1)
+  await page.getByRole('button', { name: 'Registration list' }).click()
+  await expect(dialog.locator('.compare-line').filter({ has: started })).toContainText('TECM 2700')
+  await audit(page)
+  await page.keyboard.press('Escape')
+  await page.locator('.agenda-row', { hasText: 'TECM 2700' }).click()
+  await expect(dialog.locator('.section-row').filter({ has: started })).toHaveCount(1)
+  await audit(page)
+})
+test('a term that is the only one is plain text in the header', async ({ page }) => {
+  await testCatalog(page, [course('HIST 2610', '001', [meeting(1, 540, 590, [null, null])])])
+  await expect(page.locator('.app-header .term-select')).toHaveText('Spring 2027')
+  await expect(page.getByRole('combobox', { name: 'Term' })).toHaveCount(0)
+  // At a small width the two buttons show only an icon, which their title names.
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const name of ['Preferences', 'Registration list'])
+    await expect(page.getByRole('button', { name })).toHaveAttribute('title', name)
+})
 test('meetings for part of the term show their dates side by side in each view', async ({ page }) => {
   await partialTerm(page)
   const math = page.getByRole('button', {

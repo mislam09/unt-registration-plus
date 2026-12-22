@@ -1,4 +1,4 @@
-import { CalendarDays, CalendarRange, CircleAlert, Clock3, MapPin } from 'lucide-react'
+import { ArrowDown, CalendarDays, CalendarRange, CircleAlert, Clock3, MapPin } from 'lucide-react'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import {
@@ -292,6 +292,22 @@ function edges(area: HTMLElement) {
   frame.dataset.more = [area.scrollLeft > 1 && 'left', right > 1 && 'right'].filter(Boolean).join(' ')
   frame.style.setProperty('--bar-x', area.offsetWidth - area.clientWidth + 'px')
   frame.style.setProperty('--bar-y', area.offsetHeight - area.clientHeight + 'px')
+}
+
+/** The classes whose course code is below the visible part of the week, the earliest first. */
+function eventsBelow(area: HTMLElement) {
+  const end = area.getBoundingClientRect().bottom - (area.offsetHeight - area.clientHeight)
+  return [...area.querySelectorAll<HTMLElement>('button.event')]
+    .filter((event) => event.querySelector('strong > span')!.getBoundingClientRect().bottom > end)
+    .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+}
+
+/** "Later: MATH 1710, ART 1300 + 1" for the courses of these classes, or '' without any. */
+function laterText(events: HTMLElement[]) {
+  const codes = [...new Set(events.map((event) => event.dataset.code!))]
+  const others = codes.length - 2
+  if (!codes.length) return ''
+  return 'Later: ' + codes.slice(0, 2).join(', ') + (others > 0 ? ' + ' + others : '')
 }
 
 /**
@@ -617,6 +633,7 @@ function Event({
       className={'event c' + color + (lane ? ' lane' : '')}
       style={style}
       title={detail}
+      data-code={course.code}
       data-minutes={lane ? length : undefined}
       data-lane={lane ? laneKey(e, day) : undefined}
       data-people={lane ? undefined : laneKey(e, day)}
@@ -762,6 +779,8 @@ export function Week({
     codes: {} as Record<string, number>,
     people: {} as Record<string, People>,
   })
+  // What the button at the bottom of the week says of classes out of view.
+  const [later, setLater] = useState('')
   const measure = useEffectEvent(() => {
     const area = scroll.current
     if (!area) return
@@ -775,7 +794,13 @@ export function Week({
     edges(area)
     const head = area.querySelector('.week-head')!.getBoundingClientRect().height
     area.style.setProperty('--head', head + 'px')
+    setLater(laterText(eventsBelow(area)))
   })
+  function showLater() {
+    const [first] = eventsBelow(scroll.current!)
+    first?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    first?.focus({ preventScroll: true })
+  }
   const [resized] = useState(() => new ResizeObserver(() => measure()))
   useEffect(() => () => resized.disconnect(), [resized])
   useLayoutEffect(() => {
@@ -799,7 +824,10 @@ export function Week({
           role="region"
           aria-label="Weekly schedule"
           ref={scroll}
-          onScroll={(e) => edges(e.currentTarget)}
+          onScroll={(e) => {
+            edges(e.currentTarget)
+            setLater(laterText(eventsBelow(e.currentTarget)))
+          }}
           onFocus={(e) => {
             if (e.target.matches('button.event:focus-visible')) reveal(e.currentTarget, e.target)
           }}
@@ -873,6 +901,12 @@ export function Week({
             </div>
           </div>
         </div>
+        {later && (
+          <button className="later" onClick={showLater}>
+            <ArrowDown />
+            {later}
+          </button>
+        )}
       </div>
       {!!untimed.length && (
         <div className="async">
