@@ -67,9 +67,9 @@ cd unt-registration-plus/infrastructure/aws
    ```
 
 2. **Host** (all the monthly cost above). Four generated secrets in Parameter Store, the
-   bucket, the instance with its role and security group, and nine alarms. It takes about three
-   minutes. The missing-backup alarm reports until the first release, and the CPU credit alarm
-   for the first hours, because a new instance starts without credits.
+   bucket, the instance with its role and security group, and ten alarms. It takes about three
+   minutes. The missing-backup alarm and the planner alarm report until the first release, and the
+   CPU credit alarm for the first hours, because a new instance starts without credits.
 
    ```sh
    ./provision.sh host
@@ -254,23 +254,23 @@ The SSH server is switched off.
 ./remote.sh systemctl list-timers 'unt-*'
 ```
 
-| Alarm          | Meaning and first step                                                                    |
-| -------------- | ----------------------------------------------------------------------------------------- |
-| System check   | AWS hardware trouble. AWS moves the instance by itself; wait.                             |
-| Instance check | The system does not answer. The alarm restarts the instance, and everything starts again. |
-| CPU credits    | Heavy use has nearly used up the credits. Service continues at a fifth of the speed.      |
-| Traffic        | A flood over HTTPS, or many visits, for two hours. See [Floods](#floods).                 |
-| Requests       | More than 50,000 in an hour, plain HTTP ones included. See [Floods](#floods).             |
-| Memory, disk   | Above 90 or 80 percent. Look at `docker stats --no-stream` or `docker system df`.         |
-| Backup         | None for 26 hours, or the instance reports nothing. Read the backup unit's journal.       |
-| Restore check  | The newest backup did not restore. Read the check's journal and make a new backup.        |
+| Alarm          | Meaning and first step                                                                                      |
+| -------------- | ----------------------------------------------------------------------------------------------------------- |
+| System check   | AWS hardware trouble. AWS moves the instance by itself; wait.                                               |
+| Instance check | The system does not answer. The alarm restarts the instance, and everything starts again.                   |
+| Planner        | It has not answered for ten minutes. Read the log of `app`. After a release, run `./release.sh --rollback`. |
+| CPU credits    | Heavy use has nearly used up the credits. Service continues at a fifth of the speed.                        |
+| Traffic        | A flood over HTTPS, or many visits, for two hours. See [Floods](#floods).                                   |
+| Requests       | More than 50,000 in an hour, plain HTTP ones included. See [Floods](#floods).                               |
+| Memory, disk   | Above 90 or 80 percent. Look at `docker stats --no-stream` or `docker system df`.                           |
+| Backup         | None for 26 hours, or the instance reports nothing. Read the backup unit's journal.                         |
+| Restore check  | The newest backup did not restore. Read the check's journal and make a new backup.                          |
 
 The newest entries of a unit's journal:
 `./remote.sh journalctl -u unt-registration-plus-backup -n 50 --no-pager`, or `-restore-check` or
 `-metrics` in place of `-backup`.
 
-The alarms watch the instance, so none notices a planner that fails while its instance runs, or
-trouble at CloudFront. As an optional step, let any outside uptime service request
+No alarm notices trouble at CloudFront. As an optional step, let any outside uptime service request
 `/api/v1/health` every five minutes and expect status 200.
 
 Security updates install daily and restart the instance at 10:00 UTC when they need to. The

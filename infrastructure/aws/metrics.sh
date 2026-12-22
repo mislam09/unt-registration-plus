@@ -1,5 +1,5 @@
 #!/bin/sh
-# Publish the five custom metrics that host.yaml has alarms on. A timer runs this every five
+# Publish the six custom metrics that host.yaml has alarms on. A timer runs this every five
 # minutes. The backup alarm also fires when no metrics arrive.
 set -eu
 cd "$(dirname "$0")"
@@ -14,11 +14,15 @@ backup=$(cat "$state/last-backup" 2>/dev/null || echo "$installed")
 read -r result checked 2>/dev/null <"$state/restore-check" || result=passed checked=$installed
 failing=0
 [ "$result" = passed ] && [ $((now - checked)) -lt $((8 * 86400)) ] || failing=1
+port=$(setting HEALTH_PORT)
+down=0
+curl -fsS -m 5 -o /dev/null "http://127.0.0.1:${port:-8081}/api/v1/health" || down=1
 aws cloudwatch put-metric-data --namespace UNTRegistrationPlus --metric-data \
   "MetricName=MemoryUsedPercent,Unit=Percent,Value=$memory" \
   "MetricName=DiskUsedPercent,Unit=Percent,Value=$disk" \
   "MetricName=BackupAgeHours,Unit=None,Value=$(((now - backup) / 3600))" \
-  "MetricName=RestoreCheckFailing,Unit=None,Value=$failing"
+  "MetricName=RestoreCheckFailing,Unit=None,Value=$failing" \
+  "MetricName=PlannerDown,Unit=None,Value=$down"
 
 # CloudFront reports its requests, plain HTTP ones included, only in us-east-1, where an alarm
 # cannot reach the topic. Each minute's count arrives some minutes late, so this takes the hour

@@ -211,7 +211,7 @@ Resources:
       Tags:
         - Key: Name
           Value: unt-registration-plus
-  # Nine alarms and five custom metrics, within the monthly allowance of ten each. AWS moves
+  # Ten alarms and six custom metrics, within the monthly allowance of ten each. AWS moves
   # the instance to other hardware by itself when the system check fails.
   SystemCheckAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -246,6 +246,22 @@ Resources:
       AlarmActions:
         - !Sub arn:${AWS::Partition}:automate:${AWS::Region}:ec2:reboot
         - !Ref AlertTopicArn
+      OKActions: [!Ref AlertTopicArn]
+  PlannerAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: >-
+        The planner has not answered on its instance for ten minutes, or the instance reports
+        nothing. Also until the first release.
+      Namespace: UNTRegistrationPlus
+      MetricName: PlannerDown
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: breaching
+      AlarmActions: [!Ref AlertTopicArn]
       OKActions: [!Ref AlertTopicArn]
   CpuCreditAlarm:
     Type: AWS::CloudWatch::Alarm

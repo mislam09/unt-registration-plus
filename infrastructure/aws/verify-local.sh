@@ -892,9 +892,9 @@ if [ "$sections" = 0 ] || ! grep -qx "schema $schema" "$work/manifest" ||
   failed "$(cat "$work/manifest")"
 fi
 ok
-check "metrics report memory, disk, the backup and a passing check"
+check "metrics report memory, disk, the backup, a passing check and the planner"
 publish_metrics
-grep -qE 'MemoryUsedPercent,Unit=Percent,Value=[0-9.]+ .*DiskUsedPercent,Unit=Percent,Value=[0-9]+ .*BackupAgeHours,Unit=None,Value=0 .*RestoreCheckFailing,Unit=None,Value=0$' \
+grep -qE 'MemoryUsedPercent,Unit=Percent,Value=[0-9.]+ .*DiskUsedPercent,Unit=Percent,Value=[0-9]+ .*BackupAgeHours,Unit=None,Value=0 .*RestoreCheckFailing,Unit=None,Value=0 .*PlannerDown,Unit=None,Value=0$' \
   "$work/aws/metrics.log" || failed "$(cat "$work/aws/metrics.log")"
 ok
 check "metrics count CloudFront's requests"
@@ -905,7 +905,7 @@ grep -qx 'MetricName=RequestsLastHour,Unit=Count,Value=123456.0' "$work/aws/metr
   failed "$(on_host journalctl -u unt-registration-plus-metrics --no-pager | tail -n 5)"
 ok
 check "without an edge stack, or when CloudWatch fails, only that count is missing"
-# Expects the four other metrics and the reason in the journal.
+# Expects the five other metrics and the reason in the journal.
 no_count() {
   publish_metrics
   grep -q BackupAgeHours "$work/aws/metrics.log" || failed "no metrics"
@@ -1055,6 +1055,10 @@ for line in 'access-control-allow-methods: GET, POST' 'access-control-allow-head
 done
 preflight 502 https://example.com
 if printf '%s\n' "$response" | grep -qi '^access-control-'; then failed "admits another site"; fi
+ok
+check "metrics report that the planner is down"
+publish_metrics
+grep -q 'PlannerDown,Unit=None,Value=1$' "$work/aws/metrics.log" || failed "$(cat "$work/aws/metrics.log")"
 ok
 
 echo "Privacy and secrets"
