@@ -270,14 +270,17 @@ Resources:
     Properties:
       # No response is cached, so every HTTPS request reaches the instance and shows up in the
       # packets it sends, whether or not CloudFront's own count arrives. A refused request takes
-      # about one packet, the grades for a page of myUNT fewer than ten, a first visit to the demo
-      # about a hundred and one to the home page about two hundred. At this level for a whole
-      # month, CloudFront would charge about $27 for HTTPS requests, or $32 in Europe.
+      # one packet of at most 1,500 bytes, the grades for a page of myUNT fewer than ten, a first
+      # visit to the demo about 140 and one to the home page about 300. So a few hundred visits an
+      # hour reach this level too, and the request count tells them from a flood. A whole month of
+      # refused requests at this level would cost about $27, or $32 in Europe.
       # RequestsAlarm also sees the plain HTTP requests, which CloudFront answers itself with a
       # redirect.
       AlarmDescription: >-
-        Far more HTTPS traffic than students cause, for two hours. Requests past CloudFront's
-        free allowance cost money. docs/deployment.md says how to switch the public address off.
+        The instance has sent more than 50,000 packets an hour for two hours. About 14 refused
+        requests a second cause that, and so do a few hundred first visits to the website an hour.
+        docs/deployment.md says under Floods how to tell them apart and how to switch the public
+        address off.
       Namespace: AWS/EC2
       MetricName: NetworkPacketsOut
       Dimensions:
