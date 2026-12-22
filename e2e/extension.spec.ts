@@ -1199,7 +1199,7 @@ test('signed-out public myUNT class search', async () => {
     .filter({ hasText: /^Enrollment Information$/ })
     .first()
     .click()
-  // Every visible row of the requirements grid, joined as the adapter joins them.
+  // Every visible row of the requirements grid, joined as the parser joins them.
   const requirementRows = modal.locator(
     '[id$="divDERIVED_SSR_FL_SSR_GRP_EI"] span[id^="SSR_CLASSDT2_FL_SSR_CLASSDTL_DATA$"]:visible',
   )
