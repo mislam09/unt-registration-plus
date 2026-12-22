@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import {
@@ -248,12 +248,13 @@ function NoCourses({
   term,
   local,
   filters: { q = '', ...filters },
-  search,
+  clear,
 }: {
   term: Term
   local: boolean
   filters: Filters
-  search: (filters: Filters) => void
+  /** Clears the filters alone, or everything. */
+  clear: (what: 'filters' | 'search') => void
 }) {
   const filtered = chosen(filters).length > 0
   const text = q.trim()
@@ -267,7 +268,7 @@ function NoCourses({
             ? 'The planner covers ' + term.scope + '.'
             : 'Try another course code, class number or instructor.'}
       </p>
-      <button className="secondary" onClick={() => search(filtered ? { q } : {})}>
+      <button className="secondary" onClick={() => clear(filtered ? 'filters' : 'search')}>
         {filtered ? 'Clear filters' : 'Clear search'}
       </button>
       {!local && (
@@ -309,7 +310,7 @@ export function Discovery({
   const search = useRef<HTMLInputElement>(null)
   const query = useResource(
     JSON.stringify([term.id, filters, offset]),
-    async (signal) => ({ filters, ...(await api.search(term.id, filters, offset, signal)) }),
+    async (signal) => ({ filters, offset, ...(await api.search(term.id, filters, offset, signal)) }),
     170,
     !local,
   )
@@ -317,8 +318,14 @@ export function Discovery({
   // The last results stay while the next ones load, and a failure takes their place. Saved courses
   // are at hand, so a course that is no longer saved goes at once.
   const found = local
-    ? { filters, ...filterLocal(local.courses, filters, offset) }
+    ? { filters, offset, ...filterLocal(local.courses, filters, offset) }
     : (query.data ?? (query.error ? undefined : query.previous))
+  useEffect(() => {
+    // Neither a retry nor another search brings back the results from before a failure.
+    if (query.error) query.discardPrevious()
+  }, [query.error])
+  // The last page of saved courses goes with the last of its courses.
+  if (local && offset && !found?.items.length) setOffset(offset - pageLength)
   // Open only has a check box of its own beside the count.
   const count = chosen(filters).filter(([key, value]) => key !== 'status' || value !== 'Open').length
   const courses = selected ? saved : (found?.items ?? [])
@@ -345,12 +352,15 @@ export function Discovery({
     })
     search.current?.focus()
   }
-  function turnTo(offset: number) {
-    // The buttons keep the focus while a page loads, but one page is asked for at a time.
-    if (loading) return
-    setOffset(offset)
-    list.current?.scrollTo(0, 0)
-  }
+  /** What a button of the pager does. It keeps the focus while a page loads and at either end. */
+  const turn = (pages: number, possible: boolean) => ({
+    'aria-disabled': loading || !possible,
+    onClick() {
+      if (loading || !possible) return
+      setOffset(offset + pages * pageLength)
+      list.current?.scrollTo(0, 0)
+    },
+  })
   return (
     <aside className="discovery" aria-label="Course catalog">
       <nav className="tabs" aria-label="Course panels">
@@ -445,7 +455,12 @@ export function Discovery({
           </div>
         )}
         {!selected && found && !found.items.length && (
-          <NoCourses term={term} local={!!local} filters={found.filters} search={searchFor} />
+          <NoCourses
+            term={term}
+            local={!!local}
+            filters={found.filters}
+            clear={(what) => searchFor(what === 'filters' ? { q: filters.q } : {})}
+          />
         )}
         {gradesError && (
           <p className="hint grades-failed" role="status">
@@ -524,22 +539,14 @@ export function Discovery({
             </div>
           )
         })}
-        {!selected && (offset > 0 || found?.hasMore) && (
+        {!selected && (offset > 0 || !!found?.offset || found?.hasMore) && (
           <div className="pager">
-            <button
-              disabled={!offset}
-              aria-disabled={loading}
-              onClick={() => turnTo(offset - pageLength)}
-            >
+            <button {...turn(-1, offset > 0)}>
               <ChevronLeft />
               Previous
             </button>
             <span>Page {offset / pageLength + 1}</span>
-            <button
-              disabled={!found?.hasMore}
-              aria-disabled={loading}
-              onClick={() => turnTo(offset + pageLength)}
-            >
+            <button {...turn(1, !!found?.hasMore)}>
               Next
               <ChevronRight />
             </button>

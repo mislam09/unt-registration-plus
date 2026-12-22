@@ -159,6 +159,16 @@ test('courses stay in the list while the next ones load', async ({ page }) => {
   await expect(rows).toHaveCount(5)
   await expect(list).toHaveAttribute('aria-busy', 'false')
   await expect(page.locator('.pager span')).toHaveText('Page 2')
+  // It keeps the focus on the last page too, as its neighbor does on the first.
+  await expect(next).toBeDisabled()
+  await expect(next).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.pager span')).toHaveText('Page 2')
+  const previous = page.getByRole('button', { name: 'Previous', exact: true })
+  await previous.press('Enter')
+  await expect(rows).toHaveCount(12)
+  await expect(previous).toBeDisabled()
+  await expect(previous).toBeFocused()
 
   // What an empty search says goes with the search that found nothing.
   const search = page.getByLabel('Find courses')
@@ -173,6 +183,31 @@ test('courses stay in the list while the next ones load', async ({ page }) => {
   await expect(list.getByRole('alert')).toHaveText('The planner is not available right now. Try again')
   await expect(list.locator('.hint')).toHaveCount(0)
   await expect(rows).toHaveCount(0)
+  // What was found before a failure does not come back with a retry.
+  held = new Promise<void>((resolve) => (answered = resolve))
+  fails = false
+  await list.getByRole('button', { name: 'Try again' }).click()
+  await expect(list.locator('.hint')).toHaveText('Finding courses…')
+  answered()
+  await expect(rows.first()).toContainText('BIOL')
+})
+test('clearing the filters keeps what was typed since the last answer', async ({ page }) => {
+  const search = page.getByLabel('Find courses')
+  await page.getByLabel('Open only').check()
+  await search.fill('no such course')
+  const clear = page.getByRole('button', { name: 'Clear filters' })
+  await expect(clear).toBeVisible()
+  let answered = () => {}
+  const held = new Promise<void>((resolve) => (answered = resolve))
+  await page.route('**/api/v1/courses?*', async (route) => {
+    await held
+    await route.continue()
+  })
+  await search.fill('BIOL 1710')
+  await clear.click()
+  await expect(search).toHaveValue('BIOL 1710')
+  answered()
+  await expect(page.locator('.course-row strong')).toHaveText('BIOL 1710')
 })
 test('the only filter beside the list is not counted twice', async ({ page }) => {
   const filters = page.getByRole('button', { name: /^Filters/ })

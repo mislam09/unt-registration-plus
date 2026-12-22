@@ -760,6 +760,20 @@ test('offers the ways back that saved courses have', async () => {
   await expect(page.locator('.saved-head')).toHaveText('Clear schedule')
 })
 
+test('leaves a page of saved courses that has none left', async () => {
+  const { course, ...capture } = history
+  const codes = Array.from({ length: 10 }, (_, i) => 'ZZZZ 100' + i)
+  await store(stored(...codes.map((code) => ({ ...capture, course: { ...course, code } }))))
+  await open()
+  const rows = page.locator('.course-row')
+  await expect(rows).toHaveCount(12)
+  await page.getByRole('button', { name: 'Next', exact: true }).click()
+  await expect(rows.locator('strong')).toHaveText('ZZZZ 1009')
+  await worker.evaluate(() => chrome.storage.local.remove('listing:public-2027-Spring:ZZZZ 1009'))
+  await expect(rows).toHaveCount(12)
+  await expect(page.locator('.pager')).toHaveCount(0)
+})
+
 test('says which saved options are left out because they are not open', async () => {
   const full = {
     ...programming,
