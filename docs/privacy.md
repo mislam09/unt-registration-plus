@@ -77,13 +77,13 @@ The extension plans only the courses that the student saved from myUNT:
 
 The planner on the website plans with the API's own terms:
 
-| When                             | Request                           | Contents                                                                                                                              |
-| -------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| The planner opens                | `GET /terms`, `GET /meta`         | Nothing about the visitor or their courses                                                                                            |
-| Courses are searched or filtered | `GET /courses`                    | The search text and filters                                                                                                           |
-| Chosen courses are shown         | `GET /courses/batch`              | Their course codes                                                                                                                    |
-| Grades are shown                 | `GET /grades`, `GET /instructors` | Course codes, and the names of instructors without recent grades in a course                                                          |
-| Schedules are built              | `POST /schedules/generate`        | Course codes, which courses are optional, pinned and excluded class numbers, preferred instructors and the other schedule preferences |
+| When                             | Request                                                  | Contents                                                                                                                              |
+| -------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| The planner opens                | `GET /terms`, `GET /meta`                                | Nothing about the visitor or their courses                                                                                            |
+| Courses are searched or filtered | `GET /courses`                                           | The search text and filters                                                                                                           |
+| Chosen courses are shown         | `GET /courses/batch`                                     | Their course codes                                                                                                                    |
+| Grades are shown                 | `GET /grades/summary`, `GET /grades`, `GET /instructors` | Course codes, and the names of instructors without recent grades in a course                                                          |
+| Schedules are built              | `POST /schedules/generate`                               | Course codes, which courses are optional, pinned and excluded class numbers, preferred instructors and the other schedule preferences |
 
 Recent grades are those of the newest release. An instructor whose grades in the course are all from
 an older one, or from a section taught by several people, counts as one without. A name with a middle

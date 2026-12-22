@@ -86,6 +86,7 @@ it('says in the privacy policy what the planner on this website sends', async ()
     api.search('spring', filters, 0, signal),
     api.batch('spring', ['MATH 1710'], signal),
     api.solve('spring', ['MATH 1710'], [], prefs, signal),
+    api.summaries(['MATH 1710']),
     api.grades('MATH 1710'),
     api.instructors(['Avery Sample']),
   ])
