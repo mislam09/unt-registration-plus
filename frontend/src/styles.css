@@ -1009,6 +1009,7 @@ footer,
   bottom: calc(var(--bar-y) + 10px);
   transform: translateX(-50%);
   z-index: 6;
+  width: max-content;
   max-width: calc(100% - 24px);
   padding: 6px 13px;
   background: white;

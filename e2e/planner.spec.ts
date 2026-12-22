@@ -2033,6 +2033,10 @@ test('classes below the visible hours are named with a way to them', async ({ pa
   // Nor in a window with room for the whole week.
   await page.setViewportSize({ width: 1280, height: 1500 })
   await expect(later).toHaveCount(0)
+  // A phone has room for the names in one line.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(later).toHaveText('Later: MATH 1710, ART 1300 + 1')
+  expect((await later.boundingBox())!.height).toBeLessThan(36)
 })
 test('a class that has begun says so wherever it can be chosen', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-22T12:00:00'))
