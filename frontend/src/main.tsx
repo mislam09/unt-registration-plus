@@ -286,6 +286,17 @@ function Planner({
   }
   return (
     <div className="app">
+      <a
+        className="skip"
+        href="#schedule-title"
+        onClick={(e) => {
+          e.preventDefault()
+          flushSync(() => browse(false))
+          document.getElementById('schedule-title')?.focus()
+        }}
+      >
+        Skip to schedule
+      </a>
       <header className="app-header">
         <Brand about={() => setDialog('about')} />
         <label className="term-select">

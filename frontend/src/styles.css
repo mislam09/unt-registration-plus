@@ -184,6 +184,18 @@ strong,
 b {
   font-weight: 650;
 }
+/* Out of view until the keyboard reaches it. */
+.skip {
+  position: absolute;
+  left: 12px;
+  top: -60px;
+  z-index: 11;
+  background: white;
+  padding: 10px 16px;
+}
+.skip:focus {
+  top: 12px;
+}
 .app {
   height: 100dvh;
   display: flex;
