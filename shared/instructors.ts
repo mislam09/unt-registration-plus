@@ -1,0 +1,207 @@
+import {
+  counted,
+  letters,
+  newestFirst,
+  periodLabel,
+  sameSeries,
+  sharesOf,
+  tally,
+  totalOf,
+} from './grades'
+import type { Share } from './grades'
+import type { History, InstructorGrades } from './model'
+
+/** Two spellings of one name: letter case, spacing and Unicode compatibility forms make no difference. */
+const normalized = (name: string) => name.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase()
+
+/** Whether two names are spelled alike, as grade records and myUNT write one instructor's name. */
+export const sameName = (a: string, b: string) => normalized(a) === normalized(b)
+
+/** These names once each, in the order and spelling of their first use. */
+export const distinctNames = (names: string[]) =>
+  names.filter((name, i) => normalized(name) && names.findIndex((n) => sameName(n, name)) === i)
+
+/**
+ * Every grade label spelled like an instructor's name. Grade files can spell one name differently,
+ * so a name may match a label in each. Records carry no other identity than the name, so callers say
+ * that they are recorded under it.
+ */
+export function labelsFor(name: string, records: Pick<History, 'instructor'>[]) {
+  if (!normalized(name)) return []
+  return [...new Set(records.map((r) => r.instructor))].filter((label) => sameName(label, name))
+}
+
+/** The search for an instructor's reviews on Rate My Professors. */
+export const reviewsUrl = (name: string) =>
+  'https://www.ratemyprofessors.com/search/professors?q=' +
+  encodeURIComponent(name + ' University of North Texas')
+
+/** The fewest letter grades that make an average. */
+const averageFrom = 5
+
+/**
+ * The average of the grades A to F, from four points down to none, to two decimals. Null with fewer
+ * than five of them. Other codes carry no points.
+ */
+export function averageGpa(counts: Record<string, number>) {
+  const graded = letters.reduce((total, grade) => total + (counts[grade] ?? 0), 0)
+  if (graded < averageFrom) return null
+  const points = letters.reduce((total, grade, i) => total + (4 - i) * (counts[grade] ?? 0), 0)
+  return Math.round((100 * points) / graded) / 100
+}
+
+export type Totals = {
+  gpa: number | null
+  /** Everyone with a grade, a withdrawal or another code. The shares are of all of them. */
+  students: number
+  shares: Share[]
+}
+export type SemesterSummary = Totals & { period: string }
+/** Grades in one course. `latest` is the newest semester, such as "2025 Fall", which comes first. */
+export type CourseSummary = Totals & { latest: string; semesters: SemesterSummary[] }
+export type OtherCourse = Totals & {
+  code: string
+  title: string | null
+  latest: string
+  semesters: number
+}
+/** Grades in other courses, added up and one by one, newest first. */
+export type OtherCourses = Totals & { latest: string; courses: OtherCourse[] }
+
+function totals(records: Pick<History, 'counts'>[]): Totals {
+  const counts = tally(records)
+  return { gpa: averageGpa(counts), students: totalOf(counts), shares: sharesOf(counts) }
+}
+
+type Graded = Pick<History, 'counts' | 'source' | 'url' | 'convention'>
+
+/** The entries of the newest release, sorted newest first. Releases count grades in different ways. */
+function newestRelease<T extends Graded>(entries: T[], period: (entry: T) => string) {
+  const sorted = entries
+    .filter((entry) => totalOf(entry.counts) > 0)
+    .sort((a, b) => newestFirst(period(a), period(b)))
+  return sorted.filter((entry) => sameSeries(entry, sorted[0]))
+}
+
+function summarize(records: History[]): CourseSummary | null {
+  if (!records.length) return null
+  const periods = [...new Set(records.map((r) => r.period))]
+  return {
+    ...totals(records),
+    latest: periods[0],
+    semesters: periods.map((period) => ({
+      period,
+      ...totals(records.filter((r) => r.period === period)),
+    })),
+  }
+}
+
+export type InstructorRecord = {
+  name: string
+  /** Grades in the course from its newest release, in sections this instructor taught alone. */
+  here: CourseSummary | null
+  /**
+   * Without those, the newest semester in which the course's records name the instructor at all, in
+   * an older release or on a team.
+   */
+  earlier: string | null
+  /** Without grades here, those in other courses once they are known. */
+  elsewhere: OtherCourses | null
+}
+/** What the grade records say about a course and the instructors of its sections. */
+export type CourseRecords = { course: CourseSummary | null; instructors: InstructorRecord[] }
+
+function otherCourses(name: string, code: string, known: InstructorGrades[]): OtherCourses | null {
+  const taught = known.find((entry) => sameName(entry.name, name))?.courses ?? []
+  const courses = newestRelease(
+    taught.filter((course) => course.code !== code),
+    (course) => course.latest,
+  )
+  if (!courses.length) return null
+  return {
+    ...totals(courses),
+    latest: courses[0].latest,
+    courses: courses.map((course) => ({
+      code: course.code,
+      title: course.title,
+      latest: course.latest,
+      semesters: course.semesters,
+      ...totals([course]),
+    })),
+  }
+}
+
+const height = ({ here }: InstructorRecord) => (here ? (here.gpa ?? -1) : -2)
+
+/**
+ * The records of a course by the instructors named, one entry each: the highest average first, then
+ * those without an average, then those without grades here. `known` is the service's answer about
+ * instructors without grades here, and changes nothing for the others.
+ */
+export function courseRecords(
+  code: string,
+  names: string[],
+  records: History[],
+  known: InstructorGrades[] = [],
+): CourseRecords {
+  const newest = newestRelease(records, (r) => r.period)
+  const instructors = distinctNames(names).map((name): InstructorRecord => {
+    const here = summarize(newest.filter((r) => sameName(r.instructor, name)))
+    if (here) return { name, here, earlier: null, elsewhere: null }
+    const named = records.filter((r) => r.instructor.split('; ').some((n) => sameName(n, name)))
+    const [earlier = null] = named.map((r) => r.period).sort(newestFirst)
+    return { name, here, earlier, elsewhere: otherCourses(name, code, known) }
+  })
+  return {
+    course: summarize(newest),
+    instructors: instructors.sort((a, b) => height(b) - height(a) || a.name.localeCompare(b.name, 'en')),
+  }
+}
+
+/** The instructors to ask the service about: those without grades here. */
+export const namesWithoutGrades = ({ instructors }: CourseRecords) =>
+  instructors.filter((i) => !i.here).map((i) => i.name)
+
+/** An average as every page writes it, such as "2.50". */
+export const gpaText = (gpa: number) => gpa.toFixed(2)
+
+/** Such as "2.50 GPA · 997 students", without the average when there is none. */
+export const averageText = ({ gpa, students }: Totals) =>
+  (gpa === null ? '' : gpaText(gpa) + ' GPA · ') + counted(students, 'student')
+
+/** Such as "997 students · last taught Fall 2025". */
+export const taughtText = ({ students, latest }: Totals & { latest: string }) =>
+  counted(students, 'student') + ' · last taught ' + periodLabel(latest)
+
+/**
+ * One line about an instructor: the average here, or that there is none and what other courses say,
+ * such as "No grades in this course yet · 3.86 across 8 other courses".
+ */
+export function instructorText({ here, earlier, elsewhere }: InstructorRecord) {
+  if (here) return averageText(here)
+  const none = earlier ? 'Last taught ' + periodLabel(earlier) : 'No grades in this course yet'
+  if (!elsewhere) return none
+  const { gpa, courses } = elsewhere
+  const others = counted(courses.length, 'other course')
+  if (gpa === null) return `${none} · Grades in ${others}`
+  return `${none} · ${gpaText(gpa)} ${courses.length === 1 ? 'in' : 'across'} ${others}`
+}
+
+const charted = [...letters, 'W']
+
+/** The seven parts of a grade bar: A, B, C, D, F and W, zero or not, and all other codes together. */
+export function barShares(shares: Share[]): Share[] {
+  const part = (keep: (grade: string) => boolean) =>
+    shares.reduce((total, [grade, percent]) => total + (keep(grade) ? percent : 0), 0)
+  return [
+    ...charted.map((grade): Share => [grade, part((g) => g === grade)]),
+    ['Other', part((g) => !charted.includes(g))],
+  ]
+}
+
+/** Such as "A 27.4%, B 13.2%", which says in words what a bar shows. Grades nobody got are left out. */
+export const sharesText = (shares: Share[]) =>
+  shares
+    .filter(([, percent]) => percent > 0)
+    .map(([grade, percent]) => `${grade} ${percent.toFixed(1)}%`)
+    .join(', ')

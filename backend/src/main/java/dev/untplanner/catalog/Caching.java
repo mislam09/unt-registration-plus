@@ -15,8 +15,8 @@ import java.time.Duration;
  * that API responses start with.
  *
  * <p>The extension gets no answer to keep. Its data notice lists everything that stays in a
- * student's browser, and Chrome would add each course whose grades they opened to its cache, where
- * removing the extension does not delete it.
+ * student's browser, and Chrome would add each course and instructor they looked up to its cache,
+ * where removing the extension does not delete it.
  */
 @Configuration(proxyBeanMethods = false)
 class Caching {
@@ -38,7 +38,8 @@ class Caching {
         var filter = new ShallowEtagHeaderFilter();
         filter.setWriteWeakETag(true);
         var registration = new FilterRegistrationBean<>(filter);
-        registration.addUrlPatterns("/api/v1/terms", "/api/v1/grades");
+        registration.addUrlPatterns("/api/v1/terms", "/api/v1/grades", "/api/v1/grades/summary",
+                "/api/v1/instructors");
         return registration;
     }
 }

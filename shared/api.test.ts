@@ -22,6 +22,44 @@ it('distinguishes rate limits from empty results', async () => {
   await expect(api.grades('CSCE 1030')).rejects.toThrow('busy')
 })
 
+describe('the grades of instructors', () => {
+  const records = (names: string[]) => ({ instructors: names.map((name) => ({ name, courses: [] })) })
+  const answers = () => {
+    const fetch = vi.fn(async (url: string) =>
+      Response.json(records(new URL(url, 'https://example.org').searchParams.getAll('name'))),
+    )
+    vi.stubGlobal('fetch', fetch)
+    return fetch
+  }
+
+  it('are asked for by name', async () => {
+    const fetch = answers()
+    expect(await api.instructors(['Zoë Reed', 'Mina Chen, Jr.'])).toEqual(
+      records(['Zoë Reed', 'Mina Chen, Jr.']).instructors,
+    )
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      '/api/v1/instructors?name=Zo%C3%AB+Reed&name=Mina+Chen%2C+Jr.',
+    ])
+  })
+  it('are asked for in groups of 20 names, in order', async () => {
+    const fetch = answers()
+    const names = Array.from({ length: 41 }, (_, i) => 'Instructor ' + i)
+    expect((await api.instructors(names)).map(({ name }) => name)).toEqual(names)
+    expect(fetch).toHaveBeenCalledTimes(3)
+  })
+  it('are not asked for without a name', async () => {
+    const fetch = answers()
+    expect(await api.instructors([])).toEqual([])
+    expect(fetch).not.toHaveBeenCalled()
+  })
+  it('are left out by a service from before the route', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(busy(404)))
+    expect(await api.instructors(['Avery Reed'])).toEqual([])
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(busy(500)))
+    await expect(api.instructors(['Avery Reed'])).rejects.toThrow(ServiceError)
+  })
+})
+
 describe('a busy service', () => {
   const terms = () => request('/terms', list(term), new AbortController().signal)
   const answers = (...responses: Response[]) => {

@@ -166,6 +166,20 @@ UNT's releases already leave out most small sections. The Fall 2018 file and the
 none under five students, and the 2017–18 file lists none under four. The "Under five" column is
 that file's sections of exactly four, which the importer removes.
 
+### Adding up grades
+
+The API adds up the records of a [course](api.md#many-courses-at-once) or of an
+[instructor](api.md#instructors) under these rules:
+
+- **Newest release only.** The 2017–18 files and the 2023–25 workbook count grades in different
+  ways, so their counts are never added together. A course or an instructor is answered from the
+  newest release that has them, so a course last taught in 2018 is answered from the 2017–18 files.
+- **Team-taught sections** count for the course. They belong to none of the instructors, because
+  the files do not say who gave which grade. They are the only sections of 26 courses in the
+  workbook, whose summaries name no instructor.
+- **Every section shown counts,** and none of those left out. A sum therefore reveals nothing that
+  the records do not.
+
 ### What the figures reveal
 
 A distribution for a very small section can reveal one student's grade, so the project follows two

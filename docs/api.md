@@ -21,6 +21,8 @@ Version 1 only gains optional fields. Clients should ignore fields they do not k
 | `GET /courses/{code}`      | One course in a term, or 404                                                                                   |
 | `GET /courses/batch`       | Up to 16 courses in a term, from comma-separated `codes`. Unknown codes are omitted                            |
 | `GET /grades`              | A course's grade records and which sections they cover                                                         |
+| `GET /grades/summary`      | The grades of up to 50 courses added up, with the instructors who taught them lately                           |
+| `GET /instructors`         | The grades of up to 20 instructors in each course they taught                                                  |
 | `POST /schedules/generate` | Ranked schedules for courses in a catalog term                                                                 |
 | `POST /schedules/preview`  | Ranked schedules for unnamed groups of sections, as the extension sends them                                   |
 
@@ -97,6 +99,64 @@ empty when there is nothing for the course.
 [Course and grade data](data.md#which-sections-are-counted) defines the reasons and explains why
 sections under five students appear in no figure. A period whose every section of five or more was
 left out has a coverage entry with `shown` 0 and no records.
+
+### Many courses at once
+
+`GET /grades/summary` takes 1 to 50 `code` parameters and returns `courses`, in the order asked
+for. A course without grades is left out, and one asked for twice appears once. The examples below
+use invented courses, names and figures.
+
+```sh
+curl -fsS "$API/grades/summary?code=ZZ%201010&code=ZZ%202020"
+```
+
+```json
+{"courses": [{"code": "ZZ 1010", "latest": "2025 Fall", "semesters": 5,
+  "counts": {"A": 99, "B": 73, "C": 36, "D": 9, "F": 6, "W": 14}, "sample": 237,
+  "source": "Example grades", "url": "https://example.org/", "convention": "Example codes",
+  "instructorCount": 2, "instructors": [
+    {"name": "Avery Reed", "latest": "2025 Fall", "semesters": 4,
+     "counts": {"A": 84, "B": 61, "C": 30, "D": 9, "F": 6, "W": 12}, "sample": 202},
+    {"name": "Jordan Lee", "latest": "2025 Spring", "semesters": 1,
+     "counts": {"A": 15, "B": 12, "C": 6, "W": 2}, "sample": 35}]}]}
+```
+
+| Field             | Value                                                                                                                                                     |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `latest`          | The newest period with grades                                                                                                                             |
+| `semesters`       | How many periods have grades                                                                                                                              |
+| `counts`          | Grades by code in every section of the course, added up over these periods                                                                                |
+| `sample`          | The sum of the counts                                                                                                                                     |
+| `instructorCount` | How many instructors taught a section alone                                                                                                               |
+| `instructors`     | Up to five of them, with the same figures for those sections. The latest semester comes first, and within it the instructor with the most students in all |
+
+### Instructors
+
+`GET /instructors` takes 1 to 20 `name` parameters of at most 120 characters, written like
+`First Middle Last`, and returns `instructors`, one entry for each name in the order asked for.
+
+```sh
+curl -fsS "$API/instructors?name=Avery%20Reed&name=Robin%20Hale"
+```
+
+```json
+{"instructors": [
+  {"name": "Avery Reed", "courses": [{"code": "ZZ 1010", "title": null, "latest": "2025 Fall",
+    "semesters": 4, "counts": {"A": 84, "B": 61, "C": 30, "D": 9, "F": 6, "W": 12}, "sample": 202,
+    "source": "Example grades", "url": "https://example.org/", "convention": "Example codes"}]},
+  {"name": "Robin Hale", "courses": []}]}
+```
+
+- Names match regardless of letter case and repeated spaces, and `name` returns each one as asked.
+  A name without grades has no `courses`.
+- `courses` lists the newest `latest` first, then by code. The figures mean the same as in a
+  summary and cover the sections the instructor taught alone.
+- `title` is the course's title in the latest term of the catalog that has it, or null. Terms of
+  fictional classes are not used.
+
+Both routes add up the records of `GET /grades` and show nothing beyond them. A course or an
+instructor is answered from the newest release that has them, as
+[Course and grade data](data.md#adding-up-grades) explains.
 
 ## Generate schedules
 
@@ -263,11 +323,12 @@ limits below. Requests from other origins are answered without CORS headers.
 
 ## Caching
 
-The website's browser may keep terms for five minutes and grades for an hour. Both carry a weak
-`ETag`, so a later request with `If-None-Match` gets an empty 304 when nothing changed. A request with
-an `Origin` header, such as one from the extension, gets the same answer with `no-store` and no
-`ETag`, so the courses a student looks up there do not stay in the browser's cache. Every other
-answer, and every error, is sent with `Cache-Control: no-store`.
+The website's browser may keep terms for five minutes, and the answers of `/grades`,
+`/grades/summary` and `/instructors` for an hour. All carry a weak `ETag`, so a later request with
+`If-None-Match` gets an empty 304 when nothing changed. A request with an `Origin` header, such as
+one from the extension, gets the same answer with `no-store` and no `ETag`, so the courses and
+instructors a student looks up there do not stay in the browser's cache. Every other answer, and
+every error, is sent with `Cache-Control: no-store`.
 
 ## Request limits
 

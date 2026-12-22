@@ -1,5 +1,14 @@
 import { expect, it } from 'vitest'
-import { byGrade, codeMeaning, coverageNote, listedCodes, newestFirst } from './grades'
+import {
+  byGrade,
+  codeMeaning,
+  coverageNote,
+  listedCodes,
+  newestFirst,
+  sharesOf,
+  tally,
+  totalOf,
+} from './grades'
 import type { Coverage, Exclusion } from './model'
 
 // Synthetic coverage of one course in one release.
@@ -89,4 +98,17 @@ it('orders grade periods newest first', () => {
     '2024 Fall',
     '2017 Fall',
   ])
+})
+
+it('adds up counts and gives each grade its share of all of them', () => {
+  const total = tally([{ counts: { A: 4, W: 1, WB: 1 } }, { counts: { F: 2, A: 1, AU: 1, C: 0 } }])
+  expect(total).toEqual({ A: 5, W: 1, Other: 2, F: 2, C: 0 })
+  expect(totalOf(total)).toBe(10)
+  expect(sharesOf(total)).toEqual([
+    ['A', 50],
+    ['F', 20],
+    ['W', 10],
+    ['Other', 20],
+  ])
+  expect(sharesOf({})).toEqual([])
 })

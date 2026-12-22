@@ -1,4 +1,4 @@
-import type { Filters, Meta, Preferences } from './model'
+import type { Filters, InstructorGrades, Meta, Preferences } from './model'
 import * as shapes from './shapes'
 import type { Shape } from './shapes'
 import { apiRoot, inExtension } from './site'
@@ -115,6 +115,9 @@ export async function request<T>(
   return answer
 }
 
+/** The most names that one request for instructors may hold. */
+const nameLimit = 20
+
 export const api = {
   terms: (signal: AbortSignal) => request('/terms', shapes.list(shapes.term), signal),
   search(term: string, filters: Filters, offset: number, signal: AbortSignal) {
@@ -131,6 +134,27 @@ export const api = {
   },
   grades: (code: string, signal?: AbortSignal) =>
     request('/grades?' + new URLSearchParams({ code }), shapes.grades, signal),
+  /**
+   * The courses in which these instructors have grades, in the order of the names. A service from
+   * before this route answers 404, which counts as no records.
+   */
+  async instructors(names: string[], signal?: AbortSignal): Promise<InstructorGrades[]> {
+    const groups = Array.from({ length: Math.ceil(names.length / nameLimit) }, (_, i) =>
+      names.slice(i * nameLimit, (i + 1) * nameLimit),
+    )
+    try {
+      const answers = await Promise.all(
+        groups.map((group) => {
+          const query = new URLSearchParams(group.map((name) => ['name', name]))
+          return request('/instructors?' + query, shapes.instructors, signal)
+        }),
+      )
+      return answers.flatMap((answer) => answer.instructors)
+    } catch (error) {
+      if (error instanceof ServiceError && error.status === 404) return []
+      throw error
+    }
+  },
   solve: (
     term: string,
     courses: string[],

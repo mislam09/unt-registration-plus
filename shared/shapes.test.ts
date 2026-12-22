@@ -37,6 +37,17 @@ const grades = {
   records: [{ ...series, instructor: 'Test Instructor', counts: { A: 5 }, sample: 5 }],
   coverage: [{ ...series, shown: 1, excluded: [{ reason: 'no_grades', sections: 1, students: null }] }],
 }
+const taught = {
+  code: 'CSCE 1030',
+  title: 'Test course',
+  latest: '2025 Fall',
+  semesters: 2,
+  counts: { A: 5 },
+  sample: 5,
+  source: 'Test grades',
+  url: 'https://example.org/',
+  convention: 'A',
+}
 const costs = { outsideHours: 0, gaps: 0, instructors: 0, days: 0, transfers: 0, longDays: 0 }
 const plan = {
   classes: { 'CSCE 1030': ['11002'] },
@@ -62,6 +73,16 @@ it('accepts the answers the API gives, with null and optional fields', () => {
   expect(shapes.results(results)).toBe(true)
   const optional = { plans: [{ ...plan, omitted: ['ART 1300'] }], unavailable: { 'ART 1300': 'Full' } }
   expect(shapes.results({ ...results, ...optional, busy: true })).toBe(true)
+})
+
+it('reads the courses of instructors, with a course that has no title and a name without records', () => {
+  const answer = (courses: unknown) => ({ instructors: [{ name: 'Test Instructor', courses }] })
+  expect(shapes.instructors(answer([taught, { ...taught, title: null, later: 1 }]))).toBe(true)
+  expect(shapes.instructors(answer([]))).toBe(true)
+  expect(shapes.instructors({ instructors: [] })).toBe(true)
+  for (const wrong of [undefined, [{ ...taught, counts: { A: '5' } }], [{ ...taught, latest: null }]])
+    expect(shapes.instructors(answer(wrong))).toBe(false)
+  expect(shapes.instructors([])).toBe(false)
 })
 
 it('accepts fields and codes that a later API adds', () => {

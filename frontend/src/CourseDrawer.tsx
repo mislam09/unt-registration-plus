@@ -15,7 +15,8 @@ import {
   sameSeries,
 } from '../../shared/grades'
 import { gradeCredit, pages } from '../../shared/site'
-import { instructorLabel, labelsFor, listed, semesterRange } from './grades'
+import { labelsFor, reviewsUrl } from '../../shared/instructors'
+import { instructorLabel, listed, semesterRange } from './grades'
 import { Failure, Modal, useResource } from './ui'
 import { times, instructorNames, knownMode, locations, seatSummary } from './Week'
 
@@ -455,14 +456,7 @@ export function CourseDrawer({
                         ? s.instructors.map((i, n) => (
                             <span key={i.id} className="instructor">
                               <span>{i.name}</span>
-                              <a
-                                href={
-                                  'https://www.ratemyprofessors.com/search/professors?q=' +
-                                  encodeURIComponent(i.name + ' University of North Texas')
-                                }
-                                target="_blank"
-                                rel="noreferrer"
-                              >
+                              <a href={reviewsUrl(i.name)} target="_blank" rel="noreferrer">
                                 Rate My Professors
                                 <span className="visually-hidden">: search for {i.name}</span>
                                 <ExternalLink />

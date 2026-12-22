@@ -88,6 +88,18 @@ class ExtensionAccessTest {
         assertReadableByTheExtension(response);
     }
 
+    @ParameterizedTest
+    @CsvSource({"/api/v1/grades, code, 203.0.113.1", "/api/v1/grades/summary, code, 203.0.113.2",
+            "/api/v1/instructors, name, 203.0.113.3"})
+    void theExtensionReadsGradesAndWhyARequestForThemFailed(String path, String parameter, String client)
+            throws Exception {
+        for (var query : List.of("?" + parameter + "=Example", "")) {
+            var response = send(request(path + query, client).header("Origin", EXTENSION));
+            assertThat(response.statusCode()).isEqualTo(query.isEmpty() ? 400 : 200);
+            assertReadableByTheExtension(response);
+        }
+    }
+
     @Test
     void theExtensionReadsWhyItsRequestBodyWasRefused() throws Exception {
         var response = send(preview("198.51.100.3", "{").header("Origin", EXTENSION));

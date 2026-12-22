@@ -6,10 +6,11 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
+import java.util.stream.IntStream;
 
 /**
- * Grade records and coverage of one course. Both reads share one repeatable-read snapshot, so a
- * response never pairs the records of one grade import with the coverage of another.
+ * Grade records by course and by instructor. The reads behind one answer share a repeatable-read
+ * snapshot, so a response never pairs the records of one grade import with the coverage of another.
  */
 @Repository
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -40,11 +41,55 @@ public class GradeHistory {
     /** A course's grade records and coverage, read from one snapshot. */
     public record Grades(List<History> records, List<Coverage> coverage) {}
 
+    /**
+     * An instructor's grades in one course, added up over the sections they taught alone. latest is
+     * the newest period with such a section, and semesters is how many periods have one. title is
+     * null when no term with real classes lists the course.
+     */
+    public record Taught(String code, String title, String latest, int semesters, Map<String,Integer> counts,
+                         int sample, String source, String url, String convention) {}
+
+    /** The courses recorded under one name, newest first. */
+    public record Instructor(String name, List<Taught> courses) {}
+
+    /** An instructor's grades in the course of a summary, added up over the sections they taught alone. */
+    public record TaughtBy(String name, String latest, int semesters, Map<String,Integer> counts, int sample) {}
+
+    /**
+     * A course's grades in the newest release that has it. The counts cover every section with grades,
+     * instructorCount everyone who taught one alone, and instructors a few of those.
+     */
+    public record Summary(String code, String latest, int semesters, Map<String,Integer> counts, int sample,
+                          String source, String url, String convention, int instructorCount,
+                          List<TaughtBy> instructors) {}
+
     private static final String NEWEST_FIRST = """
             left(period,4) desc,
             case split_part(period,' ',2)
                 when 'Fall' then 3 when 'Summer' then 2 when 'Spring' then 1 else 0 end desc,
             period, s.label, s.url, convention""";
+
+    /** How many instructors a summary names. */
+    private static final int NAMED = 5;
+
+    /** One grade file and its way of counting. Counts of two releases are never added together. */
+    private record Release(String source, String url, String convention) {}
+
+    /** Grades added up over sections that are read newest first. */
+    private record Tally(String latest, Set<String> periods, Map<String,Integer> counts) {
+        Tally(String latest) {
+            this(latest, new LinkedHashSet<>(), new TreeMap<>());
+        }
+
+        void add(String period, String grade, int count) {
+            periods.add(period);
+            counts.merge(grade, count, Integer::sum);
+        }
+
+        int sample() {
+            return counts.values().stream().mapToInt(Integer::intValue).sum();
+        }
+    }
 
     public Grades of(String code) {
         return new Grades(records(code), coverage(code));
@@ -104,5 +149,119 @@ public class GradeHistory {
             return new Coverage(key.period(), key.source(), key.url(), key.convention(), entry.getValue(),
                     excluded.getOrDefault(key, List.of()));
         }).toList();
+    }
+
+    /**
+     * One entry for each name, in the order given. Letter case and repeated spaces make no
+     * difference, and the importer stores labels without repeated spaces. Releases count grades in
+     * different ways, so an entry covers only the newest one that has the name.
+     */
+    public List<Instructor> ofInstructors(List<String> names) {
+        var releases = new Release[names.size()];
+        List<Map<String,Tally>> taught = new ArrayList<>();
+        for (var name : names) taught.add(new LinkedHashMap<>());
+        var tidy = names.stream().map(name -> name.replaceAll("(?U)\\s+", " ").strip()).toArray(String[]::new);
+        db.sql("""
+                select asked.position,d.course_code,d.period,s.label,s.url,d.convention,g.grade,sum(g.count) as total
+                from unnest(:names) with ordinality as asked(name,position)
+                join distribution d on lower(d.instructor_label)=lower(asked.name)
+                join grade_count g on g.distribution_id=d.id
+                join import_batch b on b.id=d.batch_id join source s on s.id=b.source_id
+                where s.kind in ('external','official')
+                group by asked.position,d.course_code,d.period,s.label,s.url,d.convention,g.grade
+                order by %s, d.course_code
+                """.formatted(NEWEST_FIRST))
+                .param("names", tidy).query(rs -> {
+                    int name = rs.getInt(1) - 1;
+                    var release = new Release(rs.getString(4), rs.getString(5), rs.getString(6));
+                    if (releases[name] == null) releases[name] = release;
+                    if (!release.equals(releases[name])) return;
+                    String period = rs.getString(3);
+                    taught.get(name).computeIfAbsent(rs.getString(2), code -> new Tally(period))
+                            .add(period, rs.getString(7), rs.getInt(8));
+                });
+        var titles = titles(taught.stream().flatMap(courses -> courses.keySet().stream()).distinct().toList());
+        return IntStream.range(0, names.size()).mapToObj(i -> {
+            List<Taught> courses = new ArrayList<>();
+            taught.get(i).forEach((code, course) -> courses.add(new Taught(code, titles.get(code), course.latest(),
+                    course.periods().size(), course.counts(), course.sample(),
+                    releases[i].source(), releases[i].url(), releases[i].convention())));
+            return new Instructor(names.get(i), courses);
+        }).toList();
+    }
+
+    /** What the latest term with each course calls it, leaving out terms of made-up classes. */
+    private Map<String,String> titles(List<String> codes) {
+        Map<String,String> titles = new HashMap<>();
+        if (codes.isEmpty()) return titles;
+        db.sql("""
+                select o.course_code,o.title from offering o join term t on t.id=o.term_id
+                join import_batch b on b.id=t.batch_id join source s on s.id=b.source_id
+                where o.course_code in (:codes) and s.kind in ('external','official')
+                order by t.starts desc,t.id
+                """).param("codes", codes).query(rs -> {
+                    titles.putIfAbsent(rs.getString(1), rs.getString(2));
+                });
+        return titles;
+    }
+
+    /**
+     * One entry for each course with grades, in the order first asked for. The database marks the
+     * sections of a course's newest release and leaves the adding up to this method, because
+     * grouping by so many texts would take it longer than reading the sections.
+     */
+    public List<Summary> summaries(List<String> codes) {
+        record Course(Release release, Tally all, Map<String,Tally> instructors) {}
+        var asked = codes.stream().map(code -> code.strip().toUpperCase(Locale.ROOT)).distinct().toList();
+        Map<String,Course> courses = new HashMap<>();
+        db.sql("""
+                with section as (
+                    select d.id,d.course_code,d.period,d.instructor_label,s.label,s.url,d.convention,
+                        dense_rank() over newest as semester,
+                        (s.label,s.url,d.convention) is not distinct from
+                            first_value((s.label,s.url,d.convention)) over newest as in_newest_release
+                    from distribution d
+                    join import_batch b on b.id=d.batch_id join source s on s.id=b.source_id
+                    where d.course_code in (:codes) and s.kind in ('external','official')
+                    window newest as (partition by d.course_code order by %s))
+                select course_code,period,label,url,convention,instructor_label,grade,count
+                from section join grade_count g on g.distribution_id=section.id
+                where in_newest_release order by semester
+                """.formatted(NEWEST_FIRST))
+                // The fifty largest courses have 31,000 rows, too many to hold for every request at once.
+                .withFetchSize(5000)
+                .param("codes", asked).query(rs -> {
+                    String period = rs.getString(2), instructor = rs.getString(6), grade = rs.getString(7);
+                    int count = rs.getInt(8);
+                    var release = new Release(rs.getString(3), rs.getString(4), rs.getString(5));
+                    var course = courses.computeIfAbsent(rs.getString(1), code -> new Course(release,
+                            new Tally(period), new TreeMap<>(String.CASE_INSENSITIVE_ORDER)));
+                    course.all().add(period, grade, count);
+                    // The importer joins the names of a team this way. Its grades belong to none of them.
+                    if (instructor.contains("; ")) return;
+                    course.instructors().computeIfAbsent(instructor, name -> new Tally(period))
+                            .add(period, grade, count);
+                });
+        return asked.stream().filter(courses::containsKey).map(code -> {
+            var course = courses.get(code);
+            var all = course.all();
+            var release = course.release();
+            return new Summary(code, all.latest(), all.periods().size(), all.counts(), all.sample(),
+                    release.source(), release.url(), release.convention(), course.instructors().size(),
+                    latelyTeaching(course.instructors(), List.copyOf(all.periods())));
+        }).toList();
+    }
+
+    /** Who taught in the latest semester first, then who graded most students, then by name. */
+    private static List<TaughtBy> latelyTeaching(Map<String,Tally> instructors, List<String> newestFirst) {
+        return instructors.entrySet().stream()
+                .map(entry -> {
+                    var tally = entry.getValue();
+                    return new TaughtBy(entry.getKey(), tally.latest(), tally.periods().size(), tally.counts(),
+                            tally.sample());
+                })
+                .sorted(Comparator.comparingInt((TaughtBy one) -> newestFirst.indexOf(one.latest()))
+                        .thenComparing(TaughtBy::sample, Comparator.reverseOrder()))
+                .limit(NAMED).toList();
     }
 }
