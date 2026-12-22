@@ -22,8 +22,9 @@ aws cloudwatch put-metric-data --namespace UNTRegistrationPlus --metric-data \
 
 # CloudFront reports its requests, plain HTTP ones included, only in us-east-1, where an alarm
 # cannot reach the topic. Each minute's count arrives some minutes late, so this takes the hour
-# that ended ten minutes ago. Without the edge stack there is no parameter, and a call that fails
-# only leaves this metric out.
+# that ended ten minutes ago. CloudFront has no count for a minute without requests, so an hour
+# without any count is published as 0. Without the edge stack there is no parameter, and a call that
+# fails only leaves this metric out.
 end=$((now / 60 * 60 - 600))
 if distribution=$(aws ssm get-parameter --name /unt-registration-plus/distribution-id \
   --query Parameter.Value --output text) &&

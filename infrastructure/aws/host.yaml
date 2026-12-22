@@ -298,7 +298,7 @@ Resources:
       # the message comes after about a quarter of an hour.
       AlarmDescription: >-
         More than 50,000 requests at the public address in one hour, plain HTTP ones included,
-        or their count has stopped arriving. Requests past CloudFront's free allowance cost
+        or the instance cannot read their count. Requests past CloudFront's free allowance cost
         money. docs/deployment.md says how to switch the public address off.
       Namespace: UNTRegistrationPlus
       MetricName: RequestsLastHour
@@ -309,7 +309,8 @@ Resources:
       ComparisonOperator: GreaterThanThreshold
       AlarmActions: [!Ref AlertTopicArn]
       OKActions: [!Ref AlertTopicArn]
-      # A new alarm starts in this state, so nothing is sent before the edge stack exists.
+      # The instance publishes no count when it cannot read one, or is off. A new alarm starts in
+      # this state, so nothing is sent before the edge stack exists.
       InsufficientDataActions: [!Ref AlertTopicArn]
   MemoryAlarm:
     Type: AWS::CloudWatch::Alarm

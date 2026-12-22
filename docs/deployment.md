@@ -249,8 +249,9 @@ the CloudFront console, and switch the address off unless they are falling again
   for the hour that ended ten minutes before, because the newest counts are still incomplete. More
   than 50,000 raise the alarm, which a thousand students sending fifty requests each would only just
   reach. It reports a thousand requests a second after about a quarter of an hour, when they
-  have cost less than $1. It also sends a message when the count stops arriving. The metrics unit's
-  journal then says why.
+  have cost less than $1. Because the count covers a whole hour, the alarm can stay on for about 70
+  minutes after `./provision.sh edge off`. It also sends a message when the instance is off or cannot
+  read the count. In the second case the metrics unit's journal says why.
 - The **traffic** alarm sees only HTTPS requests, by what the instance sends, and needs about 14 a
   second for two hours. It does not depend on CloudFront's count.
 
