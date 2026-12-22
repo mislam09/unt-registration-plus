@@ -3,6 +3,7 @@ import { Check, ExternalLink, MapPin, Pin, Plus, UsersRound, X } from 'lucide-re
 import type { Course, Coverage, Grades as GradeHistory, History, Plan, Term } from '../../shared/model'
 import type { Workspace } from './state'
 import { changeSection } from './state'
+import { undatedSections } from './calendar'
 import { creditText } from '../../shared/credits'
 import {
   byGrade,
@@ -29,7 +30,7 @@ import { instructorLabel, listed, semesterRange } from './grades'
 import { optionCount } from './listings'
 import { instructorsOf, recordOf, summaryText, taughtBy, useRecords } from './records'
 import { Failure, Modal, TryAgain, beside } from './ui'
-import { times, knownMode, locations, seatSummary } from './Week'
+import { OwnDates, times, knownMode, locations, seatSummary } from './Week'
 
 /** One grade code's share of the outcomes. A group of codes is named for assistive technology. */
 function Bar({
@@ -567,6 +568,7 @@ export function CourseDrawer({
                     </div>
                   )}
                   <strong>{times(s, term)}</strong>
+                  <OwnDates items={undatedSections([{ course: c, section: s, color: 0 }])} />
                   <div className="fact">
                     <MapPin />
                     <span>

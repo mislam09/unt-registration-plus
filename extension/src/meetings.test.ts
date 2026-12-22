@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { meetings } from './meetings'
+import { datedMeetings, meetings, repeats, sameWeek } from './meetings'
+import { validDates } from '../../shared/public'
 
 const term = '01/11/2027 - 05/07/2027'
 const all = { starts: '2027-01-11', ends: '2027-05-07' }
@@ -60,5 +61,82 @@ describe('the patterns of a class', () => {
   it('has neither a room nor a campus while no facility is assigned', () => {
     const [meeting] = meetings('Friday\n3:20PM to 4:40PM', 'No Facility Assigned', term)
     expect(meeting).toMatchObject({ room: null, campus: null, start: 920, end: 1000 })
+  })
+})
+
+const weekend = 'Saturday Sunday\n8:00AM to 11:20AM'
+const weekends = [weekend, weekend, weekend, weekend].join('\n')
+const rooms = Array<string>(4).fill('FRLD 458').join('\n')
+const row = (
+  dates: string,
+  days = 'Saturday Sunday',
+  time = '8:00AM to 11:20AM',
+  room = 'FRLD 458',
+) => ({
+  dates,
+  days,
+  time,
+  room,
+})
+
+describe('a class with dates of its own', () => {
+  it('is one that has a pattern more than once in its dates', () => {
+    expect(repeats(weekends, rooms, term)).toBe(true)
+    expect(repeats(weekend, 'FRLD 458', term)).toBe(false)
+    // Another room, or another range of dates, tells two patterns apart.
+    expect(repeats(weekend + '\n' + weekend, 'FRLD 458\nFRLD 460', term)).toBe(false)
+    const halves = '01/11/2027 - 03/05/2027\n03/15/2027 - 05/07/2027'
+    expect(repeats(weekend + '\n' + weekend, 'FRLD 458', halves)).toBe(false)
+    expect(repeats('Thursday\nThursday\n5:30PM to 6:50PM', 'SAGE 331\nSAGE 333', term)).toBe(false)
+  })
+
+  it('meets on the dates in its class detail', () => {
+    const dates = [
+      ['2027-01-30', '2027-01-31'],
+      ['2027-02-27', '2027-02-28'],
+      ['2027-03-20', '2027-03-21'],
+      ['2027-04-24', '2027-04-25'],
+    ]
+    const read = datedMeetings([
+      row('01/30/2027 - 01/31/2027'),
+      row('02/27/2027 - 02/28/2027'),
+      row('03/20/2027 - 03/21/2027'),
+      row('04/24/2027 - 04/25/2027'),
+    ])!
+    expect(read.map((m) => [m.day, m.starts, m.ends])).toEqual(
+      [6, 7].flatMap((day) => dates.map(([starts, ends]) => [day, starts, ends])),
+    )
+    expect(read.every(validDates)).toBe(true)
+    expect(sameWeek(read, meetings(weekends, rooms, term))).toBe(true)
+    expect(sameWeek(read, meetings(weekends, rooms.replaceAll('458', '460'), term))).toBe(false)
+  })
+
+  it('has one meeting on a date that two rows cover', () => {
+    const rows = [
+      row('01/11/2027 - 03/05/2027', 'Friday', '4:45PM to 5:30PM', 'No Facility Assigned'),
+      row('02/26/2027 - 02/26/2027', 'Friday', '4:45PM to 5:45PM', 'SAGE 331'),
+      row('03/05/2027 - 03/05/2027', 'Friday', '4:45PM to 5:45PM', 'SAGE 331'),
+    ]
+    const read = datedMeetings(rows)!
+    expect(read.map((m) => [m.end, m.room, m.starts, m.ends])).toEqual([
+      [1050, null, '2027-01-15', '2027-02-19'],
+      [1065, 'SAGE 331', '2027-02-26', '2027-03-05'],
+    ])
+    const grid = rows.map((r) => r.days + '\n' + r.time).join('\n')
+    const location = rows.map((r) => r.room).join('\n')
+    expect(sameWeek(read, meetings(grid, location, '01/11/2027 - 03/05/2027'))).toBe(true)
+  })
+
+  it('leaves out rows without a time and reads nothing from ones it cannot date', () => {
+    const timed = row(term, 'Thursday', '5:30PM to 6:50PM', 'SAGE 333')
+    expect(datedMeetings([row(term, 'Thursday', 'None', 'SAGE 331'), timed])).toHaveLength(1)
+    expect(datedMeetings([timed, timed])).toHaveLength(1)
+    expect(datedMeetings([row(term, 'None', 'None', 'None')])).toBeNull()
+    expect(datedMeetings([])).toBeNull()
+    for (const dates of ['', 'TBA', '02/30/2027 - 03/01/2027', '01/11/2027 - 01/12/2027'])
+      expect(datedMeetings([timed, row(dates)]), dates).toBeNull()
+    expect(datedMeetings([timed, row(term, 'Someday')])).toBeNull()
+    // Two campuses at one time on one date.
+    expect(datedMeetings([timed, row(term, 'Thursday', '6:00PM to 7:00PM', 'NTDP F218')])).toBeNull()
   })
 })

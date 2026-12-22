@@ -708,6 +708,100 @@ test('takes classes without set times into schedules with their dates', async ()
   }
 })
 
+test('brings the exact dates of a class from its details to the planner and its calendar', async () => {
+  // myUNT's grid has the weekend once for each time it is held, and one range for all of them.
+  const weekend = 'Saturday Sunday<br>8:00AM to 11:20AM<br>'.repeat(4)
+  await fixture(detail, 'class-options', (body) =>
+    body
+      .replace('>Monday 10:40AM to 1:30PM<', `>${weekend}<`)
+      .replace(
+        /(id="SSR_CLSRCH_F_WK_SSR_MTG_LOC_LONG_2\$0"[^>]*)>[^<]*</,
+        `$1>${'FRLD&nbsp; 458<br>'.repeat(4)}<`,
+      ),
+  )
+  const ui = injected(page)
+  // Another saved course meets on two Saturdays on which this class does not.
+  const other = (code: string, starts: string, ends: string) => {
+    const meeting = { day: 6, start: 540, end: 710, campus: 'Frisco', room: 'FRLD 228', starts, ends }
+    const [classNumber] = [starts.replace(/\D/g, '').slice(3)]
+    return {
+      ['listing:public-2027-Spring:' + code]: {
+        term: '2027 Spring',
+        collected: new Date().toISOString(),
+        course: {
+          ...{ code, title: 'Sample course', credits: 3, description: '' },
+          ...{ prerequisites: '', corequisites: '', matches: [], options: [[classNumber]] },
+          sections: [
+            {
+              ...{ classNumber, number: '501', component: 'Section', mode: 'In person' },
+              ...{ status: 'Open', seats: 9, capacity: 30, timing: 'scheduled', instructors: [] },
+              meetings: [meeting],
+            },
+          ],
+        },
+      },
+    }
+  }
+  const worker = await workerOf(context)
+  await worker.evaluate(
+    (entry) => chrome.storage.local.set(entry),
+    other('ZZ 4360', '2027-02-06', '2027-02-13'),
+  )
+  const said = async () => (await ui.spoken()).filter((text) => /overlap|Overlap|Fits/.test(text))
+  await expect.poll(said).toContain('May overlap ZZ 4360')
+  const dates = async () => (await ui.read('.dates')).map(({ text }) => text)
+  expect(await dates()).toEqual(['Section 301: Exact dates under Meeting Information'])
+  await ui.click('Save option 1, sections 400 and 301')
+  await expect.poll(async () => (await stored(context))[listing]?.course.options.length).toBe(1)
+
+  const opened = context.waitForEvent('page')
+  await ui.click('Open planner')
+  const planner = await opened
+  const dialog = planner.getByRole('dialog')
+  const course = planner.getByRole('button', { name: /^CSCE 1030 COMPUTER SCIENCE I / })
+  await course.click()
+  const row = dialog.locator('.section-row', { hasText: '#90002' })
+  await expect(row).toContainText('Sat / Sun · 8:00–11:20 AM · Dates in class details')
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  const add = planner.getByRole('button', { name: /^ZZ 4360 Sample course / })
+  await add.click()
+  await dialog.getByRole('button', { name: 'Add to schedule' }).click()
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(planner.getByRole('heading', { name: 'No compatible schedule' })).toBeVisible()
+  await expect(
+    planner.getByText(
+      'The exact dates of CSCE 1030 section 301 are in its class details. ' +
+        'To bring them here, open the class in myUNT, then select Meeting Information.',
+    ),
+  ).toBeVisible()
+
+  // The student opens the tab in myUNT, which also reaches the option saved before and the open planner.
+  const meetings = await factFixture('meetings')
+  await page.route(classInfo, (route) => route.fulfill({ contentType: 'text/html', body: meetings }))
+  await page.evaluate((url) => {
+    const frame = document.createElement('iframe')
+    frame.name = 'ptModFrame_0'
+    frame.src = url
+    document.body.append(frame)
+  }, classInfo)
+  await expect.poll(dates).toEqual(['Section 301: Jan 30 – 31, Feb 27 – 28, Mar 20 – 21, Apr 24 – 25'])
+  await expect.poll(said).not.toContain('May overlap ZZ 4360')
+  const saturday = planner.getByRole('button', {
+    name: /^CSCE 1030 · Section 301 · Saturday · 8:00–11:20 AM · Jan 30, Feb 27, Mar 20, Apr 24 · FRLD 458/,
+  })
+  await expect(saturday).toBeVisible()
+  await expect(planner.getByText('class details')).toHaveCount(0)
+  await planner.getByRole('button', { name: 'Registration list' }).click()
+  const download = planner.waitForEvent('download')
+  await dialog.getByRole('button', { name: 'Calendar' }).click()
+  const calendar = await readFile((await (await download).path())!, 'utf8')
+  const starts = [...calendar.matchAll(/^DTSTART;TZID=America\/Chicago:(\d{8})T080000/gm)]
+  expect(starts.map(([, date]) => date).sort()).toEqual([
+    ...['20270130', '20270131', '20270227', '20270228'],
+    ...['20270320', '20270321', '20270424', '20270425'],
+  ])
+})
+
 test('offers a calendar export for each schedule whose meetings all have dates', async () => {
   // A saved listing without readable dates leaves its captured term without dates.
   await fixture(detail, 'class-options', (body) =>

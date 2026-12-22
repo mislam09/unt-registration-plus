@@ -38,9 +38,11 @@ function localDate(time: number) {
   return new Date(time).toISOString().slice(0, 19).replace(/[-:]/g, '')
 }
 
-/** Whether the chosen sections have timed meetings and each has dates, its own or the term's. */
+const datedMeetings = ({ section }: Choice) => (section.detailDates === 'unread' ? [] : section.meetings)
+
+/** Whether the calendar file can hold a meeting: each has dates, its own or the term's. */
 export function calendarReady(items: Choice[], term: Term) {
-  const timed = items.flatMap((c) => c.section.meetings)
+  const timed = items.flatMap(datedMeetings)
   return (
     timed.length > 0 && timed.every((m) => Boolean((m.starts && m.ends) || (term.starts && term.ends)))
   )
@@ -68,8 +70,9 @@ export function calendarFile(items: Choice[], term: Term) {
     'END:VTIMEZONE',
   ]
   const stamp = localDate(Date.now()) + 'Z'
-  for (const { course, section } of items)
-    for (const m of section.meetings) {
+  for (const item of items) {
+    const { course, section } = item
+    for (const m of datedMeetings(item)) {
       const start = Date.parse(m.starts || term.starts)
       const first = start + ((m.day - new Date(start).getUTCDay() + 7) % 7) * 86400000
       const count = Math.floor((Date.parse(m.ends || term.ends) - first) / 604800000) + 1
@@ -78,7 +81,13 @@ export function calendarFile(items: Choice[], term: Term) {
       lines.push(
         'BEGIN:VEVENT',
         'UID:' +
-          escapeText(term.id + '-' + section.classNumber + '-' + m.day + '-' + m.start) +
+          escapeText(
+            [
+              ...[term.id, section.classNumber, m.day, m.start],
+              // A class with dates of its own can meet at one time of the week on several of them.
+              ...(section.detailDates ? [m.starts] : []),
+            ].join('-'),
+          ) +
           '@untplanner.local',
         'DTSTAMP:' + stamp,
         'DTSTART;TZID=America/Chicago:' + localDate(first + m.start * 60000),
@@ -89,6 +98,7 @@ export function calendarFile(items: Choice[], term: Term) {
         'END:VEVENT',
       )
     }
+  }
   return [...lines, 'END:VCALENDAR', ''].map(fold).join('\r\n')
 }
 

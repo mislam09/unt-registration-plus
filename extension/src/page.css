@@ -587,7 +587,8 @@ tr.opens:hover {
   color: var(--warn);
   font-weight: 700;
 }
-.campus {
+.campus,
+.dates {
   color: var(--muted);
 }
 /* One line for each instructor. The grid's column is narrow, so the number of students beside a name

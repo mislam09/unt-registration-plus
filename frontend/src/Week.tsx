@@ -1,9 +1,18 @@
 import { CalendarDays, CalendarRange, CircleAlert, Clock3, MapPin } from 'lucide-react'
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
-import { clock, days, layout, numericDates, partialDates, range, sectionDates } from './calendar'
+import {
+  clock,
+  days,
+  heldDates,
+  layout,
+  numericDates,
+  partialDates,
+  range,
+  sectionDates,
+} from './calendar'
 import type { Choice, Positioned } from './calendar'
-import type { Block, Course, Section, Term } from '../../shared/model'
+import type { Block, Course, Meeting, Section, Term } from '../../shared/model'
 import { gpaText, shortNames } from '../../shared/instructors'
 import { taughtBy } from './records'
 import type { AverageOf } from './records'
@@ -15,12 +24,20 @@ const withoutTimes = {
   scheduled: 'Time unconfirmed',
 }
 
+/** The days, times and dates of a section, with the days that share the others in one part. */
 export function times(s: Section, term: Term) {
   if (!s.meetings.length)
     return [withoutTimes[s.timing], sectionDates(s, term)].filter(Boolean).join(' · ')
-  const patterns = new Map<string, string[]>()
+  // First the dates of each day and time, then the days of each time and dates.
+  const held = new Map<string, Meeting[]>()
   for (const m of s.meetings) {
-    const time = [range(m), partialDates(m, term)].filter(Boolean).join(' · ')
+    const key = [m.day, m.start, m.end].join()
+    held.set(key, [...(held.get(key) ?? []), m])
+  }
+  const patterns = new Map<string, string[]>()
+  for (const meetings of held.values()) {
+    const [m] = meetings
+    const time = [range(m), heldDates(s, meetings, term)].filter(Boolean).join(' · ')
     patterns.set(time, [...(patterns.get(time) ?? []), days[m.day - 1].slice(0, 3)])
   }
   return [...patterns].map(([time, names]) => names.join(' / ') + ' · ' + time).join(' • ')
@@ -59,7 +76,37 @@ export function StatusFlag({ section }: { section: Section }) {
 /** The dates of a section that meets for only part of the term. */
 export function SessionDates({ section, term }: { section: Section; term: Term }) {
   const dates = sectionDates(section, term)
-  return dates ? <span>· {dates} </span> : null
+  if (!dates) return null
+  // A line ends after a comma, not within a range.
+  const ranges = dates.split(/(?<=,) /)
+  return (
+    <span>
+      ·{' '}
+      {ranges.map((range) => (
+        <Fragment key={range}>
+          <span className="date">{range}</span>{' '}
+        </Fragment>
+      ))}
+    </span>
+  )
+}
+
+/**
+ * How the planner gets to know the dates of these sections, which only their class details on myUNT
+ * show, and what comes of it.
+ */
+export function OwnDates({ items, children }: { items: Choice[]; children?: ReactNode }) {
+  if (!items.length) return null
+  const names = items.map(({ course, section }) => `${course.code} section ${section.number}`)
+  const last = names.pop()
+  return (
+    <p className="muted">
+      The exact dates of {names.length > 0 && names.join(', ') + ' and '}
+      {last} are in {names.length ? 'their' : 'its'} class details. To bring them here, open{' '}
+      {names.length ? 'each class' : 'the class'} in myUNT, then select <b>Meeting Information</b>.{' '}
+      {children}
+    </p>
+  )
 }
 
 export function seatSummary(s: Section) {
@@ -136,12 +183,18 @@ function estimate(e: Positioned, term: Term): LaneFit {
   if (!e.choice) return { widths, hours: [0, 0, 0, 0] }
   const minutes = e.end - e.start
   // The compact style's lines: 14 pixels for the code, 12 for the dates and the status.
-  const dates = minutes >= fullLane && e.meeting && partialDates(e.meeting, term) ? 12 : 0
+  const dates = minutes >= fullLane && eventDates(e, term) ? 12 : 0
   const flag = minutes >= fullLane && flaggedStatus(e.choice.section) ? 12 : 0
   const hour = (code: number, lines: number) => hourFor(minutes, [code, dates * lines, flag], 1, 9)
   return { widths, hours: [hour(28, 2), hour(28, 1), hour(14, 1), hour(14, 1)] }
 }
-const laneKey = (e: Positioned, day: string) => [day, e.choice?.section.classNumber, e.start].join(' ')
+/** The dates of an event that is not held all term, in words or in the numbers of `form`. */
+const eventDates = (e: Positioned, term: Term, form = partialDates) =>
+  e.choice && e.meetings ? heldDates(e.choice.section, e.meetings, term, form) : ''
+/** Tells an event of a day from the others, also from one at its time in other weeks. */
+const eventKey = (e: Positioned) =>
+  [e.choice?.section.classNumber, e.start, e.end, e.meetings?.[0].starts].join('-')
+const laneKey = (e: Positioned, day: string) => day + ' ' + eventKey(e)
 
 /**
  * Minimum day widths: 113 pixels or what the day's other events need to show their course codes
@@ -462,8 +515,8 @@ function Event({
   open: (c: Course) => void
 }) {
   const length = e.end - e.start
-  const when = e.meeting ? partialDates(e.meeting, term) : ''
-  const place = e.meeting?.room || knownMode(s)
+  const when = eventDates(e, term)
+  const place = e.meetings?.[0].room || knownMode(s)
   const flagged = flaggedStatus(s)
   // Part-of-term dates take their own line when they do not fit beside the time.
   const extra = when ? 25 : 0
@@ -581,13 +634,23 @@ function Event({
                 <span className="event-dates">
                   <CalendarRange />
                   <span>
-                    {lane ? when.replace(/ (?=\d)/g, '\u00a0').replace(' – ', '\u2009–\u2009') : when}
+                    {lane
+                      ? when.replaceAll(' – ', '\u2009–\u2009').replace(/ (?=\d)/g, '\u00a0')
+                      : when.split(/([A-Z][a-z]+ \d+)/).map((text, i) =>
+                          i % 2 ? (
+                            <span className="date" key={i}>
+                              {text}
+                            </span>
+                          ) : (
+                            text
+                          ),
+                        )}
                   </span>
                 </span>
                 {lane && (
                   <span className="date-badge" aria-hidden="true">
                     <CalendarRange />
-                    <span>{numericDates(e.meeting!, term)}</span>
+                    <span>{eventDates(e, term, numericDates)}</span>
                   </span>
                 )}
               </>
@@ -766,7 +829,7 @@ export function Week({
                       <Event
                         // Keyed by meeting, not position, so a dialog opened from this event
                         // never returns focus to a different course's event after re-rendering.
-                        key={e.choice.section.classNumber + '-' + e.start}
+                        key={eventKey(e)}
                         event={e}
                         choice={e.choice}
                         day={label}

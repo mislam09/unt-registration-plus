@@ -70,6 +70,7 @@ const fields = {
     'timing',
     'starts',
     'ends',
+    'detailDates',
     'instructors',
     'meetings',
   ],
@@ -100,6 +101,9 @@ export function validDates({ day, starts, ends }: Dates & Pick<Meeting, 'day'>) 
   return first + ((day - new Date(first).getUTCDay() + 7) % 7) * dayLength <= Date.parse(ends)
 }
 
+/** The most meetings of a section, as when a class is held on fifteen weekends. */
+export const meetingLimit = 30
+
 function validMeeting(m: Meeting) {
   return (
     only(m, fields.meeting) &&
@@ -129,8 +133,10 @@ function validSection(s: Section) {
     (s.capacity === null || whole(s.capacity)) &&
     ['scheduled', 'async', 'arranged', 'unknown'].includes(s.timing) &&
     validRange(s) &&
+    (s.detailDates === undefined ||
+      (s.timing === 'scheduled' && ['unread', 'read'].includes(s.detailDates))) &&
     Array.isArray(s.meetings) &&
-    s.meetings.length <= 12 &&
+    s.meetings.length <= meetingLimit &&
     (s.timing === 'scheduled') === s.meetings.length > 0 &&
     s.meetings.every(validMeeting) &&
     Array.isArray(s.instructors) &&

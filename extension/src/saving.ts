@@ -4,31 +4,41 @@ import { listingKey, listings, storageKey, validCapture, versioned } from '../..
 import type { Capture } from '../../shared/public'
 import type { Credits } from '../../shared/credits'
 import type { Section } from '../../shared/model'
+import { sameWeek } from './meetings'
 import { listingLimit, optionKey, optionLimit, partOf, tooMany } from './messages'
 import type { Chosen } from './messages'
 
 /** Why these options cannot be saved. */
 export class Refusal extends Error {}
 
+/** Whether a class meets on the days between the same dates, of which only its class detail tells which. */
+const sameSpan = (read: Section, saved: Section) =>
+  (read.detailDates !== undefined || saved.detailDates !== undefined) &&
+  equal([read.starts, read.ends], [saved.starts, saved.ends]) &&
+  sameWeek(read.meetings, saved.meetings)
+
 /** Whether a class meets at the same times and places as when it was saved. */
 const unmoved = (read: Section, saved: Section) =>
-  equal([read.timing, read.meetings], [saved.timing, saved.meetings])
+  read.timing === saved.timing && (equal(read.meetings, saved.meetings) || sameSpan(read, saved))
 
 /** The modes that the grid tells by itself: "Online" by the room, and otherwise none. */
 const gridModes = ['Unconfirmed', 'Online']
 
 /**
- * A section as it was just read. What only its class detail shows is kept from the saved one, and so is
- * its mode unless the class moved to other times or rooms since.
+ * A section as it was just read. What only its class detail shows is kept from the saved one, and so are
+ * its mode and dates unless the class moved to other times or rooms since.
  */
 function updated(read: Section, saved: Section | undefined): Section {
   if (saved?.number !== read.number) return read
   const requirements = read.requirements ?? saved.requirements
   const known = saved.mode !== 'Unconfirmed' && gridModes.includes(read.mode)
+  const same = unmoved(read, saved)
+  const dated = same && saved.detailDates === 'read' && read.detailDates !== 'read'
   return {
     ...read,
-    mode: known && unmoved(read, saved) ? saved.mode : read.mode,
+    mode: known && same ? saved.mode : read.mode,
     ...(requirements !== undefined && { requirements }),
+    ...(dated && { detailDates: 'read' as const, meetings: saved.meetings }),
   }
 }
 
@@ -37,10 +47,14 @@ function updated(read: Section, saved: Section | undefined): Section {
  * the page read them before.
  */
 function supplemented(saved: Section, read: Section): Section {
-  const { mode, requirements } = updated(read, saved)
-  return read.number === saved.number && unmoved(read, saved)
-    ? { ...saved, mode, ...(requirements !== undefined && { requirements }) }
-    : saved
+  if (read.number !== saved.number || !unmoved(read, saved)) return saved
+  const { mode, requirements, detailDates, meetings } = updated(read, saved)
+  return {
+    ...saved,
+    mode,
+    ...(requirements !== undefined && { requirements }),
+    ...(detailDates && { detailDates, meetings }),
+  }
 }
 
 /** A grid position can be reused for a different instructor, so a saved ID stays with its name. */

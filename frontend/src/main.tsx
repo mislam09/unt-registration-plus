@@ -14,7 +14,7 @@ import { api } from '../../shared/api'
 import { unreadableMessage } from '../../shared/public'
 import { inExtension, pages } from '../../shared/site'
 import type { Course, Term } from '../../shared/model'
-import { choices, classDays } from './calendar'
+import { choices, classDays, undatedSections } from './calendar'
 import { creditTotal } from '../../shared/credits'
 import { choice, choiceKey, newest, openingTerm, readListings, savedTerm } from './listings'
 import type { Listings } from './listings'
@@ -25,7 +25,7 @@ import { addCourses, courseLimit, initial, toggleCourse, toggleOptional, undoRem
 import type { Removal } from './state'
 import { usePlannerWorkspace } from './workspace'
 import { Discovery } from './Discovery'
-import { Agenda, Week } from './Week'
+import { Agenda, OwnDates, Week } from './Week'
 import { useRecords } from './records'
 import { Failure, Modal, TryAgain, beside, retrying, useResource } from './ui'
 import { PreferencesDialog } from './PreferencesDialog'
@@ -118,6 +118,12 @@ function Planner({
   const scheduled = shown?.courses ?? courses
   // Pending edits update the requested credit total. A failed update describes the last result.
   const summary = stale ? scheduled : courses
+  // Classes that take their time all term until their dates are known, three of them at most.
+  const undated = undatedSections(
+    scheduled.flatMap((course) => course.sections.map((section) => ({ course, section, color: 0 }))),
+  )
+    .filter(({ section }) => !(shown?.prefs ?? prefs).excluded.includes(section.classNumber))
+    .slice(0, 3)
   const count = stale ? scheduled.length : codes.length
   const omitted = (plan?.omitted ?? []).filter((code) => stale || optional.includes(code))
   const unavailable = omitted.flatMap((code) => shown?.unavailable?.[code] ?? [])
@@ -484,6 +490,7 @@ function Planner({
                 {shown?.reasons.map((reason) => (
                   <p key={reason}>{reason}</p>
                 ))}
+                <OwnDates items={undated} />
                 {!shown?.truncated && codes.length > 1 && optional.length < codes.length && (
                   <p>Mark a course optional to see schedules that leave it out.</p>
                 )}

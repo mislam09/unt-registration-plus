@@ -58,24 +58,26 @@ Of a long list, myUNT shows the first 50 options and a button for the others. Th
 out of all of them, as in "50 of 85 options saved", names that button, and says that its instructors
 are those of the options shown.
 
-Each option in the grid gets up to four pieces, always after what myUNT put in the cell, because the
+Each option in the grid gets up to five pieces, always after what myUNT put in the cell, because the
 cells keep a lecture and its lab on the same lines by their heights:
 
-| Cell       | Piece                                                     |
-| ---------- | --------------------------------------------------------- |
-| Option     | **Save**, which turns to **Saved** and back               |
-| Class      | How the option fits the other saved courses of the term   |
-| Room       | The campus, when the [room tells it](#building-directory) |
-| Instructor | Each instructor's average GPA                             |
+| Cell          | Piece                                                                                               |
+| ------------- | --------------------------------------------------------------------------------------------------- |
+| Option        | **Save**, which turns to **Saved** and back                                                         |
+| Class         | How the option fits the other saved courses of the term                                             |
+| Meeting Dates | The exact dates of a class that [meets on dates of its own](#reading-a-page), or where to open them |
+| Room          | The campus, when the [room tells it](#building-directory)                                           |
+| Instructor    | Each instructor's average GPA                                                                       |
 
 The averages come from `shared/instructors.ts`, which the planner uses as well.
 [Course and grade data](data.md) explains the grades behind them.
 
 **Fit** (`fit.ts`). "Overlaps MATH 1710" means that an option overlaps every saved option of that
 course, and "Overlaps some MATH 1710 options" that it leaves at least one free. Two meetings overlap
-when they share a weekday, a time and a date, as in the scheduler, without travel time. When the
-times of a saved class are not known, the text says that the option fits the classes with set times.
-An option whose own times are not known gets a text only if the times it has overlap. The worker makes the
+when they share a weekday, a time and a date, as in the scheduler, without travel time. "May overlap
+MATH 1710" stands where that depends on dates which only a class detail shows. When the times of a
+saved class are not known, the text says that the option fits the classes with set times. An option
+whose own times are not known gets a text only if the times it has overlap. The worker makes the
 comparison, so the script on the page gets the answer without the listings behind it. A page with
 more options than one listing holds is compared in parts.
 
@@ -116,8 +118,8 @@ fields and editable text, and never drives a myUNT control.
   skipped, and the panel counts the options it could not read.
 - **Course details.** Units and the description come from the expanded Course Information group. A
   lab with zero units does not change the course's total.
-- **Section details.** Instruction mode and requirements come from a class detail dialog the
-  student opens. The dialog must be a visible same-origin `ptModFrame_N` frame on
+- **Section details.** Instruction mode, exact dates and requirements come from a class detail dialog
+  the student opens. The dialog must be a visible same-origin `ptModFrame_N` frame on
   `SSR_STUDENT_FL.SSR_CRSE_INFO_FL.GBL`, and its course code, class number and section number must
   match a listed section. No other frame is read.
 - **Times.** Each line of days belongs to the line with a time below it. A pattern without a time is
@@ -131,6 +133,11 @@ fields and editable text, and never drives a myUNT control.
   of its meetings. A component without dates borrows the row's when all of the row's date fields
   agree. An unreadable range, or one without the meeting's weekday, leaves the meeting undated, and it
   then counts as meeting all term.
+- **Dates of its own.** For a class that meets on a few weekends or single days, the grid repeats the
+  pattern under one range for all of them. The dates are only in the class detail, under Meeting
+  Information. Until the student opens it, such a class takes its time every week, the planner says
+  where its dates are, and the calendar file leaves it out. Afterwards it has a meeting for each date
+  range, up to 30 in all.
 - **Instructors.** Someone listed for several meeting patterns of a class counts once.
 - **Repeated sections.** One section can appear in several rows. Differences in its number, times,
   rooms or own dates stop the save. Differences in seats, instructors, status or mode leave that
@@ -158,8 +165,8 @@ left out, and the student is told which course to save again.
 - **Refreshing.** When the page shows a saved option, the listing takes over its current seats, times
   and instructors without a click. A class that still reads as it did before keeps what is saved, so
   expanding Course Information in an older tab adds the description and changes no seats.
-  Requirements and the instruction mode from a class detail stay until the student opens a newer one
-  or the class moves to other times or rooms.
+  Requirements, the instruction mode and exact dates from a class detail stay until the student opens
+  a newer one or the class moves to other times or rooms.
 - **Dates.** A listing carries the oldest date at which any of its sections was read. A page left
   open counts from when it showed a class as it is now, and never replaces a newer reading from
   another tab.

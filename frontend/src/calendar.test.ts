@@ -110,6 +110,14 @@ describe('part-of-term meetings', () => {
     expect(sectionDates(mixed, term)).toBe('Jan 11 – Mar 5, Mar 8 – May 7')
     expect(sectionDates(full.section, term)).toBe('')
   })
+  it('shortens the dates of a weekend and of a single day', () => {
+    const weekend = { starts: '2027-01-30', ends: '2027-01-31' }
+    expect(partialDates(weekend, term)).toBe('Jan 30 – 31')
+    expect(numericDates(weekend, term)).toBe('1/30–1/31')
+    const day = { starts: '2027-02-26', ends: '2027-02-26' }
+    expect(partialDates(day, term)).toBe('Feb 26')
+    expect(numericDates(day, term)).toBe('2/26')
+  })
   it('shows the dates of a class without set times', () => {
     const winter = { starts: '2026-12-14', ends: '2027-01-08' }
     const held = (timing: Section['timing'], dates: object = winter): Choice => ({
@@ -167,6 +175,80 @@ describe('part-of-term meetings', () => {
       'ZZ 1010 · Lecture 081 · #081 · Tue / Thu · 10:00–11:50 AM · Jan 11 – Mar 5',
       'ZZ 1030 · Lecture 001 · #001 · Fri · 9:00–9:50 AM',
     ])
+  })
+  describe('of a class that meets on dates of its own', () => {
+    const own = (detailDates: 'read' | 'unread', meetings: Meeting[]): Choice => {
+      const one = choice('ZZ 6010', '501', meetings)
+      return { ...one, section: { ...one.section, detailDates } }
+    }
+    const dates = [
+      { starts: '2027-01-30', ends: '2027-01-31' },
+      { starts: '2027-02-27', ends: '2027-02-28' },
+      { starts: '2027-04-24', ends: '2027-04-25' },
+    ]
+    const read = own(
+      'read',
+      [6, 7].flatMap((day) => dates.map((held) => meeting(day, 480, 680, held))),
+    )
+    const unread = own(
+      'unread',
+      [6, 7].map((day) => meeting(day, 480, 680, { starts: term.starts, ends: term.ends })),
+    )
+
+    it('list each of them once', () => {
+      expect(times(read.section, term)).toBe(
+        'Sat / Sun · 8:00–11:20 AM · Jan 30 – 31, Feb 27 – 28, Apr 24 – 25',
+      )
+      expect(times(unread.section, term)).toBe('Sat / Sun · 8:00–11:20 AM · Dates in class details')
+      expect(sectionDates(unread.section, term)).toBe('Dates in class details')
+    })
+    it('share one event for each day of the week', () => {
+      const [saturday, sunday] = layout([read], []).columns.slice(5)
+      expect(saturday.events).toHaveLength(1)
+      expect(saturday.events[0].meetings!.map((m) => partialDates(m, term))).toEqual([
+        'Jan 30',
+        'Feb 27',
+        'Apr 24',
+      ])
+      expect(sunday.events[0].meetings!.map((m) => m.starts)).toEqual([
+        '2027-01-31',
+        '2027-02-28',
+        '2027-04-25',
+      ])
+      // Meetings of other lengths or in other rooms keep an event each.
+      const longer = own('read', [
+        meeting(5, 1005, 1050, { starts: '2027-01-15', ends: '2027-02-19' }),
+        meeting(5, 1005, 1065, { starts: '2027-02-26', ends: '2027-03-05' }),
+      ])
+      expect(layout([longer], []).columns[4].events.map((e) => [e.end, e.meetings!.length])).toEqual([
+        [1065, 1],
+        [1050, 1],
+      ])
+    })
+    it('are the only ones in the calendar file, each with an id of its own', () => {
+      const lines = calendarFile([read], term).split('\r\n')
+      const starting = (start: string) => lines.filter((line) => line.startsWith(start))
+      expect(starting('DTSTART;TZID').map((line) => line.split(':')[1])).toEqual([
+        '20270130T080000',
+        '20270227T080000',
+        '20270424T080000',
+        '20270131T080000',
+        '20270228T080000',
+        '20270425T080000',
+      ])
+      expect(starting('RRULE:FREQ=WEEKLY').every((line) => line.includes('COUNT=1;'))).toBe(true)
+      const ids = starting('UID:')
+      expect(new Set(ids).size).toBe(6)
+      expect(ids[0]).toBe('UID:test-501-6-480-2027-01-30@untplanner.local')
+    })
+    it('stay out of the calendar file until they are known', () => {
+      const text = calendarFile([unread, eight], term)
+      expect(text).not.toContain('ZZ 6010')
+      expect(text).toContain('ZZ 1010')
+      expect(calendarReady([unread, eight], term)).toBe(true)
+      expect(calendarReady([unread], term)).toBe(false)
+      expect(calendarReady([read], term)).toBe(true)
+    })
   })
   it('labels the course list of the demo catalog as fictional', () => {
     expect(classList([full], { ...term, kind: 'synthetic' }).split('\n')).toEqual([

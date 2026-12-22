@@ -17,14 +17,17 @@ function overlap(a: Meeting, b: Meeting) {
   return validDates({ day: a.day, starts: starts.at(-1)!, ends: ends[0] })
 }
 
-/** The meetings of an option, and whether a class in it has no known times. */
+/** The meetings of an option, those with their exact dates apart, and whether a class has no known times. */
 function timesOf(option: string[], sections: Map<string, Section>) {
   const classes = option.flatMap((number) => sections.get(number) ?? [])
   return {
     meetings: classes.flatMap((s) => s.meetings),
+    dated: classes.flatMap((s) => (s.detailDates === 'unread' ? [] : s.meetings)),
     unknown: classes.some((s) => s.timing === 'unknown'),
   }
 }
+
+const clash = (one: Meeting[], other: Meeting[]) => one.some((a) => other.some((b) => overlap(a, b)))
 
 const allTimes = ({ course }: Capture) => {
   const sections = new Map(course.sections.map((s) => [s.classNumber, s]))
@@ -38,16 +41,15 @@ const allTimes = ({ course }: Capture) => {
 export function fitsOf(capture: Capture, others: Capture[]): (Fit | null)[] {
   const saved = others.map((other) => ({ code: other.course.code, options: allTimes(other) }))
   return allTimes(capture).map((option) => {
-    const fit: Fit = { overlaps: [], some: [], unsure: false }
+    const fit: Fit = { overlaps: [], some: [], may: [], unsure: false }
     for (const { code, options } of saved) {
-      const against = options.filter(({ meetings }) =>
-        meetings.some((a) => option.meetings.some((b) => overlap(a, b))),
-      ).length
+      const against = options.filter(({ dated }) => clash(dated, option.dated)).length
       if (against === options.length) fit.overlaps.push(code)
       else if (against) fit.some.push(code)
+      else if (options.some(({ meetings }) => clash(meetings, option.meetings))) fit.may.push(code)
       else if (options.some(({ unknown }) => unknown)) fit.unsure = true
     }
-    const clear = !fit.overlaps.length && !fit.some.length
+    const clear = !fit.overlaps.length && !fit.some.length && !fit.may.length
     return !saved.length || (option.unknown && clear) ? null : fit
   })
 }
@@ -64,18 +66,23 @@ const cellLength = 56
  */
 export function fitText(fit: Fit | null | undefined) {
   if (!fit) return { text: '', whole: '', clash: false }
-  const { overlaps, some, unsure } = fit
+  const { overlaps, some, may, unsure } = fit
   const clash = overlaps.length > 0
   const parts = [
     ...(clash ? ['Overlaps ' + listed(overlaps)] : []),
     ...(some.length ? [`Overlaps some ${listed(some)} options`] : []),
+    ...(may.length ? ['May overlap ' + listed(may)] : []),
   ]
   const fits = unsure ? 'Fits saved classes with set times' : 'Fits your saved courses'
   const whole = parts.join('. ') || fits
   if (whole.length <= cellLength) return { text: whole, whole, clash }
   const [first, ...rest] = overlaps
   const text = !clash
-    ? `Overlaps some options of ${some.length} courses`
+    ? some.length > 1
+      ? `Overlaps some options of ${some.length} courses`
+      : some.length
+        ? `Overlaps some ${some[0]} options`
+        : `May overlap ${may.length} courses`
     : rest.length
       ? `Overlaps ${first} and ${rest.length} more`
       : 'Overlaps ' + first

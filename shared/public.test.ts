@@ -413,7 +413,7 @@ it('takes the dates of a term from a class that runs all of it, not from a sessi
   expect(term(whole, listing('ZZ 5', null, null))).toEqual(['2027-01-11', '2027-05-07'])
   expect(term(whole, listing('ZZ 6', null, null, true))).toEqual(['', ''])
 })
-it('accepts the dates of a section', () => {
+it('accepts the dates of a section and how far they are known', () => {
   document.body.innerHTML = grid
   const capture = readOptions(document).capture!
   const valid = (at: number, patch: object) => {
@@ -424,13 +424,25 @@ it('accepts the dates of a section', () => {
   const [online, timed] = [0, 1]
   expect(valid(online, { starts: '2026-12-14', ends: '2027-01-08' })).toBe(true)
   expect(valid(online, { timing: 'arranged' })).toBe(true)
+  for (const detailDates of ['unread', 'read']) {
+    expect(valid(timed, { detailDates })).toBe(true)
+    // Only a class with meetings has any to wait for.
+    expect(valid(online, { detailDates })).toBe(false)
+  }
   for (const patch of [
     { starts: '2027-01-08', ends: '2026-12-14' },
     { starts: '2026-12-14', ends: null },
     { starts: 'December 14', ends: '2027-01-08' },
+    { detailDates: 'later' },
+    { detailDates: null },
     { timing: 'arranged' },
   ])
     expect(valid(timed, patch), JSON.stringify(patch)).toBe(false)
+  // A class on fifteen weekends has thirty dates.
+  const [meeting] = capture.course.sections[timed].meetings
+  const held = (count: number) => ({ meetings: Array<Meeting>(count).fill(meeting) })
+  expect(valid(timed, held(30))).toBe(true)
+  expect(valid(timed, held(31))).toBe(false)
 })
 it('sends a class without set times as one that fits every schedule', async () => {
   const arranged: Section = { ...section('701', 'In person', []), timing: 'arranged' }

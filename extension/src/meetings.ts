@@ -1,5 +1,6 @@
+import { equal } from '../../shared/equal'
 import type { Meeting } from '../../shared/model'
-import { unverifiedCampus, validDates, validRange } from '../../shared/public'
+import { meetingLimit, unverifiedCampus, validDates, validRange } from '../../shared/public'
 import { campusOf } from './buildings'
 
 const dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
@@ -144,4 +145,93 @@ export function meetings(schedule: string, location: string, dates = ''): Meetin
     })
   })
   return joined(each) ?? []
+}
+
+/**
+ * Whether a pattern with its room is there more than once in one date range. Each is then held on dates
+ * of its own, which only the class detail shows.
+ */
+export function repeats(schedule: string, location: string, dates: string) {
+  const rooms = lines(location)
+  const ranges = lines(dates)
+  const each = patterns(schedule).flatMap((pattern, i) =>
+    pattern ? [JSON.stringify([pattern, rooms[i] ?? rooms[0], ranges[i] ?? ranges[0]])] : [],
+  )
+  return new Set(each).size < each.length
+}
+
+/** These meetings by day, time and date. */
+export const ordered = (meetings: Meeting[]) =>
+  [...meetings].sort(
+    (a, b) => a.day - b.day || a.start - b.start || (a.starts ?? '').localeCompare(b.starts ?? ''),
+  )
+
+/** The week of a class, whatever the dates of its meetings. */
+const week = (meetings: Meeting[]) => {
+  const whole = joined(meetings.map((m) => ({ ...m, ...undated })))
+  return whole && ordered(whole)
+}
+
+/** Whether two lists have the same days, times and rooms, whatever their dates. */
+export const sameWeek = (a: Meeting[], b: Meeting[]) => equal(week(a), week(b))
+
+const dayLength = 86400000
+const iso = (time: number) => new Date(time).toISOString().slice(0, 10)
+
+/** The dates on which a dated meeting is held. */
+function heldOn({ day, starts, ends }: Meeting) {
+  const first = Date.parse(starts!)
+  const dates: string[] = []
+  const next = first + ((day - new Date(first).getUTCDay() + 7) % 7) * dayLength
+  for (let time = next; time <= Date.parse(ends!); time += 7 * dayLength) dates.push(iso(time))
+  return dates
+}
+
+/**
+ * These meetings of one weekday, of which some are at one time on the same date, with one meeting on
+ * each such date. Weeks that follow each other and are alike stay one meeting.
+ */
+function apart(meetings: Meeting[]): Meeting[] | null {
+  const result: Meeting[] = []
+  for (const date of [...new Set(meetings.flatMap(heldOn))].sort()) {
+    const held = joined(meetings.filter((m) => heldOn(m).includes(date)))
+    if (!held) return null
+    const before = iso(Date.parse(date) - 7 * dayLength)
+    for (const { starts, ends, ...one } of held) {
+      const same = result.find(({ starts, ends, ...other }) => ends === before && equal(one, other))
+      if (same) same.ends = date
+      else result.push({ ...one, starts: date, ends: date })
+    }
+  }
+  return result
+}
+
+/** A row of the Meeting Information in a class detail. */
+export type MeetingRow = { dates: string; days: string; time: string; room: string }
+
+/**
+ * The meetings of a class on the dates that its detail lists, or null when one of them cannot be read.
+ * Rows without a time are left out.
+ */
+export function datedMeetings(rows: MeetingRow[]): Meeting[] | null {
+  const all: Meeting[] = []
+  for (const { dates, days, time, room } of rows) {
+    if (!time || nothing.test(time)) continue
+    const found = meetings(days + '\n' + time, room, dates)
+    if (!found.length || found.some((m) => !m.starts)) return null
+    all.push(...found.filter((m) => !all.some((other) => equal(m, other))))
+  }
+  const result: Meeting[] = []
+  for (const day of new Set(all.map((m) => m.day))) {
+    const own = all.filter((m) => m.day === day)
+    const clash = own.some((a, i) =>
+      own
+        .slice(i + 1)
+        .some((b) => atOneTime(a, b) && heldOn(a).some((date) => heldOn(b).includes(date))),
+    )
+    const held = clash ? apart(own) : own
+    if (!held) return null
+    result.push(...held)
+  }
+  return result.length && result.length <= meetingLimit ? ordered(result) : null
 }

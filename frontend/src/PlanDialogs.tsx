@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Check, Clipboard, Download, ExternalLink } from 'lucide-react'
 import type { Plan, Term, Course } from '../../shared/model'
-import { choices, duration, partTerm } from './calendar'
+import { choices, duration, partTerm, undatedSections } from './calendar'
 import type { Choice } from './calendar'
 import { listedCredits } from '../../shared/credits'
 import {
@@ -17,7 +17,7 @@ import { InstructorAverage } from './OptionBar'
 import { taughtBy } from './records'
 import type { AverageOf } from './records'
 import { Modal, useResource } from './ui'
-import { SessionDates, StatusFlag } from './Week'
+import { OwnDates, SessionDates, StatusFlag } from './Week'
 
 export function Compare({
   plans,
@@ -183,6 +183,7 @@ export function Registration({
   const saved = useResource(term.id, () => savedTimes(term)).data
   const dates = listedDates(items, saved)
   const calendar = calendarReady(items, term)
+  const undated = undatedSections(items)
   const synthetic = term.kind === 'synthetic'
   async function copy() {
     try {
@@ -238,12 +239,18 @@ export function Registration({
             The calendar file repeats each class every week between its dates, in Central Time.
           </p>
         ) : (
-          items.some((i) => i.section.meetings.length > 0) && (
+          items.some((i) => i.section.meetings.length > 0) &&
+          !undated.length && (
             <p className="muted">
               Some meetings in this schedule have no dates, so it has no calendar export.
             </p>
           )
         )}
+        <OwnDates items={undated}>
+          {calendar
+            ? `Then the calendar file has ${undated.length > 1 ? 'them' : 'it'} too.`
+            : 'Then there is a calendar file.'}
+        </OwnDates>
       </div>
       <div className="dialog-actions">
         {/* Demo class numbers have nothing to register in myUNT, so it is not offered. */}

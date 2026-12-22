@@ -121,7 +121,7 @@ it('answers each command once the student agrees', async () => {
   }
   expect(await ask(fits)).toEqual({
     ok: true,
-    fits: [{ overlaps: ['MATH 1710'], some: [], unsure: false }],
+    fits: [{ overlaps: ['MATH 1710'], some: [], may: [], unsure: false }],
   })
   expect(await ask(drop)).toEqual({ ok: true, chosen: null })
   expect(data[key]).toBeUndefined()

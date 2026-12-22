@@ -47,10 +47,11 @@ export type CourseLine = Totals & {
 
 /**
  * How an option fits the other courses saved in its term: those with which every saved option
- * overlaps and those with which only some do. `unsure` says that a class without known times leaves
- * the answer open.
+ * overlaps and those with which only some do. It may overlap the courses in `may`, because the dates of
+ * a class are only in its class detail. `unsure` says that a class whose times are not known leaves the
+ * answer open.
  */
-export type Fit = { overlaps: string[]; some: string[]; unsure: boolean }
+export type Fit = { overlaps: string[]; some: string[]; may: string[]; unsure: boolean }
 
 /** `consent` asks whether the student agreed to the data notice. The answer is a `Consent`. */
 export type Message = { type: 'consent' } | Command

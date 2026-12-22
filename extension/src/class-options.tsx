@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { SyntheticEvent } from 'react'
+import { heldDates } from '../../frontend/src/calendar'
 import { creditText } from '../../shared/credits'
 import type { Credits } from '../../shared/credits'
 import {
@@ -186,6 +187,21 @@ function saveLabel(number: string, sections: Section[]) {
   const listed = numbers.length ? `sections ${numbers.join(', ')} and ${last}` : 'section ' + last
   return `Save option ${number}, ${listed}`
 }
+
+/**
+ * The exact dates of the classes that have some of their own, or where the page has them. Such as
+ * "Jan 30 – 31, Feb 27 – 28", with the section before it where an option has more than one.
+ */
+const datesOf = (sections: Section[]) =>
+  sections
+    .filter((s) => s.detailDates)
+    .map((s) => {
+      const dates =
+        s.detailDates === 'read'
+          ? heldDates(s, s.meetings, { starts: '', ends: '' })
+          : 'Exact dates under Meeting Information'
+      return sections.length > 1 ? `Section ${s.number}: ${dates}` : dates
+    })
 
 /** The campuses of the rooms whose codes tell it. */
 const campuses = (sections: Section[]) => [
@@ -423,11 +439,13 @@ export function ClassOptions({ listing, latest, subscribe }: Props) {
           const people = distinctNames(sections.flatMap((s) => s.instructors.map((p) => p.name)))
           const short = people.length > 1 ? shortNames(people) : []
           const places = campuses(sections).join(', ')
+          const dates = datesOf(sections)
           const fit = fitText(fits[key])
           const cells = {
             // Without a number, an option can still be saved beside its classes.
             save: cellOf(row, 'OPTION_DESCR') ?? cellOf(row, 'CMPNT_DESCR'),
             fits: cellOf(row, 'CMPNT_DESCR'),
+            dates: dates.length ? cellOf(row, 'MTG_DT_LONG') : null,
             campus: places ? cellOf(row, 'MTG_LOC_LONG') : null,
             people: people.length ? cellOf(row, 'INSTR_LONG') : null,
           }
@@ -458,6 +476,15 @@ export function ClassOptions({ listing, latest, subscribe }: Props) {
                     data-text={fit.text}
                     title={fit.whole}
                   />
+                </div>
+              </Place>
+            ),
+            cells.dates && (
+              <Place key={key + ' dates ' + before} at={cells.dates}>
+                <div className="piece cell dates">
+                  {dates.map((text) => (
+                    <p key={text}>{text}</p>
+                  ))}
                 </div>
               </Place>
             ),

@@ -34,6 +34,11 @@ export type Section = {
   /** The inclusive ISO dates of a section saved from myUNT, which one without set times has as well. */
   starts?: string | null
   ends?: string | null
+  /**
+   * For a section that meets on dates of its own, which only its class detail on myUNT shows, whether
+   * they have been read. Until then its meetings are those of every week between its dates.
+   */
+  detailDates?: 'unread' | 'read'
   instructors: Instructor[]
   meetings: Meeting[]
 }

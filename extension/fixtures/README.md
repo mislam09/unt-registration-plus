@@ -18,9 +18,10 @@ times, room, instructor, seats and an empty one for the arrow. `e2e/extension-pa
 pages with the same cells and list rows at the sizes that myUNT gives them, for the parts of the
 extension that depend on the layout. Its courses, people and grades are invented.
 
-The Course Information group in `class-options.html` and the two `class-detail-*.html`
-fragments follow the visible public tabs checked December 20, 2026. The description,
-section requirement and units are examples. No scripts, navigation targets, form inputs,
+The Course Information group in `class-options.html` and the `class-detail-details.html` and
+`class-detail-enrollment.html` fragments follow the visible public tabs checked December 20, 2026, and
+`class-detail-meetings.html` the Meeting Information tab checked December 21, 2026. The description,
+section requirement, units and meeting dates are examples. No scripts, navigation targets, form inputs,
 cookies or session state are included.
 
 Use only public, signed-out pages when refreshing these samples. Record the visible field

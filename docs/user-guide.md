@@ -69,6 +69,7 @@ Each option in the list below also shows:
 
 - its instructors' averages;
 - the campus of its rooms, when the room tells it;
+- the exact dates of a class that meets only on some weekends or days, once you have opened them;
 - how it fits the courses you saved before: **Fits your saved courses**, or which ones it overlaps.
 
 ## Save class options
@@ -87,6 +88,8 @@ To have more details in the planner, open them before or after you save:
 - Expand **Course Information** for the course's credits and description.
 - Select a section link for its **Class Information**, where you can open the instruction mode and
   requirements, then close it.
+- When an option says **Exact dates under Meeting Information**, open that tab there. The planner then
+  keeps only those dates busy, and the calendar file has them.
 
 If an option on the page could not be read, a note in the panel tells you so.
 

@@ -282,6 +282,49 @@ describe('removing options', () => {
   })
 })
 
+describe('the dates that only a class detail shows', () => {
+  const [first] = options
+  const [, lab] = first
+  const [meeting] = sectionOf(page, lab)!.meetings
+  const weekly = { ...meeting, day: 6 }
+  const held = [
+    { ...weekly, starts: '2027-01-30', ends: '2027-01-31' },
+    { ...weekly, starts: '2027-02-27', ends: '2027-02-28' },
+  ]
+  const unread = (patch: object = {}) =>
+    edited(lab, { detailDates: 'unread', meetings: [weekly], ...patch })
+  const read = edited(lab, { detailDates: 'read', meetings: held, mode: 'In person' })
+  const own = () => sectionOf(saved(), lab)!
+
+  it('reach an option that was saved before they were read', async () => {
+    await choose({ ...partOf(unread({ seats: 2 }), [first]), collected: at(18).collected })
+    expect(own()).toMatchObject({ detailDates: 'unread', meetings: [weekly] })
+    await choose(partOf(read, [first]), [])
+    expect(own()).toMatchObject({ detailDates: 'read', meetings: held, mode: 'In person', seats: 2 })
+  })
+
+  it('stay when the page shows the class without them again', async () => {
+    await choose({ ...partOf(read, [first]), collected: at(18).collected })
+    for (const changed of [first, []]) {
+      await choose(partOf(at(20, unread({ seats: 9 })), [first]), changed)
+      expect(own()).toMatchObject({ detailDates: 'read', meetings: held, mode: 'In person', seats: 9 })
+    }
+  })
+
+  it('go when the class moves to other times, rooms or weeks', async () => {
+    for (const patch of [
+      { meetings: [{ ...weekly, start: weekly.start - 5 }] },
+      { meetings: [{ ...weekly, room: 'GAB 110' }] },
+      { starts: '2027-01-11', ends: '2027-03-05' },
+    ]) {
+      await choose({ ...partOf(read, [first]), collected: at(18).collected })
+      await choose(partOf(at(20, unread(patch)), [first]), first)
+      expect(own(), JSON.stringify(patch)).toMatchObject({ detailDates: 'unread', ...patch })
+      await drop(term, code)
+    }
+  })
+})
+
 describe('one listing from two readings', () => {
   const [first, second] = options
   const other = second.find((number) => !first.includes(number))!

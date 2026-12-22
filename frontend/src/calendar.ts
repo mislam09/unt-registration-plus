@@ -12,23 +12,38 @@ export function clock(minutes: number, short = false) {
 export function range(b: Pick<Block, 'start' | 'end'>) {
   return clock(b.start).replace(clock(b.end).slice(-3), '') + '–' + clock(b.end)
 }
+type Dates = Pick<Section, 'starts' | 'ends'>
+type Span = Pick<Term, 'starts' | 'ends'>
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const shortDate = (iso: string) => months[+iso.slice(5, 7) - 1] + ' ' + +iso.slice(8, 10)
-/** Dates of its own, such as "Jan 11 – Mar 5", or '' when it spans the whole term. */
-export function partialDates(m: Pick<Section, 'starts' | 'ends'>, term: Pick<Term, 'starts' | 'ends'>) {
-  if (!m.starts || !m.ends || (m.starts === term.starts && m.ends === term.ends)) return ''
-  return shortDate(m.starts) + ' – ' + shortDate(m.ends)
+/** Dates of its own, such as "Jan 11 – Mar 5", "Jan 30 – 31" or "Feb 26", or '' for the whole term. */
+export function partialDates({ starts, ends }: Dates, term: Span) {
+  if (!starts || !ends || (starts === term.starts && ends === term.ends)) return ''
+  if (starts === ends) return shortDate(starts)
+  const month = starts.slice(0, 7) === ends.slice(0, 7)
+  return shortDate(starts) + ' – ' + (month ? +ends.slice(8, 10) : shortDate(ends))
 }
 const numericDate = (iso: string) => +iso.slice(5, 7) + '/' + +iso.slice(8, 10)
 /** The same dates in numbers, such as "1/11–3/5", for where those in words do not fit. */
-export function numericDates(m: Pick<Meeting, 'starts' | 'ends'>, term: Pick<Term, 'starts' | 'ends'>) {
-  return partialDates(m, term) ? numericDate(m.starts!) + '–' + numericDate(m.ends!) : ''
+export function numericDates(m: Dates, term: Span) {
+  if (!partialDates(m, term)) return ''
+  return [...new Set([m.starts!, m.ends!])].map(numericDate).join('–')
 }
-/** The distinct dates of a section that is held for part of the term, with or without set times. */
-export function sectionDates(s: Section, term: Pick<Term, 'starts' | 'ends'>) {
-  const held = s.meetings.length ? s.meetings : [s]
-  return [...new Set(held.map((m) => partialDates(m, term)).filter(Boolean))].join(', ')
+/** What stands for the dates of a section until its class detail on myUNT was open. */
+export const unreadDates = 'Dates in class details'
+/** The distinct dates of these meetings of a section, in words or in the numbers of `form`. */
+export function heldDates(
+  s: Pick<Section, 'detailDates'>,
+  meetings: Dates[],
+  term: Span,
+  form: typeof partialDates = partialDates,
+) {
+  if (s.detailDates === 'unread') return unreadDates
+  return [...new Set(meetings.map((m) => form(m, term)).filter(Boolean))].join(', ')
 }
+/** The dates of a section that is held for part of the term, with or without set times. */
+export const sectionDates = (s: Section, term: Span) =>
+  heldDates(s, s.meetings.length ? s.meetings : [s], term)
 export function duration(minutes: number) {
   const hrs = Math.floor(minutes / 60),
     mins = minutes % 60
@@ -42,7 +57,8 @@ export function toMinutes(value: string) {
   return hours * 60 + minutes
 }
 export type Choice = { course: Course; section: Section; color: number }
-export type Event = Block & { choice?: Choice; meeting?: Meeting }
+/** A block of the week, with the meetings of a section that are held there on different dates. */
+export type Event = Block & { choice?: Choice; meetings?: Meeting[] }
 export type Positioned = Event & { lane: number; columns: number }
 /** The sections a plan takes, each with the color its course has in the workspace. */
 export function choices(courses: Course[], plan?: Plan, colors: Record<string, number> = {}): Choice[] {
@@ -53,6 +69,10 @@ export function choices(courses: Course[], plan?: Plan, colors: Record<string, n
       .map((section) => ({ course, section, color: colors[course.code] ?? 0 })),
   )
 }
+/** The sections whose dates are only in their class details on myUNT. */
+export const undatedSections = (items: Choice[]) =>
+  items.filter(({ section }) => section.detailDates === 'unread')
+
 /** Whether a plan has meetings held for only part of the term, so its scores average the term's weeks. */
 export function partTerm(items: Choice[], term: Pick<Term, 'starts' | 'ends'>) {
   return items.some(({ section }) => section.meetings.some((m) => partialDates(m, term)))
@@ -83,13 +103,34 @@ export function place(events: Event[]): Positioned[] {
   return placed
 }
 
+const dayLength = 86400000
+
+/** A meeting with its one date in place of a range that holds its weekday once, such as a weekend. */
+function onItsDay(m: Meeting): Meeting {
+  if (!m.starts || !m.ends) return m
+  const first = Date.parse(m.starts)
+  const time = first + ((m.day - new Date(first).getUTCDay() + 7) % 7) * dayLength
+  if (time + 7 * dayLength <= Date.parse(m.ends)) return m
+  const date = new Date(time).toISOString().slice(0, 10)
+  return { ...m, starts: date, ends: date }
+}
+
+/** The events of a section, one for all its meetings at one time and place. */
+function eventsOf(choice: Choice): Event[] {
+  const events = new Map<string, Event & { meetings: Meeting[] }>()
+  const { section } = choice
+  for (const meeting of section.meetings) {
+    const { day, start, end, room, campus } = meeting
+    const key = JSON.stringify([day, start, end, room, campus])
+    const event = events.get(key) ?? { day, start, end, choice, meetings: [] }
+    event.meetings.push(onItsDay(meeting))
+    events.set(key, event)
+  }
+  return [...events.values()]
+}
+
 export function layout(choices: Choice[], blocked: Block[]) {
-  const events: Event[] = [
-    ...blocked,
-    ...choices.flatMap((choice) =>
-      choice.section.meetings.map((meeting) => ({ ...meeting, meeting, choice })),
-    ),
-  ]
+  const events: Event[] = [...blocked, ...choices.flatMap(eventsOf)]
   const start = 60 * Math.floor(Math.min(480, ...events.map((e) => e.start)) / 60)
   const end = 60 * Math.ceil(Math.max(1080, ...events.map((e) => e.end)) / 60)
   const columns = days.slice(0, Math.max(5, ...events.map((e) => e.day))).map((label, i) => ({

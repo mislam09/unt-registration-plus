@@ -24,7 +24,8 @@ fields whether or not the student has signed in:
 - on search results, the course code of each result;
 - on class options, the term, course code and title, and for each option its class and section
   numbers, times, dates, rooms, instructors, seats and status;
-- the course description, units, instruction mode and requirements, once the student opens them.
+- the course description, units, instruction mode, exact meeting dates and requirements, once the
+  student opens them.
 
 Signed in, myUNT can add the student's own part to a class's status, as in "Open / Enrolled". The
 parser keeps the first part and drops the other, so it is never stored, sent or shown.

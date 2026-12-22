@@ -18,6 +18,7 @@ import results from '../fixtures/search.html?raw'
 import sessions from '../fixtures/class-sessions.html?raw'
 import details from '../fixtures/class-detail-details.html?raw'
 import enrollment from '../fixtures/class-detail-enrollment.html?raw'
+import dates from '../fixtures/class-detail-meetings.html?raw'
 
 const spring = { starts: '2027-01-11', ends: '2027-05-07' }
 const undated = { starts: null, ends: null }
@@ -639,6 +640,65 @@ describe('visible course and class information', () => {
     expect(result.course.sections.filter((s) => s.requirements)).toHaveLength(1)
     expect(result.course.prerequisites).toBe('')
     expect(capture.course.credits).toBeNull()
+  })
+
+  it('reads the dates of a class that meets on a few weekends from its Meeting Information', () => {
+    // The grid has one range for the whole term, and the weekend once for each time it is held.
+    const weekend = 'Saturday Sunday<br>8:00AM to 11:20AM<br>&nbsp;<br>'
+    document.body.innerHTML = grid
+    const field = (name: string, html: string) =>
+      (document.getElementById('SSR_CLSRCH_F_WK_SSR_' + name)!.innerHTML = html)
+    field('MTG_SCHED_L_2$135$$0', weekend.repeat(4))
+    field('MTG_LOC_LONG_2$0', 'FRLD&nbsp; 458<br>'.repeat(4))
+    const capture = readOptions(document).capture!
+    const section = (from: typeof capture) =>
+      from.course.sections.find((s) => s.classNumber === '90002')!
+    const place = { start: 480, end: 680, room: 'FRLD 458', campus: 'Frisco' }
+    expect(section(capture)).toMatchObject({ detailDates: 'unread', ...spring })
+    expect(section(capture).meetings).toEqual([
+      { day: 6, ...place, ...spring },
+      { day: 7, ...place, ...spring },
+    ])
+    expect(validCapture(capture)).toBe(true)
+    const read = (html: string) =>
+      withFacts(capture, readFacts(document, [tab(html)], capture, noFacts()))
+    const opened = read(dates)
+    expect(validCapture(opened)).toBe(true)
+    expect(section(opened)).toMatchObject({ detailDates: 'read', ...spring })
+    expect(section(opened).meetings).toEqual(
+      [6, 7].flatMap((day) =>
+        [
+          ['2027-01-30', '2027-01-31'],
+          ['2027-02-27', '2027-02-28'],
+          ['2027-03-20', '2027-03-21'],
+          ['2027-04-24', '2027-04-25'],
+        ].map(([starts, ends]) => ({ day, ...place, starts, ends })),
+      ),
+    )
+    // Rows of another class, other times or a date that cannot be read leave it as the grid has it.
+    for (const html of [
+      dates.replace('Section 301', 'Section 302'),
+      dates.replace('90002', '90003'),
+      dates.replaceAll('8:00AM', '9:00AM'),
+      dates.replace('02/27/2027', 'February 27'),
+      dates.replaceAll('Meeting Dates', 'Dates'),
+      details,
+    ])
+      expect(section(read(html)).meetings, html.slice(0, 60)).toEqual(section(capture).meetings)
+  })
+
+  it('takes the dates of any class from its Meeting Information when they are others', () => {
+    document.body.innerHTML = grid
+    document.getElementById('SSR_CLSRCH_F_WK_SSR_MTG_SCHED_L_2$135$$0')!.innerHTML =
+      'Saturday Sunday<br>8:00AM to 11:20AM'
+    document.getElementById('SSR_CLSRCH_F_WK_SSR_MTG_LOC_LONG_2$0')!.textContent = 'FRLD 458'
+    const capture = readOptions(document).capture!
+    const read = (html: string) =>
+      withFacts(capture, readFacts(document, [tab(html)], capture, noFacts())).course.sections[1]
+    expect(read(dates)).toMatchObject({ detailDates: 'read' })
+    // The tab of an ordinary class has the same dates as the grid.
+    const same = dates.replaceAll(/\d\d\/\d\d\/2027 - \d\d\/\d\d\/2027/g, '01/11/2027 - 05/07/2027')
+    expect(read(same)).toEqual(capture.course.sections[1])
   })
 
   it('rejects other course codes, sections, oversized fields and unrelated tabs', () => {

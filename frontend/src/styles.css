@@ -1088,6 +1088,17 @@ button.event:hover:not(:disabled) {
   height: 12px;
   flex: none;
 }
+/* Dates of several weeks can take more than one line, whose first has the icon. A line never ends
+   between a month and its day. */
+.date {
+  white-space: nowrap;
+}
+.event-dates {
+  align-items: flex-start;
+}
+.event-dates svg {
+  margin-top: calc((1lh - 12px) / 2);
+}
 /* The text sits in its own element, because a flex container's text-overflow never reaches an
    anonymous text item. A room too long for the column ends in an ellipsis instead of reading as
    a shorter room number. */

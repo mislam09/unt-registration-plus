@@ -1,7 +1,8 @@
+import { equal } from '../../shared/equal'
 import { distinctNames } from '../../shared/instructors'
-import type { Section, Timing } from '../../shared/model'
+import type { Meeting, Section, Timing } from '../../shared/model'
 import type { Capture } from '../../shared/public'
-import { meetings, spanOf } from './meetings'
+import { datedMeetings, meetings, ordered, repeats, sameWeek, spanOf } from './meetings'
 
 const codePattern = /^[A-Z]{2,8} \d{1,6}[A-Z]?$/
 const prefix = 'SSR_CLSRCH_F_WK_SSR_'
@@ -68,7 +69,8 @@ function parseSection(row: Element, link: HTMLAnchorElement): Reading | null {
   )
   const own = field('MTG_DT_LONG').join('\n')
   const dates = own || (new Set(rowDates).size === 1 ? rowDates[0] : '')
-  const blocks = meetings(schedule, rooms.join('\n'), dates)
+  const location = rooms.join('\n')
+  const blocks = meetings(schedule, location, dates)
   // myUNT lists a class without set times as "None", an online one in the UNT Internet Course room.
   const online = rooms.filter((r) => r === 'UNT Internet Course').length
   const without: Timing =
@@ -102,6 +104,7 @@ function parseSection(row: Element, link: HTMLAnchorElement): Reading | null {
     capacity: seats ? +seats[2] : null,
     timing: blocks.length ? 'scheduled' : /^asynchronous$/i.test(schedule) ? 'async' : without,
     ...spanOf(dates),
+    ...(blocks.length > 0 && repeats(schedule, location, dates) && { detailDates: 'unread' as const }),
     meetings: blocks,
     instructors: names.map((name, i) => ({ id: classNumber + '-' + i, name })),
   }
@@ -148,7 +151,7 @@ export type OptionRow = { row: HTMLTableRowElement; number: string; classes: str
 /** The cell of a row that holds this field of its classes, or the option's number, when it is visible. */
 export function cellOf(
   { row }: OptionRow,
-  field: 'OPTION_DESCR' | 'CMPNT_DESCR' | 'MTG_LOC_LONG' | 'INSTR_LONG',
+  field: 'OPTION_DESCR' | 'CMPNT_DESCR' | 'MTG_DT_LONG' | 'MTG_LOC_LONG' | 'INSTR_LONG',
 ) {
   const cell = row.querySelector('[id^="' + prefix + field + '"]')?.closest('td')
   return cell && visible(cell) ? cell : null
@@ -237,13 +240,16 @@ export function readOptions(doc: Document): {
 }
 
 /**
- * Course facts read during one page view. Requirements and instruction modes come from class
- * details and are kept by class number, with the section number the detail showed.
+ * Course facts read during one page view. Requirements, instruction modes and the dates of meetings come
+ * from class details and are kept by class number, with the section number the detail showed.
  */
 export type Facts = {
   description: string | null
   units: { credits: number; creditsMax: number | null } | null
-  sections: Record<string, { number: string; mode?: string; requirements?: string }>
+  sections: Record<
+    string,
+    { number: string; mode?: string; requirements?: string; meetings?: Meeting[] }
+  >
 }
 
 export const noFacts = (): Facts => ({ description: null, units: null, sections: {} })
@@ -284,8 +290,45 @@ function courseInformation(doc: Document) {
 }
 
 /**
+ * The columns of an open class detail by their headings, each with the text of its cells by row. Their
+ * fields have generic names, which mean something else on every tab.
+ */
+function detailColumns(doc: Document) {
+  const field = 'DERIVED_SSR_FL_SSR_DTL_FIELD'
+  const columns = new Map<string, Map<string, string>>()
+  for (const label of doc.querySelectorAll('[id*="div' + field + '"]')) {
+    const column = /^win\d+divDERIVED_SSR_FL_SSR_DTL_FIELD(\d+)lblhdro?\$0$/.exec(label.id)?.[1]
+    const heading = normalized(label)
+    if (!column || !heading) continue
+    const cells = columns.get(heading) ?? new Map<string, string>()
+    const start = field + column + '$'
+    for (const cell of doc.querySelectorAll('span[id^="' + start + '"]'))
+      cells.set(cell.id.slice(start.length), normalized(cell))
+    columns.set(heading, cells)
+  }
+  return columns
+}
+
+/** The dated meetings on the Meeting Information tab of an open class detail, or null. */
+function detailMeetings(columns: ReturnType<typeof detailColumns>) {
+  const [dates, days, times, rooms] = ['Meeting Dates', 'Days', 'Times', 'Room'].map((name) =>
+    columns.get(name),
+  )
+  if (!dates || !days || !times || !rooms) return null
+  return datedMeetings(
+    [...dates].map(([row, text]) => ({
+      dates: text,
+      days: days.get(row) ?? '',
+      time: times.get(row) ?? '',
+      room: rooms.get(row) ?? '',
+    })),
+  )
+}
+
+/**
  * The class an open class detail shows for this course, with the instruction mode on its Class
- * Details tab and the enrollment requirements on its Enrollment Information tab. Its units belong to
+ * Details tab, the dates on its Meeting Information tab and the enrollment requirements on its
+ * Enrollment Information tab. Its units belong to
  * the component, such as 0.00 for a lab, so they are not read as the course's credits.
  */
 export function classDetail(doc: Document, code: string) {
@@ -295,14 +338,8 @@ export function classDetail(doc: Document, code: string) {
     normalized(doc.querySelector('span#DERIVED_SSR_FL_SSR_SESSION_TRAN')),
   )
   if (!shown || (heading !== code && !heading.startsWith(code + ' '))) return null
-  const modes = new Set<string>()
-  // Class Details columns have generic field names, so the mode column is found by its heading.
-  for (const label of doc.querySelectorAll('[id*="divDERIVED_SSR_FL_SSR_DTL_FIELD"]')) {
-    const column = /^win\d+divDERIVED_SSR_FL_SSR_DTL_FIELD(\d+)lblhdro?\$0$/.exec(label.id)?.[1]
-    if (!column || normalized(label) !== 'Instruction Mode') continue
-    const cells = doc.querySelectorAll('span[id^="DERIVED_SSR_FL_SSR_DTL_FIELD' + column + '$"]')
-    for (const value of [...cells].map(normalized).filter(Boolean)) modes.add(value)
-  }
+  const columns = detailColumns(doc)
+  const modes = new Set([...(columns.get('Instruction Mode')?.values() ?? [])].filter(Boolean))
   const [value] = modes
   const mode = modes.size === 1 && value.length <= 40 ? (modeNames.get(value) ?? value) : null
   let requirements: string | null = null
@@ -312,7 +349,13 @@ export function classDetail(doc: Document, code: string) {
     const value = [...rows].map(normalized).filter(Boolean).join(' ')
     if (value && value.length <= factLimit) requirements = value
   }
-  return { number: shown[1], classNumber: shown[2], mode, requirements }
+  return {
+    number: shown[1],
+    classNumber: shown[2],
+    mode,
+    requirements,
+    meetings: detailMeetings(columns),
+  }
 }
 
 /** Same-origin modal frames that hold a class detail. */
@@ -339,8 +382,8 @@ export function readFacts(doc: Document, details: Document[], capture: Capture, 
   }
   for (const detail of details) {
     const shown = classDetail(detail, capture.course.code)
-    if (!shown || (!shown.mode && !shown.requirements)) continue
-    const { classNumber, number, mode, requirements } = shown
+    if (!shown || (!shown.mode && !shown.requirements && !shown.meetings)) continue
+    const { classNumber, number, mode, requirements, meetings } = shown
     if (!capture.course.sections.some((s) => s.classNumber === classNumber && s.number === number))
       continue
     const prior = facts.sections[classNumber]
@@ -349,9 +392,17 @@ export function readFacts(doc: Document, details: Document[], capture: Capture, 
       number,
       ...(mode && { mode }),
       ...(requirements && { requirements }),
+      ...(meetings && { meetings }),
     }
   }
   return facts
+}
+
+/** A section with the dates that its class detail lists for the days, times and rooms in the grid. */
+function withDates(section: Section, detail: Meeting[] | undefined): Section {
+  if (!detail || !sameWeek(section.meetings, detail)) return section
+  const known = section.detailDates === undefined && equal(ordered(section.meetings), ordered(detail))
+  return known ? section : { ...section, detailDates: 'read', meetings: detail }
 }
 
 export function withFacts(capture: Capture, facts: Facts): Capture {
@@ -364,7 +415,9 @@ export function withFacts(capture: Capture, facts: Facts): Capture {
       ...facts.units,
       sections: course.sections.map((s) => {
         const read = facts.sections[s.classNumber]
-        return read?.number === s.number ? { ...s, ...read } : s
+        if (read?.number !== s.number) return s
+        const { meetings, ...shown } = read
+        return withDates({ ...s, ...shown }, meetings)
       }),
     },
   }
