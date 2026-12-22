@@ -83,6 +83,9 @@ refuses() {
   grep -q "$message" "$work/last.log" || failed "unexpected output from $*: $(tail -n 5 "$work/last.log")"
 }
 on_host() { docker exec -i "$instance" "$@"; }
+# The revision in one of the instance's state files. remote.sh ends its error output with a line
+# break even when there is none.
+recorded() { ./remote.sh cat "/var/lib/unt-registration-plus/$1" 2>>"$work/output.log"; }
 # A command in the directory of the release, with the short environment of a systemd unit.
 in_release() {
   on_host env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
@@ -761,7 +764,7 @@ succeeds ./release.sh --rollback
 [ "$(running)" = "unt-planner-app:$second" ] || failed "$(running) is running after the second"
 ok
 check "after a healthy deployment it returns to the one recorded before it"
-[ "$(./remote.sh cat /var/lib/unt-registration-plus/previous)" = "$first" ] || failed "names another revision"
+[ "$(recorded previous)" = "$first" ] || failed "names another revision"
 succeeds ./release.sh --rollback
 [ "$(running)" = "unt-planner-app:$first" ] || failed "$(running) is running"
 https "$base/courses?term=demo&q=MATH" | grep -q '"classNumber"' || failed "no courses"
@@ -929,6 +932,14 @@ rm "$newest"
 succeeds aws s3 cp "$work/home/$copy" "s3://$(./provision.sh show bucket)/backups/" --region us-east-2
 succeeds aws s3 ls "s3://$(./provision.sh show bucket)/backups/" --region us-east-2
 grep -q " $copy\$" "$work/last.log" || failed "the bucket does not list it"
+# On macOS the instance cannot open a file for up to a second after the shared directory got it in
+# place of a deleted one, though it already sees the name. S3 has no such delay.
+tries=0
+until on_host cat "/rehearsal/s3/rehearsal-bucket/backups/$copy" >/dev/null 2>&1; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 10 ] || failed "the instance cannot read it"
+  sleep 1
+done
 ok
 # From the uploaded copy.
 check "a restore brings deleted rows back, with roles and privileges"
@@ -943,7 +954,7 @@ ok
 
 echo "Rotation"
 check "a rotated password takes effect when the running revision is deployed again"
-deployed=$(./remote.sh cat /var/lib/unt-registration-plus/deployed)
+deployed=$(recorded deployed)
 [ "$deployed" = "$second" ] || failed "names $deployed as the running revision"
 succeeds ./provision.sh rotate app-password
 previous_app_password=$app_password app_password=$(secret db/app-password)
