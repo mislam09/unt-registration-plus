@@ -33,6 +33,12 @@ Credits = Annotated[Decimal, Field(ge=0, le=30, decimal_places=1)]
 MARGIN = timedelta(days=45)
 
 
+def holds_weekday(day: int, starts: date, ends: date) -> bool:
+    """Whether the ISO weekday falls within these inclusive dates."""
+    # Comparing day counts instead of adding them cannot overflow near date.max.
+    return (ends - starts).days >= (day - starts.isoweekday()) % 7
+
+
 class Record(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
@@ -79,15 +85,11 @@ class Meeting(Record):
             raise ValueError("meeting must end after it starts")
         return self
 
-    def overlaps(self, other: Self) -> bool:
-        """Whether the two are at the same time on a day. One without dates is held all term."""
-        if self.day != other.day or self.start >= other.end or other.start >= self.end:
-            return False
-        if not self.starts or not other.starts:
+    def shares_date(self, other: Self) -> bool:
+        """Whether both are held on some date, for two meetings of one weekday."""
+        if not (self.starts and other.starts):
             return True
-        first = max(self.starts, other.starts)
-        last = min(self.ends, other.ends)
-        return (last - first).days >= (self.day - first.isoweekday()) % 7
+        return holds_weekday(self.day, max(self.starts, other.starts), min(self.ends, other.ends))
 
 
 class Section(Record):
@@ -131,12 +133,11 @@ class Section(Record):
                 m.starts, m.ends = self.starts, self.ends
             if self.starts and (m.starts < self.starts or m.ends > self.ends):
                 raise ValueError(f"class {number}: meeting runs outside the section's dates")
-            # Comparing day counts instead of adding them cannot overflow near date.max.
-            if m.starts and (m.ends - m.starts).days < (m.day - m.starts.isoweekday()) % 7:
+            if m.starts and not holds_weekday(m.day, m.starts, m.ends):
                 day = calendar.day_name[m.day - 1]
                 raise ValueError(f"class {number}: meeting dates include no {day}")
         for a, b in itertools.combinations(self.meetings, 2):
-            if a.overlaps(b):
+            if a.day == b.day and a.start < b.end and b.start < a.end and a.shares_date(b):
                 raise ValueError(f"class {number}: section overlaps itself")
         return self
 

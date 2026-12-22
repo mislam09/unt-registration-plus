@@ -2,8 +2,9 @@
 
 These measure how much work the schedule search saves over trying every combination, how long it
 takes near the API's limits, how the limits share a server between clients, and how fast the importer
-and the catalog API are. Every input is synthetic, except that the runs about grades on myUNT read the
-[grade releases](../docs/data.md#grade-records). The figures come from an Apple M6 with 12 cores and
+and the catalog API are. The inputs are synthetic, except for the
+[popular courses of Spring 2027](#popular-courses-of-a-real-term) and the
+[grade releases](../docs/data.md#grade-records) in the runs about grades on myUNT. The figures come from an Apple M6 with 12 cores and
 32 GiB, macOS 27.2.1 and OpenJDK 21.0.13.1.
 
 ## Schedule search
@@ -93,6 +94,28 @@ Gaps are the hardest preference, because a gap can shrink as courses are added. 
 toward the bound only for the minutes that the courses still to come cannot fill. Five inputs with
 ten courses, 465 to 474 options and only the gap penalty take 38,028 to 253,068 nodes and 6 to 36
 ms.
+
+### Popular courses of a real term
+
+The catalog of Spring 2027 has 187 courses with 1,843 sections. A course has 7 options at the median
+and 85 at most, in ENGL 1320. Each row has 1,000 sets drawn at random from its 40 most-taken courses,
+with the preferences that the planner starts with and at most 20 plans. The program that draws them
+was written for these runs and is not in the repository. The load average was 6.8.
+
+| Courses | No schedule | Median nodes | Max nodes | Truncated | Median ms | p99 ms | Max ms |
+| ------: | ----------: | -----------: | --------: | --------: | --------: | -----: | -----: |
+|       4 |         101 |          209 |     9,027 |         0 |      0.26 |   1.30 |    3.8 |
+|       5 |         106 |          354 |    91,024 |         0 |      0.32 |   1.63 |    9.4 |
+|       6 |         150 |          619 |    50,044 |         0 |      0.44 |   2.14 |    9.6 |
+|       7 |         181 |          926 |    51,354 |         0 |      0.76 |   3.55 |    8.9 |
+
+A set mostly has no schedule because one of its courses had no open section on that day. The answer
+names the course and the setting to change.
+
+With the memory limits of the server and two processors, the packaged planner answered 200 requests
+of each kind one after another. A page of 12 courses took 5.6 ms at the median and 9.8 ms at p95. It
+is 47 KB at the median, and the largest is 9 KB once the proxy has compressed it. A schedule of 4 to 6
+courses took 6 to 8 ms at the median and at most 36 ms.
 
 ### Worst cases
 

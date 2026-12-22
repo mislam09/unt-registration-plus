@@ -28,8 +28,9 @@ options. The website's planner shows the term whose kind is `synthetic` only whe
   to the planner shows. It gives up to 10 `courses` of the snapshot, and in `pinned` some of their
   classes. The classes pinned for one course must be in one of its options.
 - **Options** list the class numbers that must be taken together, such as a lecture and its lab.
-- **Meetings** use ISO weekdays (Monday is 1) and local minutes from midnight. A section's
-  meetings must not overlap on any date.
+- **Meetings** use ISO weekdays (Monday is 1) and local minutes from midnight. Meetings of a section
+  must not overlap on a date that they share. A class held on three Saturdays has three of them, each
+  with its own date.
 - **Timing** is `scheduled` for a section with meetings. One without is `async` when it is online,
   `arranged` when its times are up to the instructor, or `unknown`.
 - **Part-of-term sections** give inclusive `starts` and `ends` dates, both or neither. Meetings can

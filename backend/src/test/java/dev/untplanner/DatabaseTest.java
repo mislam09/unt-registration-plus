@@ -12,7 +12,6 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -277,15 +276,15 @@ class DatabaseTest {
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
-    // With or without dates, so that a repeated row is refused either way.
-    @ParameterizedTest
-    @ValueSource(strings = {"date '2027-01-11',date '2027-03-05'", "null,null"})
-    void sectionKeepsOneMeetingPerDayStartAndFirstDate(String dates) {
+    @Test
+    void datesTellMeetingsAtTheSameTimeApart() {
         insertSection();
-        var meeting = "insert into meeting values ('T','1',1,600,650,null,null,%s)";
-        db.update(meeting.formatted(dates));
-        db.update(meeting.formatted("date '2027-03-15',date '2027-05-07'"));
-        assertThatThrownBy(() -> db.update(meeting.formatted(dates))).isInstanceOf(DuplicateKeyException.class);
+        for (var dates : List.of("null,null", "date '2027-01-11',date '2027-01-11'",
+                "date '2027-02-15',date '2027-02-15'")) {
+            String insert = "insert into meeting values ('T','1',1,600,650,null,null," + dates + ") on conflict do nothing";
+            assertThat(db.update(insert)).isOne();
+            assertThat(db.update(insert)).isZero();
+        }
     }
 
     @Test
