@@ -739,20 +739,20 @@ footer,
   font-weight: 450;
 }
 /* Each fact has a dot in its left margin. The margin of the first in a line is cut off, dot and all. */
-.facts {
+.measures {
   display: flex;
   flex-wrap: wrap;
   row-gap: 2px;
   margin-left: -20px;
   clip-path: inset(0 0 0 20px);
 }
-.facts > * {
+.measures > * {
   margin-left: 20px;
 }
-.facts > small {
+.measures > small {
   margin-left: 6px;
 }
-.facts > span + span::before {
+.measures > span + span::before {
   content: '·';
   position: absolute;
   margin-left: -20px;
@@ -1902,7 +1902,7 @@ summary {
   .workspace {
     grid-template-columns: 310px minmax(0, 1fr);
   }
-  .facts > :not(.instructor-average),
+  .measures > :not(.instructor-average),
   .summary:not(:has(.instructor-average)) {
     display: none;
   }
