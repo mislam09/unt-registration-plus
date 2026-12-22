@@ -93,20 +93,30 @@ class ScheduleApiTest {
     @Test
     void rejectsPreviewsBeyondOptionAndMeetingLimits() throws Exception {
         String tail = BODY.substring(BODY.indexOf("\"limit\""));
-        var groups = new StringJoiner(",");
-        for (int g = 0; g < 5; g++) {
-            var slots = new StringJoiner(",");
-            var options = new StringJoiner(",");
-            for (int s = 1; s <= 100; s++) {
-                int id = 100 * g + s;
-                slots.add("{\"id\":" + id + ",\"open\":true,\"preferred\":false,\"timing\":\"async\",\"times\":[]}");
-                options.add("[" + id + "]");
+        // Five courses with a hundred options each, at times of their own or half of them shared.
+        for (boolean shared : new boolean[]{false, true}) {
+            var groups = new StringJoiner(",");
+            for (int g = 0; g < 5; g++) {
+                var slots = new StringJoiner(",");
+                var options = new StringJoiner(",");
+                for (int s = 1; s <= 100; s++) {
+                    int id = 100 * g + s, start = 540 + 90 * g + (shared ? s / 2 : s) % 60;
+                    slots.add("{\"id\":" + id + ",\"open\":true,\"preferred\":false,\"timing\":\"scheduled\",\"times\":["
+                            + "{\"day\":" + (s > 50 ? 1 : 2) + ",\"start\":" + start + ",\"end\":" + (start + 20)
+                            + ",\"zone\":0}]}");
+                    options.add("[" + id + "]");
+                }
+                groups.add("{\"slots\":[" + slots + "],\"options\":[" + options + "]}");
             }
-            groups.add("{\"slots\":[" + slots + "],\"options\":[" + options + "]}");
+            var answer = http.perform(post("/api/v1/schedules/preview").contentType("application/json")
+                    .content("{\"groups\":[" + groups + "]," + tail));
+            if (shared) {
+                answer.andExpect(status().isOk()).andExpect(jsonPath("$.plans").isNotEmpty());
+            } else {
+                answer.andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.detail").value("Too many options. Pin sections to narrow the search."));
+            }
         }
-        http.perform(post("/api/v1/schedules/preview").contentType("application/json")
-                .content("{\"groups\":[" + groups + "]," + tail)).andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("Too many options. Pin sections to narrow the search."));
 
         var times = new StringJoiner(",");
         for (int t = 0; t < 12; t++) times.add("{\"day\":1,\"start\":" + (600 + t) + ",\"end\":" + (601 + t) + ",\"zone\":0}");

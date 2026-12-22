@@ -72,6 +72,7 @@ public final class Scheduler {
      * the time between readings stays short however much work one option or plan takes.
      */
     static final long CLOCK_WORK = 1 << 16, NODE_WORK = 64;
+    /** Of the options left after merging those at the same times. */
     private static final int MAX_OPTIONS = 480;
     private static final int EXPLAIN_NODES = 10_000;
 
@@ -196,6 +197,7 @@ public final class Scheduler {
         if (search.reasons.isEmpty()) {
             if (optimized) {
                 search.domains = merge(search.domains);
+                search.checkSize();
                 search.index();
                 if (!search.truncated) search.visit(0, new BitSet(), 0);
             } else {
@@ -255,9 +257,6 @@ public final class Scheduler {
                     bound += OUTSIDE * Ranking.outside(m, prefs) * segments.activeWeight(m);
                     days |= 1 << m.day();
                 }
-                if (count >= MAX_OPTIONS) {
-                    throw new IllegalArgumentException("Too many options. Pin sections to narrow the search.");
-                }
                 options.add(new Option(count++, c.code(), numbers, meetings, miss, bound, days, List.of(numbers),
                         false));
             }
@@ -273,8 +272,7 @@ public final class Scheduler {
             domains.add(options);
             removed.add(rejected);
         }
-        // Leaving out an optional course is one more option, numbered after the eligible ones so
-        // that only those count toward the option limit.
+        // Leaving out an optional course is one more option.
         for (int i = 0; i < courses.size(); i++) {
             String code = courses.get(i).code();
             if (!optional.contains(code)) continue;
@@ -366,6 +364,13 @@ public final class Scheduler {
             all.add(merged);
         }
         return all;
+    }
+
+    /** Refuses more branches than the search is meant for. Leaving out an optional course is not counted. */
+    private void checkSize() {
+        if (domains.stream().flatMap(List::stream).filter(o -> !o.omits).count() > MAX_OPTIONS) {
+            throw new IllegalArgumentException("Too many options. Pin sections to narrow the search.");
+        }
     }
 
     /** Sorts the merged options and finds their conflicts, unless the time limit passes first. */
