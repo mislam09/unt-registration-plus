@@ -162,9 +162,9 @@ the address.
 
 ### Going back across a migration
 
-Migrations only move forward, so after a rollback the older planner runs on the newer schema. If it
-cannot read that schema, the rollback fails after about six minutes, and its output contains lines
-such as
+Migrations only move forward, so after a rollback the older planner runs on the newer schema. If
+that schema lacks a table or column that it reads, the rollback fails after about six minutes, and its
+output contains lines such as
 
 ```text
 Schema "public" has a version (7) that is newer than the latest available migration (6) !
@@ -183,7 +183,10 @@ aws s3 ls "s3://$(./provision.sh show bucket)/backups/" --region us-east-2 | gre
 ./remote.sh ./restore.sh 20261221T083000Z-schema-6-before-migration.tar 1a2b3c4
 ```
 
-If the instance no longer has the images of that revision, `restore.sh` takes them from the bucket.
+If the instance no longer has the images of that revision, `restore.sh` takes them from the bucket,
+which keeps them for 30 days after their upload. After that, check the older commit out and run
+`./release.sh` before the restore. It uploads the images again and then fails on the newer schema,
+and the planner stays down until the restore.
 
 ### Updating Caddy and PostgreSQL
 
@@ -220,7 +223,7 @@ The SSH server is switched off.
 | System check   | AWS hardware trouble. AWS moves the instance by itself; wait.                             |
 | Instance check | The system does not answer. The alarm restarts the instance, and everything starts again. |
 | CPU credits    | Heavy use has nearly used up the credits. Service continues at a fifth of the speed.      |
-| Traffic        | HTTPS requests far above normal for two hours. See [Floods](#floods).                     |
+| Traffic        | A flood over HTTPS, or many visits, for two hours. See [Floods](#floods).                 |
 | Requests       | More than 50,000 in an hour, plain HTTP ones included. See [Floods](#floods).             |
 | Memory, disk   | Above 90 or 80 percent. Look at `docker stats --no-stream` or `docker system df`.         |
 | Backup         | None for 26 hours, or the instance reports nothing. Read the backup unit's journal.       |
@@ -242,8 +245,9 @@ journal to 200 MB or 14 days. No access log is kept, and errors are logged witho
 CloudFront charges for every request past the monthly allowance, also for the plain `http://` ones
 that it answers itself with a redirect. A thousand of those a second cost about $65 a day, or $78 in
 Europe, and use up $100 of credit in less than two days, which closes a Free plan account together
-with the public address. So when an alarm reports a flood, look at the distribution's requests under
-Monitoring in the CloudFront console, and switch the address off unless they are falling again:
+with the public address. So when one of the two alarms below reports, look at the distribution's
+requests under Monitoring in the CloudFront console. If they are above 50,000 an hour and not falling
+again, switch the address off:
 
 ```sh
 ./provision.sh edge off     # stops the public address and keeps its name
@@ -257,8 +261,12 @@ Monitoring in the CloudFront console, and switch the address off unless they are
   have cost about $1 at most. Because the count covers a whole hour, the alarm can stay on for about
   70 minutes after `./provision.sh edge off`. It also sends a message when the instance is off or
   cannot read the count. In the second case the metrics unit's journal says why.
-- The **traffic** alarm sees only HTTPS requests, by what the instance sends, and needs about 14 a
-  second for two hours. It does not depend on CloudFront's count.
+- The **traffic** alarm sees only HTTPS requests, by the packets the instance sends, and does not
+  depend on CloudFront's count. More than 50,000 an hour for two hours raise it. A refused request
+  takes one packet and a first visit to the home page about 300, so either 14 refused requests a
+  second or 170 such visits an hour are enough. With fewer than 50,000 requests an hour, the cause is
+  visits, which cost at most $0.06 an hour, and the address stays on. If ordinary hours keep raising
+  the alarm, raise its `Threshold` in `host.yaml` and run `./provision.sh host`.
 
 A flood that stays just below 50,000 an hour, or 14 a second, costs up to $32 a month. The budget's
 emails report that, up to a day late.
@@ -281,9 +289,10 @@ aws s3 ls "s3://$(./provision.sh show bucket)/backups/" --region us-east-2
 
 `restore.sh` first restores beside the running database and compares, so a bad dump changes
 nothing. `latest` is the newest dump that holds imported data. It ignores files whose name does
-not have the form above or lies in the future. A restore also fails when the planner cannot read
-the dump's schema. The planner is then down until you restore another one, such as the newest named
-`before-restore`. Before switching the service off for longer than 30 days, download a dump.
+not have the form above or lies in the future. A restore also fails when the dump's schema lacks a
+table or column that the planner reads. The planner is then down until you restore another one, such
+as the newest named `before-restore`. Before switching the service off for longer than 30 days,
+download a dump.
 
 ### Rotating secrets
 

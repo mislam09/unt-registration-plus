@@ -16,9 +16,11 @@ import java.util.function.Supplier;
 
 /**
  * Whether the planner can serve the catalog and the grade records, which it cannot while the
- * database is down or has a schema that this version cannot read. Empty tables are fine. Health
- * checks are not rate limited, so the database is asked at most once a second and other checks
- * repeat its last answer. A check arriving while the database is being asked waits for that answer.
+ * database is down or lacks a table or column that this version reads. Empty tables are fine. A
+ * column of another type passes. After a rollback the older planner answers, so a migration that
+ * changes a type needs a check of it here one release earlier. Health checks are not rate limited,
+ * so the database is asked at most once a second and other checks repeat its last answer. A check
+ * arriving while the database is being asked waits for that answer.
  */
 @RestController
 class HealthController {

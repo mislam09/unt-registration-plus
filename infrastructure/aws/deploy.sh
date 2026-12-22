@@ -52,22 +52,22 @@ for name in MIGRATION_DB_PASSWORD APP_DB_PASSWORD INGEST_DB_PASSWORD ORIGIN_SECR
   [ -n "$value" ] || fail "$parameter is empty"
   export "$name=$value"
 done
-deployed=$(cat "$state/deployed" 2>/dev/null || true)
 backup=before-migration
 
 case ${1:-} in
 compose)
   shift
-  REVISION=${REVISION:-$deployed}
+  REVISION=${REVISION:-$(deployed_revision)}
   export REVISION
   compose "$@"
   exit
   ;;
 import)
   shift
-  [ -n "$deployed" ] || fail "deploy a revision first"
-  export REVISION="$deployed"
   lock
+  REVISION=$(deployed_revision)
+  [ -n "$REVISION" ] || fail "deploy a revision first"
+  export REVISION
   if [ "${1:-}" = catalog ]; then
     file=${2:-}
     case $file in '' | */*) fail "import catalog needs the name of a file under imports/ in the bucket" ;; esac
@@ -87,7 +87,8 @@ import)
   REVISION=${2:-}
   ;;
 --rollback)
-  REVISION=$deployed
+  lock
+  REVISION=$(deployed_revision)
   [ -e "$state/deploying" ] || REVISION=$(cat "$state/previous" 2>/dev/null || true)
   [ -n "$REVISION" ] || fail "no earlier revision was deployed on this host"
   backup=before-rollback
@@ -104,6 +105,7 @@ export REVISION
 setting PLANNER_SITE_URL | grep -Eqx 'https://[A-Za-z0-9.-]+(:[0-9]+)?' ||
   fail "set PLANNER_SITE_URL in $env_file to the public HTTPS origin, such as https://NAME.cloudfront.net"
 lock
+deployed=$(deployed_revision)
 # Left behind by a deployment that fails from here on, for --rollback.
 printf '%s\n' "$REVISION" >"$state/deploying"
 
