@@ -43,6 +43,8 @@ class CatalogController {
 
     @GetMapping("/terms")
     ResponseEntity<List<Term>> terms(@RequestHeader(name=HttpHeaders.ORIGIN, required=false) String origin) {
+        // An extension plans only the courses saved from myUNT. Version 1.0.0 would list these terms beside them.
+        if (origin != null) return ResponseEntity.ok(List.of());
         return Caching.keep(TERMS, origin, db.sql("""
                 select t.id,t.label,t.starts,t.ends,s.label,s.kind,b.collected_on,t.scope,t.example_codes,t.example_pinned
                 from term t join import_batch b on b.id=t.batch_id join source s on s.id=b.source_id

@@ -53,7 +53,8 @@ Each term has `id`, `label`, `starts` and `ends` dates, `source`, the name of it
 `kind` (`official`, `external` or `synthetic`) and `collected`, the date its data was collected.
 `scope` says which courses the term has, and `example` gives a schedule to begin with: `codes`, its
 courses, and `pinned`, the class numbers chosen for them. Both are null when the
-[snapshot](data.md#catalog-snapshots) has none.
+[snapshot](data.md#catalog-snapshots) has none. A request from an extension gets an empty list,
+because the extension plans only courses saved from myUNT.
 
 ```json
 [{"id": "spring-2027", "label": "Spring 2027", "starts": "2027-01-11", "ends": "2027-05-07",

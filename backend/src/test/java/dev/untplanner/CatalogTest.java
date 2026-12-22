@@ -51,6 +51,13 @@ class CatalogTest {
     }
 
     @Test
+    void anExtensionGetsNoTerms() throws Exception {
+        http.perform(get("/api/v1/terms").header("Origin", "chrome-extension://abcdefghijklmnopabcdefghijklmnop"))
+                .andExpect(status().isOk()).andExpect(content().string("[]"));
+        http.perform(get("/api/v1/terms")).andExpect(jsonPath("$.length()").value(2));
+    }
+
+    @Test
     void termsSayWhatTheyCoverAndGiveAnExampleOnlyWhereTheImportDid() throws Exception {
         db.update("""
                 update term set scope = 'Two courses', example_codes = '{ZZ 2,ZZ 1}', example_pinned = '{200}'
