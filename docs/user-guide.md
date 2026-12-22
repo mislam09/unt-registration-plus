@@ -111,8 +111,9 @@ select **Start my own**, to begin yours.
 The planner shows up to five schedules, best first, and updates them as you change something.
 
 - **Look through them** with the arrows above the calendar, or select **Compare schedules** to see
-  instructors, days, gaps, the longest day and campus changes side by side, and the times of each one's
-  classes. When more than five fit, the line below the number says so, as in "best of 16 or more".
+  their instructor averages, days, gaps, longest days and campus changes side by side. Select one there
+  to see the times of its classes. When more than five fit, the line below the number says so, as in
+  "best of 16 or more".
 - **See who teaches.** Courses and classes name their instructors with their average GPA. The
   **Instructor average** of a schedule is the mean of these averages. Of two schedules that meet your
   preferences equally well, the one with the higher average comes first.
@@ -147,7 +148,7 @@ sections. Remove a pin, turn off **Only use open sections** or make a course opt
 2. Select **Copy class numbers**, then **Open myUNT**, and add them to your cart there. **Download
    list** saves them with their times as a text file.
 3. Select **Download calendar** to save the schedule as a file for Google Calendar, Apple Calendar or
-   Outlook. The button needs at least one class with dates. The file leaves out classes without set
+   Outlook. The button appears when at least one class has dates. The file leaves out classes without set
    times, and a class marked **Dates in class details** until you open its **Meeting Information** in
    myUNT.
 
