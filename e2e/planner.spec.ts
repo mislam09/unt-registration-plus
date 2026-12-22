@@ -515,6 +515,9 @@ test('removing a course can be undone with its pins and exclusions', async ({ pa
   const rows = page.locator('.discovery .course-row strong')
   await expect(rows).toHaveText(['CSCE 1030', 'MATH 1710', 'ENGL 1310', 'HIST 2610'])
 
+  const top = () => page.locator('.workspace').evaluate((e) => e.getBoundingClientRect().top)
+  const place = await top()
+
   // The keyboard removes the row, so the focus moves to Undo.
   await page.getByRole('button', { name: 'Remove CSCE 1030' }).press('Enter')
   const status = page.getByRole('status').filter({ hasText: 'Removed CSCE 1030' })
@@ -524,6 +527,8 @@ test('removing a course can be undone with its pins and exclusions', async ({ pa
   await expect(page.getByRole('button', { name: 'Undo removing CSCE 1030' })).toBeFocused()
   await expect.poll(async () => (await stored())?.prefs.pinned).toEqual(['13002'])
   await expect(page.locator('.plan-view')).toHaveCSS('opacity', '1')
+  // The offer lies over the page and moves nothing in it.
+  expect(await top()).toBe(place)
   await audit(page)
   await page.keyboard.press('Enter')
   await expect(status).toHaveCount(0)
