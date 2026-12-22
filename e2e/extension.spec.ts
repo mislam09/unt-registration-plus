@@ -449,7 +449,7 @@ test('preserves public options offline and opens the right term with a real solv
   await expect(manage.getByText(/Open a course/)).toBeVisible()
 })
 
-test('a saved instructor preference stays with the same section and name on refresh', async () => {
+test('a saved instructor preference stays with the same name in all their sections on refresh', async () => {
   const ui = injected(page)
   async function save(name: string) {
     await fixture(detail, 'class-options', (body) => body.replaceAll('Sample,Instructor', name))
@@ -466,7 +466,7 @@ test('a saved instructor preference stays with the same section and name on refr
   const planner = await opened
   const preferences = planner.getByRole('button', { name: 'Preferences' })
   const check = (name: string) => planner.getByRole('checkbox', { name, exact: true })
-  const chosen = check('Instructor Sample · CSCE 1030 301 (#90002)')
+  const chosen = check('Instructor Sample · CSCE 1030')
   const preview = () => planner.waitForRequest('**/schedules/preview')
   // The list can be open from the start.
   async function openList(selected: number) {
@@ -479,14 +479,12 @@ test('a saved instructor preference stays with the same section and name on refr
   await expect(planner.locator('.option-bar b')).toHaveText('Schedule 1 of 3')
   await openList(0)
   await chosen.check()
-  await expect(check('Instructor Sample · CSCE 1030 302 (#90003)')).not.toBeChecked()
   const first = preview()
   await planner.getByRole('button', { name: 'Apply preferences' }).click()
   const request = await first
   expect(request.postData()).not.toMatch(/Instructor Sample|90002|CSCE/)
-  expect(
-    request.postDataJSON().groups[0].slots.filter((s: { preferred: boolean }) => s.preferred),
-  ).toEqual([expect.objectContaining({ id: 2 })])
+  const preferred = Array(5).fill(expect.objectContaining({ preferred: true }))
+  expect(request.postDataJSON().groups[0].slots).toEqual(preferred)
 
   await save('Sample,Instructor')
   await planner.reload()
@@ -501,7 +499,7 @@ test('a saved instructor preference stays with the same section and name on refr
     Array(5).fill(expect.objectContaining({ preferred: false })),
   )
   await openList(0)
-  await expect(check('Replacement Sample · CSCE 1030 301 (#90002)')).not.toBeChecked()
+  await expect(check('Replacement Sample · CSCE 1030')).not.toBeChecked()
 })
 
 test('reuses the planner tab and drops pins for a removed listing', async () => {
