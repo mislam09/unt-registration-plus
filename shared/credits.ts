@@ -9,17 +9,22 @@ function label(low: number, high: number) {
 
 /** "3 credits", or a range such as "1–6 credits" for a variable-credit course. */
 export function creditText({ credits, creditsMax }: Credits) {
-  return credits == null ? 'Credits unconfirmed' : label(credits, creditsMax ?? credits)
+  return credits == null ? 'Credits unknown' : label(credits, creditsMax ?? credits)
 }
 
-/** The courses' combined credits, as a range when any is variable, or null when any is unknown. */
+/**
+ * The courses' combined credits, as a range when any is variable. Without the credits of every course,
+ * it is the least that the others add up to, such as "at least 3 credits", or null when that is none.
+ */
 export function creditTotal(courses: Credits[]) {
-  if (courses.some((c) => c.credits == null)) return null
+  const known = courses.filter((c) => c.credits != null)
   // myUNT shows units to two decimal places.
   const sum = (count: (c: Credits) => number) =>
-    Math.round(courses.reduce((total, c) => total + count(c), 0) * 100) / 100
+    Math.round(known.reduce((total, c) => total + count(c), 0) * 100) / 100
+  const least = sum((c) => c.credits!)
+  if (known.length < courses.length) return least ? 'at least ' + label(least, least) : null
   return label(
-    sum((c) => c.credits!),
+    least,
     sum((c) => c.creditsMax ?? c.credits!),
   )
 }
