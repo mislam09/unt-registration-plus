@@ -924,9 +924,7 @@ test.describe('on the website', () => {
     await page.unroute('**/api/v1/terms')
     await page.route('**/api/v1/terms', (route) => route.fulfill({ json: [] }))
     await page.getByRole('button', { name: 'Try again' }).click()
-    await expect(page.getByRole('alert')).toContainText(
-      'The Schedule Planner has no classes at the moment.',
-    )
+    await expect(page.getByRole('alert')).toContainText('The planner has no classes at the moment.')
     await audit(page)
   })
 

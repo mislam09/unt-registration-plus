@@ -99,7 +99,7 @@ test('the keyboard reaches the content first and shows where it is', async ({ pa
   await expect(get).toBeFocused()
   await expect(get).toHaveCSS('outline-style', 'solid')
   await page.keyboard.press('Tab')
-  const planner = page.getByRole('link', { name: 'Explore the Planner' })
+  const planner = page.getByRole('link', { name: 'Open the planner' }).first()
   await expect(planner).toBeFocused()
   await expect(planner).toHaveAttribute('href', '/planner')
 })

@@ -773,10 +773,10 @@ function Website() {
         <main className="startup">
           <Brand />
           {source.loading ? (
-            <p role="status">Loading the Schedule Planner…</p>
+            <p role="status">Loading the planner…</p>
           ) : (
             <Failure
-              message={source.error || 'The Schedule Planner has no classes at the moment.'}
+              message={source.error || 'The planner has no classes at the moment.'}
               retry={source.retry}
             />
           )}
