@@ -778,6 +778,7 @@ test('brings the exact dates of a class from its details to the planner and its 
   // The student opens the tab in myUNT, which also reaches the option saved before and the open planner.
   const meetings = await factFixture('meetings')
   await page.route(classInfo, (route) => route.fulfill({ contentType: 'text/html', body: meetings }))
+  await page.bringToFront()
   await page.evaluate((url) => {
     const frame = document.createElement('iframe')
     frame.name = 'ptModFrame_0'
@@ -788,6 +789,7 @@ test('brings the exact dates of a class from its details to the planner and its 
   await expect.poll(said).not.toContain('May overlap ZZ 4360')
   const answers = await said()
   expect(answers).toEqual(Array(3).fill('Fits your saved courses'))
+  await planner.bringToFront()
   const saturday = planner.getByRole('button', {
     name: /^CSCE 1030 · Section 301 · Saturday · 8:00–11:20 AM · Jan 30, Feb 27, Mar 20, Apr 24 · FRLD 458/,
   })
@@ -804,6 +806,7 @@ test('brings the exact dates of a class from its details to the planner and its 
   ])
 
   // The page opened again shows no detail. How the option fits still follows from the saved dates.
+  await page.bringToFront()
   await page.reload()
   await expect.poll(said).toEqual(answers)
   // The page can measure its own cells, so this line says the same whether or not they are saved.
