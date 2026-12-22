@@ -173,7 +173,7 @@ function courseNotes({ course }: Capture, rest: Rest | null) {
 const howToAddCredits = 'Open Course Information above to save the credits too.'
 
 /** What stands in place of the notes before the first save. It is longer than a date of seats. */
-const howToSave = 'Select Save beside each option you want.'
+const howToSave = 'In the list below, select Save beside each option you want.'
 
 /** What stands in place of credits that the page does not show. It asks for none that are saved. */
 function creditNote(saved: Credits | null | undefined) {
