@@ -44,7 +44,7 @@ async function popup() {
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))
   const page = await context.newPage()
   // Chrome gives the popup's window the width of its body and at most this height.
-  await page.setViewportSize({ width: 315, height: 600 })
+  await page.setViewportSize({ width: 350, height: 600 })
   await page.goto(new URL('popup.html', worker.url()).href)
   return page
 }
@@ -309,6 +309,26 @@ test('Remove in the popup also takes the course out of the plan of its term', as
     ...other,
   })
   expect(requests).toEqual([])
+})
+
+test('the popup names each saved course and its options on one line', async () => {
+  const view = await popup()
+  await agree(view).click()
+  await expect(steps(view)).toHaveCount(3)
+  await store(view, saved('CSCE 1030', '90001', '2027 Summer'))
+  await view.reload()
+  const row = view.locator('.course')
+  await expect(row.locator('small')).toHaveText('1 option')
+  // As much as a course can have.
+  await row.locator('small').evaluate((count) => (count.textContent = '120 options'))
+  const lines = await row.locator('> *').evaluateAll((parts) =>
+    parts.map((part) => {
+      const text = document.createRange()
+      text.selectNodeContents(part)
+      return new Set([...text.getClientRects()].map((line) => line.top)).size
+    }),
+  )
+  expect(lines).toEqual([1, 1, 1])
 })
 
 test('courses removed in quick succession all leave the plan', async () => {

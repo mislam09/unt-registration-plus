@@ -703,8 +703,8 @@ test('goes by one name in Chrome and in its popup', async () => {
   })
   expect(fit).toEqual({ lines: 1, inside: true })
   // Chrome's window for the popup is as wide as its body.
-  await view.setViewportSize({ width: 315, height: 600 })
-  expect(await view.evaluate(() => document.documentElement.scrollWidth)).toBe(315)
+  await view.setViewportSize({ width: 350, height: 600 })
+  expect(await view.evaluate(() => document.documentElement.scrollWidth)).toBe(350)
 })
 
 test('schedules first- and second-half sections at the same time through preview', async () => {
