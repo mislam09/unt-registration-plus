@@ -20,38 +20,38 @@ export const notice = {
       text:
         'On the course results and class options pages of myUNT class search, signed in or not, it ' +
         'reads the class details shown: term, course, description, credits, requirements, class and ' +
-        'section numbers, times, dates, rooms, teaching mode, instructors, seats and status. Where ' +
-        'myUNT adds your enrollment to the status of a class, it leaves your enrollment out. It does ' +
-        'not read your name, ID, password, cart or grades, or anything you type.',
+        'section numbers, times, dates, rooms, instruction mode, instructors, seats and status. If ' +
+        'myUNT shows that you are enrolled in a class, it leaves that out. It does not read your ' +
+        'name, ID, password, cart or grades, or anything you type.',
     },
     {
       heading: 'What it saves in this browser',
       text:
-        'It stores the options you save, your plans and preferences, and your answer to this notice. ' +
-        'It compares class options with your saved courses here, without sending anything. ' +
-        'Remove a saved course in the popup, or remove the extension to delete everything.',
+        'It stores the options you save, your plans and preferences, and your answer to the data ' +
+        'notice. It compares class options with your saved courses on your device, without sending ' +
+        'anything. Remove a saved course in the popup, or remove the extension to delete everything.',
     },
     {
       heading: 'What it sends',
       text:
-        'Viewing search results, or grades in them, sends the listed course codes to this project’s ' +
-        'server. Opening a course’s class options sends its course code, and the names of the listed ' +
-        'instructors who have no recent grades of their own in that course. The planner sends the ' +
-        'same for its courses, and asks the server for any service message. A link to an ' +
-        'instructor’s reviews searches Rate My Professors for that name when you select it.',
+        'To show grades, it sends the course codes in your search results, the code of a course you ' +
+        'open and those of your saved courses to our server. With a course you open or save, it also ' +
+        'sends the names of its instructors who have no recent grades of their own in it. The ' +
+        'planner also asks the server for any service message. A link to an instructor’s reviews ' +
+        'searches Rate My Professors for that name when you select it.',
     },
     {
       heading: 'What a schedule sends',
       text:
-        'Building a schedule from saved options sends their meeting times and relative dates, which ' +
-        'sections go together, are open or have an instructor you prefer, which courses you marked ' +
-        'optional, numbers in place of campuses, and your schedule preferences. It sends no course ' +
+        'To build a schedule, it sends when your saved classes meet, which sections go together, are ' +
+        'open or have an instructor you prefer, which courses are optional, and your schedule ' +
+        'preferences. Dates become day counts, and campuses become numbers. It sends no course ' +
         'codes, class numbers or instructor names.',
     },
     {
       heading: 'What the server keeps',
       text:
-        'It holds your network address in memory to limit request rates, until newer addresses ' +
+        'It keeps your IP address in memory to limit very frequent requests, until newer addresses ' +
         'replace it or the server restarts. It writes neither the address nor your requests to a log ' +
         'or database. There are no accounts, ads or analytics.',
     },
