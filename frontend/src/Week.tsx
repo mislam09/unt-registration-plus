@@ -4,6 +4,9 @@ import type { CSSProperties, ReactNode } from 'react'
 import { clock, days, layout, numericDates, partialDates, range, sectionDates } from './calendar'
 import type { Choice, Positioned } from './calendar'
 import type { Block, Course, Section, Term } from '../../shared/model'
+import { gpaText } from '../../shared/instructors'
+import { taughtBy } from './records'
+import type { AverageOf } from './records'
 
 export function times(s: Section, term: Term) {
   if (!s.meetings.length) return s.timing === 'async' ? 'Asynchronous' : 'Time unconfirmed'
@@ -13,10 +16,6 @@ export function times(s: Section, term: Term) {
     patterns.set(time, [...(patterns.get(time) ?? []), days[m.day - 1].slice(0, 3)])
   }
   return [...patterns].map(([time, names]) => names.join(' / ') + ' · ' + time).join(' • ')
-}
-
-export function instructorNames(s: Section) {
-  return s.instructors.map((i) => i.name).join(', ') || 'Instructor to be announced'
 }
 
 /** The instruction mode, or '' when the listing did not confirm it. */
@@ -61,10 +60,12 @@ export function seatSummary(s: Section) {
 export function Agenda({
   items,
   term,
+  average,
   open,
 }: {
   items: Choice[]
   term: Term
+  average?: AverageOf
   open: (course: Course) => void
 }) {
   return (
@@ -83,7 +84,7 @@ export function Agenda({
             <strong>{times(s, term)}</strong>
             <small>{locations(s)}</small>
           </span>
-          <span>{instructorNames(s)}</span>
+          <span>{taughtBy(c.code, [s], average)}</span>
         </button>
       ))}
     </div>
@@ -266,6 +267,27 @@ function codeWidths(area: HTMLElement) {
   return codes
 }
 
+/** The lines that each event outside lanes has left for its instructors, at most two. */
+function peopleLines(area: HTMLElement) {
+  const lines: Record<string, number> = {}
+  for (const event of area.querySelectorAll<HTMLElement>('button.event[data-people]')) {
+    const box = event.firstElementChild as HTMLElement
+    const style = getComputedStyle(box)
+    const others = [...box.children].filter((part) => !part.matches('.visually-hidden, .event-people'))
+    const gap = parseFloat(style.rowGap) || 0
+    const used = stack(
+      others.map((part) => part.getBoundingClientRect().height),
+      gap,
+      total([style.paddingTop, style.paddingBottom]),
+    )
+    // Half a pixel absorbs the rounding of heights.
+    const left = box.getBoundingClientRect().height - used + 0.5
+    const fitting = Math.floor(left / (parseFloat(style.lineHeight) + gap))
+    lines[event.dataset.people!] = Math.max(0, Math.min(2, fitting))
+  }
+  return lines
+}
+
 /**
  * Measures the lanes as drawn. Those in the compact style give their width and hour height at
  * each step, and those now wide enough for the full style keep earlier ones. Every lane gives the
@@ -368,7 +390,9 @@ function measureLanes(area: HTMLElement, earlier: Record<string, LaneFit>) {
  * One meeting in the week grid. Its accessible name comes from its content, which keeps every
  * detail as visually hidden text when the event is too short to show it. Every visible word is
  * part of the name, which starts with the course label shown and equals the tooltip. A lane that
- * shows its dates in numbers keeps those in words as visually hidden text for the name.
+ * shows its dates in numbers keeps those in words as visually hidden text for the name. `lines` is the
+ * measured room for its instructors. The name has all of them, while given names give way to last names
+ * and averages on screen.
  */
 function Event({
   event: e,
@@ -376,6 +400,8 @@ function Event({
   day,
   term,
   numbers,
+  lines,
+  average,
   style,
   open,
 }: {
@@ -384,6 +410,8 @@ function Event({
   day: string
   term: Term
   numbers: boolean
+  lines?: number
+  average?: AverageOf
   style: CSSProperties
   open: (c: Course) => void
 }) {
@@ -399,6 +427,16 @@ function Event({
   // A lane shows every line that fits its height, so there a time may wrap only after its dash
   // and dates only beside theirs, which thin spaces keep narrow.
   const lane = e.columns > 1
+  // Until the room is measured, the length of the event stands for it.
+  const people = lane ? 1 : (lines ?? (length >= 100 + extra ? 1 : 0))
+  const arrangement = !s.instructors.length
+    ? ' unnamed'
+    : people > 1
+      ? ' two'
+      : s.instructors.length > 1 && !lane
+        ? ' several'
+        : ''
+  const taught = taughtBy(course.code, [s], average)
   const abbreviation = ['Lecture', 'Section'].includes(s.component)
     ? ''
     : s.component === 'Recitation'
@@ -411,7 +449,7 @@ function Event({
     range(e),
     when,
     place,
-    instructorNames(s),
+    taught,
     flagged ? s.status : '',
   ]
     .filter(Boolean)
@@ -429,6 +467,7 @@ function Event({
       title={detail}
       data-minutes={lane ? length : undefined}
       data-lane={lane ? laneKey(e, day) : undefined}
+      data-people={lane ? undefined : laneKey(e, day)}
       onClick={() => open(course)}
     >
       <span
@@ -474,7 +513,32 @@ function Event({
               <span>{place}</span>
             </>,
           )}
-        {part(lane || length >= 100 + extra, 'event-people', instructorNames(s))}
+        {hidden(' · ' + taught)}
+        {people > 0 && (
+          <span className={'event-people' + arrangement} aria-hidden="true">
+            {s.instructors.length
+              ? s.instructors.map(({ id, name }, i) => {
+                  const gpa = average?.(course.code, name)
+                  const last = name.lastIndexOf(' ') + 1
+                  return (
+                    <span key={id}>
+                      {last > 0 && <span className="given">{name.slice(0, last)}</span>}
+                      <span>
+                        <span>{name.slice(last)}</span>
+                        {gpa != null && (
+                          <b>
+                            {' ' + gpaText(gpa)}
+                            <span className="unit"> GPA</span>
+                          </b>
+                        )}
+                        {i < s.instructors.length - 1 && <span className="comma">, </span>}
+                      </span>
+                    </span>
+                  )
+                })
+              : taught}
+          </span>
+        )}
         {flagged && (
           <>
             {hidden(' · ')}
@@ -490,29 +554,37 @@ export function Week({
   items,
   term,
   blocked,
+  average,
   open,
 }: {
   items: Choice[]
   term: Term
   blocked: Block[]
+  average?: AverageOf
   open: (c: Course) => void
 }) {
   const { start, end, columns } = layout(items, blocked)
   const scroll = useRef<HTMLDivElement>(null)
-  // The width of the scrolling area, the hour height its lanes need and the widths that show
-  // course codes whole, measured after every render and whenever a size changes.
+  // The width of the scrolling area, the hour height its lanes need, the widths that show course
+  // codes whole and the lines each event has for its instructors, measured after every render and
+  // whenever a size changes.
   const [space, setSpace] = useState<number>()
   const [fit, setFit] = useState({
     lanes: {} as Record<string, LaneFit>,
     hour: lanes.hour,
     numbers: [] as string[],
     codes: {} as Record<string, number>,
+    people: {} as Record<string, number>,
   })
   const measure = useEffectEvent(() => {
     const area = scroll.current
     if (!area) return
     setSpace(area.clientWidth)
-    const next = { ...measureLanes(area, fit.lanes), codes: codeWidths(area) }
+    const next = {
+      ...measureLanes(area, fit.lanes),
+      codes: codeWidths(area),
+      people: peopleLines(area),
+    }
     if (JSON.stringify(next) !== JSON.stringify(fit)) setFit(next)
     edges(area)
     const head = area.querySelector('.week-head')!.getBoundingClientRect().height
@@ -608,6 +680,8 @@ export function Week({
                         day={label}
                         term={term}
                         numbers={fit.numbers.includes(laneKey(e, label))}
+                        lines={fit.people[laneKey(e, label)]}
+                        average={average}
                         style={position}
                         open={open}
                       />

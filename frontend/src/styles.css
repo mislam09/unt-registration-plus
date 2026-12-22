@@ -614,7 +614,14 @@ footer,
   font-size: inherit;
   white-space: nowrap;
 }
-.summary span + span:before {
+.summary strong {
+  color: var(--text);
+}
+.summary strong small {
+  color: var(--muted);
+  font-weight: 450;
+}
+.summary > span + span:before {
   content: '·';
   margin-right: 10px;
 }
@@ -945,6 +952,46 @@ button.event:hover:not(:disabled) {
 /* Tall events have a spare line, so a narrow column wraps the time after its dash. */
 .event-when.wraps > span:first-child {
   white-space: normal;
+}
+/* A name and its average too long for one line leave out the given names: these wrap below the last
+   name, out of view. With room for two lines they take the first. */
+.event-people > span {
+  display: flex;
+  flex-wrap: wrap-reverse;
+  align-content: flex-end;
+  max-height: 1lh;
+  overflow: hidden;
+  white-space: pre;
+}
+.event-people > span > span:last-child {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+}
+.event-people > span > span:last-child > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.event-people b {
+  flex: none;
+}
+.event-people.two {
+  max-height: 2lh;
+}
+.event-people.two > span:only-child {
+  flex-wrap: wrap;
+  align-content: flex-start;
+  max-height: 2lh;
+}
+/* Several names on one line are last names and bare averages, cut at the end of the line. */
+.several :is(.given, .unit) {
+  display: none;
+}
+:is(.several, .lane .event-people) > span,
+:is(.several, .lane .event-people) > span > span:last-child {
+  display: inline;
+  white-space: inherit;
 }
 /* Dates wrap rather than truncate when overlapping meetings share a column. */
 .event-dates,
@@ -1446,6 +1493,9 @@ summary {
   gap: 5px;
   flex: 1;
   min-width: 0;
+.wide .compare-line > span {
+  text-align: right;
+}
   font-size: 12px;
   font-weight: 600;
 }
@@ -1503,7 +1553,8 @@ summary {
   .workspace {
     grid-template-columns: 310px minmax(0, 1fr);
   }
-  .summary {
+  .summary > :not(.instructor-average),
+  .summary:not(:has(.instructor-average)) {
     display: none;
   }
   .event-box {
@@ -1678,9 +1729,17 @@ dialog .ranking {
   }
   .compare span {
     display: none;
+  /* The instructor average goes below the arrows, where it leaves room for Compare. */
   }
+    flex-wrap: wrap;
   .agenda {
     padding: 0 12px;
+  }
+  .summary {
+    order: 1;
+    width: 100%;
+    padding: 2px 4px 0;
+    border: none;
   }
   .agenda-row {
     display: grid;
@@ -1739,27 +1798,44 @@ dialog .ranking {
   .compare-line {
     flex-wrap: wrap;
   }
-  /* Every comparison column fits a phone without scrolling sideways. */
+  .wide .compare-line > span {
+    flex-basis: 100%;
+    text-align: left;
+  }
+  /* Every comparison column fits a phone without scrolling sideways, with hours above minutes. */
   .comparison {
     font-size: 12px;
   }
   .comparison button {
     gap: 4px;
   }
-  .comparison th {
+  .comparison th,
+  .comparison td {
     white-space: normal;
     font-size: 11px;
   }
-  .comparison th,
-  .comparison td {
-    padding: 5px 3px;
+  .comparison :is(td small span:first-child, button svg) {
+    display: none;
+  }
+  .duration {
+    display: block;
+    width: min-content;
+    margin-left: auto;
   }
   .sample-note {
     padding: 13px 18px;
   }
+    white-space: nowrap;
   footer {
     font-size: 10px;
     min-height: 34px;
+    padding: 5px 2px;
+  }
+  .comparison th {
+    font-size: 10px;
+  }
+  .comparison td small {
+    display: block;
   }
   .async {
     padding: 8px;
@@ -1848,7 +1924,8 @@ dialog .ranking {
 .lane .event-when > span:first-child {
   white-space: normal;
 }
-/* Narrow lanes use smaller type without icons and leave the instructor to the name and tooltip. */
+/* Narrow lanes use smaller type without icons. Each instructor is a line of its own, with the last name
+   and the bare average, which leaves whole when the lane has no room for it. */
 @container (width < 120px) {
   .event-box.lane {
     --compact: 1;
@@ -1889,10 +1966,18 @@ dialog .ranking {
     display: none;
   }
   .event-box.lane > .event-people {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    clip-path: inset(50%);
+    display: contents;
+  }
+  .lane .event-people > span,
+  .lane .event-people > span > span:last-child {
+    display: flex;
+    flex: none;
+    max-width: 100%;
+    white-space: pre;
+  }
+  .lane .event-people :is(.given, .unit, .comma),
+  .event-box.lane > .unnamed {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

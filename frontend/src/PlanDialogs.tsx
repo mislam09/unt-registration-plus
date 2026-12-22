@@ -13,6 +13,9 @@ import {
   savedTimes,
   saveFile,
 } from './export'
+import { InstructorAverage } from './OptionBar'
+import { taughtBy } from './records'
+import type { AverageOf } from './records'
 import { Modal, useResource } from './ui'
 import { SessionDates, StatusFlag } from './Week'
 
@@ -24,6 +27,7 @@ export function Compare({
   select,
   courses,
   term,
+  average,
 }: {
   plans: Plan[]
   index: number
@@ -33,6 +37,8 @@ export function Compare({
   select: (n: number) => void
   courses: Course[]
   term: Term
+  /** Without it, as for the invented instructors of a demo, no average is shown. */
+  average?: AverageOf
 }) {
   const [selected, setOption] = useState(index)
   const option = Math.min(selected, plans.length - 1)
@@ -59,12 +65,15 @@ export function Compare({
           Select an option to inspect its sections. Lower penalties fit your preferences better.
           {omitting &&
             ' Options that leave out fewer optional courses come first, whatever their penalty.'}
+          {average &&
+            ' Instructor average is the mean of the average GPAs that the instructors of a schedule have in its courses.'}
         </p>
         <div className="table-scroll">
           <table className="comparison">
             <thead>
               <tr>
                 <th>Schedule</th>
+                {average && <th>Instructor average</th>}
                 <th>Days</th>
                 <th>Total gaps</th>
                 <th>Longest day</th>
@@ -82,9 +91,18 @@ export function Compare({
                       {option === i && <Check />}
                     </button>
                   </td>
+                  {average && (
+                    <td>
+                      <InstructorAverage items={choices(courses, p)} average={average} />
+                    </td>
+                  )}
                   <td>{p.days}</td>
-                  <td>{duration(p.gapMinutes)}</td>
-                  <td>{duration(p.longestDay)}</td>
+                  <td>
+                    <span className="duration">{duration(p.gapMinutes)}</span>
+                  </td>
+                  <td>
+                    <span className="duration">{duration(p.longestDay)}</span>
+                  </td>
                   <td>{p.transfers}</td>
                   <td>{p.penalty}</td>
                   {omitting && <td>{p.omitted?.join(', ') || 'None'}</td>}
@@ -94,23 +112,27 @@ export function Compare({
           </table>
         </div>
         <h3>Option {option + 1} · Section numbers</h3>
-        {courses.map((c) => (
-          <div key={c.code} className="compare-line">
-            <strong>{c.code}</strong>
-            <span>
-              {plan.omitted?.includes(c.code) && <span className="muted">Optional · not scheduled</span>}
-              {c.sections
-                .filter((s) => plan.classes[c.code]?.includes(s.classNumber))
-                .map((s, i) => (
+        {courses.map((c) => {
+          const sections = c.sections.filter((s) => plan.classes[c.code]?.includes(s.classNumber))
+          return (
+            <div key={c.code} className="compare-line">
+              <strong>{c.code}</strong>
+              <span>
+                {plan.omitted?.includes(c.code) && (
+                  <span className="muted">Optional · not scheduled</span>
+                )}
+                {sections.map((s, i) => (
                   <span key={s.classNumber}>
                     {i > 0 && ' + '}
                     {s.component} {s.number} <SessionDates section={s} term={term} />
                     <StatusFlag section={s} />
                   </span>
                 ))}
-            </span>
-          </div>
-        ))}
+                {sections.length > 0 && <small>{taughtBy(c.code, sections, average)}</small>}
+              </span>
+            </div>
+          )
+        })}
         <p className="muted ranking">
           <b>{plan.penalty} penalty points</b>{' '}
           {reasons.length ? ' · ' + reasons.join(' · ') : ' · All preferences met'}

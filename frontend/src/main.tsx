@@ -26,6 +26,7 @@ import type { Removal } from './state'
 import { usePlannerWorkspace } from './workspace'
 import { Discovery } from './Discovery'
 import { Agenda, Week } from './Week'
+import { useRecords } from './records'
 import { Failure, Modal, TryAgain, beside, retrying, useResource } from './ui'
 import { PreferencesDialog } from './PreferencesDialog'
 import { Compare, Registration } from './PlanDialogs'
@@ -121,6 +122,10 @@ function Planner({
   const unavailable = omitted.flatMap((code) => shown?.unavailable?.[code] ?? [])
   // The last schedules can still have a course that was removed since, which keeps its color there.
   const items = choices(scheduled, plan, { ...shown?.colors, ...ws.colors })
+  // The instructors of a demo are invented, so no grades belong to them.
+  const graded = term.kind !== 'synthetic'
+  const records = useRecords(scheduled, graded)
+  const average = graded ? records.average : undefined
   const days = classDays(items)
   const credits = creditTotal(summary.filter((c) => !omitted.includes(c.code)))
   const pending = (saved.loading || result.loading) && !shown
@@ -353,6 +358,7 @@ function Planner({
                 items={items}
                 term={term}
                 updating={updating}
+                average={average}
                 select={setIndex}
                 compare={() => setDialog('compare')}
               />
@@ -493,8 +499,9 @@ function Planner({
                     open={setOpened}
                   />
                 ) : (
-                  <Agenda items={items} term={term} open={setOpened} />
+                  <Agenda items={items} term={term} average={average} open={setOpened} />
                 )}
+                    average={average}
               </div>
             )}
           </div>
@@ -552,6 +559,7 @@ function Planner({
       )}
       {dialog === 'registration' && canRegister && (
         <Registration items={items} term={term} close={close} />
+          average={average}
       )}
       {dialog === 'reset' && (
         <Modal title="Clear this term?" close={close}>
