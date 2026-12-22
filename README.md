@@ -1,13 +1,13 @@
 # UNT Registration Plus
 
-A Chrome extension for planning a semester at the University of North Texas. It shows past grades
-beside courses in myUNT class search, saves the class options you choose and builds weekly
-schedules that fit together. You then register in myUNT with the class numbers it lists.
+A Chrome extension for planning a semester at the University of North Texas. It shows how courses
+and their instructors graded, right in myUNT class search, saves the class options you choose and
+builds weekly schedules that fit together. You then register in myUNT with the class numbers it
+lists.
 
-![A sample class page with the extension's panel above the class options. The panel has buttons to save three options, show grades and open the planner, and lists the share of each grade in Fall 2025.](docs/images/extension-panel.png)
+![A sample class page with the extension's panel above the class options. A table lists four instructors and the whole course, each with an average GPA, a bar of the grades, the number of students and the latest semester. Below it, each option has a Save button, its instructors' averages and how it fits other saved courses.](docs/images/extension-panel.png)
 
-_The extension's panel on a sample class page. The classes are fictional. The grades are UNT's for
-CSCE 1030 in Fall 2025._
+_The extension on a sample class page. The classes, instructors and grades are fictional._
 
 ## Install
 
@@ -23,9 +23,12 @@ The extension is not in the Chrome Web Store yet. Until it is, add it to Chrome 
 
 ## What it does
 
-- **Shows past grades.** Select **Grades** beside a course to see how earlier classes were graded.
-- **Saves class options.** **Save options** keeps the sections, times, rooms, instructors and
-  seats shown on the page.
+- **Shows past grades.** Every course in the search results shows its average GPA, its grades and
+  who taught it lately.
+- **Compares instructors.** A course's page lists everyone who teaches it, with their average GPA,
+  number of students, latest semester and a link to reviews.
+- **Saves class options.** **Save** beside an option keeps its sections, times, rooms, instructors
+  and seats. Each option shows whether it fits the courses you saved before.
 - **Builds schedules.** The planner finds up to five schedules without time conflicts. It keeps a
   lecture with its lab and leaves time to travel between campuses.
 - **Ranks them your way.** Set the hours you prefer, block times you are busy, require a section
@@ -35,7 +38,7 @@ The extension is not in the Chrome Web Store yet. Until it is, add it to Chrome 
 ## How to use it
 
 1. Open myUNT's public class search from the extension's menu and find a course.
-2. Open the course and select **Save options**. Repeat for your other courses.
+2. Open the course and select **Save** beside each option you want. Repeat for your other courses.
 3. Select **Open planner**, compare the schedules and register in myUNT with the class numbers.
 
 ![The planner's week view with one of several schedules for four courses, and buttons for preferences and the registration list.](docs/images/planner-week.png)
@@ -46,8 +49,10 @@ The [user guide](docs/user-guide.md) covers each step.
 
 ## Good to know
 
-- Each saved course shows the date you saved it, with the seats and times from that day. Save it
-  again to refresh it.
+- Each saved course shows the date of its seats and times. Opening it in myUNT brings the saved
+  options up to date.
+- An average GPA counts an A as 4, B as 3, C as 2, D as 1 and F as 0, from the grades of Spring 2023
+  through Fall 2025, or of the older release for a course without newer ones.
 - Grades cover Fall 2017, Spring and Fall 2018, and every semester from Spring 2023 through Fall
   2025, for sections of five or more students.
 - Schedules use classes with a set time and online classes without meetings. Classes listed as TBA
@@ -58,8 +63,9 @@ The [user guide](docs/user-guide.md) covers each step.
 
 There is no account, and the extension never asks for your myUNT password. It first shows what it
 reads, keeps and sends, and stays off until you agree. Saved classes and plans stay in your
-browser. The planner's server receives course codes to look up grades, and meeting times and your
-schedule preferences, without course names, to build schedules.
+browser. The planner's server receives the codes of the courses you look at and the names of
+instructors who are new to a course, to look up grades. To build schedules it receives meeting times
+and your schedule preferences, without course names.
 [More about privacy](docs/privacy.md).
 
 ## Help
