@@ -17,6 +17,10 @@ export async function bundle(url, web, out) {
   // These are the files the extension's pages use. Anything added for the website alone stays out.
   for (const name of ['index.html', 'assets', 'mark.svg', 'THIRD-PARTY-NOTICES.txt'])
     await cp(web + '/' + name, out + '/' + name, { recursive: true })
+  // The service puts its address in the page of the website. The extension's has no use for those lines.
+  const planner = await readFile(web + '/index.html', 'utf8')
+  const lines = planner.split('\n').filter((line) => !line.includes('{{site}}'))
+  await writeFile(out + '/index.html', lines.join('\n'))
   // Each page beside the manifest has a script of its name in src. The pattern and the manifest's own
   // list of icons leave out what Finder and editors put there, which Git may not show.
   const pages = (await readdir('extension')).filter((name) => /^[\w-]+\.(html|css)$/.test(name))
