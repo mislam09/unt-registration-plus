@@ -220,7 +220,7 @@ function Instructors({ course, records }: { course: Course; records?: Instructor
 /** Facts on one line, such as "3 credits · 5 open sections", which wraps only between them. */
 function Facts({ children }: { children: ReactNode[] }) {
   return (
-    <small className="row-facts">
+    <small className="facts">
       {children.filter(Boolean).map((fact, i) => (
         <Fragment key={i}>
           {i > 0 && ' · '}

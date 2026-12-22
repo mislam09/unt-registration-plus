@@ -456,7 +456,7 @@ button.course-link:hover:not(:disabled) {
   font-weight: 430;
   margin-top: 2px;
 }
-.row-facts span {
+.facts span {
   white-space: nowrap;
 }
 .course-link .staff {

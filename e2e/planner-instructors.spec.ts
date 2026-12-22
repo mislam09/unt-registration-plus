@@ -186,7 +186,7 @@ test('names the instructors of saved courses with their averages, without a clic
     'Bernadette Okonkwo-Lindqvist 2.08 GPA',
   ])
   await expect(card('HIST 2610')).toContainText('Ines Marchetti')
-  await expect(card('CSCE 1030').locator('.row-facts')).toHaveText('3 credits · 3 open sections')
+  await expect(card('CSCE 1030').locator('.facts')).toHaveText('3 credits · 3 open sections')
   await expect(card('CSCE 1030').locator('.saved-date')).toHaveText('Saved today')
   await audit()
 
@@ -685,7 +685,7 @@ test('follows options saved and removed one by one and keeps the chosen schedule
   // of the listing stays, so only its content tells the change.
   await store(stored(keeping(programming, 1)))
   await expect(chosen()).toHaveText('Schedule 1 of 2')
-  await expect(card('CSCE 1030').locator('.row-facts')).toHaveText('3 credits · 2 open sections')
+  await expect(card('CSCE 1030').locator('.facts')).toHaveText('3 credits · 2 open sections')
   await expect(card('CSCE 1030')).not.toContainText('Morgan Ellery Vance')
   await expect(event('CSCE 1030').first()).toHaveAccessibleName(/Lecture 002 · Tuesday/)
   await expect(event('MATH 1710').first()).toHaveAccessibleName(/Lecture 002 · /)
