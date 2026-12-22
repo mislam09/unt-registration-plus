@@ -33,6 +33,12 @@ Credits = Annotated[Decimal, Field(ge=0, le=30, decimal_places=1)]
 MARGIN = timedelta(days=45)
 
 
+def holds_weekday(day: int, starts: date, ends: date) -> bool:
+    """Whether the ISO weekday falls within these inclusive dates."""
+    # Comparing day counts instead of adding them cannot overflow near date.max.
+    return (ends - starts).days >= (day - starts.isoweekday()) % 7
+
+
 class Record(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
@@ -79,6 +85,12 @@ class Meeting(Record):
             raise ValueError("meeting must end after it starts")
         return self
 
+    def shares_date(self, other: Self) -> bool:
+        """Whether both are held on some date, for two meetings of one weekday."""
+        if not (self.starts and other.starts):
+            return True
+        return holds_weekday(self.day, max(self.starts, other.starts), min(self.ends, other.ends))
+
 
 class Section(Record):
     class_number: ClassNumber
@@ -121,13 +133,11 @@ class Section(Record):
                 m.starts, m.ends = self.starts, self.ends
             if self.starts and (m.starts < self.starts or m.ends > self.ends):
                 raise ValueError(f"class {number}: meeting runs outside the section's dates")
-            # Comparing day counts instead of adding them cannot overflow near date.max.
-            if m.starts and (m.ends - m.starts).days < (m.day - m.starts.isoweekday()) % 7:
+            if m.starts and not holds_weekday(m.day, m.starts, m.ends):
                 day = calendar.day_name[m.day - 1]
                 raise ValueError(f"class {number}: meeting dates include no {day}")
-        meetings = sorted(self.meetings, key=lambda m: (m.day, m.start))
-        for a, b in itertools.pairwise(meetings):
-            if a.day == b.day and b.start < a.end:
+        for a, b in itertools.combinations(self.meetings, 2):
+            if a.day == b.day and a.start < b.end and b.start < a.end and a.shares_date(b):
                 raise ValueError(f"class {number}: section overlaps itself")
         return self
 

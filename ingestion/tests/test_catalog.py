@@ -3,7 +3,7 @@ import os
 import re
 import subprocess
 import sys
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -258,17 +258,35 @@ def test_cli_rejects_dates_at_the_calendar_limit(tmp_path):
 
 @pytest.mark.parametrize(
     ("first", "second"),
-    [((None, None), (None, None)), ((None, None), SECOND_HALF), (FIRST_HALF, SECOND_HALF)],
-    ids=["whole-term", "whole-and-second-half", "separate-halves"],
+    [((None, None), (None, None)), ((None, None), SECOND_HALF), (FIRST_HALF, FIRST_HALF)],
+    ids=["whole-term", "whole-and-second-half", "same-half"],
 )
 @pytest.mark.parametrize(("start", "end"), [(500, 571), (600, 620), (649, 700), (570, 650)])
-def test_meetings_on_one_weekday_overlap_in_any_date_ranges(first, second, start, end):
+def test_meetings_on_one_weekday_overlap_when_they_share_a_date(first, second, start, end):
     data = demo().model_dump()
     meetings = data["courses"][0]["sections"][0]["meetings"]
     tuesday = meetings[0]
     assert (tuesday["day"], tuesday["start"], tuesday["end"]) == (2, 570, 650)
     tuesday.update(starts=first[0], ends=first[1])
     meetings.append({**tuesday, "start": start, "end": end, "starts": second[0], "ends": second[1]})
+    with pytest.raises(ValidationError, match="class 11001: section overlaps itself"):
+        Catalog.model_validate(data)
+
+
+def test_meetings_at_the_same_time_can_be_on_separate_dates():
+    data = demo().model_dump()
+    section = data["courses"][0]["sections"][0]
+    first = section["meetings"][0]
+    days = [date(3000, 7, 22), date(3000, 8, 19), date(3000, 9, 16)]
+    assert {day.isoweekday() for day in days} == {first["day"]}
+    section["meetings"] = [{**first, "starts": day, "ends": day} for day in days]
+    assert len(Catalog.model_validate(data).courses[0].sections[0].meetings) == 3
+
+    # The first two ranges overlap from Wednesday to Saturday. The third meeting is in the first.
+    week = [(days[0], days[0] + timedelta(4)), (days[0] + timedelta(1), days[0] + timedelta(9))]
+    section["meetings"] = [{**first, "starts": a, "ends": b} for a, b in week]
+    Catalog.model_validate(data)
+    section["meetings"].append({**first, "starts": days[0], "ends": days[0]})
     with pytest.raises(ValidationError, match="class 11001: section overlaps itself"):
         Catalog.model_validate(data)
 
