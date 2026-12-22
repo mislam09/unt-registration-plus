@@ -1467,6 +1467,18 @@ dialog.drawer {
 .preferences details {
   margin-top: 24px;
 }
+.preferences details p {
+  margin: 8px 0 4px;
+  font-size: 13px;
+}
+/* Beside the name, not under its checkbox. */
+.preferred small {
+  display: block;
+  margin: -4px 0 5px 25px;
+}
+.preferred small span {
+  display: block;
+}
 summary {
   cursor: pointer;
   font-weight: 600;

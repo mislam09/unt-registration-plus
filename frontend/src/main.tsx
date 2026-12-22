@@ -545,6 +545,7 @@ function Planner({
           close={close}
           apply={(prefs) => update({ ...ws, prefs, option: 0, sample: false })}
         />
+          graded={graded}
       )}
       {dialog === 'compare' && canCompare && (
         <Compare
