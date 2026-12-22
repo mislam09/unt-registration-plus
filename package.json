@@ -15,7 +15,7 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "icons": "node extension/icons.mjs",
-    "screenshots": "SCREENSHOTS=1 playwright test e2e/screenshots.spec.ts",
+    "screenshots": "SCREENSHOTS=1 LIVE_MYUNT=1 playwright test e2e/screenshots.spec.ts",
     "format": "git ls-files -z --cached --others --exclude-standard | xargs -0 prettier --write --ignore-unknown --no-error-on-unmatched-pattern",
     "format:check": "git ls-files -z --cached --others --exclude-standard | xargs -0 prettier --check --ignore-unknown --no-error-on-unmatched-pattern"
   },
