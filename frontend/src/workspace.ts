@@ -170,6 +170,10 @@ export function usePlannerWorkspace(term: Term, store: Store, local?: Listings) 
   }, [local])
   return {
     ...{ ws, update, persisted, notice, setNotice, codes, optional, saved, courses, average },
-    result: { ...result, data: result.data && schedules, previous: schedules },
+    result: {
+      ...result,
+      data: result.data && schedules,
+      previous: result.previous && schedules,
+    },
   }
 }

@@ -192,5 +192,8 @@ test('orders schedules that rank alike by grades and keeps the one that the stud
   await act(async () => giveGrades())
   await listed(['Ravi Moss', 'Ada Finch', 'Mina Vale'])
   expect(planner!.ws.option).toBe(0)
+  // Schedules that are given up do not stay behind as the previous ones.
+  await act(async () => planner.result.discardPrevious())
+  expect(planner!.result.previous).toBeUndefined()
   await act(async () => root.unmount())
 })
