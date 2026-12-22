@@ -298,15 +298,15 @@ function offersCredits({ credits, creditsMax }: Course, value: number) {
 }
 
 /** The number of a course in a sequence, which titles write in Roman numerals. */
-const courseNumbers = new Map([
+const sequenceNumbers = new Map([
   ['1', /\b(1|i)\b/i],
   ['2', /\b(2|ii)\b/i],
   ['3', /\b(3|iii)\b/i],
 ])
 
-/** Whether each of several words is in the text, or a course number in the title, as in the catalog API. */
+/** Whether each of several words is in the text, and 1, 2 or 3 in the title, as in the catalog API. */
 function hasWords(words: string[], text: string, title: string) {
-  const has = (word: string) => courseNumbers.get(word)?.test(title) ?? text.includes(word)
+  const has = (word: string) => sequenceNumbers.get(word)?.test(title) ?? text.includes(word)
   return words.length > 1 && words.every(has)
 }
 
