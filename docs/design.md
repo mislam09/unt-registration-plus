@@ -25,7 +25,7 @@ myUNT class page ─▶ content script ─▶ extension storage ─▶ planner (
                           │   neither                           │
                           └──────────────────┬──────────────────┘
                                              ▼
-                                      Spring Boot API ◀──▶ demo (website)
+                                      Spring Boot API ◀──▶ planner (website)
                                              ▲
 catalog snapshot ──┐                         │
 grade files ───────┴─▶ planner_etl ─▶ PostgreSQL
@@ -75,7 +75,11 @@ The planner keeps each term's plan in the browser and asks for new schedules as 
 A schedule stays paired with the course details and blocked times it was made from. During an
 update the registration list is disabled, and an open registration or comparison dialog closes,
 also when the change comes from another tab. A temporary failure keeps the last schedules on
-screen with a message. A 400 or 422 answer clears them until a new search succeeds.
+screen with a message. An answer that refuses the request (400, 413 or 422) clears them until a new
+search succeeds.
+
+Among schedules that the service ranks equally, the planner puts the one with the highest instructor
+average first. The service does not read grades when it ranks.
 
 ## Database schema
 
@@ -158,8 +162,7 @@ would prune the best plan. [Benchmarks](../benchmarks/README.md) report how much
 The API is public and has no accounts, and one search can use a processor for up to a second. The
 limits below let students behind one campus address work normally, while a client that sends
 costly searches mainly slows itself. The [API reference](api.md#request-limits) gives the numbers
-and settings, and the [benchmarks](../benchmarks/README.md#sharing-the-server) what they leave for
-ordinary clients during an attack.
+and settings.
 
 - **Requests are counted per address.** An address may send a burst, then a steady rate. IPv6
   addresses in one /64 network count as one client, because one home or phone holds a whole /64.
