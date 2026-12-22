@@ -1,8 +1,13 @@
 // @vitest-environment jsdom
 import { readdirSync, readFileSync } from 'node:fs'
-import { expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+import { api } from './api'
 import { notice } from './consent'
+import { initial } from '../frontend/src/state'
+import type { Filters, Term } from './model'
 import { contact, issues, pages, repository } from './site'
+
+afterEach(() => vi.unstubAllGlobals())
 
 const read = (path: string) => readFileSync(path, 'utf8')
 const files = readdirSync('site/pages')
@@ -25,6 +30,71 @@ it('says everything in the privacy policy that the data notice says', () => {
 /** The text of the paragraph after the heading with these words. */
 const answer = (page: string, heading: string) =>
   plain([...parse(page).querySelectorAll('h2')].find((h2) => plain(h2) === heading)!.nextElementSibling)
+
+it('says in the privacy policy what the planner on this website sends', async () => {
+  const chosen = 'the courses, classes and instructors you choose'
+  const settings = 'your schedule preferences'
+  const filters: Record<keyof Filters, string> = {
+    q: 'calculus',
+    subject: 'MATH',
+    credits: '4',
+    status: 'open',
+    mode: 'In person',
+    campus: 'Denton',
+    day: '1',
+    from: '540',
+    to: '900',
+    instructor: 'Sample',
+  }
+  // The words that stand for each field. A new field fails here until the policy describes it.
+  const words: Record<string, string> = {
+    ...Object.fromEntries(Object.keys(filters).map((key) => [key, 'your searches and filters'])),
+    codes: chosen,
+    courses: chosen,
+    pinned: chosen,
+    excluded: chosen,
+    preferredInstructors: chosen,
+    optional: 'which courses you marked optional',
+    preferences: settings,
+    earliest: settings,
+    latest: settings,
+    travelMinutes: settings,
+    openOnly: settings,
+    minimizeGaps: settings,
+    fewerDays: settings,
+    fewerTransfers: settings,
+    shorterDays: settings,
+    blocked: settings,
+    code: 'course codes and instructor names',
+    name: 'course codes and instructor names',
+    // The open term, and the part of a list, which are the same for every student.
+    term: '',
+    limit: '',
+    offset: '',
+  }
+  const sent = new Set<string>()
+  vi.stubGlobal('fetch', async (url: string, init: { body?: string }) => {
+    for (const key of new URL(url, 'https://planner.example').searchParams.keys()) sent.add(key)
+    const body = JSON.parse(init.body ?? '{}')
+    for (const key of [...Object.keys(body), ...Object.keys(body.preferences ?? {})]) sent.add(key)
+    return Response.json({})
+  })
+  const { signal } = new AbortController()
+  const { prefs } = initial({ kind: 'official' } as Term)
+  // Only the requests matter here. No answer has the fields that a page would read.
+  await Promise.allSettled([
+    api.search('spring', filters, 0, signal),
+    api.batch('spring', ['MATH 1710'], signal),
+    api.solve('spring', ['MATH 1710'], [], prefs, signal),
+    api.grades('MATH 1710'),
+    api.instructors(['Avery Sample']),
+  ])
+  expect([...sent].sort()).toEqual(Object.keys(words).sort())
+  const policy = [...parse('privacy').querySelectorAll('p')]
+    .map(plain)
+    .find((text) => text.startsWith('The planner on this website sends'))
+  for (const [field, phrase] of Object.entries(words)) expect(policy, field).toContain(phrase)
+})
 
 it('says on the home page what the extension and the planner send', () => {
   const data = answer('index', 'Your data')
