@@ -87,9 +87,8 @@ const blocks = (value: unknown): value is Block[] =>
 
 /**
  * Validates a stored workspace, so that a damaged one cannot stop the planner each time it opens.
- * Returns undefined for a missing or malformed one. Workspaces saved before courses could be optional
- * have no `optional` list, older ones have no `colors`, which then follow the order of the courses, and
- * a preference added since then takes its default.
+ * Returns undefined for a missing or malformed one. A list or preference that is missing takes its
+ * default, and a course without a color gets the first free one.
  */
 export function parseWorkspace(term: Term, stored: unknown): Workspace | undefined {
   const value = stored as Partial<Workspace> | null | undefined

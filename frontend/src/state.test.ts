@@ -133,11 +133,11 @@ it('marks courses optional and reads the marks back', () => {
   expect(dropped.missing).toEqual(['HIST 2'])
   expect(dropped.ws.optional).toEqual([])
 })
-it('reads workspaces saved without optional courses and drops marks for other courses', () => {
+it('reads a workspace without marks for optional courses and drops marks for other courses', () => {
   const ws = toggleCourse(initial(term), course)
-  const { optional, ...older } = ws
+  const { optional, ...rest } = ws
   expect(optional).toEqual([])
-  expect(parseWorkspace(term, older)).toEqual(ws)
+  expect(parseWorkspace(term, rest)).toEqual(ws)
   expect(parseWorkspace(term, { ...ws, optional: ['GONE 9', 'MATH 1'] })?.optional).toEqual(['MATH 1'])
 })
 it('keeps the color of each course while others come and go', () => {
@@ -165,11 +165,11 @@ it('keeps the color of each course while others come and go', () => {
   expect(undoRemoval(toggleOptional(fewer, 'BIOL 2'), removal).colors).toEqual(all.colors)
   expect(undoRemoval(toggleCourse(fewer, d), removal).colors).toEqual({ ...next, 'ART 1': 3 })
 })
-it('gives plans stored without colors, or with damaged ones, the colors by position', () => {
+it('gives a plan without colors, or with damaged ones, the colors by position', () => {
   const ws = toggleCourse(toggleCourse(initial(term), course), other)
-  const { colors, ...older } = ws
+  const { colors, ...rest } = ws
   expect(colors).toEqual({ 'MATH 1': 0, 'HIST 2': 1 })
-  expect(parseWorkspace(term, older)).toEqual(ws)
+  expect(parseWorkspace(term, rest)).toEqual(ws)
   for (const damaged of [null, 'red', { 'MATH 1': 12, 'GONE 9': 0 }, { 'MATH 1': 0, 'HIST 2': 0 }])
     expect(parseWorkspace(term, { ...ws, colors: damaged })?.colors).toEqual(colors)
 })

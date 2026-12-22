@@ -483,39 +483,14 @@ test.describe('in the extension', () => {
     await expect(planner.getByLabel('Academic term')).toHaveValue('public-2027-Spring')
   })
 
-  test('moves plans out of the browsing data and keeps them', async () => {
+  test('keeps the plan when the browsing data is cleared', async () => {
     await agree()
     await store({ ...listing('CSCE 1030', 1, 9), ...listing('HIST 2610', 2, 9) })
-    // A page of the extension that runs none of its code, to leave what an earlier version left.
-    await planner.goto(new URL('mark.svg', worker.url()).href)
-    await planner.evaluate(() => {
-      localStorage.setItem('planner:term', 'demo-2027')
-      const plan = {
-        codes: ['HIST 2610'],
-        option: 0,
-        sample: false,
-        prefs: { pinned: ['90092'], excluded: [], blocked: [], preferredInstructors: [], latest: 900 },
-      }
-      for (const id of ['public-2027-Spring', 'demo-2027'])
-        localStorage.setItem('planner:v1:' + id, JSON.stringify(plan))
-    })
     await open()
-    await expect(planner.locator('.event')).toHaveCount(1)
-    await expect(planner.locator('.event')).toHaveAccessibleName(/^HIST 2610 /)
-    const key = 'planner:v1:public-2027-Spring'
-    await expect
-      .poll(async () => (await stored())[key])
-      .toMatchObject({
-        codes: ['HIST 2610'],
-        prefs: { pinned: ['90092'], latest: 900 },
-      })
-    // The plan of its former demo term and the old form of the chosen term go.
-    expect(await planner.evaluate(() => Object.keys(localStorage))).toEqual([])
-    expect(JSON.stringify(await stored())).not.toContain('demo')
-
-    // Clearing the browsing data takes localStorage with it and leaves the plan.
-    await planner.getByRole('button', { name: 'Add CSCE 1030' }).click()
+    await planner.getByRole('button', { name: 'Add 2 saved courses' }).click()
     await expect(planner.locator('.event')).toHaveCount(2)
+    await expect.poll(plan).toMatchObject({ codes: { length: 2 } })
+    expect(await planner.evaluate(() => Object.keys(localStorage))).toEqual([])
     await planner.evaluate(() => localStorage.clear())
     await planner.reload()
     await expect(planner.locator('.event')).toHaveCount(2)

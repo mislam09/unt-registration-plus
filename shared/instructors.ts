@@ -281,10 +281,6 @@ export function averageText(totals: Totals) {
   return (average && average + ' · ') + counted(totals.students, 'student')
 }
 
-/** Such as "997 students · last taught Fall 2025". */
-export const taughtText = ({ students, latest }: Totals & { latest: string }) =>
-  counted(students, 'student') + ' · last taught ' + periodLabel(latest)
-
 /**
  * One line about an instructor: the average here, or that there is none and what other courses say,
  * such as "No grades in this course yet · 3.86 across 8 other courses".

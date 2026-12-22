@@ -160,7 +160,7 @@ function Distribution({
   const otherCodes = useId()
   const average = averageGpa(Object.fromEntries(totals))
   // Coverage counts the sections of a whole course, so it does not describe one instructor's grades.
-  // Semesters imported before coverage was recorded have none, so a count would leave them out.
+  // A semester can have grades without coverage, so a count would leave it out.
   const covered = coverage.filter((c) => (all || c.period === period) && sameSeries(c, series))
   const counted = !name && cohort.every((r) => covered.some((c) => c.period === r.period))
   const sections = counted && coverageNote(covered)
