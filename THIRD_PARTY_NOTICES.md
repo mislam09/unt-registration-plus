@@ -51,8 +51,3 @@ The backend and the importer use open-source libraries that Maven and pip downlo
 them, such as Spring Boot (Apache-2.0), the PostgreSQL JDBC driver (BSD-2-Clause) and psycopg
 (LGPL-3.0). `backend/pom.xml` and `ingestion/requirements.txt` list them, and each keeps its own
 license.
-
-## Names and marks
-
-"University of North Texas", "UNT" and "myUNT" are names of the University of North Texas. The MIT
-License covers code, not names or marks.

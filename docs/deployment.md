@@ -13,32 +13,28 @@ your computer ──▶ S3 bucket (releases, backups) ◀───────�
               ──▶ Systems Manager ──▶ deploy.sh on the instance
 ```
 
-Two checks came before the first deployment. The [local rehearsal](#local-rehearsal) runs the
-scripts, the containers and a restore on one computer. A trial on December 21, 2026, with a
-temporary instance and distribution confirmed what a local test cannot: a VPC origin reaches an
-instance in a public subnet, requests to the instance's own address time out, and CloudFront puts
-the viewer's address last in `X-Forwarded-For`.
-
 ## What it costs
 
 Prices for us-east-2 (Ohio), before tax, read on December 21, 2026, for a month of 730 hours.
 
 | Item                                            | A month                                                                       |
 | ----------------------------------------------- | ----------------------------------------------------------------------------- |
-| `t4g.small` instance                            | $12.26, or $0 in the trial below                                              |
+| `t4g.small` instance                            | $12.26, or $0 within the free hours below                                     |
 | Public IPv4 address, for outbound connections   | $3.65                                                                         |
 | 20 GB gp3 disk                                  | $1.60                                                                         |
 | S3: backups and releases of the last 30 days    | about $0.05                                                                   |
 | CloudFront: first 1 TB and 10 million requests  | $0, then $0.085 a GB and $0.01 per 10,000 requests, or $0.0075 for plain HTTP |
 | CloudFront: request bodies sent to the instance | $0.02 a GB from the first, normally below a cent                              |
 | Alarms, metrics, Systems Manager, email, budget | $0 within the free allowances                                                 |
-| **Total**                                       | **about $5.30, or $17.56 without the trial**                                  |
+| **Total**                                       | **about $5.30, or $17.56 without the free hours**                             |
 
 CloudFront charges by where the viewer is, and the table has its prices for North America. In
 Europe 10,000 requests cost $0.012, or $0.009 for plain HTTP.
 
-AWS offers every account 750 free `t4g.small` hours a month until December 31, 2027, but its
-pages disagree on whether the Free plan includes them. Check the first days in Billing.
+AWS offers every account 750 free `t4g.small` hours a month until December 31, 2027. A new account on
+the Free plan closes after six months, or when its credits run out, and the planner stops with it.
+Upgrade to the Paid plan in the Billing console before students rely on the planner.
+
 The instance cannot buy extra CPU credits, so only CloudFront traffic can raise the bill. Two
 [alarms](#floods) report a flood of requests.
 
@@ -55,6 +51,8 @@ command.
 git clone https://github.com/mislam09/unt-registration-plus.git
 cd unt-registration-plus/infrastructure/aws
 ```
+
+Turn on multi-factor sign-in for the account first.
 
 1. **Guardrails** (free). A budget of $20 a month, counted before credits, that sends email at
    50, 80 and 100 percent, and the topic that alarms notify. Confirm the subscription in the
@@ -103,8 +101,9 @@ cd unt-registration-plus/infrastructure/aws
    ./remote.sh ./deploy.sh import catalog spring-2027
    ```
 
-   The term with fictional classes is for development. Do not import it here. If it is there,
-   `./remote.sh ./deploy.sh import remove demo` deletes it.
+   The term with fictional classes is for development. Do not import it here. If it is there, wait
+   five minutes after the import of the real one, then delete it with
+   `./remote.sh ./deploy.sh import remove demo`.
 
 6. **Extension.** Build the store package for that address. It is written to `dist` as a zip, with
    the folder that it was made from beside it.
@@ -184,9 +183,11 @@ aws s3 cp ../../ingestion/catalogs/spring-2027.json \
 
 A name that ends in `.json` is a file under `imports/` in the bucket. Without the ending it is a
 catalog of the deployed revision. So after a release with the new file, `import catalog spring-2027`
-does the same. Students keep planning during an import, because it replaces the term in one step. A
-term that is over is removed with `./remote.sh ./deploy.sh import remove spring-2027`. Finish with
-the [check](#updates-and-rollback) from outside, which builds the example schedule of every term.
+does the same. Students keep planning during an import, because it replaces the term in one step.
+
+`./remote.sh ./deploy.sh import remove spring-2027` removes a term that is over. Browsers keep the list
+of terms for five minutes, so import a new term first and remove the old one five minutes later. Finish
+with the [check](#updates-and-rollback) from outside, which builds the example schedule of every term.
 
 A wrong import is undone with the [backup](#backups) from before it. An older file is refused while
 the term holds a newer one.
@@ -279,34 +280,22 @@ journal to 200 MB or 14 days. No access log is kept, and errors are logged witho
 
 ### Floods
 
-CloudFront charges for every request past the monthly allowance, also for the plain `http://` ones
-that it answers itself with a redirect. A thousand of those a second cost about $65 a day, or $78 in
-Europe. So when one of the two alarms below reports, look at the distribution's
-requests under Monitoring in the CloudFront console. If they are above 50,000 an hour and not falling
-again, switch the address off, which keeps its name:
+CloudFront charges for requests past its monthly allowance. Two alarms watch for unusually many. The
+**requests** alarm counts all requests of an hour, and the **traffic** alarm the packets that the
+instance sends. When one reports, look at the distribution's requests under Monitoring in the
+CloudFront console. Many visits can cause it too, and then nothing needs to be done. If the number
+stays high and visits do not explain it, switch the address off, which keeps its name:
 
 ```sh
 ./provision.sh edge off
 ```
 
-`./provision.sh edge` switches it on again.
+The requests alarm can stay on for about 70 minutes after that, because it covers a whole hour.
+`./provision.sh edge` switches the address on again.
 
-- The **requests** alarm sees both kinds. Every five minutes the instance copies CloudFront's count
-  for the hour that ended ten minutes before, because the newest counts are still incomplete. More
-  than 50,000 raise the alarm, which a thousand students sending fifty requests each would only just
-  reach. It reports a thousand requests a second after about a quarter of an hour, when they
-  have cost about $1 at most. Because the count covers a whole hour, the alarm can stay on for about
-  70 minutes after `./provision.sh edge off`. It also sends a message when the instance is off or
-  cannot read the count. In the second case the metrics unit's journal says why.
-- The **traffic** alarm sees only HTTPS requests, by the packets the instance sends, and does not
-  depend on CloudFront's count. More than 50,000 an hour for two hours raise it. A refused request
-  takes one packet and a first visit to the home page about 300, so either 14 refused requests a
-  second or 170 such visits an hour are enough. With fewer than 50,000 requests an hour, the cause is
-  visits, which cost at most $0.06 an hour, and the address stays on. If ordinary hours keep raising
-  the alarm, raise its `Threshold` in `host.yaml` and run `./provision.sh host`.
-
-A flood that stays just below 50,000 an hour, or 14 a second, costs up to $32 a month. The budget's
-email at 100 percent reports that, up to a day late.
+The requests alarm also reports when the instance is off or cannot read the count, and the metrics
+unit's journal then says why. If ordinary hours keep raising an alarm, raise its `Threshold` in
+`host.yaml` and run `./provision.sh host`.
 
 ### Backups
 
@@ -451,30 +440,11 @@ neither delete versions nor change releases. The database holds no personal data
 
 A backup that was overwritten by mistake comes back in the same way, with steps 4 and 5.
 
-## When the free plan ends
+## Shut it down
 
-An AWS Free plan account closes six months after it was opened, or when its credits run out:
-$100 lasts less than six months at $17.56. The Billing console shows the date and the balance.
-AWS keeps the content for 90 days, but the planner and its address stop, and with them every
-installed extension. So upgrade before you publish the extension, and at the latest before that
-date:
-
-1. [Download a backup](#backups).
-2. Upgrade to the Paid plan at [settings.aws.com](https://settings.aws.com) under **Billing** >
-   **Upgrade**, or in the Billing console if the account has no AWS Settings. This cannot be undone.
-   Remaining credits still apply until they expire.
-3. Set a spend limit there, if the account offers one. It stops everything in the account when
-   it is reached, so choose one above the expected cost; the minimum is $20. Leave **Pause idle
-   resources** and **Pause top cost drivers** off, because each can stop the instance before that.
-   Once the limit is reached, raise it within 90 days, or AWS deletes the data. Then start the
-   instance in the EC2 console if it is still stopped.
-4. Expect about $17.56 a month before tax after the `t4g.small` trial ends, on December 31, 2027
-   at the latest.
-
-To stop paying instead, [download a backup](#backups), switch the address off and delete the host
-stack.
-This deletes the instance, its disk and its IP address. The bucket and the distribution stay and
-cost almost nothing, but the backups in the bucket still expire after 30 days.
+To stop paying, [download a backup](#backups), switch the address off and delete the host stack. This
+deletes the instance, its disk and its IP address. The bucket and the distribution stay and cost
+almost nothing, but the backups in the bucket still expire after 30 days.
 
 ```sh
 ./provision.sh edge off

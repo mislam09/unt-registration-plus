@@ -1,86 +1,92 @@
+<img src="extension/icons/128.png" alt="" width="72">
+
 # UNT Registration Plus
 
-A Chrome extension for planning a semester at the University of North Texas. It shows past grades
-by instructor in myUNT class search, saves the sections you choose and builds weekly schedules that
-fit together. You then register in myUNT with the class numbers it lists.
+A Chrome extension for registration at the University of North Texas (UNT). It shows past grades by
+instructor in myUNT class search, saves the class options you choose and builds weekly schedules that
+fit together.
 
-![A sample class page with the extension's panel above the class options. A table lists the instructors and the whole course with their average GPA, a bar of the grades, the number of students, the latest semester and the options each one teaches. Below it, each option has a Save button, its instructors' averages and how it fits other saved courses.](docs/images/extension-panel.png)
+**[Install](#install)** · [Planner](https://d5xzg1k689gdh.cloudfront.net/planner) ·
+[User guide](docs/user-guide.md) ·
+[Privacy policy](https://d5xzg1k689gdh.cloudfront.net/privacy)
 
-_The extension on a sample class page. The classes, instructors and grades are fictional._
-
-You can [try the planner](https://d5xzg1k689gdh.cloudfront.net/demo) with fictional classes first.
+![A course's class options in myUNT with the extension's panel above them. The panel compares the instructors by average GPA, grades and number of students. Each option below has a Save button.](docs/images/extension-panel.png)
 
 ## Install
 
-The extension is not in the Chrome Web Store yet. Until it is, add it to Chrome yourself:
+You need Chrome 120 or later on a computer.
 
-1. Open the [latest release](https://github.com/mislam09/unt-registration-plus/releases/latest).
-   Under **Assets**, download the extension's zip file, not the ones named "Source code".
-2. Unzip it and keep the folder. Chrome runs the extension from there.
-3. In Chrome, go to `chrome://extensions` and turn on **Developer mode**.
+1. [Download unt-registration-plus.zip](https://github.com/mislam09/unt-registration-plus/releases/latest/download/unt-registration-plus.zip).
+2. Unzip it and move the folder to a place where it can stay. Chrome runs the extension from there.
+3. Open `chrome://extensions` in Chrome and turn on **Developer mode**.
 4. Select **Load unpacked** and choose the folder.
+5. Read the data notice that opens and select **Agree and turn on**. Then reload any open myUNT page.
+
+This copy does not update by itself. [Update it](docs/user-guide.md#update-or-remove-the-extension)
+when a new release is out.
+
+To look around first, open the [planner on the website](https://d5xzg1k689gdh.cloudfront.net/planner).
+It has UNT's most-taken undergraduate courses for Spring 2027 with their past grades and needs no
+installation.
 
 ## What it does
 
-- **Shows past grades.** Course results show the average GPA, the grades and who taught the course
-  last.
-- **Compares instructors.** A course's page lists its instructors with their options, average GPA,
-  grades, number of students, latest semester and a link to reviews.
-- **Saves class options.** **Save** beside an option keeps its sections, times, rooms, instructors
-  and seats. Each option shows whether it fits the courses you saved before.
-- **Builds schedules.** The planner finds up to five schedules without time conflicts and shows the
-  instructors of each with their averages. It keeps a lecture with its lab and leaves time to travel
-  between campuses.
-- **Ranks them your way.** Set the hours and instructors you prefer, block times you are busy,
-  require a section or make a course optional.
-- **Exports your choice.** Copy the class numbers for myUNT or download a calendar file.
+In myUNT class search:
+
+- **Shows past grades.** Each course has its average GPA, its grades and who taught it recently.
+- **Compares instructors.** See each one's average GPA, grades, number of students and latest
+  semester, with a link to reviews.
+- **Saves class options.** Keep the ones you would take. Each option shows whether it fits the courses
+  you saved before.
+
+In the planner:
+
+- **Builds schedules.** Compare up to five schedules without time conflicts. A lecture stays with its
+  lab, and there is time to travel between campuses.
+- **Follows your preferences.** Choose your hours and instructors, add busy times, pin a section or
+  make a course optional.
+- **Lists class numbers.** Copy them for myUNT or download a calendar file.
+
+![The planner's week with one of several schedules. The classes show their times, rooms and instructors with average GPAs.](docs/images/planner-week.png)
 
 ## How to use it
 
-1. Select the extension's icon to open its popup, then **Public class search**, and find a course.
+1. Select the puzzle piece in Chrome's toolbar, then **UNT Registration Plus**, then **Open class
+   search**, and find a course.
 2. Open the course and select **Save** beside each option you want. Repeat for your other courses.
 3. Select **Open planner**, compare the schedules and register in myUNT with the class numbers.
 
-![The planner's week view with one of several schedules for four courses. The classes name their instructors with their average GPA, and a bar above them gives the average of all instructors.](docs/images/planner-week.png)
-
-_A schedule in the planner. The classes, instructors and grades are fictional._
-
 The [user guide](docs/user-guide.md) covers each step.
 
-## Good to know
+## About the grades and classes
 
-- Each saved course shows the date of its seats and times. Opening it in myUNT brings the saved
-  options up to date.
-- An average GPA counts an A as 4, B as 3, C as 2, D as 1 and F as 0, from the grades of Spring 2023
-  through Fall 2025, or of the older release for a course without newer ones.
-- Grades cover Fall 2017, Spring and Fall 2018, and every semester from Spring 2023 through Fall
-  2025, for sections of five or more students.
-- Schedules use classes with a set time and online classes without meetings. Classes listed as TBA
-  are left out.
-- The extension needs Chrome 120 or later on a computer.
+- Grades are UNT public records for Fall 2017, Spring and Fall 2018, and every semester from Spring
+  2023 through Fall 2025. They cover sections of five or more students.
+- The average GPA counts an A as 4, B as 3, C as 2, D as 1 and F as 0. It uses the semesters since
+  Spring 2023, or the older ones for a course without newer grades.
+- Each saved course shows the date of its seats and times. Open it in myUNT to update them.
+- Online classes, lessons and research without set times fit every schedule. A class whose time is
+  still to be announced is left out.
 
 ## Privacy
 
-There is no account, and the extension never asks for your myUNT password. It first shows what it
-reads, keeps and sends, and stays off until you agree. Saved classes and plans stay in your
-browser. To look up grades, the planner's server receives the codes of the courses you search, open
-or save, and the names of instructors without recent grades in a course. To build schedules it
-receives meeting times and your schedule preferences, without course names.
-[Privacy policy](https://d5xzg1k689gdh.cloudfront.net/privacy) ·
-[More about the data](docs/privacy.md)
+There is no account, and the extension never asks for your myUNT password. It stays off until you
+agree to what it reads, keeps and sends. It saves your courses and plans in your browser. Our server
+receives course codes and some instructor names to look up grades, and class times and your preferences
+to build schedules. The [privacy policy](https://d5xzg1k689gdh.cloudfront.net/privacy) has the details.
 
 ## Help
 
 Report a problem or suggest an idea in
-[GitHub issues](https://github.com/mislam09/unt-registration-plus/issues), which needs a free
-GitHub account, or write to [mohammadislam5@my.unt.edu](mailto:mohammadislam5@my.unt.edu). For
-questions about registration itself, contact the [UNT Registrar](https://registrar.unt.edu).
+[GitHub issues](https://github.com/mislam09/unt-registration-plus/issues), or write to
+[mohammadislam5@my.unt.edu](mailto:mohammadislam5@my.unt.edu). For questions about registration,
+contact the [UNT Registrar](https://registrar.unt.edu).
 
 ## For developers
 
-The extension and planner are written in TypeScript with React, the API in Java with Spring Boot,
-and the data importer in Python. PostgreSQL holds the data. With Docker running, these commands
-start the planner with fictional classes at <http://127.0.0.1:8080/demo>:
+The extension and planner use TypeScript and React, the API Java and Spring Boot, the importer Python,
+and PostgreSQL holds the data. With Docker running, these commands start the planner at
+<http://127.0.0.1:8080/planner> with a small sample term:
 
 ```sh
 docker compose build app ingest
@@ -88,13 +94,19 @@ docker compose up -d --wait app
 docker compose run --rm ingest demo
 ```
 
-- [Contributing](CONTRIBUTING.md) and [development](docs/development.md)
-- [Design](docs/design.md), [API](docs/api.md), [extension](docs/extension.md) and
-  [course and grade data](docs/data.md)
-- [Deployment](docs/deployment.md) and [benchmarks](benchmarks/README.md)
+| Page                               | What it covers                                                |
+| ---------------------------------- | ------------------------------------------------------------- |
+| [Contributing](CONTRIBUTING.md)    | What a change needs                                           |
+| [Development](docs/development.md) | Setup, commands and tests                                     |
+| [Design](docs/design.md)           | How the parts fit together and how schedules are found        |
+| [Extension](docs/extension.md)     | How myUNT pages are read and what is stored                   |
+| [API](docs/api.md)                 | Routes, limits and errors                                     |
+| [Data](docs/data.md)               | Class and grade data and how it is imported                   |
+| [Privacy](docs/privacy.md)         | What each part stores and sends                               |
+| [Deployment](docs/deployment.md)   | Running it on AWS                                             |
+| [Benchmarks](benchmarks/README.md) | Measurements of the schedule search, the importer and the API |
 
 ## License
 
-The original code is available under the [MIT License](LICENSE). Third-party components, the
-Apache-2.0 Maven wrapper scripts, UNT's names and marks and the UNT grade records are outside it.
-The [third-party notices](THIRD_PARTY_NOTICES.md) list them and their terms.
+The code is available under the [MIT License](LICENSE). The
+[third-party notices](THIRD_PARTY_NOTICES.md) list the data and software from others.

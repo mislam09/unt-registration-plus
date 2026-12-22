@@ -1,11 +1,9 @@
 # Benchmarks
 
 These measure how much work the schedule search saves over trying every combination, how long it
-takes near the API's limits, how the limits share a server between clients, and how fast the importer
-and the catalog API are. The inputs are synthetic, except for the
-[popular courses of Spring 2027](#popular-courses-of-a-real-term) and the
-[grade releases](../docs/data.md#grade-records) in the runs about grades on myUNT. The figures come
-from an Apple M6 with 12 cores and 32 GiB, macOS 27.2.1 and OpenJDK 21.0.13.1.
+takes near the API's limits, and how fast the importer and the catalog API are. The inputs are
+synthetic, except for the [popular courses of Spring 2027](#popular-courses-of-a-real-term). The
+figures come from an Apple M6 with 12 cores and 32 GiB, macOS 27.2.1 and OpenJDK 21.0.13.1.
 
 ## Schedule search
 
@@ -142,73 +140,6 @@ has 720 meetings on one day, so it would run for about 100 seconds within both c
 search reads the clock after a fixed amount of work instead of a fixed number of nodes, and stopped
 within 2.5 ms of the limit.
 
-## Sharing the server
-
-These runs show what the [limits per address](../docs/api.md#request-limits), at their defaults, leave
-for ordinary clients while others try to keep the server busy. The attacking clients sent a request
-whenever they were allowed to, most of them built to search for the full second. The clients were
-written for these runs and are not in the repository.
-
-In each one-minute run, the ordinary clients sent 555 previews after the first ten seconds:
-
-- from one IPv4 address each, three courses every 0.5 s, five courses every second, and six small
-  courses three times a second;
-- from five /64 networks of one IPv6 /48, the six small courses three times a second between them;
-- from two /64 networks of another /48, three courses every 0.5 s and five courses every 5 s.
-
-The last column counts the ordinary previews that got a 429, once for each run. The planner had two
-solver slots, as it does on a server with two processors. Other work ran on the machine, so the counts
-vary between runs.
-
-| Attack                                                                                                  |       Refused |
-| ------------------------------------------------------------------------------------------------------- | ------------: |
-| Two requests at a time from each of ten /64 networks in different /48s                                  |             0 |
-| Eight at a time, rotating through 64, 128 or 256 /64 networks of one /56                                |       0, 0, 0 |
-| The same with each /64 network in a /56 of its own                                                      |       0, 0, 0 |
-| Eight at a time from ten or twenty /48s, each from a new /64, beside two addresses with costly searches |          0, 0 |
-| Eight at a time, rotating through 256 IPv4 addresses of one /24                                         |            11 |
-| The same through 256 IPv6 /48s                                                                          |        14, 12 |
-| The same through 1,024 IPv4 addresses                                                                   |           260 |
-| The same through 1,024 IPv6 /48s                                                                        |      276, 279 |
-| The same through 4,096 IPv6 /48s                                                                        | 346, 353, 370 |
-| Thirty /64 networks, one request at a time, each search 20 to 40 ms                                     |       77, 100 |
-| 48 connections with 217 KB requests from one /24, beside two addresses with costly searches             |        18, 15 |
-| 150 connections with those requests from 4,096 IPv4 addresses, beside the same two                      |             0 |
-
-A costly search charges its address, so each address gets about one search a minute in the slot kept
-for ordinary use. It takes about a thousand addresses or /48 networks to have half of the ordinary
-requests refused. With four slots and twelve requests at a time, 256 /48s had 9 refused, and about a
-thousand addresses 179 to 195. During the run with 150 connections the health check took 54 ms at the
-median and at most 109 ms.
-
-**A campus on one /48.** While two other addresses sent costly searches, twenty /64 networks of one
-/48 sent 12 ms searches 14 times a second between them. None of 693 were refused while five more /64
-networks of that /48 each ran a search of about 100 ms every 30 s. With twenty-four such networks the
-whole /48 was charged, and 254 of 693 were refused.
-
-**Catalog reads.** A scripted student at a brisk pace searched, filtered, opened twelve courses with
-their grades, saved six and reloaded three times. That took 47 catalog reads and 10 schedule requests
-in 19 s. By those times, the catalog limit admits 21 such students who start at the same moment
-behind one address, and the schedule limit 8.
-
-**Grades on myUNT.** The extension shows grades without a click, so each page a student opens there
-sends one or two catalog reads. These runs gave the packaged planner, its proxy and PostgreSQL with
-both grade releases a fifth of two processors, which is what the server has once its CPU credits are
-used up. Scripted students opened pages of search results with up to 50 courses, and half as often the
-class options of one course.
-
-| Students, and what other addresses sent                                                    | Requests | Refused | Failed | Median |    p95 | Longest |
-| ------------------------------------------------------------------------------------------ | -------: | ------: | -----: | -----: | -----: | ------: |
-| 300 behind one address, all starting within a minute, a page every 12 s on average         |    9,157 |       0 |      0 |   4 ms |  53 ms |  0.27 s |
-| 100 at addresses of their own, while one asks for the 50 largest courses on 50 connections |      578 |       0 |      0 | 153 ms | 363 ms |  0.84 s |
-| The same, while 16 addresses share 50 such connections                                     |      578 |       0 |      0 | 232 ms | 1.00 s |  1.73 s |
-| The same, while 16 addresses have 50 such connections each                                 |      578 |       0 |      0 | 4.68 s | 6.82 s |  8.33 s |
-
-A request counts as failed when the extension's one retry gets no answer either. The connections send
-their next request as soon as they have an answer, or 20 ms after a refusal. The one address had
-82,000 of its 87,000 requests refused. Without such an address, and with 16 of the students' requests
-at a time, the planner answered 106 a second.
-
 ## Catalog, import and HTTP
 
 With Docker and the [importer's environment](../docs/development.md#importer) set up, run this
@@ -224,8 +155,7 @@ requests come from one address, so [compose.yaml](compose.yaml) raises the per-a
 the run.
 
 The figures are from one local run on the same machine, with PostgreSQL 17.12 and Java 21 in arm64
-containers on four CPUs and 5 GiB. They include no internet latency. The one-minute load average
-was 2.0 to 2.4.
+containers on four CPUs and 5 GiB. They include no internet latency.
 
 **Import.** A term of 1,000 courses, 8,000 sections and 16,000 meetings took 0.3658 s from
 validation to commit, or 21,870 sections a second.

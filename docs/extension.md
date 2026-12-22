@@ -6,14 +6,14 @@ what it sends, and [development.md](development.md#chrome-extension) covers buil
 
 ## Parts
 
-| Part                               | Role                                                                                                                                          |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Content script, `content.tsx`      | Reads the two class search pages and adds grades and Save buttons to them. It has no direct access to storage or the API.                     |
-| Background worker, `background.ts` | Requests grades and remembers the answers, saves and removes options, compares them with the other saved courses and opens the planner.       |
-| Welcome page                       | Opens once after installation with the data notice, then the steps to a first course.                                                         |
-| Popup                              | Shows the data notice until the student agrees, then the saved courses, each with its number of options, and a link to public class search.   |
-| Planner page                       | The planner from `frontend/`, built into the extension. It lists the terms of saved listings, then any other term of the API except the demo. |
-| Data notice, `shared/consent.ts`   | Holds the notice and the student's answer. Until they agree, the extension reads no page and calls no API.                                    |
+| Part                               | Role                                                                                                                                    |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Content script, `content.tsx`      | Reads the two class search pages and adds grades and Save buttons to them. It has no direct access to storage or the API.               |
+| Background worker, `background.ts` | Requests grades and remembers the answers, saves and removes options, compares them with the other saved courses and opens the planner. |
+| Welcome page                       | Opens once after installation with the data notice, then the steps to a first course.                                                   |
+| Popup                              | Shows the data notice until the student agrees, then the saved courses, each with its number of options, and a link to class search.    |
+| Planner page                       | The planner from `frontend/`, built into the extension. It lists the terms of the saved courses.                                        |
+| Data notice, `shared/consent.ts`   | Holds the notice and the student's answer. Until they agree, the extension reads no page and calls no API.                              |
 
 The manifest requests the `storage` permission and runs the content script at three addresses under
 `https://my.unt.edu/psc/ps*/EMPLOYEE/SA/c/`:
@@ -37,28 +37,8 @@ no build asks for a host permission for it, and the install prompt names only `m
 Everything that helps a choice shows without a click. A click saves, removes, opens the planner or
 goes deeper.
 
-**Search results** (`search-results.tsx`). Each course shows its average GPA, its number of
-students, a bar with the share of each grade and up to three instructors of its latest semesters
-with their averages. "Lately" stands before them if the newest semester ended within two years, and
-names only people who taught the course in that time. Otherwise the row gives the semester, as in
-"Last taught Fall 2018", and names who taught it then. A key above the list explains the colors of
-the bars, and a bar says its shares when pointed at. **Grades** opens the same table as on the class
-options page, for everyone who taught the course alone. Courses that the grade records do not list
-say so.
-
-**Class options** (`class-options.tsx`). A panel above the grid has one row for each instructor on
-the page, the highest average first, and one for the whole course. A row gives the average GPA, the
-bar, the number of students, the latest semester with its average, the options that the instructor
-teaches, and a link to reviews. The option numbers bring the first of them into view. Selecting the
-row opens the semesters. An instructor without grades in the course shows their record in other
-courses, and the row opens the list of those. Above the table, the panel says how many options are
-saved and has **Save all**, **Remove all** and **Open planner**. It also shows the course's credits
-once they have been read or saved, and until then how to add them. A course graded in another way
-than A to F shows the main grade's share, such as "98% P", in place of an average.
-
-Of a long list, myUNT shows the first 50 options and a button for the others. The panel then counts
-out of all of them, as in "50 of 85 options saved", names that button, and says that its instructors
-are those of the options shown.
+The [user guide](user-guide.md#see-past-grades) shows what a student sees on search results
+(`search-results.tsx`) and class options (`class-options.tsx`). This page covers how it gets there.
 
 Each option in the grid gets up to five pieces, always after what myUNT put in the cell, because the
 cells keep a lecture and its lab on the same lines by their heights:
@@ -76,23 +56,22 @@ The averages come from `shared/instructors.ts`, which the planner uses as well.
 
 **Fit** (`fit.ts`). "Overlaps MATH 1710" means that an option overlaps every saved option of that
 course, and "Overlaps some MATH 1710 options" that it leaves at least one free. Two meetings overlap
-when they share a weekday, a time and a date, as in the scheduler, without travel time. "May overlap
-MATH 1710" stands where that depends on dates which only a class detail shows. Dates that were saved
-with the option count, so the text stays when the page is opened again. When the times of a saved
-class are not known, the text says that the option fits the classes with set times. An option whose
-own times are not known gets a text only if the times it has overlap. The worker makes the
-comparison, so the script on the page gets the answer without the listings behind it. A page with
+when they share a weekday, a time and a date, as in the scheduler, without travel time. The extension
+says "May overlap MATH 1710" when the answer depends on dates that only the class detail shows. Dates
+that were saved with the option count, so the text stays when the page is opened again. When the times
+of a saved class are not known, the text says that the option fits the classes with set times. An
+option whose own times are not known gets a text only if the times it has overlap. The worker makes
+the comparison, so the script on the page gets the answer without the listings behind it. A page with
 more options than one listing holds is compared in parts.
 
 **One tree, many places** (`content.tsx`, `place.tsx`). React draws all pieces from one tree into
-hosts of their own. myUNT redraws parts of the page and can take a host along; the next reading puts
-it back with its state, so opened rows stay open while the student expands Course Information or
-opens a class detail. Chrome starts the script before it reads the page, so that the worker's answer
-about the data notice is there when the page is. The script adds its pieces once the page has been
-read, which is before the browser paints it. Afterwards it reads changes at most every 100
-milliseconds, except that a new list or grid gets its pieces in the frame that first shows it. The
-pieces have their final size before any answer arrives, so nothing on the page moves when the grades
-do.
+hosts of their own. When myUNT redraws part of the page, it can remove a host. The next reading puts
+the host back with its state, so opened rows stay open. Chrome starts the script before it reads the
+page, so that the worker's answer about the data notice is there when the page is. The script adds its
+pieces once the page has been read, which is before the browser paints it. Afterwards it reads changes
+at most every 100 milliseconds, except that a new list or grid gets its pieces in the frame that first
+shows it. The pieces have their final size before any answer arrives, so nothing on the page moves
+when the grades do.
 
 ## Requests for grades
 
@@ -116,7 +95,7 @@ pages by address, reads the same fields whether or not the student has signed in
 fields and editable text, and never drives a myUNT control.
 
 - **Options.** Each row of the grid is one option: the class numbers that must be taken together.
-  The adapter keeps that membership and never infers a component, credit hours or an instruction
+  The parser keeps that membership and never infers a component, credit hours or an instruction
   mode from a section number. If any part of a row is hidden or unreadable, the whole option is
   skipped, and the panel counts the options it could not read.
 - **Course details.** Units and the description come from the expanded Course Information group. A
@@ -145,7 +124,7 @@ fields and editable text, and never drives a myUNT control.
 - **Repeated sections.** One section can appear in several rows. Differences in its number, times,
   rooms or own dates stop the save. Differences in seats, instructors, status or mode leave that
   field unknown.
-- **Status.** Signed in, myUNT can add the student's own part, as in "Open / Enrolled". The adapter
+- **Status.** Signed in, myUNT can add the student's own part, as in "Open / Enrolled". The parser
   keeps the class's own status and drops the rest.
 
 Navigating away clears details that were not saved.
@@ -180,7 +159,7 @@ left out, and the student is told which course to save again.
 After each change the worker sends every tab a message that says only that something changed. The
 class options pages then ask for their own course again.
 
-Text is stored without control characters (U+0000 to U+001F and U+007F to U+009F). The adapter
+Text is stored without control characters (U+0000 to U+001F and U+007F to U+009F). The parser
 reads them as spaces, except for line breaks that separate the entries of a field.
 
 Each instructor gets a random local ID within a section. A new save keeps the ID only when the
@@ -243,7 +222,7 @@ Denton holds each code whose building number the GIS layer places at Main Campus
 holds NTDP and the codes placed there. Frisco holds FRLD and Inspire Park holds FRIP, so the
 travel buffer applies between those two. myUNT writes some of their rooms in words, as in "Frisco
 Landing 150" and "Frisco Inspire Park 218", which count the same. Every other code shows "Campus
-unverified" and gets no travel buffer: buildings at other sites, listed buildings the layer does not
+unknown" and gets no travel buffer: buildings at other sites, listed buildings the layer does not
 place, and codes these pages do not list. To add one, cite a public UNT page that places it.
 
 [Third-party notices](../THIRD_PARTY_NOTICES.md#building-directory) carry the credit for this
