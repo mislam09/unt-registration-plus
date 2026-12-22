@@ -193,6 +193,15 @@ export const drop = (term: string, code: string, options?: string[][]) =>
     return null
   })
 
+/** These options with what is saved of their classes from class details, such as their exact dates. */
+export async function detailed(capture: Capture): Promise<Capture> {
+  const saved = (await savedAt(storageKey(capture)))?.course.sections
+  if (!saved) return capture
+  const known = new Map(saved.map((s) => [s.classNumber, s]))
+  const sections = capture.course.sections.map((s) => updated(s, known.get(s.classNumber)))
+  return { ...capture, course: { ...capture.course, sections } }
+}
+
 /** The other courses saved in this term. */
 export async function othersOf({ term, course }: Capture) {
   const saved = listings(await chrome.storage.local.get<Record<string, unknown>>(null))

@@ -127,6 +127,45 @@ it('answers each command once the student agrees', async () => {
   expect(data[key]).toBeUndefined()
 })
 
+it('compares the exact dates that are saved of a class until it moves', async () => {
+  data[noticeKey] = { version: noticeVersion }
+  const [, lab] = first
+  const saturday = { ...one.course.sections.find((s) => s.classNumber === lab)!.meetings[0], day: 6 }
+  /** The option with a lab on Saturdays, read from the grid or with a date from its class detail. */
+  const withLab = (detailDates: 'unread' | 'read', meeting: Partial<typeof saturday> = {}) => ({
+    ...one,
+    course: {
+      ...one.course,
+      sections: one.course.sections.map((s) =>
+        s.classNumber === lab ? { ...s, detailDates, meetings: [{ ...saturday, ...meeting }] } : s,
+      ),
+    },
+  })
+  const on = (day: string) => ({ starts: day, ends: day })
+  const other = withLab('read', on('2027-02-06'))
+  data[key.replace('CSCE 1030', 'MATH 1710')] = {
+    ...other,
+    course: {
+      ...other.course,
+      code: 'MATH 1710',
+      sections: other.course.sections.filter((s) => s.classNumber === lab),
+      options: [[lab]],
+    },
+  }
+  const fits = async (capture: typeof one) => {
+    const reply = (await ask({ type: 'fits', capture })) as { fits: object[] }
+    return reply.fits
+  }
+  const none = { overlaps: [], some: [], may: [], unsure: false }
+  const may = { ...none, may: ['MATH 1710'] }
+  expect(await fits(withLab('unread'))).toEqual([may])
+  data[key] = withLab('read', on('2027-01-30'))
+  expect(await fits(withLab('unread'))).toEqual([none])
+  // Dates of other times say nothing about it, and newer ones on the page count before those saved.
+  expect(await fits(withLab('unread', { start: saturday.start + 5 }))).toEqual([may])
+  expect(await fits(withLab('read', on('2027-02-06')))).toEqual([{ ...none, overlaps: ['MATH 1710'] }])
+})
+
 it('answers other senders nothing, and says when an option cannot be saved', async () => {
   data[noticeKey] = { version: noticeVersion }
   const frame = { id: 'extension-id', url: page, frameId: 3 }

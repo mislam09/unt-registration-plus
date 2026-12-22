@@ -786,6 +786,8 @@ test('brings the exact dates of a class from its details to the planner and its 
   }, classInfo)
   await expect.poll(dates).toEqual(['Section 301: Jan 30 – 31, Feb 27 – 28, Mar 20 – 21, Apr 24 – 25'])
   await expect.poll(said).not.toContain('May overlap ZZ 4360')
+  const answers = await said()
+  expect(answers).toEqual(Array(3).fill('Fits your saved courses'))
   const saturday = planner.getByRole('button', {
     name: /^CSCE 1030 · Section 301 · Saturday · 8:00–11:20 AM · Jan 30, Feb 27, Mar 20, Apr 24 · FRLD 458/,
   })
@@ -800,6 +802,12 @@ test('brings the exact dates of a class from its details to the planner and its 
     ...['20270130', '20270131', '20270227', '20270228'],
     ...['20270320', '20270321', '20270424', '20270425'],
   ])
+
+  // The page opened again shows no detail. How the option fits still follows from the saved dates.
+  await page.reload()
+  await expect.poll(said).toEqual(answers)
+  // The page can measure its own cells, so this line says the same whether or not they are saved.
+  expect(await dates()).toEqual(['Section 301: Exact dates under Meeting Information'])
 })
 
 test('offers a calendar export for each schedule whose meetings all have dates', async () => {
