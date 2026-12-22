@@ -178,8 +178,8 @@ zip depends only on file names and contents, so building the same commit again g
 the command prints.
 
 For the GitHub release, copy the zip to `unt-registration-plus.zip` and attach only this copy. The
-website, the README and the user guide link to the file of this name in the latest release, so publish
-the release before you deploy pages that need it.
+website, the README and the user guide link to the file of this name in the latest release. Deploy the
+server first, since a new extension can open pages that only the new server has.
 
 ## Browser tests
 

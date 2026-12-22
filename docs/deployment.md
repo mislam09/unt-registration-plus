@@ -139,6 +139,9 @@ still works for students who have that one installed.
 scripts/check-production.sh https://NAME.cloudfront.net PUBLISHED.zip
 ```
 
+The check fails while the server has the term with fictional classes, so import the real term and
+remove that one first, as in step 5 above.
+
 On the instance, `deploy.sh`
 
 1. checks that containers cannot reach the instance metadata service, whose credentials could
@@ -166,7 +169,8 @@ published extension. If its API or extension tests fail, `./release.sh --rollbac
 to the newer planner.
 
 A commit that changes `host.yaml` or `edge.yaml` also needs `./provision.sh host` before its release
-or `./provision.sh edge` after it. Both update what exists and keep the instance, its database and
+or `./provision.sh edge` after it. A new alarm can report until that release, which brings the metric
+it reads. Both commands update what exists and keep the instance, its database and
 the address.
 
 ### Refreshing the classes
