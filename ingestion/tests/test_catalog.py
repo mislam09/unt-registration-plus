@@ -266,6 +266,12 @@ def variable(data, value):
     data["courses"][0]["credits_max"] = value
 
 
+def test_demo_titles_match_the_grade_history_of_their_codes():
+    # The demo shows the grades of the real course with each code.
+    titles = {c.code: c.title for c in demo().courses}
+    assert titles["CSCE 2110"] == "Foundations of Data Structures"
+
+
 def test_demo_lists_one_variable_credit_course():
     ranges = {c.code: (c.credits, c.credits_max) for c in demo().courses if c.credits_max}
     assert ranges == {"PHYS 1710": (Decimal(3), Decimal(4))}

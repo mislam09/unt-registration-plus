@@ -180,7 +180,7 @@ def demo() -> Catalog:
         ),
         course(
             "CSCE 2110",
-            "Foundations of Computing",
+            "Foundations of Data Structures",
             [
                 section(17001, "001", "tk", "13", 1600, 80, "E264", PARK),
                 section(17002, "002", "js", "24", 930, 80, "B155", PARK, 0),
