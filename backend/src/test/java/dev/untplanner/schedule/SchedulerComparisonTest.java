@@ -492,6 +492,10 @@ class SchedulerComparisonTest {
             var c = campuses(seed);
             inputs.add(new Dated(inputs.size(), c.courses(), null, null, c.prefs(), c.limit()));
         }
+        for (int seed = 0; seed < 200; seed++) {
+            var c = gaps(seed);
+            inputs.add(new Dated(inputs.size(), c.courses(), null, null, c.prefs(), c.limit()));
+        }
         int partTerm = inputs.size();
         for (int seed = 0; seed < 300; seed++) {
             var c = partTerm(seed);
@@ -550,8 +554,7 @@ class SchedulerComparisonTest {
 
     /**
      * Optimized search only, toward the 10-course and 480-option request limits. Truncated searches
-     * are rerun without a budget, except the gaps-only block, which no bound prunes and which
-     * measures how long exhausting the budget takes.
+     * are rerun without a budget. The last five inputs have only the gap penalty.
      */
     @Test
     void scalesTowardRequestLimits() throws IOException {
@@ -570,8 +573,7 @@ class SchedulerComparisonTest {
         lines.add("courses,width,profile,seed,options,nodes,pruned,truncated,penalty,exact_nodes,exact_penalty,optimized_ns");
         for (var c : cases) {
             var top = Scheduler.solve(c.courses(), c.prefs(), c.limit());
-            boolean rerun = top.truncated() && !c.profile().equals("gaps");
-            var exact = rerun ? Scheduler.solve(c.courses(), c.prefs(), c.limit(), Scheduler.Limits.NONE) : top;
+            var exact = top.truncated() ? Scheduler.solve(c.courses(), c.prefs(), c.limit(), Scheduler.Limits.NONE) : top;
             assertThat(exact.plans().isEmpty()).isEqualTo(top.plans().isEmpty());
             lines.add(String.join(",", c.tier().replace('x', ','), c.profile(), String.valueOf(c.seed()),
                     String.valueOf(c.courses().stream().mapToInt(x -> x.options().size()).sum()),
@@ -583,7 +585,7 @@ class SchedulerComparisonTest {
     }
 
     /**
-     * Crafted previews at the request limits that no bound prunes, under the node budget alone,
+     * Crafted previews at the request limits that take the most work, under the node budget alone,
      * under both budgets, and with the default one-second time limit as well. Untimed rows are
      * single runs, and timed rows are medians of three after two warmups.
      */
