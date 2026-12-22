@@ -6,7 +6,7 @@ import { storageKey } from '../../shared/public'
 import type { Capture } from '../../shared/public'
 import { optionKey, partOf, validMessage } from './messages'
 import { readOptions } from './parser'
-import { choose, chosen, combined, drop, othersOf } from './saving'
+import { choose, chosen, combined, creditsOf, drop, othersOf } from './saving'
 
 /** A copy as Chrome's storage gives it back: with the fields of every object sorted by name. */
 const filed = (value: unknown): unknown =>
@@ -228,6 +228,21 @@ describe('what only class details show', () => {
       expect(sectionOf(saved(), lab)!.requirements).toBe('Seniors only')
     }
   })
+})
+
+it('tells the saved credits, which a page may not show', async () => {
+  const [first, second] = options
+  const known = { ...page, course: { ...course, credits: 1, creditsMax: 6 } }
+  const credits = { credits: 1, creditsMax: 6 }
+  expect(await creditsOf(term, code)).toBeNull()
+  await choose(partOf(known, [first]))
+  expect(await creditsOf(term, code)).toEqual(credits)
+  // An option saved from a page without them changes nothing about them.
+  await choose(partOf(at(20), [second]))
+  expect(await creditsOf(term, code)).toEqual(credits)
+  await drop(term, code)
+  await choose(partOf(page, [first]))
+  expect(await creditsOf(term, code)).toBeNull()
 })
 
 describe('removing options', () => {

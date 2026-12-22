@@ -2,6 +2,7 @@ import { removeListing } from '../../frontend/src/removal'
 import { equal } from '../../shared/equal'
 import { listingKey, listings, storageKey, validCapture, versioned } from '../../shared/public'
 import type { Capture } from '../../shared/public'
+import type { Credits } from '../../shared/credits'
 import type { Section } from '../../shared/model'
 import { listingLimit, optionKey, optionLimit, partOf, tooMany } from './messages'
 import type { Chosen } from './messages'
@@ -129,6 +130,14 @@ const oneByOne = <T>(change: () => Promise<T>): Promise<T> =>
 /** The options of a course that are saved, or null. */
 export const chosen = async (term: string, code: string) =>
   chosenOf(await savedAt(listingKey(term, code)))
+
+/** The credits saved with a course, which a page may not show, or null. */
+export async function creditsOf(term: string, code: string): Promise<Credits | null> {
+  const course = (await savedAt(listingKey(term, code)))?.course
+  return course && course.credits !== null
+    ? { credits: course.credits, creditsMax: course.creditsMax }
+    : null
+}
 
 /**
  * Adds these options to the saved ones. With `changed`, the classes that were read anew, it only updates

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { BrowserContext, Page, Route } from '@playwright/test'
 import { sampleInstructors, optionsPage, sampleOptions, sampleRecords } from './extension-pages'
 import type { Option } from './extension-pages'
-import { detail, injected, launch, serve, stored, workerOf } from './extension-tools'
+import { askForCredits, detail, injected, launch, serve, stored, workerOf } from './extension-tools'
 import type { Capture } from '../shared/public'
 
 // The class options page of myUNT, with invented instructors and grades.
@@ -373,7 +373,7 @@ test('updates the seats of saved options by itself, with an honest date', async 
   await open(sampleOptions.slice(2))
   await expect.poll(seats).toEqual({ '001': 12, '303': 5, '301': 1, '400': 1 })
   expect((await stored(context))[listing].collected).toBe(old.collected)
-  await expect.poll(ui.spoken).toContain('Saved seats from 11/02/2026')
+  await expect.poll(ui.spoken).toContain(askForCredits + ' Saved seats from 11/02/2026')
 
   const before = Date.now()
   await open()
