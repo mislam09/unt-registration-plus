@@ -215,7 +215,7 @@ function Planner({
     restoredRow.current = step.code
   }
   useEffect(() => {
-    // A row removed from My courses takes the focus with it, so the focus moves to Undo.
+    // A row removed from the courses in the schedule takes the focus with it, so it moves to Undo.
     if (step && document.activeElement === document.body) undoButton.current?.focus()
   }, [step])
   useEffect(() => {
@@ -238,7 +238,7 @@ function Planner({
   }, [ws, courses, saved.loading])
   function dismissUndo() {
     setStep(undefined)
-    // The notice takes its buttons away, so the focus moves to My courses or the schedule.
+    // The notice takes its buttons away, so the focus moves to the tab of the courses or the schedule.
     focusFirstShown(savedTab, '#schedule-title')
   }
   const unplanned = local?.courses.filter((c) => !codes.includes(c.code)).map((c) => c.code) ?? []
@@ -375,7 +375,7 @@ function Planner({
             retry: saved.retry,
           }}
           open={setOpened}
-          openOnly={prefs.openOnly}
+          prefs={prefs}
           editOpenOnly={() => setDialog('open-only')}
           optional={optional}
           toggleOptional={(code) => update(toggleOptional(ws, code))}
@@ -483,7 +483,7 @@ function Planner({
                   <>
                     <p>
                       Start with the {unplanned.length === 1 ? 'course' : 'courses'} you saved from
-                      myUNT, then pin a section or leave the choice open.
+                      myUNT.
                     </p>
                     <button className="primary" onClick={addUnplanned}>
                       {unplanned.length === 1
@@ -499,11 +499,9 @@ function Planner({
                   </>
                 ) : (
                   <>
-                    <p>
-                      Add a course to generate schedules. You can pin a section or leave the choice open.
-                    </p>
+                    <p>Add a course to see schedules.</p>
                     <button className="primary" onClick={explore}>
-                      Explore courses
+                      Find courses
                       <ArrowRight />
                     </button>
                   </>
@@ -525,13 +523,13 @@ function Planner({
                 <Failure message={problem} retry={() => retry(failed!)} />
                 {rejected && (
                   <button className="text" onClick={() => setDialog('reset')}>
-                    Clear my courses
+                    Clear schedule
                   </button>
                 )}
               </div>
             ) : pending ? (
               <div className="empty" role="status">
-                Generating schedules…
+                Building schedules…
               </div>
             ) : !plan ? (
               <div className="empty">
@@ -567,7 +565,7 @@ function Planner({
                     browse(true)
                   }}
                 >
-                  Review my courses
+                  Review courses
                 </button>
                 <button className="secondary" onClick={() => setDialog('settings')}>
                   Edit preferences
@@ -653,15 +651,15 @@ function Planner({
         <Registration items={items} term={term} close={close} />
       )}
       {dialog === 'reset' && (
-        <Modal title="Clear this term?" close={close}>
+        <Modal title="Clear this schedule?" close={close}>
           <div className="dialog-body">
-            Remove every course, pinned section and preference from this schedule.
-            {local && ' The courses you saved from myUNT stay saved.'}
+            This removes its courses, pinned and excluded sections, and preferences.
+            {local && ' Your saved courses stay saved.'}
           </div>
           <div className="dialog-actions">
             <button onClick={close}>Cancel</button>
             <button className="primary" onClick={reset}>
-              Clear this term
+              Clear schedule
             </button>
           </div>
         </Modal>

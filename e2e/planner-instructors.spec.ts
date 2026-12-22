@@ -186,8 +186,8 @@ test('names the instructors of saved courses with their averages, without a clic
     'Bernadette Okonkwo-Lindqvist 2.08 GPA',
   ])
   await expect(card('HIST 2610')).toContainText('Ines Marchetti')
-  await expect(card('CSCE 1030')).toContainText('2 saved options')
-  await expect(card('HIST 2610')).toContainText('1 saved option ')
+  await expect(card('CSCE 1030').locator('.facts')).toHaveText('3 credits · 3 open sections')
+  await expect(card('CSCE 1030').locator('.saved-date')).toHaveText('Saved today')
   await audit()
 
   // The schedule, its details and the preferences show the same answers.
@@ -683,7 +683,7 @@ test('follows options saved and removed one by one and keeps the chosen schedule
   // of the listing stays, so only its content tells the change.
   await store(stored(keeping(programming, 1)))
   await expect(chosen()).toHaveText('Schedule 1 of 2')
-  await expect(card('CSCE 1030')).toContainText('1 saved option ')
+  await expect(card('CSCE 1030').locator('.facts')).toHaveText('3 credits · 2 open sections')
   await expect(card('CSCE 1030')).not.toContainText('Morgan Ellery Vance')
   await expect(event('CSCE 1030').first()).toHaveAccessibleName(/Lecture 002 · Tuesday/)
   await expect(event('MATH 1710').first()).toHaveAccessibleName(/Lecture 001 · /)
@@ -725,7 +725,41 @@ test('names a fourth instructor and counts the others from two', async () => {
   await store(
     stored(taught('Ravi Castellan', 'Isla Moreau', 'Jonas Whitlock', 'Celia Brandt', 'Ada Finch')),
   )
-  await expect(names).toHaveText([/^Ravi Castellan 3\.17 GPA/, /./, /./, '2 more'])
+  await expect(names).toHaveText([/^Ravi Castellan 3\.17 GPA/, /./, /./, '2 more instructors'])
+})
+
+test('offers the ways back that saved courses have', async () => {
+  await store(stored(offering(calculus, [['001', 'Ravi Castellan', [1, 3], 720, { mode: 'Hybrid' }]])))
+  await open()
+  const tab = page.getByRole('button', { name: /^In schedule/ })
+  const search = page.getByLabel('Find courses')
+  const list = page.locator('.course-list')
+  // Without a course there is nothing to clear, and the way leads to those saved.
+  await tab.click()
+  await expect(tab).toHaveText('In schedule 0')
+  await expect(page.getByRole('button', { name: 'Clear schedule' })).toHaveCount(0)
+  await expect(list.locator('.hint')).toHaveText('No courses addedSaved courses')
+  await audit()
+  await list.getByRole('button', { name: 'Saved courses' }).press('Enter')
+  await expect(search).toBeFocused()
+  await expect(page.locator('.course-row')).toHaveCount(3)
+
+  // The modes offered are those that the saved sections have.
+  await page.getByRole('button', { name: 'Filters' }).click()
+  const mode = page.getByRole('dialog').getByRole('combobox', { name: 'Instruction mode' })
+  await expect(mode.locator('option')).toHaveText(['Any mode', 'In person', 'Hybrid'])
+  await mode.selectOption('Hybrid')
+  await page.getByRole('button', { name: 'Apply filters' }).click()
+  await expect(page.locator('.course-row strong')).toHaveText('MATH 1710')
+  await search.fill('HIST')
+  await expect(list.locator('.hint')).toHaveText(
+    'No courses match “HIST”Try fewer filters.Clear filters',
+  )
+  await list.getByRole('button', { name: 'Clear filters' }).click()
+  await expect(page.locator('.course-row strong')).toHaveText('HIST 2610')
+  await page.getByRole('button', { name: 'Add HIST 2610' }).click()
+  await tab.click()
+  await expect(page.locator('.saved-head')).toHaveText('Clear schedule')
 })
 
 test('says which saved options are left out because they are not open', async () => {
@@ -742,7 +776,7 @@ test('says which saved options are left out because they are not open', async ()
   await open()
   // Only a course of the schedule can have options left out of it.
   const reason = card('CSCE 1030').locator('.left-out')
-  await expect(card('CSCE 1030')).toContainText('2 saved options')
+  await expect(card('CSCE 1030').locator('.saved-date')).toHaveText(/^Saved /)
   await expect(reason).toHaveCount(0)
   await page.getByRole('button', { name: 'Add 3 saved courses' }).click()
   await expect(chosen()).toHaveText('Schedule 1 of 2')
@@ -758,14 +792,14 @@ test('says which saved options are left out because they are not open', async ()
   await page.setViewportSize({ width: 1366, height: 844 })
 
   // Its button leads to the setting, and back once the setting is changed.
-  await reason.getByRole('button', { name: 'Open-sections setting' }).click()
+  await reason.getByRole('button', { name: /^Change setting\s?, only use open sections$/ }).click()
   const setting = page.getByRole('dialog').getByRole('checkbox', { name: 'Only use open sections' })
   await expect(setting).toBeFocused()
   await setting.uncheck()
   await page.getByRole('button', { name: 'Apply preferences' }).click()
   await expect(chosen()).toHaveText('Schedule 1 of 4')
   await expect(reason).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /^My courses/ })).toBeFocused()
+  await expect(page.getByRole('button', { name: /^In schedule/ })).toBeFocused()
 })
 
 test('says when saved options leave no schedule and where to add more', async () => {

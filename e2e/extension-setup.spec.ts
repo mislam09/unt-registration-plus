@@ -391,7 +391,7 @@ test('an open planner follows a removal in the popup and does not bring the cour
   await expect.poll(plan).toMatchObject({ codes: ['SAMP 1000', 'SAMP 2000'] })
 
   await view.getByRole('button', { name: 'Remove SAMP 1000' }).click()
-  await expect(planner.getByRole('button', { name: 'My courses 1' })).toBeVisible()
+  await expect(planner.getByRole('button', { name: 'In schedule 1' })).toBeVisible()
   await expect(planner.locator('.course-row')).toHaveCount(1)
   expect(await plan()).toMatchObject({ codes: ['SAMP 2000'] })
   await view.getByRole('button', { name: 'Remove SAMP 2000' }).click()

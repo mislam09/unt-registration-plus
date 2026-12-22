@@ -342,18 +342,21 @@ button.brand:hover:not(:disabled) {
   align-items: center;
   font-size: 13px;
 }
+.saved-head button {
+  flex: none;
+  margin-left: auto;
+}
 .filter-row .secondary {
   font-size: 13px;
   padding: 6px 11px;
 }
 .saved-head {
-  padding: 14px 20px;
+  gap: 12px;
+  padding: 12px 14px 12px 22px;
   border-bottom: 1px solid var(--line);
-  flex-wrap: wrap;
-  row-gap: 4px;
 }
 .saved-head small {
-  flex-basis: 100%;
+  text-wrap: balance;
 }
 .course-list {
   flex: 1;
@@ -414,8 +417,8 @@ button.course-link:hover:not(:disabled) {
   font-weight: 430;
   margin-top: 2px;
 }
-.course-link small span {
-  margin: 0 3px;
+.facts span {
+  white-space: nowrap;
 }
 .course-link .staff {
   display: grid;
@@ -425,7 +428,6 @@ button.course-link:hover:not(:disabled) {
   display: flex;
   flex-wrap: wrap;
   gap: 0 7px;
-  margin: 0;
 }
 :is(.staff, .past-grades) b {
   color: var(--text);
@@ -462,10 +464,12 @@ button.course-link:hover:not(:disabled) {
   background: var(--brand-tint);
   border-color: var(--brand-line);
 }
+/* On a line of its own, it takes no width from the text above. */
 .check.optional {
-  flex: none;
+  width: 100%;
   gap: 6px;
-  margin-right: 12px;
+  margin: -6px 0 13px;
+  padding-left: 22px;
   font-size: 12px;
   color: #454a5d;
 }
@@ -524,6 +528,10 @@ button.course-link:hover:not(:disabled) {
   padding: 12px 0;
   font-size: 12px;
 }
+.pager button[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.48;
+}
 .hint,
 .failure {
   text-align: center;
@@ -534,6 +542,12 @@ button.course-link:hover:not(:disabled) {
 .failure p {
   margin: 10px 0 16px;
   text-wrap: balance;
+}
+.hint strong {
+  display: block;
+}
+.hint strong + button {
+  margin-top: 14px;
 }
 .failure {
   background: white;
