@@ -397,6 +397,19 @@ tr.opens:hover {
   margin-right: 4px;
   border-radius: 2px;
 }
+/* Above the search results a failure takes the place of the key, whose lines have room for it. */
+.legend {
+  display: grid;
+}
+.legend > .key {
+  grid-area: 1 / 1;
+}
+.legend > .key:not(:last-child) {
+  visibility: hidden;
+}
+.key b {
+  margin-right: 4px;
+}
 .key button {
   padding: 0 4px;
 }

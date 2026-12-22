@@ -180,21 +180,20 @@ export function SearchResults({ results }: { results: Result[] }) {
     <>
       <Place at={results[0].row.parentElement!} before>
         <div className="piece legend">
-          <div className="key">
-            {failed ? (
-              <>
-                <span role="alert">Grades did not load.</span>
-                <button className="plain" onClick={(e) => trusted(e) && retry()}>
-                  Try again
-                </button>
-              </>
-            ) : (
-              <>
-                <span aria-hidden="true">Grades</span>
-                <BarKey />
-              </>
-            )}
+          <div className="key" aria-hidden="true">
+            <b>UNT Registration Plus</b>
+            <span>Past grades</span>
+            <BarKey />
           </div>
+          {failed && (
+            <div className="key">
+              <b aria-hidden="true">UNT Registration Plus</b>
+              <span role="alert">Grades did not load.</span>
+              <button className="plain" onClick={(e) => trusted(e) && retry()}>
+                Try again
+              </button>
+            </div>
+          )}
         </div>
       </Place>
       {rows}
