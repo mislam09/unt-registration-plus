@@ -357,7 +357,10 @@ test.describe('in the extension', () => {
 
   test('pins and restores only sections that the listing on screen has', async () => {
     await agree()
-    await store({ ...listing('CSCE 1030', 1, 9), ...listing('HIST 2610', 2, 9) })
+    await store({
+      ...listing('CSCE 1030', 1, 9),
+      ...listing('HIST 2610', 2, 9, { collected: daysAgo(1) }),
+    })
     await open()
     await planner.getByRole('button', { name: 'Add 2 saved courses' }).click()
     await expect(planner.locator('.event')).toHaveCount(2)
@@ -529,7 +532,10 @@ test.describe('in the extension', () => {
 
   test('keeps two planner tabs in step', async () => {
     await agree()
-    await store({ ...listing('CSCE 1030', 1, 9), ...listing('HIST 2610', 2, 9) })
+    await store({
+      ...listing('CSCE 1030', 1, 9),
+      ...listing('HIST 2610', 2, 9, { collected: daysAgo(1) }),
+    })
     await open()
     const other = await context.newPage()
     await other.goto(planner.url())

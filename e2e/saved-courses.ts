@@ -17,6 +17,9 @@ const record = (period: string, instructor: string, counts: Record<string, numbe
   sample: Object.values(counts).reduce((sum, n) => sum + n, 0),
 })
 
+/** One time for every course, which leaves them in the order of their codes. */
+const collected = new Date().toISOString()
+
 type Class = [number: string, component: string, instructor: string, days: number[], start: number]
 
 /** One option for each entry of `options`, which lists its sections by number. */
@@ -41,7 +44,7 @@ function saved(code: string, title: string, first: number, classes: Class[], opt
   })
   const capture: Capture = {
     term: '2027 Spring',
-    collected: new Date().toISOString(),
+    collected,
     course: {
       code,
       title,
