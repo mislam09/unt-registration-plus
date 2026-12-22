@@ -47,7 +47,7 @@ it('counts only an agreement to the current notice', async () => {
 it('records the agreed version where no reader takes it for a saved listing', async () => {
   const { data } = storage()
   await acceptNotice()
-  expect(data).toEqual({ 'data-notice': { version: 1 } })
+  expect(data).toEqual({ 'data-notice': { version: noticeVersion } })
   expect(await readConsent()).toBe(true)
   expect(listings(data)).toEqual([])
 })

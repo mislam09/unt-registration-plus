@@ -2,7 +2,8 @@ import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import type { BrowserContext, Page } from '@playwright/test'
 import { classPage, classPages } from './class-pages'
-import { detail, injected, launch, serve, workerOf } from './extension-tools'
+import { agree, detail, injected, launch, serve, workerOf } from './extension-tools'
+import { notice, noticeKey, noticeVersion } from '../shared/consent'
 
 /**
  * What `dist/extension` makes of the storage that version 1.0.0 leaves. Version 1.0.0 wrote
@@ -43,10 +44,13 @@ const term = () => page.getByLabel('Term')
 const pressed = (action: string) => page.getByRole('dialog').getByRole('button', { name: action })
 const details = (code: string) => page.locator(`.course-row[data-course="${code}"] .course-link`)
 
-test('an update from version 1.0.0 keeps every saved course, plan and answer', async () => {
+test('an update from version 1.0.0 keeps every saved course and plan and shows the new notice', async () => {
   await open('index')
-  // The student agreed before. The term of the service is on the website now, so the semester saved
-  // last opens.
+  // The notice says more than the one the student agreed to, so nothing is sent before the new answer.
+  await expect(page.getByRole('heading', { name: notice.title })).toBeVisible()
+  expect(asked).toEqual([])
+  await page.getByRole('button', { name: notice.agree }).click()
+  // The term of the service is on the website now, so the semester saved last opens.
   await expect(page.getByRole('heading', { name: 'Weekly schedule' })).toBeVisible()
   await expect(term()).toHaveValue('public-2027-Summer')
   await expect(term().locator('option')).toHaveText([/^Summer 2027/, /^Spring 2027/])
@@ -80,13 +84,15 @@ test('an update from version 1.0.0 keeps every saved course, plan and answer', a
   expect(Object.keys(after).sort()).toEqual(Object.keys(before).sort())
   for (const [key, { sample: _, ...entry }] of Object.entries(before))
     if (key.startsWith('planner:v1:')) expect(after[key], key).toMatchObject(entry)
-    else if (key !== 'planner:term') expect(after[key], key).toEqual(entry)
+    else if (key !== 'planner:term' && key !== noticeKey) expect(after[key], key).toEqual(entry)
+  expect(after[noticeKey]).toEqual({ version: noticeVersion })
   expect(after['planner:term']).toMatchObject({ term: 'public-2027-Spring' })
   expect(asked.filter((path) => /terms|courses|generate/.test(path))).toEqual([])
   expect(errors).toEqual([])
 })
 
 test('options saved with version 1.0.0 can be changed on myUNT', async () => {
+  await agree(context)
   const ui = injected(page)
   await serve(page, detail, classPage(classPages[0]))
   await expect.poll(ui.spoken).toContain('4 of 4 options saved')

@@ -8,7 +8,7 @@
 export const noticeKey = 'data-notice'
 
 /** Raise this whenever `notice` describes something new, so that every student is asked again. */
-export const noticeVersion = 1
+export const noticeVersion = 2
 
 /** What the extension reads, keeps and sends. Change it with the code it describes. */
 export const notice = {
@@ -28,8 +28,9 @@ export const notice = {
       heading: 'What it saves in this browser',
       text:
         'It stores the options you save, your plans and preferences, and your answer to the data ' +
-        'notice. It compares class options with your saved courses on your device, without sending ' +
-        'anything. Remove a saved course in the popup, or remove the extension to delete everything.',
+        'notice. It keeps the course titles from your search results in memory until Chrome closes. ' +
+        'It compares class options with your saved courses on your device, without sending anything. ' +
+        'Remove a saved course in the popup, or remove the extension to delete everything.',
     },
     {
       heading: 'What it sends',
