@@ -5,7 +5,7 @@
 --     > scripts/collect-catalog-courses.txt
 with renamed (old, code) as (
   -- Courses that UNT lists under a new code since then, with the same number and title. The students of
-  -- both codes count together.
+  -- both codes count together. The API reads the same pairs from renamed-courses.json.
   values ('BUSI 3660', 'MGMT 3660'),
          ('BUSI 4940', 'MGMT 4940'),
          ('FINA 2770', 'FIPL 2770'),

@@ -14,6 +14,9 @@ export function sameSeries(a: Series, b: Series) {
 const seasons = ['Winter', 'Spring', 'Summer', 'Fall']
 const ordinal = (period: string) => +period.slice(0, 4) * 4 + seasons.indexOf(period.slice(5))
 
+/** What to say where a course's grades include those under the code that it had before. */
+export const formerCodeText = (code: string) => 'Includes grades from when this course was ' + code + '.'
+
 /** Sorts grade periods such as "2025 Fall" newest first, with Fall before Summer and Spring. */
 export const newestFirst = (a: string, b: string) => ordinal(b) - ordinal(a)
 

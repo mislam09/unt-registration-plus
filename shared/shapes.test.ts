@@ -72,6 +72,8 @@ it('accepts the answers the API gives, with null and optional fields', () => {
   expect(shapes.page({ items: [course], hasMore: false })).toBe(true)
   expect(shapes.grades(grades)).toBe(true)
   expect(shapes.grades({ records: [], coverage: [] })).toBe(true)
+  expect(shapes.grades({ ...grades, formerCode: 'TEST 1000' })).toBe(true)
+  expect(shapes.grades({ ...grades, formerCode: 1000 })).toBe(false)
   expect(shapes.results(results)).toBe(true)
   const optional = { plans: [{ ...plan, omitted: ['ART 1300'] }], unavailable: { 'ART 1300': 'Full' } }
   expect(shapes.results({ ...results, ...optional, busy: true })).toBe(true)

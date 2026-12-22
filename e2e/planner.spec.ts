@@ -1764,6 +1764,28 @@ test('the chosen comparison option is the schedule shown', async ({ page }) => {
   await expect(dialog.getByRole('heading', { name: 'Classes in schedule 2' })).toBeVisible()
   expect(await sections()).toEqual(second)
 })
+test('grade history says when it includes grades under an earlier code', async ({ page }) => {
+  const counts = { A: 30, B: 10 }
+  const release = { source: 'Test grades', url: 'https://example.com/grades', convention: 'letter' }
+  const record = { ...release, period: '2025 Fall', instructor: 'Instructor A', counts, sample: 40 }
+  let more = {}
+  await page.route('**/api/v1/grades?*', (route) =>
+    route.fulfill({ json: { records: [record], coverage: [], ...more } }),
+  )
+  const line = page.getByRole('dialog').getByText('Includes grades from when this course was')
+  const history = async () => {
+    await page.reload()
+    await courseRow(page, 'CSCE 1030', 'Computer Science I').click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Grade history' }).click()
+    await expect(page.getByRole('heading', { name: '40 students · Fall 2025' })).toBeVisible()
+  }
+  await history()
+  await expect(line).toHaveCount(0)
+  more = { formerCode: 'SAMP 1030' }
+  await history()
+  await expect(line).toHaveText('Includes grades from when this course was SAMP 1030.')
+  await audit(page)
+})
 test('grade history shows the distribution for the chosen instructor', async ({ page }) => {
   const record = (instructor: string, counts: Record<string, number>) => ({
     period: 'Fall 2018',

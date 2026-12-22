@@ -132,6 +132,7 @@ export const grades = fields<Grades>({
       excluded: list(fields<Exclusion>({ reason: text, sections: number, students: maybe(number) })),
     }),
   ),
+  formerCode: maybe(text),
 })
 
 export const instructors = fields<Instructors>({

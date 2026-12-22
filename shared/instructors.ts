@@ -9,7 +9,7 @@ import {
   totalOf,
 } from './grades'
 import type { Share } from './grades'
-import type { History, InstructorGrades, TaughtCourse } from './model'
+import type { Grades, History, InstructorGrades, TaughtCourse } from './model'
 
 /** Two spellings of one name: letter case, spacing and Unicode compatibility forms make no difference. */
 const normalized = (name: string) => name.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase()
@@ -168,7 +168,11 @@ export type InstructorRecord = {
   elsewhere: OtherCourses | null
 }
 /** What the grade records say about a course and the instructors of its sections. */
-export type CourseRecords = { course: CourseSummary | null; instructors: InstructorRecord[] }
+export type CourseRecords = {
+  course: CourseSummary | null
+  instructors: InstructorRecord[]
+  formerCode?: Grades['formerCode']
+}
 
 const subjectOf = (code: string) => code.split(' ')[0]
 

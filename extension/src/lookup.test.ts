@@ -110,6 +110,19 @@ describe('the records of a course', () => {
     })
   })
 
+  it('name the code that the course had before, with and without names', async () => {
+    const formerCode = 'SAMP 1030'
+    service(
+      () => Response.json({ ...answer, formerCode }),
+      () => Response.json({ instructors: [] }),
+    )
+    const known = lookups()
+    for (const names of [undefined, ['Avery Sample'], ['Avery Sample', 'New Example']])
+      expect(await settled(known.records('CSCE 1030', names, true))).toMatchObject({
+        records: { formerCode, course: { students: 5 } },
+      })
+  })
+
   const other = {
     code: 'MATH 1710',
     title: null,

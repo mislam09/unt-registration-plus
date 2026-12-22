@@ -17,6 +17,7 @@ import {
   codeMeaning,
   counted,
   coverageNote,
+  formerCodeText,
   listedCodes,
   newestFirst,
   periodLabel,
@@ -305,9 +306,14 @@ function Grades({
 }) {
   if (error) return <Failure message={gradesFailure(error)} retry={retry} />
   if (!history) return <p role="status">Loading grade history…</p>
-  const { records, coverage } = history
+  const { records, coverage, formerCode } = history
   if (!records.length && !coverage.length) return <p>No grade history for {code}.</p>
-  return <Distribution key={person?.name} records={records} coverage={coverage} person={person} />
+  return (
+    <>
+      {formerCode && <p className="muted">{formerCodeText(formerCode)}</p>}
+      <Distribution key={person?.name} records={records} coverage={coverage} person={person} />
+    </>
+  )
 }
 
 /**

@@ -116,6 +116,11 @@ empty when there is nothing for the course.
 - A **coverage** entry has `period`, `source`, `url` and `convention`, `shown`, the number of
   sections behind the records, and `excluded`, a list of `reason`, `sections` and `students` for
   the sections left out. `students` is null for sections that list no grades.
+- `formerCode` is there only when some of the records are from when the course had another code, such
+  as `HMGT 2460` for `NUTR 2460`.
+
+Some courses have a [new code](data.md#courses-with-a-new-code). A request for the new code counts the
+grades under both, and one for the old code only those under it.
 
 [Course and grade data](data.md#which-sections-are-counted) defines the reasons and explains why
 sections under five students appear in no figure. A period whose every section of five or more was
@@ -171,7 +176,8 @@ curl -fsS "$API/instructors?name=Avery%20Reed&name=Robin%20Hale"
 - Names match regardless of letter case and repeated spaces, and `name` returns each one as asked.
   A name without grades has no `courses`.
 - `courses` lists the newest `latest` first, then by code. The figures mean the same as in a
-  summary and cover the sections the instructor taught alone.
+  summary and cover the sections the instructor taught alone. A course with a new code is listed once,
+  under that code.
 - `title` is the course's title in the latest term of the catalog that has it, or null. Terms of
   fictional classes are not used.
 

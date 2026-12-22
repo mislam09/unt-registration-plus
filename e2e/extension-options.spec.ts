@@ -603,6 +603,18 @@ test('says why grades are missing and asks again on request', async () => {
   await expect.poll(() => ui.count('Try again')).toBe(0)
 })
 
+test('says when the grades include those under an earlier code of the course', async () => {
+  const line = 'Includes grades from when this course was SAMP 1030.'
+  await open()
+  await expect.poll(ui.status).toBe('Grades from Fall 2023 to Fall 2025')
+  expect(await ui.spoken()).not.toContain(line)
+  answers['/grades'] = (route) =>
+    route.fulfill({ json: { records: sampleRecords, coverage: [], formerCode: 'SAMP 1030' } })
+  await open(sampleOptions, 'CSCE 1035')
+  await expect.poll(ui.status).toBe('Grades from Fall 2023 to Fall 2025')
+  expect(await ui.spoken()).toContain(line)
+})
+
 test('leaves the other courses out with a service that does not know them', async () => {
   answers['/instructors'] = (route) => route.fulfill({ status: 404, json: {} })
   await open()

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { SyntheticEvent } from 'react'
-import { counted, periodLabel } from '../../shared/grades'
+import { counted, formerCodeText, periodLabel } from '../../shared/grades'
 import type { Share } from '../../shared/grades'
 import {
   barParts,
@@ -332,6 +332,7 @@ export function InstructorTable(props: TableProps) {
         <p className={problem && !loading ? 'warn' : 'hint'} role="status">
           {status}
         </p>
+        {course && records.formerCode && <p className="hint">{formerCodeText(records.formerCode)}</p>}
         {!names && course && <p className="hint">Open the course to see who teaches it this term.</p>}
         {problem && !loading && (
           <>
