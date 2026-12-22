@@ -63,6 +63,12 @@ it('shortens names to last names, and tells instructors who share one apart', ()
   ])
   expect(shortNames(['Avery Reed', 'Zoë REED', 'Kai Nguyen'])).toEqual(['A. Reed', 'Z. REED', 'Nguyen'])
   expect(shortNames(['Reed', 'Avery Reed'])).toEqual(['Reed', 'A. Reed'])
+  // myUNT writes the second part of some last names in lower case.
+  expect(shortNames(['Lucia Marenholt vesper', 'Omid Tabrani dorrin Jr', 'Ana vesper'])).toEqual([
+    'Marenholt vesper',
+    'Tabrani dorrin',
+    'vesper',
+  ])
 })
 
 it('searches the reviews of an instructor at this university', () => {

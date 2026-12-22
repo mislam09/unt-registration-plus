@@ -141,6 +141,8 @@ function lastName(name: string) {
   const words = name.trim().split(/\s+/)
   while (words.length > 1 && suffix.test(words.at(-1)!)) words.pop()
   let start = words.length - 1
+  // myUNT writes the second part of some last names in lower case, as in "Reed marlowe".
+  if (start > 1 && /^\p{Ll}/u.test(words[start]) && !particles.test(words[start])) start--
   while (start > 1 && particles.test(words[start - 1])) start--
   return words.slice(start).join(' ').replace(/,$/, '')
 }
