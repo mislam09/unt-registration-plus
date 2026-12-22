@@ -20,7 +20,7 @@ x-logging: &logging
   options: { max-size: 10m, max-file: '5' }
 services:
   db:
-    # Pinned by digest; the tag is for readers. A new major version needs a dump and restore.
+    # Pinned by digest; the tag is for readers. docs/deployment.md describes a new major version.
     image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     restart: unless-stopped
     user: postgres

@@ -208,6 +208,8 @@ docker buildx imagetools inspect postgres:17-alpine
 
 A new major version of PostgreSQL cannot read the old one's files. Change the image and the
 volume's name in `compose.yaml` and `deploy.sh` together, release, and restore the latest backup.
+From version 18 on, the volume's mount in `compose.yaml` must be `/var/lib/postgresql` instead of
+`/var/lib/postgresql/data`, or PostgreSQL does not start.
 
 ## Operations
 
