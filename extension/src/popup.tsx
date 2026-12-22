@@ -1,19 +1,28 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { removeListing } from '../../frontend/src/removal'
-import { periodLabel } from '../../shared/grades'
+import { counted, periodLabel } from '../../shared/grades'
 import { captures, storageKey, unreadableCaptures, unreadableMessage } from '../../shared/public'
 import type { Capture, Unreadable } from '../../shared/public'
 import { ClassSearch, Heading, Notice, Steps, Title, useConsent, useFocusNext } from './first-use'
 import { send } from './messages'
 
-/** A saved course, in full and by its code. One that cannot be read has no `onOpen`. */
-function Course(props: { name: string; code: string; onOpen?: () => void; onRemove: () => void }) {
-  const { name, code, onOpen, onRemove } = props
+type CourseProps = {
+  /** The course in full, and its code. */
+  name: string
+  code: string
+  /** The number of saved options. Unknown for a course that cannot be read, which cannot be opened. */
+  options?: number
+  onOpen?: () => void
+  onRemove: () => void
+}
+
+function Course({ name, code, options, onOpen, onRemove }: CourseProps) {
   useFocusNext()
   return (
     <div className="course">
       {onOpen ? <button onClick={onOpen}>{name}</button> : <span>{name}</span>}
+      {options && <small>{counted(options, 'option')}</small>}
       <button aria-label={'Remove ' + code} onClick={onRemove}>
         Remove
       </button>
@@ -78,6 +87,7 @@ function Popup() {
               key={storageKey(item)}
               name={item.course.code + ' · ' + periodLabel(item.term)}
               code={item.course.code}
+              options={item.course.options.length}
               onOpen={() => open(item)}
               onRemove={() => remove(storageKey(item))}
             />

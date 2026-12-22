@@ -20,23 +20,28 @@ export const notice = {
       text:
         'On the course results and class options pages of myUNT class search, signed in or not, it ' +
         'reads the class details shown: term, course, description, credits, requirements, class and ' +
-        'section numbers, times, dates, rooms, teaching mode, instructors, seats and status. It does ' +
-        'not read your name, ID, password, cart, enrollment or grades, or anything you type.',
+        'section numbers, times, dates, rooms, teaching mode, instructors, seats and status. Where ' +
+        'myUNT adds your enrollment to the status of a class, it leaves your enrollment out. It does ' +
+        'not read your name, ID, password, cart or grades, or anything you type.',
     },
     {
       heading: 'What it saves in this browser',
       text:
         'It stores the options you save, your plans and preferences, and your answer to this notice. ' +
+        'It compares class options with your saved courses here, without sending anything. ' +
         'Remove a saved course in the popup, or remove the extension to delete everything.',
     },
     {
       heading: 'What it sends',
       text:
-        'Opening grades or a course’s details sends the course code to this project’s server. Opening ' +
-        'the planner asks the server for its terms and any service message. In a term from the ' +
-        'server’s own catalog, the planner also sends your searches, the courses, classes and ' +
-        'instructors you choose, which courses you marked optional, and your schedule preferences. An ' +
-        'instructor link searches Rate My Professors for that name when you select it.',
+        'Viewing search results, or grades in them, sends the listed course codes to this project’s ' +
+        'server. Opening a course’s class options sends its course code, and the names of the listed ' +
+        'instructors who have no recent grades of their own in that course. The planner sends the ' +
+        'same for its courses, and asks the server for its terms and any service message. In a term ' +
+        'from the server’s own catalog, the planner also sends your searches, the courses, classes ' +
+        'and instructors you choose, which courses you marked optional, and your schedule ' +
+        'preferences. A link to an instructor’s reviews searches Rate My Professors for that name ' +
+        'when you select it.',
     },
     {
       heading: 'What a schedule sends',

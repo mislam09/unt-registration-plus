@@ -22,6 +22,39 @@ it('distinguishes rate limits from empty results', async () => {
   await expect(api.grades('CSCE 1030')).rejects.toThrow('busy')
 })
 
+describe('the grades of courses in short', () => {
+  const course = (code: string) => ({
+    code,
+    latest: '2025 Fall',
+    semesters: 1,
+    counts: { A: 5 },
+    sample: 5,
+    source: 'Test grades',
+    url: null,
+    convention: 'A',
+    instructorCount: 0,
+    instructors: [],
+  })
+  const answered = (url: string) =>
+    Response.json({ courses: new URLSearchParams(url.split('?')[1]).getAll('code').map(course) })
+
+  it('come in one request for up to fifty courses', async () => {
+    const fetch = vi.fn(async (url: string) => answered(url))
+    vi.stubGlobal('fetch', fetch)
+    const codes = Array.from({ length: 51 }, (_, i) => 'CSCE ' + (1000 + i))
+    const courses = await api.summaries(codes)
+    expect(courses?.map(({ code }) => code)).toEqual(codes)
+    expect(fetch.mock.calls.map(([url]) => url.split('code=').length - 1)).toEqual([50, 1])
+    expect(fetch.mock.calls[1][0]).toBe('/api/v1/grades/summary?code=CSCE+1050')
+  })
+  it('are missing from a service without the route, which differs from a failure', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 404 })))
+    expect(await api.summaries(['CSCE 1030'])).toBeNull()
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 500 })))
+    await expect(api.summaries(['CSCE 1030'])).rejects.toThrow(ServiceError)
+  })
+})
+
 describe('the grades of instructors', () => {
   const records = (names: string[]) => ({ instructors: names.map((name) => ({ name, courses: [] })) })
   const answers = () => {

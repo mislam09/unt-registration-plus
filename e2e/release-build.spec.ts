@@ -212,16 +212,22 @@ test('building the same source again gives the same bytes, whatever else lies be
 test('the worker reaches the service through its CORS answer alone', async () => {
   const popup = await context.newPage()
   await popup.goto(new URL('popup.html', worker.url()).href)
-  const history = () =>
-    popup.evaluate(() => chrome.runtime.sendMessage({ type: 'history', code: 'CSCE 1030' }))
-  expect(await history()).toMatchObject({ ok: true, grades: { period: '2025 Fall' } })
+  const records = (code: string) =>
+    popup.evaluate((code) => chrome.runtime.sendMessage({ type: 'records', code }), code)
+  const grades = { course: { latest: '2025 Fall', students: 30 } }
+  expect(await records('CSCE 1030')).toMatchObject({ ok: true, records: grades })
   const origin = await worker.evaluate(() => location.origin)
-  expect(requests.filter((r) => r.url.startsWith('/api/v1/grades'))).toEqual([
+  const asked = () => requests.filter((r) => r.url.startsWith('/api/v1/grades'))
+  expect(asked()).toEqual([
     { method: 'GET', url: '/api/v1/grades?code=CSCE+1030', origin, cookie: undefined },
   ])
   // Without the header the browser withholds the answer, so no permission stands in for it.
   crossOrigin = false
-  expect(await history()).toMatchObject({ ok: false })
+  expect(await records('MATH 1710')).toMatchObject({ ok: false })
+  // The grades that the worker already has need no other request.
+  const before = asked().length
+  expect(await records('CSCE 1030')).toMatchObject({ ok: true, records: grades })
+  expect(asked()).toHaveLength(before)
   await popup.close()
 })
 
@@ -251,11 +257,18 @@ test('the planner page builds a schedule from a saved listing', async () => {
 test('a saved listing carries the version of its form', async () => {
   const popup = await context.newPage()
   await popup.goto(new URL('popup.html', worker.url()).href)
+  // An option is written again only when the page shows something new about it.
+  const [section] = capture.course.sections
+  const newer = {
+    ...capture,
+    collected: '2026-12-20T18:00:00.000Z',
+    course: { ...capture.course, sections: [{ ...section, seats: 3 }] },
+  }
   expect(
-    await popup.evaluate((capture) => chrome.runtime.sendMessage({ type: 'save', capture }), capture),
-  ).toEqual({ ok: true })
+    await popup.evaluate((capture) => chrome.runtime.sendMessage({ type: 'choose', capture }), newer),
+  ).toEqual({ ok: true, chosen: { options: [['90001']], collected: newer.collected } })
   const key = 'listing:public-2027-Spring:CSCE 1030'
   const stored = await worker.evaluate(async (key) => (await chrome.storage.local.get(key))[key], key)
-  expect(stored).toEqual({ ...capture, version: 1 })
+  expect(stored).toEqual({ ...newer, version: 1 })
   await popup.close()
 })

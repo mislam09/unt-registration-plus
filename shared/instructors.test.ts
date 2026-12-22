@@ -11,6 +11,7 @@ import {
   namesWithoutGrades,
   reviewsUrl,
   sharesText,
+  shortNames,
   taughtText,
 } from './instructors'
 import type { History, TaughtCourse } from './model'
@@ -49,6 +50,17 @@ it('keeps one of the names spelled alike', () => {
     'Avery Reed',
     'Kai Nguyen',
   ])
+})
+
+it('shortens names to last names, and tells instructors who share one apart', () => {
+  expect(shortNames(['Avery Quinn Reed', 'Mina Chen, Jr.', 'Kai de la Vega', 'Noa Park III'])).toEqual([
+    'Reed',
+    'Chen',
+    'de la Vega',
+    'Park',
+  ])
+  expect(shortNames(['Avery Reed', 'Zoë REED', 'Kai Nguyen'])).toEqual(['A. Reed', 'Z. REED', 'Nguyen'])
+  expect(shortNames(['Reed', 'Avery Reed'])).toEqual(['Reed', 'A. Reed'])
 })
 
 it('searches the reviews of an instructor at this university', () => {

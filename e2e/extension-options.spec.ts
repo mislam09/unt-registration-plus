@@ -1,0 +1,480 @@
+import { expect, test } from '@playwright/test'
+import type { BrowserContext, Page, Route } from '@playwright/test'
+import { sampleInstructors, optionsPage, sampleOptions, sampleRecords } from './extension-pages'
+import type { Option } from './extension-pages'
+import { detail, injected, launch, serve, stored, workerOf } from './extension-tools'
+import type { Capture } from '../shared/public'
+
+// The class options page of myUNT, with invented instructors and grades.
+const listing = 'listing:public-2027-Spring:CSCE 1030'
+let context: BrowserContext
+let page: Page
+let ui: ReturnType<typeof injected>
+/** What the extension asked the service for, without the address of the API. */
+let requests: string[]
+let answers: Record<string, (route: Route) => Promise<void> | void>
+
+test.beforeEach(async () => {
+  ;({ context, page } = await launch())
+  ui = injected(page)
+  requests = []
+  answers = {
+    '/grades': (route) => route.fulfill({ json: { records: sampleRecords, coverage: [] } }),
+    '/instructors': (route) => route.fulfill({ json: { instructors: sampleInstructors } }),
+  }
+  await context.route('**/api/v1/**', (route) => {
+    const { pathname, search } = new URL(route.request().url())
+    const path = pathname.split('/api/v1')[1]
+    requests.push(decodeURIComponent(path + search.replaceAll('+', ' ')))
+    return answers[path]?.(route) ?? route.fulfill({ status: 404, json: {} })
+  })
+})
+test.afterEach(async () => {
+  await context?.close()
+})
+
+const open = (options?: Option[], code?: string, target = page) =>
+  serve(target, detail, optionsPage(options, code))
+const options = async (target = page) =>
+  (await stored(target.context()))[listing]?.course.options.map((classes) => classes.join(' '))
+const saveButtons = [
+  'Save option 1, sections 400 and 301',
+  'Save option 2, sections 400 and 302',
+  'Save option 3, sections 001 and 303',
+  'Save option 4, sections 002 and 304',
+  'Save option 5, sections 003 and 305',
+]
+const [first, second, third] = saveButtons
+const put = async (entries: object) =>
+  (await workerOf(context)).evaluate((values) => chrome.storage.local.set(values), entries)
+/** The table of instructors as it reads, one text for each row. */
+const table = async () => (await ui.read('tbody tr')).map(({ text }) => text.replace(/\s+/g, ' ').trim())
+
+test('says who teaches a course and how they graded, without a click', async () => {
+  await open()
+  await expect
+    .poll(table)
+    .toEqual([
+      'Petra Anneliese Willowmere 3.50 29 Summer 2025 · 3.50 Reviews',
+      'Linnea Foxgrove 2.91 153 Fall 2025 · 2.97 Reviews',
+      'Maximiliana Theodora Featherstonehaugh-Winterbourne 2.69 111 Fall 2023 · 2.69 Reviews',
+      'Ansel Reed Larkmoor 2.56 481 Fall 2025 · 2.61 Reviews',
+      'Tobin Merrowby 2.20 79 Fall 2025 · 2.20 Reviews',
+      'Maren Dunhollow 4 Fall 2025 Reviews',
+      'Odell Brackwater No grades in this course yet · 3.44 across 3 other courses Reviews',
+      'Whole course 2.64 857 Fall 2025 · 2.61',
+    ])
+  // The service learns the course and the only listed instructor without grades in it.
+  expect(requests).toEqual(['/grades?code=CSCE 1030', '/instructors?name=Odell Brackwater'])
+  expect(await ui.status()).toBe('Grades from Fall 2023 to Fall 2025')
+  // Each bar says in words what it shows.
+  expect((await ui.roles('image')).map((bar) => bar.name)).toContain(
+    'A 29.7%, B 24.9%, C 15.8%, D 7.1%, F 13.3%, W 9.1%',
+  )
+  const links = await ui.links()
+  expect(links.filter((link) => link.text === 'Reviews')).toHaveLength(7)
+  expect(links).toContainEqual({
+    text: 'Reviews',
+    href:
+      'https://www.ratemyprofessors.com/search/professors?q=' +
+      'Linnea%20Foxgrove%20University%20of%20North%20Texas',
+    rel: 'noreferrer',
+    target: '_blank',
+  })
+  expect(links.at(-1)).toMatchObject({
+    text: 'Source: UNT public records',
+    href: expect.stringMatching(/\/legal#grade-data$/),
+  })
+  // Each option names the averages of its own instructors, in the order in which they are listed. The
+  // column is too narrow for the number of students beside a name.
+  expect((await ui.read('.people')).map(({ text }) => text.replace(/\s+/g, ' '))).toEqual([
+    '2.56 GPA 481 students',
+    'Larkmoor 2.56 GPA Dunhollow 4 students',
+    'Foxgrove 2.91 GPA Dunhollow 4 students',
+    'Merrowby 2.20 GPA Willowmere 3.50 GPA Brackwater 3.44 elsewhere',
+    'Featherstonehaugh-Winterbourne 2.69 GPA Brackwater 3.44 elsewhere',
+  ])
+  expect((await ui.read('.campus')).map(({ text }) => text)).toEqual([
+    'Discovery Park',
+    'Discovery Park',
+    'Discovery Park, Denton',
+    'Discovery Park',
+    'Denton, Discovery Park',
+  ])
+})
+
+test('keeps what a student opened while myUNT redraws the page', async () => {
+  await open()
+  await expect.poll(async () => (await table()).length).toBe(8)
+  await ui.click('Linnea Foxgrove')
+  await ui.click('Odell Brackwater')
+  await ui.click('Whole course')
+  const opened = [
+    'Fall 2025 2.97 75',
+    'Spring 2024 2.85 78',
+    'CSCE 2100 Foundations of Computing 3.44 50 Fall 2025',
+    'CSCE 3110 Data Structures and Algorithms 3.36 37 Spring 2025',
+    'CSCE 4430 Programming Languages 3.67 15 Fall 2024',
+  ]
+  await expect.poll(table).toEqual(expect.arrayContaining(opened))
+  const before = await table()
+  expect(await ui.state('Linnea Foxgrove')).toMatchObject({ expanded: true, focused: false })
+
+  // Course Information expands, a class opens in a frame, and myUNT draws the grid again.
+  await page.evaluate(() => {
+    const heading = document.querySelector('[aria-expanded]')!
+    heading.setAttribute('aria-expanded', 'true')
+    document.querySelector('[hidden]')!.removeAttribute('hidden')
+  })
+  await expect.poll(async () => (await ui.read('.hint'))[0].text).toContain('3 credits')
+  await page.evaluate(() => {
+    const frame = document.createElement('iframe')
+    frame.name = 'ptModFrame_0'
+    document.body.append(frame)
+  })
+  const redraw = (keep: boolean) =>
+    page.evaluate((keep) => {
+      const grid = document.getElementById('win4divSSR_CLS_DTLS_VW$0')!
+      const copy = grid.cloneNode(true) as HTMLElement
+      for (const e of copy.querySelectorAll('*')) if (e.localName.startsWith('unt-planner-')) e.remove()
+      const above = grid.parentElement!
+      if (keep) return grid.replaceWith(copy)
+      // For a moment there is neither a grid nor a panel.
+      above.replaceChildren()
+      setTimeout(() => above.append(copy), 250)
+    }, keep)
+  for (const keep of [true, false]) {
+    await redraw(keep)
+    await page.waitForTimeout(400)
+    await expect.poll(async () => await ui.count(/^Save option /)).toBe(5)
+    expect(await table()).toEqual(before)
+  }
+  // Nothing of it was asked for again.
+  expect(requests).toHaveLength(2)
+  await ui.click('Linnea Foxgrove')
+  await expect.poll(table).not.toContain('Fall 2025 2.97 75')
+})
+
+test('saves and removes single options at once', async () => {
+  await open()
+  await expect.poll(() => ui.count(/^Save option /)).toBe(5)
+  expect((await ui.buttons(/^Save option /)).map((button) => button.name)).toEqual(saveButtons)
+  await ui.click(third)
+  await expect.poll(ui.spoken).toContain('1 of 5 options saved')
+  await expect.poll(options).toEqual(['90002 90013'])
+  await ui.click(first)
+  await expect.poll(async () => (await options())?.length).toBe(2)
+  expect((await ui.buttons(/^Save option /)).map((button) => button.pressed)).toEqual([
+    true,
+    false,
+    true,
+    false,
+    false,
+  ])
+  const { course } = (await stored(context))[listing]
+  expect(course.sections.map((s) => s.number)).toEqual(['001', '301', '303', '400'])
+
+  const popup = await context.newPage()
+  await popup.goto(new URL('popup.html', (await workerOf(context)).url()).href)
+  const row = popup.locator('.course')
+  await expect(row).toHaveText(/^CSCE 1030 · Spring 2027\s*2 options/)
+
+  // The planner opens at the course. Its plan goes with the last option, as the popup's Remove does it.
+  const opening = context.waitForEvent('page')
+  await ui.click('Open planner')
+  const planner = await opening
+  await expect(planner).toHaveURL(/\?term=public-2027-Spring&add=CSCE\+1030|\/index\.html$/)
+  await expect
+    .poll(async () => Object.keys(await stored(context)))
+    .toContain('planner:v1:public-2027-Spring')
+  await planner.close()
+  await page.bringToFront()
+  await ui.click(third)
+  await expect.poll(options).toEqual(['90001 90011'])
+  await popup.reload()
+  await expect(row).toHaveText(/ 2027\s*1 option(?!s)/)
+  await ui.click(first)
+  await expect.poll(ui.spoken).toContain('0 of 5 options saved')
+  // Only the term that the planner showed last stays.
+  await expect.poll(async () => Object.keys(await stored(context))).toEqual(['planner:term'])
+  await popup.reload()
+  await expect(row).toHaveCount(0)
+})
+
+test('takes a double click for one and keeps the last of quick clicks', async () => {
+  await open()
+  await expect.poll(() => ui.count(second)).toBe(1)
+  await ui.click(second, { clickCount: 2 })
+  await expect.poll(options).toEqual(['90001 90012'])
+  expect((await ui.state(second))?.pressed).toBe(true)
+  // Three clicks with pauses too short for storage to answer in between.
+  for (const name of [third, second, first]) await ui.click(name)
+  await expect.poll(options).toEqual(['90002 90013', '90001 90011'])
+  await page.waitForTimeout(700)
+  await ui.click('Save all')
+  await ui.click('Remove all')
+  await expect.poll(options).toBeUndefined()
+  await expect.poll(ui.spoken).toContain('0 of 5 options saved')
+})
+
+test('keeps two tabs of one course in step', async () => {
+  const other = await context.newPage()
+  const there = injected(other)
+  await open()
+  await open(undefined, undefined, other)
+  await expect.poll(() => there.count(first)).toBe(1)
+  await expect.poll(() => ui.count(first)).toBe(1)
+  await Promise.all([ui.click(first), there.click(second)])
+  await expect.poll(async () => (await options())?.length).toBe(2)
+  for (const tab of [ui, there]) await expect.poll(tab.spoken).toContain('2 of 5 options saved')
+  await there.click('Remove all')
+  await expect.poll(ui.spoken).toContain('0 of 5 options saved')
+  expect(await options()).toBeUndefined()
+})
+
+test('leaves saved options alone that a filter of myUNT hides', async () => {
+  await open()
+  await ui.click(first)
+  await ui.click(third)
+  await expect.poll(async () => (await options())?.length).toBe(2)
+  await open(sampleOptions.slice(2))
+  await expect.poll(ui.spoken).toContain('1 of 3 options saved, 1 more hidden')
+  await ui.click('Save option 2, sections 002 and 304')
+  await expect.poll(ui.spoken).toContain('2 of 3 options saved, 1 more hidden')
+  await expect
+    .poll(async () => (await options())?.sort())
+    .toEqual(['90001 90011', '90002 90013', '90003 90014'])
+})
+
+test('says so when Chrome cannot save, and keeps what was saved', async () => {
+  await open()
+  await ui.click(first)
+  await expect.poll(options).toEqual(['90001 90011'])
+  // Chrome gives an extension ten megabytes.
+  const free = await (
+    await workerOf(context)
+  ).evaluate(async () => chrome.storage.local.QUOTA_BYTES - (await chrome.storage.local.getBytesInUse()))
+  await put({ filler: 'x'.repeat(free - 100) })
+  await ui.click(third)
+  await expect.poll(ui.spoken).toContain('Chrome could not save this. Try again.')
+  await expect.poll(ui.spoken).toContain('1 of 5 options saved')
+  expect(await options()).toEqual(['90001 90011'])
+  await (await workerOf(context)).evaluate(() => chrome.storage.local.remove('filler'))
+  await ui.click(third)
+  await expect.poll(async () => (await options())?.length).toBe(2)
+  await expect.poll(ui.spoken).not.toContain('Chrome could not save this. Try again.')
+})
+
+test('updates the seats of saved options by itself, with an honest date', async () => {
+  await open()
+  await ui.click(first)
+  await ui.click(third)
+  await expect.poll(async () => (await options())?.length).toBe(2)
+  const saved = (await stored(context))[listing]
+  const old = structuredClone(saved)
+  old.collected = '2026-11-02T18:00:00.000Z'
+  for (const section of old.course.sections) section.seats = 1
+  await put({ [listing]: old })
+  const seats = async () =>
+    Object.fromEntries((await stored(context))[listing].course.sections.map((s) => [s.number, s.seats]))
+
+  // Only the third option is on the page, so the date stays that of the other one.
+  await open(sampleOptions.slice(2))
+  await expect.poll(seats).toEqual({ '001': 12, '303': 5, '301': 1, '400': 1 })
+  expect((await stored(context))[listing].collected).toBe(old.collected)
+  await expect.poll(ui.spoken).toContain('Saved seats from 11/02/2026')
+
+  const before = Date.now()
+  await open()
+  await expect.poll(seats).toEqual({ '001': 12, '303': 5, '301': 5, '400': 12 })
+  expect(Date.parse((await stored(context))[listing].collected)).toBeGreaterThan(before - 5000)
+  expect((await options())?.length).toBe(2)
+})
+
+/** A saved listing with one class that meets as given, in the form of the page's own. */
+function other(code: string, base: Capture, ...meetings: [day: number, start: number, end: number][]) {
+  const [section] = base.course.sections.filter((s) => s.meetings.length)
+  const sections = meetings.map(([day, start, end], i) => ({
+    ...section,
+    classNumber: String(70001 + i),
+    number: String(101 + i),
+    meetings: [{ ...section.meetings[0], day, start, end }],
+  }))
+  const course = { ...base.course, code, sections, options: sections.map((s) => [s.classNumber]) }
+  return { ['listing:public-2027-Spring:' + code]: { ...base, course } }
+}
+
+test('says how each option fits the other saved courses', async () => {
+  await open()
+  await ui.click(first)
+  await expect.poll(options).toEqual(['90001 90011'])
+  const fits = async () => (await ui.read('.fits span')).length
+  expect(await fits()).toBe(5)
+  const said = async () =>
+    (await ui.spoken()).filter((text) => /^(Fits|Overlaps|Some overlap)/.test(text))
+  // The course itself is not one of the others.
+  expect(await said()).toEqual([])
+  const base = (await stored(context))[listing]
+  await put(other('MATH 1710', base, [1, 660, 710]))
+  await expect
+    .poll(said)
+    .toEqual([
+      'Overlaps MATH 1710',
+      'Fits your saved courses',
+      'Fits your saved courses',
+      'Fits your saved courses',
+      'Overlaps MATH 1710',
+    ])
+  // A screen reader hears it with the button that saves the option.
+  expect((await ui.state(first))?.description).toBe('Overlaps MATH 1710')
+  await put(other('PHYS 1710', base, [5, 600, 660], [5, 900, 950]))
+  await expect
+    .poll(said)
+    .toEqual([
+      'Overlaps MATH 1710',
+      'Fits your saved courses',
+      'Overlaps some PHYS 1710 options',
+      'Fits your saved courses',
+      'Overlaps MATH 1710',
+    ])
+  // It follows a change that the student makes elsewhere, such as in the popup.
+  const popup = await context.newPage()
+  await popup.goto(new URL('popup.html', (await workerOf(context)).url()).href)
+  for (const code of ['MATH 1710', 'PHYS 1710'])
+    await popup.getByRole('button', { name: 'Remove ' + code }).click()
+  await expect.poll(said).toEqual([])
+  expect(requests.join()).not.toMatch(/MATH|PHYS/)
+})
+
+test('never keeps the student’s own part of a class’s status', async () => {
+  await open()
+  await expect(page.getByText('Open / Enrolled')).toBeVisible()
+  await ui.click(second)
+  await expect.poll(options).toEqual(['90001 90012'])
+  const saved = (await stored(context))[listing]
+  expect(new Set(saved.course.sections.map((s) => s.status))).toEqual(new Set(['Open']))
+  expect(JSON.stringify(saved)).not.toMatch(/enrolled/i)
+  expect((await ui.spoken()).join(' ') + requests.join(' ')).not.toMatch(/enrolled/i)
+})
+
+test('says why grades are missing and asks again on request', async () => {
+  const problem = (status: number) => (route: Route) => route.fulfill({ status, json: {} })
+  const grades = answers['/grades']
+  const state = async () => (await ui.status()).split('\n').at(-1)
+  answers['/grades'] = problem(429)
+  await open()
+  await expect.poll(state).toBe('The grades service is busy. Try again in a minute.')
+  // The instructors stay listed with their reviews, and options can be saved.
+  expect((await table())[0]).toBe('Ansel Reed Larkmoor Reviews')
+  expect(await table()).toHaveLength(8)
+  await ui.click(first)
+  await expect.poll(options).toEqual(['90001 90011'])
+  const asked = requests.length
+  // Redrawing the page does not ask a troubled service again.
+  for (let i = 0; i < 3; i++) {
+    await page.evaluate(() => document.querySelector('.above')!.append('.'))
+    await page.waitForTimeout(150)
+  }
+  expect(requests).toHaveLength(asked)
+  for (const [answer, message] of [
+    [problem(503), 'Grades are unavailable right now. Try again in a few minutes.'],
+    [
+      (route: Route) => route.fulfill({ json: { grades: [] } }),
+      'Update UNT Registration Plus to see grades.',
+    ],
+  ] as const) {
+    answers['/grades'] = answer
+    await ui.click('Try again')
+    await expect.poll(state).toBe(message)
+  }
+  expect((await ui.links()).map((l) => [l.text, l.href])).toContainEqual([
+    'How to update',
+    expect.stringMatching(/\/support#update$/),
+  ])
+  await context.setOffline(true)
+  answers['/grades'] = (route) => route.abort()
+  await ui.click('Try again')
+  await expect.poll(state).toBe('You are offline. Reconnect, then try again.')
+  await context.setOffline(false)
+
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  answers['/grades'] = async (route) => {
+    await held
+    await grades(route)
+  }
+  await ui.click('Try again')
+  await expect.poll(state).toBe('Loading grades')
+  release()
+  await expect.poll(state).toBe('Grades from Fall 2023 to Fall 2025')
+  await expect.poll(() => ui.count('Try again')).toBe(0)
+})
+
+test('leaves the other courses out with a service that does not know them', async () => {
+  answers['/instructors'] = (route) => route.fulfill({ status: 404, json: {} })
+  await open()
+  await expect.poll(table).toContain('Odell Brackwater No grades in this course yet Reviews')
+  expect(await ui.status()).toBe('Grades from Fall 2023 to Fall 2025')
+  answers['/grades'] = (route) => route.fulfill({ json: { records: [], coverage: [] } })
+  await open(sampleOptions, 'CSCE 1035')
+  await expect.poll(ui.status).toBe('No grades for CSCE 1035 yet.')
+  expect((await table()).at(-1)).toBe('Whole course No grades yet')
+})
+
+for (const width of [1366, 1024, 390])
+  test(`lines up with myUNT’s grid and moves nothing at ${width} px`, async () => {
+    await page.setViewportSize({ width, height: 900 })
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const { '/grades': grades, '/instructors': instructors } = answers
+    answers['/grades'] = async (route) => {
+      await held
+      await grades(route)
+    }
+    answers['/instructors'] = instructors
+    /** Where the cells of the grid and the lines in them are. */
+    const places = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('th, td, [data-line]')].map((e) => {
+          const { x, y, width, height } = e.getBoundingClientRect()
+          return [x, y, width, height].map(Math.round).join(' ')
+        }),
+      )
+    await open()
+    await expect.poll(() => ui.count(/^Save option /)).toBe(5)
+    const before = await places()
+    release()
+    await expect.poll(async () => (await table()).join()).toContain('3.44 across 3 other courses')
+    expect(await places()).toEqual(before)
+
+    // A lecture and its lab stand on the same lines in every cell of their row.
+    const lines = await page.evaluate(() =>
+      [...document.querySelectorAll('tbody tr')].flatMap((row) =>
+        [0, 1].map(
+          (line) =>
+            new Set(
+              [...row.querySelectorAll(`[data-line="${line}"]`)].map((part) =>
+                Math.round(part.getBoundingClientRect().top),
+              ),
+            ).size,
+        ),
+      ),
+    )
+    expect(lines).toEqual(Array(10).fill(1))
+    // The panel is as wide as the page's column and scrolls nothing sideways.
+    expect(
+      await page.evaluate(() => {
+        const main = document.querySelector('.main')!
+        const grid = document.getElementById('win4divSSR_CLS_DTLS_VW$0')!
+        const panel = grid.previousElementSibling!.getBoundingClientRect()
+        return [
+          panel.left - 15 - main.getBoundingClientRect().left,
+          main.getBoundingClientRect().right - 15 - panel.right >= 0,
+        ]
+      }),
+    ).toEqual([0, true])
+    const wide = await ui.each<number>(
+      'function () { return [...this.querySelectorAll(".panel, .scroll, .cell, .cell button")].map((e) => e.scrollWidth - e.clientWidth) }',
+    )
+    expect(Math.max(...wide)).toBe(0)
+  })

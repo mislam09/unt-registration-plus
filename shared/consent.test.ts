@@ -83,6 +83,30 @@ function requests() {
   return () => fetch.mock.calls.map(([, { body }]) => JSON.parse(body) as unknown)
 }
 
+it('describes what the pages of myUNT and the grades in the planner send', async () => {
+  const asked: URL[] = []
+  vi.stubGlobal('fetch', async (url: string) => {
+    asked.push(new URL(url, 'https://planner.example'))
+    return Response.json({ records: [], coverage: [], courses: [], instructors: [] })
+  })
+  await api.summaries(['SAMP 1000', 'SAMP 2000'])
+  await api.grades('SAMP 1000')
+  await api.instructors(['Avery Sample'])
+  const sent = asked.map(({ pathname, searchParams }) => [pathname, ...new Set(searchParams.keys())])
+  expect(sent).toEqual([
+    ['/api/v1/grades/summary', 'code'],
+    ['/api/v1/grades', 'code'],
+    ['/api/v1/instructors', 'name'],
+  ])
+  const { text } = notice.points.find((point) => point.heading === 'What it sends')!
+  expect(text).toContain('Viewing search results, or grades in them, sends the listed course codes')
+  expect(text).toContain('Opening a course’s class options sends its course code')
+  expect(text).toContain(
+    'the names of the listed instructors who have no recent grades of their own in that course',
+  )
+  expect(text).toContain('The planner sends the same for its courses')
+})
+
 /** The name of every field in a request, apart from those inside a field in `whole`. */
 function fields(value: unknown, whole: string[] = []): string[] {
   if (!value || typeof value !== 'object') return []

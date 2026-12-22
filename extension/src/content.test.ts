@@ -1,11 +1,18 @@
 // @vitest-environment jsdom
 // @vitest-environment-options {"url":"https://my.unt.edu/psc/ps/EMPLOYEE/SA/c/SSR_STUDENT_FL.SSR_CLSRCH_ES_FL.GBL"}
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import grid from '../fixtures/class-options.html?raw'
 import results from '../fixtures/search.html?raw'
+import type { Message } from './messages'
 
 let answer: () => Promise<{ agreed: boolean }>
+let told: (message: unknown) => void
 let visibility: DocumentVisibilityState
-const sendMessage = vi.fn((_message: { type: string }) => answer())
+/** The worker answers every command that nothing is saved and nothing is known. */
+const sendMessage = vi.fn((message: Message): Promise<object> => {
+  if (message.type === 'consent') return answer()
+  return Promise.resolve({ ok: true, summaries: {}, chosen: null, fits: [] })
+})
 const agreed = async () => ({ agreed: true })
 const refused = async () => ({ agreed: false })
 const panels = () =>
@@ -18,7 +25,8 @@ const added: [EventTarget, Parameters<EventTarget['addEventListener']>][] = []
 beforeEach(() => {
   vi.resetModules()
   vi.clearAllMocks()
-  vi.stubGlobal('chrome', { runtime: { id: 'extension-id', sendMessage } })
+  const onMessage = { addListener: (listener: typeof told) => (told = listener) }
+  vi.stubGlobal('chrome', { runtime: { id: 'extension-id', sendMessage, onMessage } })
   visibility = 'visible'
   vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility)
   document.body.innerHTML = results
@@ -104,4 +112,55 @@ it('takes its controls away when the agreement no longer holds', async () => {
   document.body.append(document.createElement('p'))
   await settled()
   expect(panels()).toBe(0)
+})
+
+const asked = (type: Message['type']) => sendMessage.mock.calls.filter(([m]) => m.type === type).length
+
+it('asks for the listed courses once, however often myUNT draws the list again', async () => {
+  answer = agreed
+  await import('./content')
+  await settled()
+  for (let i = 0; i < 4; i++) {
+    document.body.innerHTML = results
+    await settled()
+  }
+  expect(panels()).toBe(1)
+  expect(asked('summaries')).toBe(1)
+})
+
+it('puts a piece into each option and asks what is saved whenever a listing changed', async () => {
+  answer = agreed
+  document.body.innerHTML = grid
+  await import('./content')
+  await settled()
+  // Each stands after everything that myUNT has in the cell.
+  const cells = (field: string) =>
+    [...document.querySelectorAll(`td.${field}`)].map((cell) =>
+      cell.lastElementChild!.localName.startsWith('unt-planner-'),
+    )
+  for (const field of ['OPTION_NSFF', 'CMPNT_CLASS_NBR', 'ROOM', 'INSTRUCTOR'])
+    expect(cells(field), field).toEqual([true, true, true])
+  const above = document.getElementById('win4divSSR_CLS_DTLS_VW$0')!.previousElementSibling
+  expect(above?.localName).toMatch(/^unt-planner-/)
+  expect(document.body.textContent).not.toContain('Save')
+  const before = asked('chosen')
+  expect(asked('records')).toBe(1)
+  told({ type: 'changed' })
+  await settled()
+  expect(asked('chosen')).toBe(before + 1)
+  told({ type: 'other' })
+  await settled()
+  expect(asked('chosen')).toBe(before + 1)
+})
+
+it('puts the button beside the classes of an option without a number', async () => {
+  answer = agreed
+  document.body.innerHTML = grid
+  for (const link of document.querySelectorAll('[id*="OPTION_DESCR"]')) link.removeAttribute('id')
+  await import('./content')
+  await settled()
+  const added = [...document.querySelector('td.CMPNT_CLASS_NBR')!.children].filter((e) =>
+    e.localName.startsWith('unt-planner-'),
+  )
+  expect(added).toHaveLength(2)
 })

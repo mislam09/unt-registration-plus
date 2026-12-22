@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { noticeKey, noticeVersion } from '../../shared/consent'
+import { partOf } from './messages'
 import { readOptions } from './parser'
 import grid from '../fixtures/class-options.html?raw'
 
@@ -8,8 +9,10 @@ const page = 'https://my.unt.edu/psc/ps/EMPLOYEE/SA/c/SSR_STUDENT_FL.SSR_MD_SP_F
 const key = 'listing:public-2027-Spring:CSCE 1030'
 let data: Record<string, unknown> = {}
 let receive: (message: unknown, sender: object, reply: (value: unknown) => void) => boolean
+let storageChanged: (changes: Record<string, object>) => void
+const tell = vi.fn(async (_tab: number, _message: unknown, _options: object) => {})
 const create = vi.fn(async (_options: { url: string }) => ({}))
-const fetch = vi.fn(async () => Response.json({ records: [], coverage: [] }))
+const fetch = vi.fn(async () => Response.json({ records: [], coverage: [], courses: [] }))
 
 /** The worker's answer to a message from the top frame of a class options page. */
 const ask = (message: unknown, sender = { id: 'extension-id', url: page, frameId: 0 }) =>
@@ -19,15 +22,32 @@ const ask = (message: unknown, sender = { id: 'extension-id', url: page, frameId
 
 document.body.innerHTML = grid
 const capture = readOptions(document).capture!
+const [first] = capture.course.options
+const one = partOf(capture, [first])
+const course = { term: '2027 Spring', code: 'CSCE 1030' }
 const commands = [
-  { type: 'history', code: 'CSCE 1030' },
-  { type: 'saved', term: '2027 Spring', code: 'CSCE 1030' },
-  { type: 'save', capture },
-  { type: 'open', term: '2027 Spring', code: 'CSCE 1030' },
+  { type: 'records', code: 'CSCE 1030', names: ['Avery Sample'] },
+  { type: 'summaries', codes: ['CSCE 1030'] },
+  { type: 'chosen', ...course },
+  { type: 'choose', capture: one },
+  { type: 'refresh', capture: one },
+  { type: 'fits', capture: one },
+  { type: 'drop', ...course },
+  { type: 'open', ...course },
 ]
 
 beforeAll(async () => {
   vi.stubGlobal('fetch', fetch)
+  vi.stubGlobal(
+    'BroadcastChannel',
+    class {
+      postMessage() {}
+    },
+  )
+  vi.stubGlobal('navigator', {
+    onLine: true,
+    locks: { request: (_name: string, work: () => unknown) => work() },
+  })
   vi.stubGlobal('chrome', {
     runtime: {
       id: 'extension-id',
@@ -39,11 +59,16 @@ beforeAll(async () => {
     storage: {
       local: {
         setAccessLevel: async () => {},
-        get: async (name: string) => (name in data ? { [name]: data[name] } : {}),
+        get: async (name: string | null) =>
+          name === null ? { ...data } : name in data ? { [name]: data[name] } : {},
         set: async (values: object) => void Object.assign(data, values),
+        remove: async (names: string | string[]) => {
+          for (const name of [names].flat()) delete data[name]
+        },
+        onChanged: { addListener: (listener: typeof storageChanged) => (storageChanged = listener) },
       },
     },
-    tabs: { create },
+    tabs: { create, query: async () => [{ id: 4 }, {}, { id: 9 }], sendMessage: tell },
   })
   await import('./background')
 })
@@ -67,30 +92,64 @@ it('refuses every command until the student agrees to the data notice', async ()
 it('answers each command once the student agrees', async () => {
   data[noticeKey] = { version: noticeVersion }
   expect(await ask({ type: 'consent' })).toEqual({ agreed: true })
-  const [history, saved, save, open] = commands
-  expect(await ask(history)).toEqual({ ok: true, grades: null })
-  expect(fetch).toHaveBeenCalledOnce()
-  expect(await ask(saved)).toEqual({ ok: true, saved: null })
-  expect(await ask(save)).toEqual({ ok: true })
+  const [records, summaries, chosen, choose, refresh, fits, drop, open] = commands
+  expect(await ask(records)).toEqual({
+    ok: true,
+    records: {
+      course: null,
+      instructors: [{ name: 'Avery Sample', here: null, earlier: null, elsewhere: null }],
+    },
+  })
+  expect(await ask(summaries)).toEqual({ ok: true, summaries: { 'CSCE 1030': null } })
+  expect(fetch).toHaveBeenCalledTimes(2)
+  expect(await ask(chosen)).toEqual({ ok: true, chosen: null })
+  expect(await ask(refresh)).toEqual({ ok: true, chosen: null })
+  expect(data[key]).toBeUndefined()
+  const saved = { ok: true, chosen: { options: [first], collected: capture.collected } }
+  expect(await ask(choose)).toEqual(saved)
   expect(data[key]).toMatchObject({ term: '2027 Spring', course: { code: 'CSCE 1030' } })
-  expect(await ask(saved)).toEqual({ ok: true, saved: capture.collected })
+  expect(await ask(chosen)).toEqual(saved)
   expect(await ask(open)).toEqual({ ok: true })
   expect(create.mock.calls[0][0].url).toBe(
     'chrome-extension://extension-id/index.html?term=public-2027-Spring&add=CSCE+1030',
   )
+  // The course itself is not one of the other saved courses.
+  expect(await ask(fits)).toEqual({ ok: true, fits: [null] })
+  data[key.replace('CSCE 1030', 'MATH 1710')] = {
+    ...one,
+    course: { ...one.course, code: 'MATH 1710' },
+  }
+  expect(await ask(fits)).toEqual({
+    ok: true,
+    fits: [{ overlaps: ['MATH 1710'], some: [], unsure: false }],
+  })
+  expect(await ask(drop)).toEqual({ ok: true, chosen: null })
+  expect(data[key]).toBeUndefined()
 })
 
-it('answers other senders nothing, and says when a listing cannot be saved', async () => {
+it('answers other senders nothing, and says when an option cannot be saved', async () => {
   data[noticeKey] = { version: noticeVersion }
   const frame = { id: 'extension-id', url: page, frameId: 3 }
   expect(await ask({ type: 'consent' }, frame)).toBe('unanswered')
-  expect(await ask({ type: 'save', capture: {} })).toEqual({
+  expect(await ask({ type: 'choose', capture: {} })).toEqual({
     ok: false,
     error: 'This listing is incomplete or too large to save.',
   })
   vi.spyOn(chrome.storage.local, 'set').mockRejectedValueOnce(new Error('Quota exceeded'))
-  expect(await ask({ type: 'save', capture })).toEqual({
+  expect(await ask({ type: 'choose', capture: one })).toEqual({
     ok: false,
-    error: 'Chrome could not save this course. Try again.',
+    error: 'Chrome could not save this. Try again.',
   })
+})
+
+it('tells every tab that a listing changed, and nothing about which', async () => {
+  storageChanged({ [noticeKey]: {}, 'planner:v1:public-2027-Spring': {} })
+  await Promise.resolve()
+  expect(tell).not.toHaveBeenCalled()
+  storageChanged({ [key]: {} })
+  await vi.waitFor(() => expect(tell).toHaveBeenCalledTimes(2))
+  expect(tell.mock.calls).toEqual([
+    [4, { type: 'changed' }, { frameId: 0 }],
+    [9, { type: 'changed' }, { frameId: 0 }],
+  ])
 })

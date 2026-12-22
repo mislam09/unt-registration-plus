@@ -1,0 +1,154 @@
+import { removeListing } from '../../frontend/src/removal'
+import { listingKey, listings, storageKey, validCapture, versioned } from '../../shared/public'
+import type { Capture } from '../../shared/public'
+import type { Section } from '../../shared/model'
+import { listingLimit, optionKey, partOf } from './messages'
+import type { Chosen } from './messages'
+
+/** Why these options cannot be saved. */
+export class Refusal extends Error {}
+
+/** The most options that a saved listing may hold. */
+const optionLimit = 120
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+/**
+ * A section as it was just read. What only its class detail shows is kept from the saved one, unless
+ * the class moved to other times or rooms since.
+ */
+function updated(read: Section, saved: Section | undefined): Section {
+  if (saved?.number !== read.number) return read
+  const requirements = read.requirements ?? saved.requirements
+  const moved = !same([read.timing, read.meetings], [saved.timing, saved.meetings])
+  return {
+    ...read,
+    mode: read.mode === 'Unconfirmed' && !moved ? saved.mode : read.mode,
+    ...(requirements !== undefined && { requirements }),
+  }
+}
+
+/** A grid position can be reused for a different instructor, so a saved ID stays with its name. */
+function identified(section: Section, saved: Section | undefined): Section {
+  const ids = new Map(
+    saved?.number === section.number ? saved.instructors.map((i) => [i.name, i.id]) : [],
+  )
+  const instructors = section.instructors.map(({ name }) => {
+    const id = ids.get(name) ?? crypto.randomUUID().replaceAll('-', '').slice(0, 24)
+    ids.set(name, id)
+    return { id, name }
+  })
+  return { ...section, instructors }
+}
+
+const inOrder = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true })
+
+/**
+ * The listing that holds these options, taken from what the page shows now and, for options it does
+ * not show, from what was saved. A page that was read before the listing was saved, in a tab left open,
+ * adds sections and changes none. The date is the oldest at which any section in the listing was read.
+ * Options and sections follow their numbers, so that the order in which they were saved makes no
+ * difference.
+ */
+export function combined(options: string[][], read: Capture, saved?: Capture): Capture {
+  const shown = new Map(read.course.sections.map((s) => [s.classNumber, s]))
+  const kept = new Map(saved?.course.sections.map((s) => [s.classNumber, s]))
+  const current = !saved || read.collected >= saved.collected
+  const taken = (number: string) => shown.has(number) && (current || !kept.has(number))
+  const held = [...new Set(options.flat())]
+  const sections = held.map((number) => {
+    const before = kept.get(number)
+    return identified(taken(number) ? updated(shown.get(number)!, before) : before!, before)
+  })
+  const dates = held.map((number) => (taken(number) ? read.collected : saved!.collected))
+  const numberOf = new Map(sections.map((s) => [s.classNumber, s.number]))
+  const position = (option: string[]) => option.map((n) => numberOf.get(n)).join(' ')
+  const { course } = read
+  const known = saved?.course
+  return versioned({
+    ...read,
+    collected: dates.sort()[0],
+    course: {
+      ...course,
+      description: course.description || known?.description || '',
+      ...(course.credits === null &&
+        known && {
+          credits: known.credits,
+          ...(known.creditsMax !== undefined && { creditsMax: known.creditsMax }),
+        }),
+      sections: sections.sort((a, b) => inOrder(a.number, b.number)),
+      options: [...options].sort((a, b) => inOrder(position(a), position(b))),
+    },
+  })
+}
+
+const chosenOf = (listing: Capture | undefined): Chosen | null =>
+  listing ? { options: listing.course.options, collected: listing.collected } : null
+
+async function savedAt(key: string): Promise<Capture | undefined> {
+  const entry: unknown = (await chrome.storage.local.get(key))[key]
+  return validCapture(entry) && storageKey(entry) === key ? entry : undefined
+}
+
+async function store(listing: Capture) {
+  if (listing.course.options.length > optionLimit)
+    throw new Refusal(`A course can have up to ${optionLimit} saved options.`)
+  if (!validCapture(listing) || JSON.stringify(listing).length > listingLimit)
+    throw new Refusal('This listing is too large to save.')
+  await chrome.storage.local.set({ [storageKey(listing)]: listing })
+}
+
+/**
+ * Runs one change of the saved options at a time, each from what the one before it left, so that two
+ * tabs and quick clicks lose nothing. The inner lock is the one under which `removeListing` works, for
+ * the popup and the planner as well.
+ */
+const oneByOne = <T>(change: () => Promise<T>): Promise<T> =>
+  navigator.locks.request('options', () => navigator.locks.request('removal', change))
+
+/** The options of a course that are saved, or null. */
+export const chosen = async (term: string, code: string) =>
+  chosenOf(await savedAt(listingKey(term, code)))
+
+/** Adds these options to the saved ones, or with `add` false only updates those already among them. */
+export const choose = (capture: Capture, add = true) =>
+  oneByOne(async () => {
+    const saved = await savedAt(storageKey(capture))
+    const before = new Map(saved?.course.options.map((option) => [optionKey(option), option]))
+    const given = capture.course.options.filter((option) => add || before.has(optionKey(option)))
+    if (!given.length) return chosenOf(saved)
+    for (const option of given) before.set(optionKey(option), option)
+    const listing = combined([...before.values()], partOf(capture, given), saved)
+    if (!same(listing, saved)) await store(listing)
+    return chosenOf(listing)
+  })
+
+/**
+ * Removes these options, or all of them without `options`. The last one takes the listing and its plan
+ * along, as Remove in the popup does.
+ */
+export const drop = (term: string, code: string, options?: string[][]) =>
+  navigator.locks.request('options', async (): Promise<Chosen | null> => {
+    const key = listingKey(term, code)
+    if (options) {
+      const gone = new Set(options.map(optionKey))
+      const left = await navigator.locks.request('removal', async () => {
+        const saved = await savedAt(key)
+        const kept = saved?.course.options.filter((option) => !gone.has(optionKey(option)))
+        if (saved && kept!.length && kept!.length < saved.course.options.length)
+          await store(partOf(saved, kept!))
+        return kept && { options: kept, collected: saved!.collected }
+      })
+      if (!left) return null
+      if (left.options.length) return left
+    }
+    // The lock is free again here, because the removal takes it itself.
+    await removeListing(key)
+    return null
+  })
+
+/** The other courses saved in this term. */
+export async function othersOf({ term, course }: Capture) {
+  const saved = listings(await chrome.storage.local.get<Record<string, unknown>>(null))
+  return saved.filter((other) => other.term === term && other.course.code !== course.code)
+}

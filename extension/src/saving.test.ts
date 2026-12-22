@@ -1,0 +1,293 @@
+// @vitest-environment jsdom
+import { initial } from '../../frontend/src/state'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import grid from '../fixtures/class-options.html?raw'
+import { storageKey } from '../../shared/public'
+import type { Capture } from '../../shared/public'
+import { optionKey, partOf, validMessage } from './messages'
+import { readOptions } from './parser'
+import { choose, chosen, combined, drop, othersOf } from './saving'
+
+let data: Record<string, unknown> = {}
+const set = vi.fn(async (values: object) => void Object.assign(data, structuredClone(values)))
+
+/** One queue for each name, as the browser keeps for all pages of the extension. */
+function locks() {
+  const queues = new Map<string, Promise<unknown>>()
+  return {
+    request<T>(name: string, work: () => Promise<T>): Promise<T> {
+      const result = (queues.get(name) ?? Promise.resolve()).then(work)
+      queues.set(
+        name,
+        result.catch(() => {}),
+      )
+      return result
+    },
+  }
+}
+
+document.body.innerHTML = grid
+const page = readOptions(document).capture!
+const { term, course } = page
+const { code, options } = course
+const key = storageKey(page)
+const planKey = 'planner:v1:public-2027-Spring'
+const saved = () => data[key] as Capture | undefined
+const at = (day: number, capture = page): Capture => ({
+  ...capture,
+  collected: `2026-12-${day}T00:00:00.000Z`,
+})
+/** The page with a change to one of its sections. */
+const edited = (classNumber: string, patch: object): Capture => ({
+  ...page,
+  course: {
+    ...course,
+    sections: course.sections.map((s) => (s.classNumber === classNumber ? { ...s, ...patch } : s)),
+  },
+})
+const sectionOf = (capture: Capture | undefined, classNumber: string) =>
+  capture?.course.sections.find((s) => s.classNumber === classNumber)
+
+beforeEach(() => {
+  data = {}
+  set.mockClear()
+  vi.stubGlobal('navigator', { locks: locks() })
+  vi.stubGlobal(
+    'BroadcastChannel',
+    class {
+      postMessage() {}
+    },
+  )
+  vi.stubGlobal('chrome', {
+    storage: {
+      local: {
+        get: async (name: string | string[] | null) =>
+          structuredClone(
+            name === null
+              ? data
+              : Object.fromEntries(
+                  [name]
+                    .flat()
+                    .filter((k) => k in data)
+                    .map((k) => [k, data[k]]),
+                ),
+          ),
+        set,
+        remove: async (names: string | string[]) => {
+          for (const name of [names].flat()) delete data[name]
+        },
+      },
+    },
+  })
+})
+
+describe('saving options one by one', () => {
+  it('stores an option and its sections, and adds the next one', async () => {
+    const [first, second, third] = options
+    expect(await chosen(term, code)).toBeNull()
+    expect(await choose(partOf(page, [third]))).toEqual({ options: [third], collected: page.collected })
+    expect(
+      saved()!
+        .course.sections.map((s) => s.classNumber)
+        .sort(),
+    ).toEqual([...third].sort())
+    await choose(partOf(page, [first]))
+    // The options follow their section numbers, whichever was saved first.
+    expect((await chosen(term, code))!.options).toEqual([third, first])
+    expect(saved()!.course.options).not.toContainEqual(second)
+    expect(validMessage({ type: 'choose', capture: saved() })).toBe(true)
+  })
+
+  it('loses nothing when clicks and tabs come at the same moment', async () => {
+    const answers = await Promise.all([
+      choose(partOf(page, [options[0]])),
+      choose(partOf(page, [options[1]])),
+      choose(partOf(page, [options[2]])),
+      drop(term, code, [options[1]]),
+    ])
+    expect(answers.map((answer) => answer!.options.length)).toEqual([1, 2, 3, 2])
+    expect(saved()!.course.options).toEqual([options[2], options[0]])
+  })
+
+  it('keeps what was saved when the storage is full', async () => {
+    await choose(partOf(page, [options[0]]))
+    const before = structuredClone(data)
+    set.mockRejectedValueOnce(new Error('Quota exceeded'))
+    await expect(choose(partOf(page, [options[1]]))).rejects.toThrow('Quota exceeded')
+    expect(data).toEqual(before)
+    expect((await choose(partOf(page, [options[1]])))!.options).toHaveLength(2)
+  })
+
+  it('refuses more options than a listing holds', async () => {
+    const [option] = options
+    const section = sectionOf(page, option[0])!
+    const many = (from: number, count: number): Capture => {
+      const sections = Array.from({ length: count }, (_, i) => ({
+        ...section,
+        classNumber: String(from + i),
+        number: String(from + i).slice(-3),
+      }))
+      return { ...page, course: { ...course, sections, options: sections.map((s) => [s.classNumber]) } }
+    }
+    await choose(many(93000, 120))
+    await expect(choose(many(94000, 1))).rejects.toThrow('A course can have up to 120 saved options.')
+    expect(saved()!.course.options).toHaveLength(120)
+  })
+
+  it('replaces an entry that cannot be read', async () => {
+    data[key] = { version: 1, course: 'Synthetic damage' }
+    expect(await chosen(term, code)).toBeNull()
+    await choose(partOf(page, [options[0]]))
+    expect(saved()!.course.options).toEqual([options[0]])
+  })
+})
+
+describe('updating the options that the page shows', () => {
+  it('takes over their seats and adds none', async () => {
+    const [first, second] = options
+    await choose(partOf(at(18), [first]))
+    const now = { ...edited(first[0], { seats: 1 }), collected: at(20).collected }
+    expect(await choose(partOf(now, [first, second]), false)).toEqual({
+      options: [first],
+      collected: now.collected,
+    })
+    expect(sectionOf(saved(), first[0])!.seats).toBe(1)
+  })
+
+  it('writes nothing when nothing is saved or nothing changed', async () => {
+    expect(await choose(partOf(page, [options[0]]), false)).toBeNull()
+    await choose(partOf(page, [options[0]]))
+    set.mockClear()
+    await choose(partOf(page, [options[0]]), false)
+    expect(set).not.toHaveBeenCalled()
+  })
+})
+
+describe('removing options', () => {
+  it('takes one away with the sections that no other option needs', async () => {
+    const [first, second, third] = options
+    await choose(page)
+    expect((await drop(term, code, [first]))!.options).toEqual([third, second])
+    const left = new Set([...second, ...third])
+    expect(new Set(saved()!.course.sections.map((s) => s.classNumber))).toEqual(left)
+    // An option that is not saved changes nothing.
+    expect((await drop(term, code, [first]))!.options).toEqual([third, second])
+  })
+
+  it.each([
+    ['the last option goes', [options[0]]],
+    ['all go at once', undefined],
+  ])('takes the listing and the course out of the plan when %s', async (_, gone) => {
+    await choose(partOf(page, [options[0]]))
+    const math: Capture = { ...page, course: { ...course, code: 'MATH 1710' } }
+    data[storageKey(math)] = math
+    const plan = initial({
+      id: 'public-2027-Spring',
+      kind: 'public',
+      label: '',
+      starts: '',
+      ends: '',
+      collected: '',
+      source: '',
+    })
+    data[planKey] = { ...plan, codes: [code, 'MATH 1710'], optional: [code] }
+    expect(await drop(term, code, gone)).toBeNull()
+    expect(saved()).toBeUndefined()
+    expect(data[planKey]).toMatchObject({ codes: ['MATH 1710'], optional: [] })
+    // The term's last course takes the plan along.
+    await drop(term, 'MATH 1710')
+    expect(data).toEqual({})
+  })
+})
+
+describe('one listing from two readings', () => {
+  const [first, second] = options
+  const other = second.find((number) => !first.includes(number))!
+
+  it('is as old as its oldest section', () => {
+    const before = partOf(at(17), [first])
+    const both = combined([first, second], partOf(at(20), [second]), before)
+    // The classes that the new reading does not show keep the old date.
+    expect(both.collected).toBe(at(17).collected)
+    expect(combined([first, second], at(20), before).collected).toBe(at(20).collected)
+  })
+
+  it('never gets older seats from a page that was left open', () => {
+    const [shared] = first
+    const fresh = partOf({ ...edited(shared, { seats: 2 }), collected: at(20).collected }, [first])
+    const stale = partOf(
+      { ...edited(shared, { seats: 30, status: 'Open' }), collected: at(18).collected },
+      [first, second],
+    )
+    const listing = combined([first, second], stale, fresh)
+    expect(sectionOf(listing, shared)!.seats).toBe(2)
+    expect(sectionOf(listing, other)).toBeDefined()
+    expect(listing.collected).toBe(at(18).collected)
+  })
+
+  it('keeps what only the class details show until the class moves', () => {
+    const detailed = {
+      ...edited(first[1], { mode: 'Hybrid', requirements: 'Majors only' }),
+      collected: at(18).collected,
+    }
+    const plain = edited(first[1], { mode: 'Unconfirmed' })
+    expect(sectionOf(combined([first], at(20, plain), detailed), first[1])).toMatchObject({
+      mode: 'Hybrid',
+      requirements: 'Majors only',
+    })
+    const [meeting] = sectionOf(page, first[1])!.meetings
+    const moved = edited(first[1], {
+      mode: 'Unconfirmed',
+      meetings: [{ ...meeting, start: meeting.start - 5 }],
+    })
+    expect(sectionOf(combined([first], at(20, moved), detailed), first[1])!.mode).toBe('Unconfirmed')
+  })
+
+  it('keeps the course description and credits that an earlier page showed', () => {
+    const described: Capture = {
+      ...at(18),
+      course: { ...course, description: 'Synthetic description', credits: 3 },
+    }
+    const bare: Capture = { ...at(20), course: { ...course, description: '', credits: null } }
+    expect(combined([first], bare, described).course).toMatchObject({
+      description: 'Synthetic description',
+      credits: 3,
+    })
+  })
+
+  it('keeps local instructor IDs for the same section and name, even after a reorder', () => {
+    const section = course.sections[1]
+    const prior = edited(section.classNumber, {
+      instructors: [
+        { id: '90002-0', name: 'First Sample' },
+        { id: '90002-1', name: section.instructors[0].name },
+      ],
+    })
+    const listing = combined(options, page, prior)
+    expect(sectionOf(listing, section.classNumber)!.instructors[0].id).toBe('90002-1')
+    expect(validMessage({ type: 'choose', capture: listing })).toBe(true)
+  })
+
+  it('does not reuse instructor IDs across sections or of another section with the number', () => {
+    const listing = combined(options, page)
+    const ids = listing.course.sections.flatMap((s) => s.instructors.map((i) => i.id))
+    expect(new Set(ids).size).toBe(ids.length)
+    const section = course.sections[1]
+    const renumbered = edited(section.classNumber, { number: '900' })
+    const again = combined(options, page, renumbered)
+    const [{ id }] = sectionOf(again, section.classNumber)!.instructors
+    expect(section.instructors.map((i) => i.id)).not.toContain(id)
+  })
+})
+
+it('compares with the other courses of the same term only', async () => {
+  const listing = (term: string, code: string): Capture => ({
+    ...page,
+    term,
+    course: { ...course, code },
+  })
+  for (const one of [page, listing(term, 'MATH 1710'), listing('2027 Fall', 'PHYS 1710')])
+    data[storageKey(one)] = one
+  expect((await othersOf(page)).map((other) => other.course.code)).toEqual(['MATH 1710'])
+  expect(options.map(optionKey)).toHaveLength(new Set(options.map(optionKey)).size)
+})

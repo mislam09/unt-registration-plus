@@ -1,4 +1,4 @@
-import type { Filters, InstructorGrades, Meta, Preferences } from './model'
+import type { CourseGrades, Filters, InstructorGrades, Meta, Preferences } from './model'
 import * as shapes from './shapes'
 import type { Shape } from './shapes'
 import { apiRoot, inExtension } from './site'
@@ -118,6 +118,22 @@ export async function request<T>(
 /** The most names that one request for instructors may hold. */
 const nameLimit = 20
 
+/** The most codes that one request for summaries may hold. */
+const codeLimit = 50
+
+const inGroups = (items: string[], size: number) =>
+  Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size))
+
+/** The answer, or this one from a service that is older than the route. */
+async function unlessMissing<T>(answer: Promise<T>, missing: T) {
+  try {
+    return await answer
+  } catch (error) {
+    if (error instanceof ServiceError && error.status === 404) return missing
+    throw error
+  }
+}
+
 export const api = {
   terms: (signal: AbortSignal) => request('/terms', shapes.list(shapes.term), signal),
   search(term: string, filters: Filters, offset: number, signal: AbortSignal) {
@@ -135,25 +151,28 @@ export const api = {
   grades: (code: string, signal?: AbortSignal) =>
     request('/grades?' + new URLSearchParams({ code }), shapes.grades, signal),
   /**
+   * The grades of these courses in short, or null from a service that is older than this route. A
+   * course without grades is left out.
+   */
+  summaries(codes: string[], signal?: AbortSignal): Promise<CourseGrades[] | null> {
+    const answers = inGroups(codes, codeLimit).map((group) => {
+      const query = new URLSearchParams(group.map((code) => ['code', code]))
+      return request('/grades/summary?' + query, shapes.summaries, signal)
+    })
+    const courses = Promise.all(answers).then((all) => all.flatMap((answer) => answer.courses))
+    return unlessMissing<CourseGrades[] | null>(courses, null)
+  },
+  /**
    * The courses in which these instructors have grades, in the order of the names. A service from
    * before this route answers 404, which counts as no records.
    */
-  async instructors(names: string[], signal?: AbortSignal): Promise<InstructorGrades[]> {
-    const groups = Array.from({ length: Math.ceil(names.length / nameLimit) }, (_, i) =>
-      names.slice(i * nameLimit, (i + 1) * nameLimit),
-    )
-    try {
-      const answers = await Promise.all(
-        groups.map((group) => {
-          const query = new URLSearchParams(group.map((name) => ['name', name]))
-          return request('/instructors?' + query, shapes.instructors, signal)
-        }),
-      )
-      return answers.flatMap((answer) => answer.instructors)
-    } catch (error) {
-      if (error instanceof ServiceError && error.status === 404) return []
-      throw error
-    }
+  instructors(names: string[], signal?: AbortSignal): Promise<InstructorGrades[]> {
+    const answers = inGroups(names, nameLimit).map((group) => {
+      const query = new URLSearchParams(group.map((name) => ['name', name]))
+      return request('/instructors?' + query, shapes.instructors, signal)
+    })
+    const found = Promise.all(answers).then((all) => all.flatMap((answer) => answer.instructors))
+    return unlessMissing(found, [])
   },
   solve: (
     term: string,

@@ -26,11 +26,11 @@ function normalized(node: Element | null) {
   return text(node).replace(/\s+/g, ' ')
 }
 
+/** The courses in the search results with their rows of the list. */
 export function searchRows(doc: Document) {
-  return [...doc.querySelectorAll('li[id^="PTS_RSLTS_LIST$"]')].flatMap((row) => {
+  return [...doc.querySelectorAll<HTMLElement>('li[id^="PTS_RSLTS_LIST$"]')].flatMap((row) => {
     const code = normalized(row.querySelector('a[id^="PTS_LIST_TITLE$"]'))
-    const anchor = row.querySelector<HTMLElement>('.pts_srchrsltsummary')
-    return anchor && visible(row) && codePattern.test(code) ? [{ code, anchor }] : []
+    return visible(row) && codePattern.test(code) ? [{ code, row }] : []
   })
 }
 
@@ -101,6 +101,13 @@ export function meetings(raw: string, location: string, dates = ''): Meeting[] {
 /** A component as one row shows it. `borrowed` marks dates taken from the row's date field. */
 type Reading = { section: Section; borrowed: boolean }
 
+/**
+ * The status of the classes in a row. Signed in, myUNT adds the student's own, as in "Open / Enrolled",
+ * which is left out here so that nothing ever holds it.
+ */
+const classStatus = (row: Element) =>
+  normalized(row.querySelector('span[id^="SSR_DER_CS_GRP_SSR_DESCR$"]')).split('/')[0].trim()
+
 function parseSection(row: Element, link: HTMLAnchorElement): Reading | null {
   const part = link.id.match(/CMPNT_DESCR_(\d+)\$/)?.[1]
   const section = /^Section ([\w.-]{1,12}) - Class Nbr (\d{1,8})$/.exec(normalized(link))
@@ -123,7 +130,7 @@ function parseSection(row: Element, link: HTMLAnchorElement): Reading | null {
   const online = schedule === 'None' && rooms.every((r) => /^UNT Internet Course$/.test(r))
   const availability = field('DESCR50')
   const seats = /^Open Seats (\d+) of (\d+)$/.exec(availability)
-  const status = normalized(row.querySelector('span[id^="SSR_DER_CS_GRP_SSR_DESCR$"]'))
+  const status = classStatus(row)
   const names = field('INSTR_LONG')
     .split(/\n+/)
     .map((n) => n.trim())
@@ -137,7 +144,7 @@ function parseSection(row: Element, link: HTMLAnchorElement): Reading | null {
       ? +seats[1] > 0
         ? 'Open'
         : 'Closed'
-      : /wait list/i.test(availability + ' ' + status)
+      : /wait list/i.test(availability) || status === 'Wait List'
         ? 'Waitlist'
         : status === 'Closed'
           ? 'Closed'
@@ -191,29 +198,46 @@ function settle(readings: Reading[]): Section | null {
   }
 }
 
+/** A row whose option could be read: the number the page gives it and its class numbers. */
+export type OptionRow = { row: HTMLTableRowElement; number: string; classes: string[] }
+
+/** The cell of a row that holds this field of its classes, or the option's number, when it is visible. */
+export function cellOf(
+  { row }: OptionRow,
+  field: 'OPTION_DESCR' | 'CMPNT_DESCR' | 'MTG_LOC_LONG' | 'INSTR_LONG',
+) {
+  const cell = row.querySelector('[id^="' + prefix + field + '"]')?.closest('td')
+  return cell && visible(cell) ? cell : null
+}
+
 /**
  * Reads the visible options. `rows` counts the visible option rows and `unread` those without class
- * links or with a component that could not be parsed. With rows and no capture, none of the options
- * can be saved. `code` is empty when the page shows no readable course code.
+ * links or with a component that could not be parsed, and `listed` has the others. With rows and no
+ * capture, none of the options can be saved. `code` is empty when the page shows no readable course
+ * code.
  */
 export function readOptions(doc: Document): {
   code: string
   capture: Capture | null
   unread: number
   rows: number
+  listed: OptionRow[]
 } {
   const term = normalized(doc.getElementById('TERM_VAL_TBL_DESCR'))
   const heading = normalized(doc.getElementById('SSR_CRSE_INFO_V_SSS_SUBJ_CATLG'))
   const code = codePattern.test(heading) ? heading : ''
   const title = normalized(doc.getElementById('SSR_CRSE_INFO_V_COURSE_TITLE_LONG'))
-  const shown = [...doc.querySelectorAll('tr[id^="SSR_CLS_DTLS_VW$"]')].filter(visible)
+  const shown = [...doc.querySelectorAll<HTMLTableRowElement>('tr[id^="SSR_CLS_DTLS_VW$"]')].filter(
+    visible,
+  )
   const rows = shown.length
   if (!code || !title || title.length > 160 || !/^20\d\d (Spring|Summer|Fall|Winter)$/.test(term))
-    return { code, capture: null, unread: 0, rows }
+    return { code, capture: null, unread: 0, rows, listed: [] }
   const readings = new Map<string, Reading[]>()
   const options = new Map<string, string[]>()
+  const listed: OptionRow[] = []
   let unread = 0
-  for (const row of shown) {
+  for (const [i, row] of shown.entries()) {
     const links = row.querySelectorAll<HTMLAnchorElement>('a[id^="' + prefix + 'CMPNT_DESCR_"]')
     const parsed = [...links].filter(visible).map((link) => parseSection(row, link))
     const bundle = parsed.filter((r): r is Reading => r !== null)
@@ -225,11 +249,13 @@ export function readOptions(doc: Document): {
     for (const r of bundle)
       readings.set(r.section.classNumber, [...(readings.get(r.section.classNumber) ?? []), r])
     options.set([...ids].sort().join('-'), ids)
+    const number = normalized(row.querySelector('a[id^="' + prefix + 'OPTION_DESCR"]'))
+    listed.push({ row, number: /^\d{1,4}$/.test(number) ? number : String(i + 1), classes: ids })
   }
-  if (!options.size) return { code, capture: null, unread, rows }
+  if (!options.size) return { code, capture: null, unread, rows, listed: [] }
   const sections = [...readings.values()].map(settle)
   // A component shown with different times, rooms or own dates in two rows makes the listing inconsistent.
-  if (!sections.every((s) => s !== null)) return { code, capture: null, unread, rows }
+  if (!sections.every((s) => s !== null)) return { code, capture: null, unread, rows, listed: [] }
   const capture: Capture = {
     term,
     collected: new Date().toISOString(),
@@ -245,7 +271,7 @@ export function readOptions(doc: Document): {
       matches: [],
     },
   }
-  return { code, capture, unread, rows }
+  return { code, capture, unread, rows, listed }
 }
 
 /**

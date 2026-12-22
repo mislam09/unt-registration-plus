@@ -18,8 +18,16 @@
       .course {
         display: flex;
         align-items: center;
-        justify-content: space-between;
+        gap: 10px;
         border-bottom: 1px solid var(--line);
+      }
+      .course > :first-child {
+        margin-right: auto;
+      }
+      .course small {
+        color: var(--muted);
+        font-size: 12px;
+        white-space: nowrap;
       }
       .course + .primary {
         margin-top: 16px;

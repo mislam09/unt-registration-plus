@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "UNT Registration Plus",
-  "description": "See past grades in myUNT class search, save class options and build weekly schedules without time conflicts.",
+  "description": "Compare instructors by past grades in myUNT class search, save class options you like and build weekly schedules that fit.",
   "permissions": ["storage"],
   "action": {
     "default_popup": "popup.html",

@@ -1,33 +1,22 @@
 import { coursePattern, termPattern, validCapture } from '../../shared/public'
 import type { Capture } from '../../shared/public'
-import {
-  counted,
-  coverageNote,
-  newestFirst,
-  periodLabel,
-  sameSeries,
-  sharesOf,
-  tally,
-  totalOf,
-} from '../../shared/grades'
-import type { Share } from '../../shared/grades'
-import type { CourseRecords } from '../../shared/instructors'
-import type { Grades as GradeHistory } from '../../shared/model'
-
-export type Command =
-  | { type: 'history'; code: string }
-  | { type: 'saved'; term: string; code: string }
-  | { type: 'save'; capture: Capture }
-  | { type: 'open'; term?: string; code?: string }
+import type { CourseRecords, Totals } from '../../shared/instructors'
 
 /**
- * What the class options page asks for. An option is the class numbers of one row, taken together. A
- * capture sent here holds only the options it is about and their sections. The answer to every
- * command but `records` has the options saved after it, so that a page shows what storage holds.
+ * What the pages and the popup ask the worker for. An option is the class numbers of one row, taken
+ * together. A capture sent here holds only the options it is about and their sections. The answer to
+ * every command about saved options has the options saved after it, so that a page shows what storage
+ * holds.
  */
-export type OptionCommand =
-  /** The grade records of a course and of the instructors named in its options. */
-  | { type: 'records'; code: string; names: string[] }
+export type Command =
+  /** The grades of the listed courses in short. */
+  | { type: 'summaries'; codes: string[] }
+  /**
+   * The grade records of a course and of these instructors, or without names of everyone who taught
+   * it. `others` adds the other courses of those without grades here. `again` asks the service once
+   * more after a failure that is still remembered.
+   */
+  | { type: 'records'; code: string; names?: string[]; others?: boolean; again?: boolean }
   /** The options of a course that are saved. */
   | { type: 'chosen'; term: string; code: string }
   /** Saves these options beside the ones saved before. */
@@ -36,35 +25,46 @@ export type OptionCommand =
   | { type: 'refresh'; capture: Capture }
   /** Removes these options, or all of the course's without `options`. */
   | { type: 'drop'; term: string; code: string; options?: string[][] }
+  /** How each of these options fits the saved options of the other courses of the term. */
+  | { type: 'fits'; capture: Capture }
+  | { type: 'open'; term?: string; code?: string }
 
 /** Saved options by class numbers. No section among them was read before `collected`. */
 export type Chosen = { options: string[][]; collected: string }
+
+/** A course's grades in the newest release and the instructors who taught it last. */
+export type CourseLine = Totals & {
+  recent: { name: string; gpa: number | null }[]
+  /** Instructors in the release who are not among them. */
+  others: number
+}
+
+/**
+ * How an option fits the other courses saved in its term: those with which every saved option
+ * overlaps and those with which only some do. `unsure` says that a class without set times leaves
+ * the answer open.
+ */
+export type Fit = { overlaps: string[]; some: string[]; unsure: boolean }
 
 /** `consent` asks whether the student agreed to the data notice. The answer is a `Consent`. */
 export type Message = { type: 'consent' } | Command
 
 export type Consent = { agreed: boolean }
 
-/** One source and grading convention in the newest semester with grades, summed across instructors. */
-export type Grades = {
-  period: string
-  /** Students graded in the sections shown. */
-  students: number
-  /** Sections shown, and all that list grades, when the import counted them. */
-  sections?: { shown: number; graded: number }
-  /** Percent of those students. Codes outside UNT's grading list share the Other entry. */
-  shares: Share[]
-}
+/** What the worker tells every myUNT tab once a listing was saved or removed. It says no more. */
+export type Notification = { type: 'changed' }
 
 /** `update` marks a failure that ends with an update of the extension. */
 export type Reply =
   | {
       ok: true
-      grades?: Grades | null
-      saved?: string | null
+      /** By course code, with null for a course without grades. Missing from an older service. */
+      summaries?: Record<string, CourseLine | null>
       records?: CourseRecords
       /** Null when no option of the course is saved. */
       chosen?: Chosen | null
+      /** In the order of the options, with null where there is nothing to compare. */
+      fits?: (Fit | null)[]
     }
   | { ok: false; error: string; update?: boolean }
 
@@ -87,88 +87,66 @@ export function supported(url: string) {
   }
 }
 
+/** An option's class numbers in one order, by which rows, saved options and answers are matched. */
+export const optionKey = (option: string[]) => [...option].sort().join('-')
+
+/** These options of a listing and the sections in them. */
+export function partOf(capture: Capture, options: string[][]): Capture {
+  const held = new Set(options.flat())
+  const sections = capture.course.sections.filter((s) => held.has(s.classNumber))
+  return { ...capture, course: { ...capture.course, sections, options } }
+}
+
+/** The most courses and names that one message may ask about. A page lists far fewer. */
+export const codeLimit = 300
+export const nameLimit = 200
+
+const course = (code: unknown) => typeof code === 'string' && coursePattern.test(code)
+const semester = (term: unknown) => typeof term === 'string' && termPattern.test(term)
+const upTo = (limit: number, value: unknown, check: (item: unknown) => boolean) =>
+  Array.isArray(value) && value.length <= limit && value.every(check)
+const instructor = (name: unknown) => typeof name === 'string' && !!name.trim() && name.length <= 120
+const classNumber = (value: unknown) => typeof value === 'string' && /^\d{1,8}$/.test(value)
+const flag = (value: unknown) => value === undefined || typeof value === 'boolean'
+
 export function validMessage(value: unknown): value is Message {
   if (!value || typeof value !== 'object' || !('type' in value)) return false
   const m = value as Message
   switch (m.type) {
     case 'consent':
       return true
-    case 'history':
-      return typeof m.code === 'string' && coursePattern.test(m.code)
-    case 'saved':
+    case 'summaries':
+      return upTo(codeLimit, m.codes, course)
+    case 'records':
       return (
-        typeof m.term === 'string' &&
-        termPattern.test(m.term) &&
-        typeof m.code === 'string' &&
-        coursePattern.test(m.code)
+        course(m.code) &&
+        (m.names === undefined || upTo(nameLimit, m.names, instructor)) &&
+        flag(m.others) &&
+        flag(m.again)
+      )
+    case 'chosen':
+      return semester(m.term) && course(m.code)
+    case 'drop':
+      return (
+        semester(m.term) &&
+        course(m.code) &&
+        (m.options === undefined || upTo(120, m.options, (option) => upTo(6, option, classNumber)))
       )
     case 'open':
-      return (
-        (m.term === undefined || (typeof m.term === 'string' && termPattern.test(m.term))) &&
-        (m.code === undefined || (typeof m.code === 'string' && coursePattern.test(m.code)))
-      )
-    case 'save':
+      return (m.term === undefined || semester(m.term)) && (m.code === undefined || course(m.code))
+    case 'choose':
+    case 'refresh':
+    case 'fits':
       return validCapture(m.capture) && JSON.stringify(m.capture).length <= listingLimit
     default:
       return false
   }
 }
 
-/** A grid position can be reused for a different instructor on the next visit. */
-export function savedListing(capture: Capture, previous: unknown): Capture {
-  const prior =
-    validCapture(previous) &&
-    previous.term === capture.term &&
-    previous.course.code === capture.course.code
-      ? previous.course.sections
-      : []
-  const listing = structuredClone(capture)
-  for (const section of listing.course.sections) {
-    const old = prior.find((s) => s.classNumber === section.classNumber && s.number === section.number)
-    const ids = new Map(old?.instructors.map((i) => [i.name, i.id]))
-    for (const instructor of section.instructors) {
-      instructor.id = ids.get(instructor.name) ?? crypto.randomUUID().replaceAll('-', '').slice(0, 24)
-      ids.set(instructor.name, instructor.id)
-    }
-  }
-  return listing
-}
-
 /** Only this extension's popup and top frames of supported myUNT pages may send commands. */
 export function accepts(sender: chrome.runtime.MessageSender, id: string, popup: string) {
   return (
     sender.id === id && (sender.url === popup || (supported(sender.url || '') && sender.frameId === 0))
-  )
-}
-
-/** What the panel shows of a course's grade history, or null without any grades. */
-export function gradeDetails({ records, coverage }: GradeHistory): Grades | null {
-  const [newest] = [...records].sort((a, b) => newestFirst(a.period, b.period))
-  if (!newest) return null
-  const same = (h: (typeof records | typeof coverage)[number]) =>
-    h.period === newest.period && sameSeries(h, newest)
-  const counts = tally(records.filter(same))
-  const students = totalOf(counts)
-  if (!students) return null
-  const note = coverageNote(coverage.filter(same))
-  return {
-    period: newest.period,
-    students,
-    ...(note?.graded && { sections: { shown: note.graded - note.left, graded: note.graded } }),
-    shares: sharesOf(counts),
-  }
-}
-
-/** The semester and number of students behind the shares, such as "Fall 2025 · 40 students". */
-export function gradeSummary(code: string, grades?: Grades | null) {
-  if (!grades) return `No grades to show for ${code}.`
-  const { students, sections } = grades
-  const part = sections && sections.shown < sections.graded ? sections.shown + ' of ' : ''
-  return (
-    periodLabel(grades.period) +
-    ' · ' +
-    counted(students, 'student') +
-    (sections ? ' in ' + part + counted(sections.graded, 'section') : '')
   )
 }
 

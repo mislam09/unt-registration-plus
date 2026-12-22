@@ -12,6 +12,11 @@ patterns. Its rooms and meeting times are synthetic as well. `class-sessions.htm
 the single-component row for a full-term section and two eight-week sections, with
 synthetic dates in the row's date field.
 
+Each row has the ten cells of myUNT's grid: option, status, session, class, meeting dates, days and
+times, room, instructor, seats and an empty one for the arrow. `e2e/extension-pages.ts` builds larger
+pages with the same cells and list rows at the sizes that myUNT gives them, for the parts of the
+extension that depend on the layout. Its courses, people and grades are invented.
+
 The Course Information group in `class-options.html` and the two `class-detail-*.html`
 fragments follow the visible public tabs checked December 20, 2026. The description,
 section requirement and units are examples. No scripts, navigation targets, form inputs,

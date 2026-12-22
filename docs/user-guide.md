@@ -30,10 +30,17 @@ myUNT shows up to 50 results for one search. A subject with a course number keep
 
 ## See past grades
 
-Select **Grades** beside a course. The summary names the semester, how many students and sections
-it counts and the share of each letter grade. The planner's **Grade history** tab shows every
-semester on record and lets you choose one instructor.
+Every course in the results shows, in its row:
 
+- its **average GPA** and the number of students behind it;
+- a bar with the share of each grade, which names the shares when you point at it;
+- who taught it **lately**, with each instructor's average.
+
+Select **Grades** for the whole list: every instructor, with their grades by semester. The planner's
+**Grade history** tab shows the older semesters as well.
+
+- The average counts an A as 4, B as 3, C as 2, D as 1 and F as 0. It needs five of these grades. W,
+  for a withdrawal, is in the bar and not in the average.
 - Records cover Fall 2017, Spring and Fall 2018, and every semester from Spring 2023 through
   Fall 2025.
 - They count sections of five or more students.
@@ -41,17 +48,38 @@ semester on record and lets you choose one instructor.
 
 [Course and grade data](data.md) explains the grade codes and which sections are counted.
 
+## Compare instructors
+
+Select a course's title to open its class options. The panel above them lists everyone who teaches
+the course that term, the highest average first: average GPA, grades, students, and when they last
+taught it with the average of that semester. The last row is the whole course.
+
+- Select an instructor to see each semester.
+- Someone who has not taught the course before shows their average in other courses. Select them to
+  see which.
+- **Reviews** searches Rate My Professors for the name.
+
+Each option in the list below also shows:
+
+- its instructors' averages;
+- the campus of its rooms, when the room code tells it;
+- how it fits the courses you saved before: **Fits your saved courses**, or which ones it overlaps.
+
 ## Save class options
 
-1. Select the course's title to open its class options.
-2. Expand **Course Information** if you want its credits and description in the planner.
-3. Select a section link for its **Class Information**, where you can open the instruction mode
-   and requirements, then close it.
-4. Select **Save options**.
+Select **Save** beside each option you want to keep. It changes to **Saved**; select it again to
+remove the option. An option is the row of classes you take together, usually a lecture and its lab.
 
-The extension saves the options shown on the page and the details you opened. An option that is
-hidden by a myUNT filter is not included. If the button says, for example, **Save 2 of 3
-options**, one option on the page could not be read, and a note tells you so.
+**Save all** in the panel keeps every option on the page, and **Remove all** clears the course. Saved
+options that a myUNT filter hides stay saved, and the panel counts them.
+
+To have more details in the planner, open them before or after you save:
+
+- Expand **Course Information** for the course's credits and description.
+- Select a section link for its **Class Information**, where you can open the instruction mode and
+  requirements, then close it.
+
+If an option on the page could not be read, a note in the panel tells you so.
 
 Repeat for each course. You can plan up to ten at a time.
 
@@ -87,9 +115,9 @@ sections. Remove a pin, allow closed sections or make a course optional to conti
 
 ## Update or remove saved courses
 
-Each saved course shows the date you saved it. Open the course in myUNT and select **Save
-options** again to replace it with current seats and times. Select **Remove** in the extension's
-menu to delete it and take it out of your schedule.
+Each saved course shows the date of its seats and times. Open the course in myUNT to bring the
+saved options on the page up to date. Select **Saved** beside an option to remove it, or **Remove**
+in the extension's menu to delete the course and take it out of your schedule.
 
 ## Update or remove the extension
 

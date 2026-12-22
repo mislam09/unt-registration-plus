@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it } from 'vitest'
 import {
+  cellOf,
   readOptions,
   searchRows,
   meetings,
@@ -339,6 +340,46 @@ describe('public PeopleSoft pages', () => {
     expect(reversed()).toEqual(['Open', null, null, 'Unconfirmed', []])
     rows(() => ({ MTG_SCHED_L: 'TBA', MTG_LOC_LONG: 'UNT Internet Course' }))
     expect(read()).toEqual(['Open', null, null, 'Online', []])
+  })
+  it("keeps the classes' own status and never the student's, as a signed-in page shows both", () => {
+    const read = (status: string) => {
+      document.body.innerHTML = states
+      // The third row is wait-listed and has no seat count, so the status decides.
+      document.getElementById('SSR_DER_CS_GRP_SSR_DESCR$2')!.textContent = status
+      const { capture } = readOptions(document)
+      expect(JSON.stringify(capture)).not.toMatch(/Enrolled|Dropped/)
+      return capture!.course.sections.find((s) => s.classNumber === '91003')!.status
+    }
+    expect(read('Wait List / Enrolled')).toBe('Waitlist')
+    expect(read('Open / Enrolled')).toBe('Open')
+    // The student's own place on a wait list is not the status of the class.
+    expect(read('Closed / Wait List')).toBe('Closed')
+    expect(read('Open / Dropped')).toBe('Open')
+    expect(read('Enrolled')).toBe('Unknown')
+  })
+  it('names the rows it read, with their numbers and the cells of their fields', () => {
+    document.body.innerHTML = grid
+    const { listed } = readOptions(document)
+    expect(listed.map(({ number, classes }) => [number, ...classes])).toEqual([
+      ['1', '90001', '90002'],
+      ['2', '90001', '90003'],
+      ['4', '90004', '90005'],
+    ])
+    const cells = (['OPTION_DESCR', 'CMPNT_DESCR', 'MTG_LOC_LONG', 'INSTR_LONG'] as const).map((field) =>
+      cellOf(listed[1], field),
+    )
+    expect(cells.map((cell) => cell?.classList[1])).toEqual([
+      'OPTION_NSFF',
+      'CMPNT_CLASS_NBR',
+      'ROOM',
+      'INSTRUCTOR',
+    ])
+    expect(cells.every((cell) => cell?.parentElement === listed[1].row)).toBe(true)
+    cells[0]!.hidden = true
+    expect(cellOf(listed[1], 'OPTION_DESCR')).toBeNull()
+    // A row that cannot be read is not listed.
+    listed[0].row.querySelector('a[id*="CMPNT_DESCR"]')!.textContent = 'Lecture 400'
+    expect(readOptions(document).listed.map((row) => row.number)).toEqual(['2', '4'])
   })
   it('leaves unreadable dates or dates without the weekday unknown', () => {
     const dates = (raw: string, range: string) =>

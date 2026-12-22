@@ -1,0 +1,189 @@
+import { expect, test } from '@playwright/test'
+import type { BrowserContext, Page, Route } from '@playwright/test'
+import { resultsPage, sampleCourses, sampleRecords, sampleSummaries } from './extension-pages'
+import { injected, launch, search, serve } from './extension-tools'
+
+// The search results of myUNT with fifty courses, and invented instructors and grades.
+let context: BrowserContext
+let page: Page
+let ui: ReturnType<typeof injected>
+/** The addresses that the extension asked the service for, after the API's own. */
+let requests: URL[]
+let summary: (route: Route) => Promise<void> | void
+
+test.beforeEach(async () => {
+  ;({ context, page } = await launch())
+  ui = injected(page)
+  requests = []
+  summary = (route) => {
+    const codes = new URL(route.request().url()).searchParams.getAll('code')
+    return route.fulfill({
+      json: { courses: sampleSummaries.filter((course) => codes.includes(course.code)) },
+    })
+  }
+  await context.route('**/api/v1/grades**', (route) => {
+    const url = new URL(route.request().url())
+    requests.push(url)
+    return url.pathname.endsWith('/summary')
+      ? summary(route)
+      : route.fulfill({ json: { records: sampleRecords, coverage: [] } })
+  })
+})
+test.afterEach(async () => {
+  await context?.close()
+})
+
+const open = (courses = sampleCourses) => serve(page, search, resultsPage(courses))
+const texts = async (selector: string) =>
+  (await ui.read(selector)).map(({ text }) => text.replace(/\s+/g, ' ').trim())
+const opened = () => page.evaluate(() => (window as unknown as { opened: string[] }).opened)
+const listed = (from = requests) => from.flatMap((url) => url.searchParams.getAll('code'))
+
+test('shows the grades and latest instructors of every listed course without a click', async () => {
+  await open()
+  await expect.poll(async () => (await texts('.figures')).filter(Boolean).length).toBe(50)
+  // One request covers the whole list and names nothing but its courses.
+  expect(requests).toHaveLength(1)
+  expect(listed()).toEqual(sampleCourses.map(([code]) => code))
+  expect([...new Set(requests[0].searchParams.keys())]).toEqual(['code'])
+  const figures = await texts('.figures')
+  expect(figures.slice(0, 4)).toEqual([
+    '2.81 average GPA · 124 students',
+    '2.87 average GPA · 142 students',
+    '2.91 average GPA · 160 students',
+    '4 students',
+  ])
+  expect(figures.filter((text) => text === 'No grades yet')).toHaveLength(7)
+  expect((await texts('.lately'))[2]).toBe(
+    'Lately: Merrowby 3.11 Willowmere 3.08 Featherstonehaugh-Winterbourne 3.06 2 more',
+  )
+  expect((await ui.roles('image'))[0].name).toBe('A 32.3%, B 28.2%, C 17.7%, D 4.8%, F 7.3%, W 9.7%')
+  expect(await ui.count(/^Grades for /)).toBe(50)
+
+  // Nothing is asked for twice when myUNT draws the list again, and only new courses when it grows.
+  const again = (courses: typeof sampleCourses) =>
+    page.evaluate((html) => {
+      const list = new DOMParser().parseFromString(html, 'text/html').querySelector('ul')!
+      document.querySelector('ul')!.replaceWith(document.adoptNode(list))
+    }, resultsPage(courses))
+  await again(sampleCourses)
+  await expect.poll(async () => (await texts('.figures')).filter(Boolean).length).toBe(50)
+  await again([...sampleCourses.slice(0, 3), ['SAMP 1000', 'Sample course']])
+  await expect.poll(async () => (await texts('.figures')).at(-1)).toBe('No grades yet')
+  expect(listed(requests.slice(1))).toEqual(['SAMP 1000'])
+  expect(await texts('.figures')).toHaveLength(4)
+})
+
+test('opens the grades by instructor under a course without opening the course', async () => {
+  await open()
+  const grades = 'Grades for CSCE 1025'
+  await ui.click(grades)
+  await expect.poll(ui.status).toBe('Grades from Fall 2023 to Fall 2025')
+  expect(listed(requests.slice(1))).toEqual(['CSCE 1025'])
+  // Everyone who taught the course alone is listed, without the names being asked for.
+  const rows = await texts('tbody tr')
+  expect(rows).toHaveLength(7)
+  expect(rows[0]).toBe('Petra Anneliese Willowmere 3.50 29 Summer 2025 · 3.50 Reviews')
+  expect(rows.at(-1)).toBe('Whole course 2.64 857 Fall 2025 · 2.61')
+  await ui.click('Linnea Foxgrove')
+  await expect
+    .poll(async () => (await texts('tbody tr')).slice(2, 4))
+    .toEqual(['Fall 2025 2.97 75', 'Spring 2024 2.85 78'])
+  await page.keyboard.press('Enter')
+  await expect.poll(async () => (await texts('tbody tr')).length).toBe(7)
+  await ui.click(grades)
+  await expect.poll(async () => (await texts('tbody tr')).length).toBe(0)
+  // myUNT opens a course when its row is clicked. None of this did, and the row still does.
+  expect(await opened()).toEqual([])
+  await page.getByText('Computing Tools and Techniques Laboratory').first().click()
+  expect(await opened()).toEqual(['CSCE 1025'])
+})
+
+test('leaves the figures out with a service that does not know them', async () => {
+  summary = (route) => route.fulfill({ status: 404, json: {} })
+  await open()
+  await expect.poll(() => requests.length).toBe(1)
+  await ui.click('Grades for CSCE 1025')
+  await expect.poll(ui.status).toBe('Grades from Fall 2023 to Fall 2025')
+  expect((await ui.spoken()).filter((text) => /No grades|did not load|average GPA/.test(text))).toEqual(
+    [],
+  )
+  await page.reload()
+  await expect.poll(() => ui.count(/^Grades for /)).toBe(50)
+  await page.waitForTimeout(500)
+  // The answer that the service lacks the route holds for the next page as well.
+  expect(requests).toHaveLength(2)
+})
+
+test('does not repeat a failed request by itself, and does so when a student opens grades', async () => {
+  summary = (route) => route.fulfill({ status: 500, json: {} })
+  await open()
+  const failed = async () => (await texts('.figures')).filter((text) => text === 'Grades did not load')
+  await expect.poll(async () => (await failed()).length).toBe(50)
+  for (let i = 0; i < 4; i++) {
+    await page.evaluate(() => document.querySelector('ul')!.classList.toggle('drawn-again'))
+    await page.waitForTimeout(150)
+  }
+  expect(requests).toHaveLength(1)
+  await ui.click('Grades for CSCE 1025')
+  await expect.poll(ui.status).toBe('Grades from Fall 2023 to Fall 2025')
+  expect((await texts('.figures'))[1]).not.toBe('')
+})
+
+for (const width of [1366, 1024, 390])
+  test(`keeps every row where it is while grades load at ${width} px`, async () => {
+    await page.setViewportSize({ width, height: 900 })
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const known = summary
+    summary = async (route) => {
+      await held
+      await known(route)
+    }
+    const places = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('li, li a')].map((e) => {
+          const { x, y, width, height } = e.getBoundingClientRect()
+          return [x, y, width, height].join(' ')
+        }),
+      )
+    await open()
+    await expect.poll(() => ui.count(/^Grades for /)).toBe(50)
+    const before = await places()
+    release()
+    await expect.poll(async () => (await texts('.figures')).filter(Boolean).length).toBe(50)
+    expect(await places()).toEqual(before)
+    // Beside or below the title, the figures cover none of myUNT's text and stay inside their row.
+    const covered = await page.evaluate(
+      () =>
+        [...document.querySelectorAll('li')].filter((li) => {
+          const host = [...li.children].find((e) => e.localName.startsWith('unt-planner-'))!
+          const own = host.getBoundingClientRect()
+          const row = li.getBoundingClientRect()
+          const range = document.createRange()
+          const text = [...li.querySelectorAll('.pts_srchrsltlink, .pts_srchrsltsummary')].flatMap(
+            (e) => {
+              range.selectNodeContents(e)
+              return [...range.getClientRects()]
+            },
+          )
+          const inside = own.top >= row.top && own.bottom <= row.bottom && own.right <= row.right - 9
+          return (
+            !inside ||
+            text.some(
+              (t) =>
+                t.width > 0 &&
+                t.left < own.right &&
+                t.right > own.left &&
+                t.top < own.bottom - 1 &&
+                t.bottom - 1 > own.top,
+            )
+          )
+        }).length,
+    )
+    expect(covered).toBe(0)
+    const wide = await ui.each<number>(
+      'function () { return [...this.querySelectorAll(".line, .lately")].map((e) => e.scrollWidth - e.clientWidth) }',
+    )
+    expect(Math.max(...wide)).toBe(0)
+  })
