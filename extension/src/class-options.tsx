@@ -293,6 +293,7 @@ export function ClassOptions({ listing, latest, subscribe }: Props) {
                   </button>
                   <button
                     className={held.size ? 'plain' : 'plain gone'}
+                    inert={!held.size}
                     onClick={(e) => acts(e) && removeAll()}
                   >
                     <Drawn text="Remove all" />
@@ -313,7 +314,7 @@ export function ClassOptions({ listing, latest, subscribe }: Props) {
             </p>
           )}
           <div className="notes">
-            <p className={saved.message ? 'hint gone' : 'hint'}>
+            <p className={saved.message ? 'hint gone' : 'hint'} inert={!!saved.message}>
               {capture && (
                 <>
                   {courseNotes(capture).map((note) => (

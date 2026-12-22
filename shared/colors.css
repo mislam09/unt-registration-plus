@@ -4,9 +4,11 @@
  *
  * The last block colours the parts of a grade bar: indigo above and orange below a neutral C, then a
  * grey withdrawal. Each step differs in lightness from the one beside it.
+ *
+ * On myUNT they are set inside the shadow roots, on each piece, where the page cannot change them.
  */
 :root,
-:host {
+.piece {
   --brand: #3d4db7;
   /* Pressed and hovered buttons that are filled with the accent. */
   --brand-dark: #2c3893;

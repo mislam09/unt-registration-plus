@@ -175,9 +175,13 @@ show in any of that:
   search, and no text of the pieces can be selected. That covers **Saved**, the count, the date, the
   fit and errors.
 - Each of those texts takes the space of the longest one that can stand there, so no size changes
-  with it.
+  with it. The browser also reports the size of the largest text it painted. The longest text is
+  therefore painted too, under the one that shows and too faint to see.
+- The pieces inherit no font, colour or other style from the page. No style that depends on what is
+  saved could load an image that the page puts into one of the extension's colour variables.
 
-`e2e/extension.spec.ts` compares the hosts and their sizes on a page before and after saving.
+`e2e/extension.spec.ts` compares the hosts and their sizes on a page before and after saving, and
+`e2e/extension-secrecy.spec.ts` tries what a page script could load or measure.
 
 The script also gives the page one style sheet with three rules: it aligns the cells of an option at
 the top, and makes room beside a search result's title. It goes when the pieces do.

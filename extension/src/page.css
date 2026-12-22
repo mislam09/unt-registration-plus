@@ -4,16 +4,26 @@
  * Unselectable text keeps a page script from reading a piece through a text selection, which window.find
  * and Selection.modify can otherwise extend into a closed shadow root. window.find still matches
  * displayed text, so whatever tells what the student saved is drawn as generated content, which it does
- * not search. The page can also measure each piece, so such text always takes the space of the longest
- * it can be, drawn hidden in the same grid cell.
+ * not search.
+ *
+ * The page can also measure each piece, and the browser reports the size of the largest text it painted.
+ * Such text therefore always takes the space of the longest it can be, which is painted under it in a
+ * colour too faint to see. Hidden or transparent text would not count as painted.
+ *
+ * A page can style the hosts, and register a custom property with a value of its own for the whole
+ * document. So a piece inherits nothing from its host, and no rule that depends on what is saved uses a
+ * variable where an image could stand.
  */
 :host {
   display: block;
   position: relative;
   z-index: 1;
-  --warn: #7a3e00;
 }
 .piece {
+  all: initial;
+  --warn: #7a3e00;
+  display: block;
+  visibility: inherit;
   color: var(--text);
   font:
     13px/1.4 system-ui,
@@ -37,14 +47,18 @@ ul {
   grid-area: 1 / 1;
 }
 .drawn::before {
-  content: attr(data-size);
-  visibility: hidden;
+  content: attr(data-size) / '';
+  color: rgb(0 0 0 / 0.01);
+  forced-color-adjust: none;
 }
 .drawn::after {
   content: attr(data-text);
 }
-.gone {
-  visibility: hidden;
+/* What is out of use is inert, and painted as faintly. */
+.gone,
+button.gone {
+  color: rgb(0 0 0 / 0.01);
+  forced-color-adjust: none;
 }
 .spoken {
   position: absolute;
@@ -74,7 +88,7 @@ button {
   cursor: pointer;
 }
 button:hover {
-  background: var(--brand-tint);
+  background-color: var(--brand-tint);
 }
 button:focus-visible,
 a:focus-visible {
@@ -87,11 +101,11 @@ button[aria-disabled='true'] {
 }
 button.primary {
   border-color: var(--brand);
-  background: var(--brand);
+  background-color: var(--brand);
   color: white;
 }
 button.primary:hover {
-  background: var(--brand-dark);
+  background-color: var(--brand-dark);
 }
 button.plain {
   border-color: transparent;
@@ -112,7 +126,7 @@ a {
   padding: 10px 12px 9px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: var(--soft);
+  background-color: var(--soft);
 }
 .head {
   display: flex;
@@ -184,7 +198,7 @@ th {
   top: 0;
   z-index: 1;
   padding: 0 10px 4px 0;
-  background: var(--soft);
+  background-color: var(--soft);
   color: var(--muted);
   font-size: 11.5px;
   font-weight: 500;
@@ -237,7 +251,7 @@ tr.opens {
   cursor: pointer;
 }
 tr.opens:hover {
-  background: var(--hover);
+  background-color: var(--hover);
 }
 .name button {
   display: inline-flex;
@@ -279,7 +293,7 @@ tr.opens:hover {
   position: sticky;
   bottom: 0;
   border-top-color: var(--field);
-  background: var(--soft);
+  background-color: var(--soft);
 }
 .more td {
   height: 17px;
@@ -334,25 +348,25 @@ tr.opens:hover {
   margin-left: auto;
 }
 .grade-A {
-  background: var(--grade-a);
+  background-color: var(--grade-a);
 }
 .grade-B {
-  background: var(--grade-b);
+  background-color: var(--grade-b);
 }
 .grade-C {
-  background: var(--grade-c);
+  background-color: var(--grade-c);
 }
 .grade-D {
-  background: var(--grade-d);
+  background-color: var(--grade-d);
 }
 .grade-F {
-  background: var(--grade-f);
+  background-color: var(--grade-f);
 }
 .grade-W {
   background: var(--grade-w);
 }
 .grade-Other {
-  background: var(--grade-other);
+  background-color: var(--grade-other);
 }
 
 @container (max-width: 580px) {
@@ -373,7 +387,7 @@ tr.opens:hover {
   .whole {
     position: sticky;
     bottom: 0;
-    background: var(--soft);
+    background-color: var(--soft);
   }
   table,
   tbody {
@@ -455,9 +469,8 @@ tr.opens:hover {
   }
 }
 
-/* The pieces in the cells of an option, in the page's own font. */
+/* The pieces in the cells of an option. */
 .cell {
-  font-family: inherit;
   font-size: 11.5px;
   line-height: 16px;
 }
@@ -474,25 +487,37 @@ tr.opens:hover {
 }
 .save[aria-pressed='true'] {
   border-color: var(--brand);
-  background: var(--brand);
+  background-color: var(--brand);
   color: white;
 }
 .save[aria-pressed='true']:hover {
-  background: var(--brand-dark);
+  background-color: var(--brand-dark);
 }
 .fits,
 .people {
   container-type: inline-size;
 }
-/* Always two lines high, whatever it says. */
+/* Always two lines high and painted to their ends, whatever it says. */
 .fits > span {
   display: block;
+  position: relative;
   height: 32px;
   overflow: hidden;
   color: var(--muted);
 }
+.fits > span::before {
+  content: 'MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM\A MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM' /
+    '';
+  position: absolute;
+  inset: 0;
+  color: rgb(0 0 0 / 0.01);
+  forced-color-adjust: none;
+  white-space: pre;
+}
+/* A block of its own, whose paint ends where the space does. */
 .fits > span::after {
   content: attr(data-text);
+  display: block;
 }
 .fits > .warn {
   color: var(--warn);
