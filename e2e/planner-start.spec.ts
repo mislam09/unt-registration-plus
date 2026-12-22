@@ -2,7 +2,7 @@ import { chromium, expect, test } from '@playwright/test'
 import type { BrowserContext, Page, Worker } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { resolve } from 'node:path'
-import { notice } from '../shared/consent'
+import { notice, noticeKey, noticeVersion } from '../shared/consent'
 import { extensionArgs } from './launch'
 import { madeUpTerm, planMadeUpTerm } from './made-up-term'
 import { spaceText } from './spacing'
@@ -57,7 +57,7 @@ test.describe('in the extension', () => {
   const stored = () => worker.evaluate(() => chrome.storage.local.get<Record<string, unknown>>(null))
   const plan = async () => (await stored())['planner:v1:public-2027-Spring']
   const remove = (key: string) => worker.evaluate((key) => chrome.storage.local.remove(key), key)
-  const agree = () => store({ 'data-notice': { version: 1 } })
+  const agree = () => store({ [noticeKey]: { version: noticeVersion } })
   const open = (query = '') => planner.goto(new URL('index.html' + query, worker.url()).href)
 
   /** A made-up course in the form the extension saves, meeting once a week for 50 minutes. */
@@ -128,7 +128,7 @@ test.describe('in the extension', () => {
     await planner.getByRole('button', { name: notice.agree }).click()
     await expect(planner.locator('.app-header .term-select')).toHaveText(/^Spring 2027/)
     await expect(heading(planner, 'Weekly schedule')).toBeFocused()
-    expect(await stored()).toMatchObject({ 'data-notice': { version: 1 } })
+    expect(await stored()).toMatchObject({ [noticeKey]: { version: noticeVersion } })
     await expect.poll(() => requests).toContain('GET /api/v1/meta')
   })
 

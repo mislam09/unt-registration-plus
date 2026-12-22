@@ -1,4 +1,5 @@
 import { chromium, expect, test } from '@playwright/test'
+import { noticeKey, noticeVersion } from '../shared/consent'
 import type { BrowserContext, Page, Worker } from '@playwright/test'
 import type { Course, Section } from '../shared/model'
 import type { Capture } from '../shared/public'
@@ -28,7 +29,7 @@ test.beforeEach(async () => {
   })
   worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))
   asked = await serveGrades(context)
-  await store({ 'data-notice': { version: 1 }, ...stored(programming, calculus, history) })
+  await store({ [noticeKey]: { version: noticeVersion }, ...stored(programming, calculus, history) })
   page = await context.newPage()
   page.setDefaultTimeout(8000)
 })

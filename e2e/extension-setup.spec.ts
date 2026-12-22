@@ -3,7 +3,7 @@ import { chromium, expect, test } from '@playwright/test'
 import { appendFile, cp, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { BrowserContext, Locator, Page } from '@playwright/test'
-import { notice } from '../shared/consent'
+import { notice, noticeKey, noticeVersion } from '../shared/consent'
 import type { Capture } from '../shared/public'
 import { extensionArgs } from './launch'
 
@@ -137,7 +137,7 @@ test('a fresh install opens the notice, then the steps once the student agrees',
     'href',
     /^https:\/\/my\.unt\.edu\/psc\/ps\/EMPLOYEE\/SA\/c\/NUI_FRAMEWORK\.PT_LANDINGPAGE\.GBL$/,
   )
-  expect(await stored(page)).toEqual({ 'data-notice': { version: 1 } })
+  expect(await stored(page)).toEqual({ [noticeKey]: { version: noticeVersion } })
   await page.reload()
   await expect(steps(page)).toHaveCount(4)
   expect(requests).toEqual([])
@@ -158,7 +158,9 @@ test('an update keeps the agreement and opens nothing', async ({}, info) => {
   const { id } = await load()
   const page = await welcome()
   await agree(page).click()
-  await expect.poll(() => stored(page)).toEqual({ reason: 'install', 'data-notice': { version: 1 } })
+  await expect
+    .poll(() => stored(page))
+    .toEqual({ reason: 'install', [noticeKey]: { version: noticeVersion } })
   await page.close()
 
   // Chrome updates an extension that is loaded again from the same folder.
@@ -166,7 +168,9 @@ test('an update keeps the agreement and opens nothing', async ({}, info) => {
   await load()
   const view = await context.newPage()
   await view.goto('chrome-extension://' + id + '/popup.html')
-  await expect.poll(() => stored(view)).toEqual({ reason: 'update', 'data-notice': { version: 1 } })
+  await expect
+    .poll(() => stored(view))
+    .toEqual({ reason: 'update', [noticeKey]: { version: noticeVersion } })
   expect(await view.evaluate(() => chrome.runtime.getManifest().version)).toBe('99.0.0')
   await expect(steps(view)).toHaveCount(4)
   expect(welcomes()).toEqual([])
@@ -222,7 +226,7 @@ test('the popup goes from the notice to the steps to saved courses', async () =>
   await view.getByRole('button', { name: 'Confirm removing SAMP 2000' }).click()
   await expect(steps(view)).toHaveCount(4)
   await expect(view.getByRole('heading', { name: 'Find a course' })).toBeFocused()
-  expect(await stored(view)).toEqual({ 'data-notice': { version: 1 } })
+  expect(await stored(view)).toEqual({ [noticeKey]: { version: noticeVersion } })
   expect(requests).toEqual([])
 })
 
@@ -308,7 +312,7 @@ test('Remove in the popup also takes the course out of the plan of its term', as
   // The plan goes with the last listing, even one that cannot be read. Another term keeps its own.
   await remove('SAMP 3000', 'SAMP 3000 (Spring 2027)')
   expect(await stored(view)).toEqual({
-    'data-notice': { version: 1 },
+    [noticeKey]: { version: noticeVersion },
     ...saved('SAMP 1000', '90009', '2027 Summer'),
     ...other,
   })
@@ -432,7 +436,7 @@ test('an open planner follows a removal in the popup and does not bring the cour
   await view.getByRole('button', { name: 'Confirm removing SAMP 2000' }).click()
   await expect(planner.getByRole('heading', { name: 'Save your first course' })).toBeVisible()
   await expect(steps(view)).toHaveCount(4)
-  expect(await stored(view)).toEqual({ 'data-notice': { version: 1 } })
+  expect(await stored(view)).toEqual({ [noticeKey]: { version: noticeVersion } })
 
   // Saved again while the same tab is open, the course starts a new plan.
   await store(view, saved('SAMP 2000', '90002'))
