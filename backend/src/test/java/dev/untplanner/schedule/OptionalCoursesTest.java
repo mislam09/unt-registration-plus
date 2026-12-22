@@ -35,7 +35,7 @@ class OptionalCoursesTest {
         var elective = course("E", section("3", at(560)), section("4", at(680)));
         var required = Scheduler.solve(List.of(a, b, elective), defaults(), 5);
         assertThat(required.plans()).isEmpty();
-        assertThat(required.reasons()).containsExactly("A, B and E overlap in every combination of eligible options.");
+        assertThat(required.reasons()).containsExactly("A, B and E overlap in every combination.");
 
         var result = solve(List.of(a, b, elective), Set.of("E"), defaults(), 5);
         assertThat(result.reasons()).isEmpty();
@@ -95,13 +95,13 @@ class OptionalCoursesTest {
         var elective = course("E", section("4", at(530)), unknown("5"));
         var result = solve(List.of(elective, a, c, b), Set.of("E"), defaults(), 5);
         assertThat(result.plans()).isEmpty();
-        assertThat(result.reasons()).containsExactly("A and B overlap in every combination of eligible options.");
+        assertThat(result.reasons()).containsExactly("A and B overlap in every combination.");
         var last = solve(List.of(a, b, course("F", section("7", at(570)))), Set.of("F"), defaults(), 5);
-        assertThat(last.reasons()).containsExactly("A and B overlap in every combination of eligible options.");
+        assertThat(last.reasons()).containsExactly("A and B overlap in every combination.");
 
         var closed = course("D", unknown("6"));
         var missing = solve(List.of(a, closed, elective), Set.of("E"), defaults(), 5);
-        assertThat(missing.reasons()).containsExactly("D cannot be scheduled because of unconfirmed class times.");
+        assertThat(missing.reasons()).containsExactly("D cannot be scheduled because of class times that are not announced yet.");
     }
 
     @Test
@@ -111,7 +111,7 @@ class OptionalCoursesTest {
         var result = solve(List.of(a, elective), Set.of("E"), defaults(), 5);
         assertThat(result.reasons()).isEmpty();
         assertThat(result.unavailable())
-                .containsExactly(entry("E", "E cannot be scheduled because of unconfirmed class times."));
+                .containsExactly(entry("E", "E cannot be scheduled because of class times that are not announced yet."));
         assertThat(result.plans()).singleElement().satisfies(plan -> {
             assertThat(plan.classes()).containsOnlyKeys("A");
             assertThat(plan.omitted()).containsExactly("E");
@@ -125,8 +125,8 @@ class OptionalCoursesTest {
         var several = solve(List.of(a, course("Z", closed), f, elective), Set.of("Z", "F", "E"), defaults(), 5);
         assertThat(several.reasons()).isEmpty();
         assertThat(several.unavailable()).containsExactly(
-                entry("E", "E cannot be scheduled because of unconfirmed class times."),
-                entry("Z", "Z cannot be scheduled because of the open-sections setting. Turn off “Only use open sections” in Preferences."));
+                entry("E", "E cannot be scheduled because of class times that are not announced yet."),
+                entry("Z", "Z cannot be scheduled because of sections that are not open. Turn off “Only use open sections” in Preferences."));
         assertThat(several.plans()).singleElement()
                 .satisfies(plan -> assertThat(plan.omitted()).containsExactly("E", "F", "Z"));
     }
@@ -143,10 +143,10 @@ class OptionalCoursesTest {
         var none = solve(List.of(course("C", unknown("4")), course("D", unknown("5"))), Set.of("C", "D"),
                 defaults(), 5);
         assertThat(none.plans()).isEmpty();
-        assertThat(none.reasons()).containsExactly("C cannot be scheduled because of unconfirmed class times.",
-                "D cannot be scheduled because of unconfirmed class times.");
-        assertThat(none.unavailable()).containsExactly(entry("C", "C cannot be scheduled because of unconfirmed class times."),
-                entry("D", "D cannot be scheduled because of unconfirmed class times."));
+        assertThat(none.reasons()).containsExactly("C cannot be scheduled because of class times that are not announced yet.",
+                "D cannot be scheduled because of class times that are not announced yet.");
+        assertThat(none.unavailable()).containsExactly(entry("C", "C cannot be scheduled because of class times that are not announced yet."),
+                entry("D", "D cannot be scheduled because of class times that are not announced yet."));
     }
 
     @Test

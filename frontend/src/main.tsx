@@ -541,7 +541,7 @@ function Planner({
                     ? 'Try again in a minute'
                     : shown?.truncated
                       ? 'Try a narrower search'
-                      : 'No compatible schedule'}
+                      : 'No schedule fits'}
                 </h2>
                 {shown?.reasons.map((reason) => (
                   <p key={reason}>{reason}</p>

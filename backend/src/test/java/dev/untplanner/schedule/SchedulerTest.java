@@ -302,19 +302,24 @@ class SchedulerTest {
         var c = course("C",section("5",at(540)),section("6",at(600)));
         var three = Scheduler.solve(List.of(a,b,c,course("D",section("7",at(800)))),defaults(),3);
         assertThat(three.plans()).isEmpty();
-        assertThat(three.reasons()).containsExactly("A, B and C overlap in every combination of eligible options.");
+        assertThat(three.reasons()).containsExactly("A, B and C overlap in every combination.");
 
         var art = course("ART",section("8",new Meeting(1,600,680,"Main",null)),
                 new Section("9","9","Lecture","Online","Open",5,10,"unknown",List.of(),List.of()));
         var csce = course("CSCE",section("10",new Meeting(1,690,740,"Park",null)));
         var travel = Scheduler.solve(List.of(csce,art),defaults(),3);
         assertThat(travel.reasons()).containsExactly(
-                "CSCE and ART have no compatible times with the 20-minute travel buffer between campuses.",
-                "ART also has options left out because of unconfirmed class times.");
+                "CSCE and ART fit together only with less than 20 minutes to travel between campuses.",
+                "Other ART options are left out because of class times that are not announced yet.");
+
+        var minute = new Preferences(1,540,1020,true,true,false,false,false,Set.of(),Set.of(),Set.of(),List.of());
+        assertThat(Scheduler.solve(List.of(course("X",section("13",new Meeting(1,600,650,"Main",null))),
+                course("Y",section("14",new Meeting(1,650,700,"Park",null)))),minute,3).reasons()).containsExactly(
+                "X and Y fit together only with less than 1 minute to travel between campuses.");
 
         var sameCampus = Scheduler.solve(List.of(course("X",section("11",at(540))),
                 course("Y",section("12",at(570)))),none(),3);
-        assertThat(sameCampus.reasons()).containsExactly("X and Y overlap in every combination of eligible options.");
+        assertThat(sameCampus.reasons()).containsExactly("X and Y overlap in every combination.");
     }
 
     @Test
@@ -322,13 +327,13 @@ class SchedulerTest {
         var closed = new Section("1","1","Lecture","In person","Closed",0,10,"scheduled",List.of(),List.of(at(600)));
         var english = course("ENGL 1310",closed,section("2",at(720)));
         assertThat(Scheduler.solve(List.of(english),pinning(Set.of("1"),Set.of()),3).reasons()).containsExactly(
-                "ENGL 1310 cannot be scheduled because of your pinned sections and the open-sections setting. "
+                "ENGL 1310 cannot be scheduled because of your pinned sections and sections that are not open. "
                         + "Unpin a section or turn off “Only use open sections” in Preferences.");
         assertThat(Scheduler.solve(List.of(course("ENGL 1310",closed,section("2",at(720)),section("3",at(540)))),
                 pinning(Set.of(),Set.of("3")),3).reasons()).containsExactly(
-                "ENGL 1310 cannot be scheduled because of your excluded sections, the open-sections setting and your "
-                        + "unavailable times. Stop excluding a section, turn off “Only use open sections” or change your "
-                        + "unavailable times in Preferences.");
+                "ENGL 1310 cannot be scheduled because of your excluded sections, sections that are not open and your "
+                        + "busy times. Stop excluding a section, turn off “Only use open sections” or change your "
+                        + "busy times in Preferences.");
     }
 
     @Test
@@ -344,7 +349,7 @@ class SchedulerTest {
                         + "Shorten the travel time in Preferences.");
         var incomplete = new Course("A","A",BigDecimal.ONE,"","","",List.of(lecture),List.of(),List.of());
         assertThat(Scheduler.solve(List.of(incomplete),prefs,3).reasons())
-                .containsExactly("A cannot be scheduled because it has no complete set of linked sections.");
+                .containsExactly("A cannot be scheduled because its linked sections are not all listed.");
     }
 
     /** Monday from 11:30 AM to 1:00 PM is unavailable, and only open sections are used. */

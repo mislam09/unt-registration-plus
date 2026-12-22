@@ -67,7 +67,7 @@ class PartTermTest {
         var e = course("E", section("6", dated(1, 600, 660, 56, 111)));
         var result = Scheduler.solve(List.of(a, c, d, e), MONDAY, MONDAY.plusDays(111), defaults(), 5);
         assertThat(result.plans()).isEmpty();
-        assertThat(result.reasons()).containsExactly("A, C and D overlap in every combination of eligible options.");
+        assertThat(result.reasons()).containsExactly("A, C and D overlap in every combination.");
         assertThat(Scheduler.solve(List.of(a, c, e), MONDAY, MONDAY.plusDays(111), defaults(), 5).plans()).isNotEmpty();
     }
 
@@ -331,7 +331,7 @@ class PartTermTest {
         for (int w = 0; w <= Segments.MAX; w++) weeks.add(dated(1, 600, 660, 7 * w, 7 * w + 6));
         assertThatThrownBy(() -> Segments.of(MONDAY, MONDAY.plusDays(7 * Segments.MAX + 6), weeks))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Too many different meeting date ranges");
+                .hasMessage("These classes have too many different dates to compare. Remove a course to continue.");
         weeks.removeLast();
         assertThat(Segments.of(MONDAY, MONDAY.plusDays(7 * Segments.MAX - 1), weeks).count()).isEqualTo(Segments.MAX);
     }

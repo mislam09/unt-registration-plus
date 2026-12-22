@@ -12,9 +12,9 @@ import java.util.Set;
 enum Rejection {
     PINNED("your pinned sections", "unpin a section", false),
     EXCLUDED("your excluded sections", "stop excluding a section", false),
-    UNCONFIRMED("unconfirmed class times", null, false),
-    CLOSED("the open-sections setting", "turn off “Only use open sections”", true),
-    BLOCKED("your unavailable times", "change your unavailable times", true),
+    UNCONFIRMED("class times that are not announced yet", null, false),
+    CLOSED("sections that are not open", "turn off “Only use open sections”", true),
+    BLOCKED("your busy times", "change your busy times", true),
     OVERLAP("linked sections that overlap", null, false),
     TRAVEL("the travel time between campuses", "shorten the travel time", true);
 

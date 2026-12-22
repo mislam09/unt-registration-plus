@@ -264,7 +264,7 @@ public final class Scheduler {
             }
             if (options.isEmpty()) {
                 String reason = c.code() + " cannot be scheduled because " + (rejected.isEmpty()
-                        ? "it has no complete set of linked sections." : "of " + Rejection.explain(rejected));
+                        ? "its linked sections are not all listed." : "of " + Rejection.explain(rejected));
                 if (optional.contains(c.code())) {
                     unavailable.put(c.code(), reason);
                 } else {
@@ -384,7 +384,8 @@ public final class Scheduler {
     /** Refuses more branches than the search is meant for. Leaving out an optional course is not counted. */
     private void checkSize() {
         if (domains.stream().flatMap(List::stream).filter(o -> !o.omits).count() > MAX_OPTIONS) {
-            throw new IllegalArgumentException("Too many options. Pin sections to narrow the search.");
+            throw new IllegalArgumentException("These courses have too many combinations to compare. "
+                    + "Pin a section of one course to narrow them down.");
         }
     }
 
@@ -740,11 +741,12 @@ public final class Scheduler {
         }
         var codes = names.stream().map(i -> courses.get(i).getFirst().code).toList();
         String list = String.join(", ", codes.subList(0, codes.size() - 1)) + " and " + codes.getLast();
-        reasons.add(list + (buffer ? " have no compatible times with the " + prefs.travelMinutes()
-                + "-minute travel buffer between campuses." : " overlap in every combination of eligible options."));
+        int travel = prefs.travelMinutes();
+        reasons.add(list + (buffer ? " fit together only with less than " + travel + (travel == 1 ? " minute" : " minutes")
+                + " to travel between campuses." : " overlap in every combination."));
         for (int i : names) {
             if (!removed.get(i).isEmpty()) {
-                reasons.add(codes.get(names.indexOf(i)) + " also has options left out because of "
+                reasons.add("Other " + codes.get(names.indexOf(i)) + " options are left out because of "
                         + Rejection.explain(removed.get(i)));
             }
         }

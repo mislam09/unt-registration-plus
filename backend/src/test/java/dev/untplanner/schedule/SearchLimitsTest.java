@@ -167,7 +167,7 @@ class SearchLimitsTest {
         long[] readings = {0};
         var full = Scheduler.solve(courses, defaults(), 5, limit(Long.MAX_VALUE, () -> readings[0]++));
         assertThat(full.truncated()).isFalse();
-        assertThat(full.reasons()).containsExactly("A and B overlap in every combination of eligible options.");
+        assertThat(full.reasons()).containsExactly("A and B overlap in every combination.");
         // Halfway through its clock readings, the search has finished and the explanation has not.
         var stopped = Scheduler.solve(courses, defaults(), 5, limit(readings[0] / 2, ticks()));
         assertThat(stopped.truncated()).isTrue();

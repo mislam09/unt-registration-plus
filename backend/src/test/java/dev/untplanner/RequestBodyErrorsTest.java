@@ -458,7 +458,7 @@ class RequestBodyErrorsTest {
         assertThat(post("preview", with(strict, "[[1]]", "[[1]],\"optional\":\"null\"")).body())
                 .isEqualTo(expected.body());
         var openOnly = post("preview", closed);
-        assertThat(openOnly.body()).contains("because of the open-sections setting");
+        assertThat(openOnly.body()).contains("because of sections that are not open");
         assertThat(post("preview", with(closed, "\"openOnly\":true", "\"openOnly\":\"true\"")).body())
                 .isEqualTo(openOnly.body());
     }

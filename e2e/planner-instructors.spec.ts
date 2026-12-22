@@ -567,7 +567,7 @@ test('says that no schedule fits a preferred instructor and shows why once pinne
   await line.getByRole('button', { name: 'MATH 1710' }).click()
   await dialog.getByRole('button', { name: 'Pin section 002' }).click()
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('heading', { name: 'No compatible schedule' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'No schedule fits' })).toBeVisible()
   await expect(page.getByText('HIST 2610 and MATH 1710 overlap in every combination')).toBeVisible()
   await expect(page.locator('#schedule-title')).toBeFocused()
 })
@@ -607,7 +607,7 @@ test('tells a preferred instructor whom a pin brings from one whom no schedule h
   await line.getByRole('button', { name: 'HIST 2610' }).click()
   await dialog.getByRole('button', { name: 'Pin section 060' }).click()
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('heading', { name: 'No compatible schedule' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'No schedule fits' })).toBeVisible()
   await expect(page.getByText(/HIST 2610 cannot be scheduled because of .*open-sections/)).toBeVisible()
 })
 
@@ -784,7 +784,7 @@ test('says when saved options leave no schedule and where to add more', async ()
   })
   await open()
   await page.getByRole('button', { name: 'Add 3 saved courses' }).click()
-  await expect(page.getByRole('heading', { name: 'No compatible schedule' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'No schedule fits' })).toBeVisible()
   await expect(
     page.getByText(
       'Schedules use the options you saved. Save more of a course in myUNT to add choices.',

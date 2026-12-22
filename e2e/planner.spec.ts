@@ -111,7 +111,7 @@ test('blocked time disqualifies the pinned lecture of the example', async ({ pag
   await expect(page.getByLabel('Until', { exact: true })).toHaveValue('13:00')
   await page.getByRole('button', { name: 'Add', exact: true }).click()
   await page.getByRole('button', { name: 'Apply preferences' }).click()
-  await expect(page.getByText('No compatible schedule')).toBeVisible()
+  await expect(page.getByText('No schedule fits')).toBeVisible()
   await expect(
     page.getByText(/^CSCE 1030 cannot be scheduled because of your pinned sections/),
   ).toBeVisible()
@@ -150,12 +150,12 @@ test('optional courses without an eligible section say why they are left out', a
   await page.getByRole('button', { name: 'Add', exact: true }).click()
   await page.getByRole('button', { name: 'Apply preferences' }).click()
   const csce =
-    'CSCE 1030 cannot be scheduled because of your pinned sections, the open-sections setting and ' +
-    'your unavailable times. Unpin a section, turn off “Only use open sections” or change your ' +
-    'unavailable times in Preferences.'
+    'CSCE 1030 cannot be scheduled because of your pinned sections, sections that are not open and ' +
+    'your busy times. Unpin a section, turn off “Only use open sections” or change your ' +
+    'busy times in Preferences.'
   const art =
-    'ART 1300 cannot be scheduled because of unconfirmed class times and your unavailable times. ' +
-    'Change your unavailable times in Preferences.'
+    'ART 1300 cannot be scheduled because of class times that are not announced yet and your busy times. ' +
+    'Change your busy times in Preferences.'
   await expect(page.getByText(csce)).toBeVisible()
   const hint = page.getByText('Mark a course optional to see schedules that leave it out.')
   await expect(hint).toBeVisible()
@@ -170,7 +170,7 @@ test('optional courses without an eligible section say why they are left out', a
   await page.getByRole('button', { name: 'Explore' }).click()
   await page.getByLabel('Find courses').fill('ART 1300')
   await page.getByRole('button', { name: 'Add ART 1300' }).click()
-  await expect(page.getByRole('heading', { name: 'No compatible schedule' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'No schedule fits' })).toBeVisible()
   await expect(page.getByText(art)).toBeVisible()
   await expect(hint).toBeVisible()
   await page.getByRole('button', { name: 'My courses 5' }).click()
@@ -181,7 +181,7 @@ test('optional courses without an eligible section say why they are left out', a
   for (const code of ['MATH 1710', 'ENGL 1310', 'HIST 2610']) {
     await page.getByRole('button', { name: 'Remove ' + code }).click()
   }
-  await expect(page.getByRole('heading', { name: 'No compatible schedule' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'No schedule fits' })).toBeVisible()
   await expect(page.getByText(csce)).toBeVisible()
   await expect(page.getByText(art)).toBeVisible()
   await expect(hint).toHaveCount(0)
@@ -275,7 +275,7 @@ test('a course marked optional is left out when it cannot fit', async ({ page })
   // ART 1300 meets Mon / Wed 9:00–10:20 AM, across the pinned CSCE 1030 lecture at 10:00 AM.
   await page.getByLabel('Find courses').fill('ART 1300')
   await page.getByRole('button', { name: 'Add ART 1300' }).click()
-  await expect(page.getByRole('heading', { name: 'No compatible schedule' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'No schedule fits' })).toBeVisible()
   const hint = page.getByText('Mark a course optional to see schedules that leave it out.')
   await expect(hint).toBeVisible()
   expect(JSON.parse(bodies.at(-1)!).optional).toEqual([])
@@ -343,7 +343,7 @@ test('a course marked optional is left out when it cannot fit', async ({ page })
   await expect(head).toHaveText('5 courses · 16 credits · 5 class days')
   await expect(notice).toHaveCount(0)
   await resume()
-  await expect(page.getByRole('heading', { name: 'No compatible schedule' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'No schedule fits' })).toBeVisible()
   await expect(notice).toHaveCount(0)
   await expect(status).toBeEmpty()
   await optional.check()
@@ -1211,7 +1211,7 @@ test('a failed update after an empty result shows the failure alone', async ({ p
   await page.getByLabel('From', { exact: true }).fill('09:00')
   await page.getByRole('button', { name: 'Add', exact: true }).click()
   await page.getByRole('button', { name: 'Apply preferences' }).click()
-  await expect(page.getByText('No compatible schedule')).toBeVisible()
+  await expect(page.getByText('No schedule fits')).toBeVisible()
   await page.route('**/api/v1/schedules/generate', (route) => route.fulfill({ status: 429, body: '' }))
   await page.getByRole('button', { name: /^My courses/ }).click()
   await page.getByRole('checkbox', { name: 'Optional CSCE 1030' }).check()
@@ -1219,7 +1219,7 @@ test('a failed update after an empty result shows the failure alone', async ({ p
   // The busy message leaves its advice to try again to the button.
   await expect(board.getByRole('alert')).toHaveText('Scheduling is busy. Try again')
   // The earlier result's reasons and advice no longer apply to the optional course.
-  await expect(board).not.toContainText('No compatible schedule')
+  await expect(board).not.toContainText('No schedule fits')
   await expect(board).not.toContainText('CSCE 1030 cannot be scheduled')
   await page.unroute('**/api/v1/schedules/generate')
   await board.getByRole('button', { name: 'Try again' }).click()
@@ -2720,10 +2720,8 @@ test('a first-half session still conflicts with a weekly class and explains aver
 
   // HIST 2610 002 meets Monday and Wednesday 2:00–3:20 PM all term, so it overlaps the first half.
   await pin('HIST 2610', 'United States History to 1865', '002')
-  await expect(page.getByRole('heading', { name: 'No compatible schedule' })).toBeVisible()
-  await expect(
-    page.getByText('HIST 2610 and PSYC 1630 overlap in every combination of eligible options.'),
-  ).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'No schedule fits' })).toBeVisible()
+  await expect(page.getByText('HIST 2610 and PSYC 1630 overlap in every combination.')).toBeVisible()
 
   // Section 001 meets all term, so the plan's figures are weekly.
   await pin('PSYC 1630', 'General Psychology', '001')

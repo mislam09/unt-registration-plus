@@ -114,7 +114,7 @@ class ScheduleApiTest {
                 answer.andExpect(status().isOk()).andExpect(jsonPath("$.plans").isNotEmpty());
             } else {
                 answer.andExpect(status().isBadRequest())
-                        .andExpect(jsonPath("$.detail").value("Too many options. Pin sections to narrow the search."));
+                        .andExpect(jsonPath("$.detail").value("These courses have too many combinations to compare. Pin a section of one course to narrow them down."));
             }
         }
 
@@ -177,7 +177,7 @@ class ScheduleApiTest {
                 .andExpect(jsonPath("$.plans[0].omitted[0]").value("ZZ 2"))
                 .andExpect(jsonPath("$.reasons").isEmpty())
                 .andExpect(jsonPath("$.unavailable.length()").value(1))
-                .andExpect(jsonPath("$.unavailable['ZZ 2']").value("ZZ 2 cannot be scheduled because of the open-sections setting. Turn off “Only use open sections” in Preferences."));
+                .andExpect(jsonPath("$.unavailable['ZZ 2']").value("ZZ 2 cannot be scheduled because of sections that are not open. Turn off “Only use open sections” in Preferences."));
         // Allowing closed sections fits its online section, and that plan ranks before leaving it out.
         http.perform(post("/api/v1/schedules/generate").contentType("application/json")
                         .content(optional(both.replace("\"openOnly\":true", "\"openOnly\":false"), "[\"ZZ 2\"]")))
@@ -188,7 +188,7 @@ class ScheduleApiTest {
                 .andExpect(jsonPath("$.unavailable").isEmpty());
         http.perform(post("/api/v1/schedules/generate").contentType("application/json").content(both))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.plans").isEmpty())
-                .andExpect(jsonPath("$.reasons[0]").value("ZZ 2 cannot be scheduled because of the open-sections setting. Turn off “Only use open sections” in Preferences."));
+                .andExpect(jsonPath("$.reasons[0]").value("ZZ 2 cannot be scheduled because of sections that are not open. Turn off “Only use open sections” in Preferences."));
     }
 
     @Test
@@ -230,7 +230,7 @@ class ScheduleApiTest {
         String clash = preview(time(1, 600, 660, ""), time(1, 630, 690, ""));
         http.perform(post("/api/v1/schedules/preview").contentType("application/json").content(clash))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.plans").isEmpty())
-                .andExpect(jsonPath("$.reasons[0]").value("C0 and C1 overlap in every combination of eligible options."));
+                .andExpect(jsonPath("$.reasons[0]").value("C0 and C1 overlap in every combination."));
         http.perform(post("/api/v1/schedules/preview").contentType("application/json")
                         .content(clash.replace("\"options\":[[1]]", "\"options\":[[1]],\"optional\":true")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.plans.length()").value(1))
@@ -246,7 +246,7 @@ class ScheduleApiTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.plans.length()").value(1))
                 .andExpect(jsonPath("$.plans[0].omitted[0]").value("C1"))
                 .andExpect(jsonPath("$.reasons").isEmpty())
-                .andExpect(jsonPath("$.unavailable.C1").value("C1 cannot be scheduled because of the open-sections setting. Turn off “Only use open sections” in Preferences."));
+                .andExpect(jsonPath("$.unavailable.C1").value("C1 cannot be scheduled because of sections that are not open. Turn off “Only use open sections” in Preferences."));
     }
 
     private static final String PREVIEW_TAIL = BODY.substring(BODY.indexOf("\"limit\""));
@@ -271,7 +271,7 @@ class ScheduleApiTest {
                         .content(preview(first, time(1, 600, 660, ",\"from\":56,\"to\":111"))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.plans[0].classes.C0[0]").value("1"))
                 .andExpect(jsonPath("$.plans[0].classes.C1[0]").value("2"));
-        String overlap = "C0 and C1 overlap in every combination of eligible options.";
+        String overlap = "C0 and C1 overlap in every combination.";
         for (String other : new String[]{time(1, 600, 660, ",\"from\":49,\"to\":111"), time(1, 600, 660, "")}) {
             http.perform(post("/api/v1/schedules/preview").contentType("application/json")
                             .content(preview(first, other)))
