@@ -197,6 +197,23 @@ describe('public PeopleSoft pages', () => {
     expect(section.meetings.map((m) => [m.room, m.campus])).toEqual([['NTDP F218', 'Discovery Park']])
     expect(validCapture(capture)).toBe(true)
   })
+  it('takes no placeholder for an instructor', () => {
+    document.body.innerHTML = grid
+    const cell = document.getElementById('SSR_CLSRCH_F_WK_SSR_INSTR_LONG_2$161$$0')!
+    const names = () =>
+      readOptions(document)
+        .capture!.course.sections.find((s) => s.classNumber === '90002')!
+        .instructors.map((i) => i.name)
+    for (const nobody of ['None', 'Staff', 'TBA', 'To be Announced']) {
+      cell.innerHTML = 'Sample,Instructor<br />' + nobody
+      expect(names(), nobody).toEqual(['Instructor Sample'])
+      cell.innerHTML = nobody
+      expect(names(), nobody).toEqual([])
+    }
+    // Only the whole text is one: people can have such names.
+    cell.innerHTML = 'None,Alex<br />Stafford,Sam'
+    expect(names()).toEqual(['Alex None', 'Sam Stafford'])
+  })
   it('joins repeated field spans instead of reading only the first', () => {
     document.body.innerHTML = grid
     const span = document.getElementById('SSR_CLSRCH_F_WK_SSR_MTG_SCHED_L_1$134$$3')!

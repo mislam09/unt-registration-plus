@@ -134,7 +134,7 @@ function parseSection(row: Element, link: HTMLAnchorElement): Reading | null {
   const names = field('INSTR_LONG')
     .split(/\n+/)
     .map((n) => n.trim())
-    .filter((n) => n && !/^(staff|to be announced|tba)$/i.test(n))
+    .filter((n) => n && !/^(none|staff|to be announced|tba)$/i.test(n))
   const parsed: Section = {
     classNumber,
     number,
