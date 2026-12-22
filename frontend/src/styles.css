@@ -1195,7 +1195,7 @@ dialog.drawer {
 .fact > svg {
   margin-top: calc((1lh - 14px) / 2);
 }
-.fact > span {
+.fact > :not(svg) {
   flex: 1;
   min-width: 0;
 }
@@ -1205,21 +1205,93 @@ dialog.drawer {
   width: 14px;
   height: 14px;
 }
-.instructors {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
+.instructors,
+.instructor {
+  display: grid;
+  gap: 12px;
 }
 .instructor {
-  display: inline-flex;
+  gap: 3px;
+}
+.instructor > span {
+  color: var(--text);
+  font-weight: 550;
+}
+.instructor p {
+  margin: 0;
+  line-height: inherit;
+}
+.instructor summary {
+  font-weight: inherit;
+}
+.instructor ul {
+  display: grid;
+  gap: 7px;
+  margin: 7px 0 6px;
+  padding: 0 0 0 11px;
+  border-left: 2px solid var(--line);
+  list-style: none;
+}
+.instructor li small {
+  display: block;
+}
+.whole-course {
+  margin: 12px 0;
+}
+.whole-course p {
+  margin: 0;
+}
+/* Indigo above and orange below a neutral C, then a grey withdrawal. Each step differs in lightness
+   from the one beside it, and the white between them keeps them apart. */
+.spread {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+  margin: 3px 0;
+  border-radius: 3px;
+  overflow: hidden;
+  font-size: 10px;
+  line-height: 14px;
+  font-weight: 600;
+  text-align: center;
+  color: #23262e;
+}
+.spread > span {
+  flex: 1 1 0;
+  min-width: 1px;
+}
+.grade-a {
+  background: #2c3893;
+  color: white;
+}
+.grade-b {
+  background: #8490de;
+}
+.grade-c {
+  background: #c9cedb;
+}
+.grade-d {
+  background: #e9a566;
+}
+.grade-f {
+  background: #a8481a;
+  color: white;
+}
+.grade-w {
+  background: repeating-linear-gradient(-45deg, #dfe1e6, #dfe1e6 3px, #f1f2f5 3px, #f1f2f5 6px);
+}
+.grade-other {
+  background: #8b8f9b;
+}
+.instructor-links {
+  display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 5px 10px;
+  gap: 3px 14px;
+  font-size: 12px;
 }
 /* Flush with the names, with a target taller than its line that does not move them. */
-.instructor button.text {
-  font-size: 12px;
+.instructor-links button.text {
+  font-size: inherit;
   padding: 3px 0;
   margin: -3px 0;
   border: none;
