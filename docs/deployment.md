@@ -223,7 +223,7 @@ The SSH server is switched off.
 | System check   | AWS hardware trouble. AWS moves the instance by itself; wait.                             |
 | Instance check | The system does not answer. The alarm restarts the instance, and everything starts again. |
 | CPU credits    | Heavy use has nearly used up the credits. Service continues at a fifth of the speed.      |
-| Traffic        | HTTPS requests far above normal for two hours. See [Floods](#floods).                     |
+| Traffic        | A flood over HTTPS, or many visits, for two hours. See [Floods](#floods).                 |
 | Requests       | More than 50,000 in an hour, plain HTTP ones included. See [Floods](#floods).             |
 | Memory, disk   | Above 90 or 80 percent. Look at `docker stats --no-stream` or `docker system df`.         |
 | Backup         | None for 26 hours, or the instance reports nothing. Read the backup unit's journal.       |
@@ -245,8 +245,9 @@ journal to 200 MB or 14 days. No access log is kept, and errors are logged witho
 CloudFront charges for every request past the monthly allowance, also for the plain `http://` ones
 that it answers itself with a redirect. A thousand of those a second cost about $65 a day, or $78 in
 Europe, and use up $100 of credit in less than two days, which closes a Free plan account together
-with the public address. So when an alarm reports a flood, look at the distribution's requests under
-Monitoring in the CloudFront console, and switch the address off unless they are falling again:
+with the public address. So when one of the two alarms below reports, look at the distribution's
+requests under Monitoring in the CloudFront console. If they are above 50,000 an hour and not falling
+again, switch the address off:
 
 ```sh
 ./provision.sh edge off     # stops the public address and keeps its name
@@ -260,8 +261,12 @@ Monitoring in the CloudFront console, and switch the address off unless they are
   have cost about $1 at most. Because the count covers a whole hour, the alarm can stay on for about
   70 minutes after `./provision.sh edge off`. It also sends a message when the instance is off or
   cannot read the count. In the second case the metrics unit's journal says why.
-- The **traffic** alarm sees only HTTPS requests, by what the instance sends, and needs about 14 a
-  second for two hours. It does not depend on CloudFront's count.
+- The **traffic** alarm sees only HTTPS requests, by the packets the instance sends, and does not
+  depend on CloudFront's count. More than 50,000 an hour for two hours raise it. A refused request
+  takes one packet and a first visit to the home page about 300, so either 14 refused requests a
+  second or 170 such visits an hour are enough. With fewer than 50,000 requests an hour, the cause is
+  visits, which cost at most $0.06 an hour, and the address stays on. If ordinary hours keep raising
+  the alarm, raise its `Threshold` in `host.yaml` and run `./provision.sh host`.
 
 A flood that stays just below 50,000 an hour, or 14 a second, costs up to $32 a month. The budget's
 emails report that, up to a day late.
