@@ -409,6 +409,7 @@ figcaption {
 .text p,
 .text ul,
 .text dl {
+  scroll-margin-top: 24px;
   margin-top: 12px;
 }
 .text ul {

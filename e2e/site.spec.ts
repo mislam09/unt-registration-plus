@@ -111,6 +111,18 @@ test('the support page leads to the steps that install the extension', async ({ 
   await expect(page.locator('#install').getByRole('listitem')).toHaveCount(5)
 })
 
+test('a link to a part of a page leaves space above it', async ({ page }) => {
+  // Short enough that every one of these parts can reach the top of the window.
+  await page.setViewportSize({ width: 1280, height: 400 })
+  for (const link of ['/#install', '/legal#grade-data', '/support#update']) {
+    await page.goto(link)
+    const part = page.locator(link.slice(link.indexOf('#')))
+    const top = () => part.evaluate((e) => e.getBoundingClientRect().top)
+    await expect.poll(top, link).toBeGreaterThan(20)
+    expect(await top(), link).toBeLessThan(40)
+  }
+})
+
 test('a short page keeps its footer at the bottom of the window', async ({ page }) => {
   for (const [width, height] of [
     [390, 844],
