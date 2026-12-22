@@ -298,6 +298,29 @@ class ScheduleApiTest {
     }
 
     @Test
+    void previewTakesAClassThatMeetsOnFifteenWeekends() throws Exception {
+        // Offset 5 is a Saturday. The class leaves out the sixteenth weekend.
+        var days = new StringJoiner(",");
+        for (int week = 0; week < 15; week++) {
+            for (int day = 5; day < 7; day++) {
+                int at = 7 * week + day;
+                days.add(time(day + 1, 480, 680, ",\"from\":" + at + ",\"to\":" + at));
+            }
+        }
+        for (var other : List.of(time(6, 540, 710, ",\"from\":110,\"to\":110"), time(1, 540, 710, ""))) {
+            http.perform(post("/api/v1/schedules/preview").contentType("application/json")
+                            .content(preview(days.toString(), other)))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.plans.length()").value(1));
+        }
+        http.perform(post("/api/v1/schedules/preview").contentType("application/json")
+                        .content(preview(days.toString(), time(6, 540, 710, ",\"from\":33,\"to\":33"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.plans").isEmpty());
+        http.perform(post("/api/v1/schedules/preview").contentType("application/json")
+                        .content(preview(days + "," + time(1, 480, 680, ""))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void rejectsInvalidDayOffsets() throws Exception {
         // Offsets 1 to 6 run from a Tuesday to a Sunday, and offset 400 is a Tuesday: neither holds a Monday.
         for (String dates : new String[]{",\"from\":0", ",\"to\":5", ",\"from\":10,\"to\":5", ",\"from\":1,\"to\":6",

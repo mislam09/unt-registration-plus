@@ -278,7 +278,7 @@ plan. If time runs out while an empty result is being explained, `reasons` is em
 | Slot   | `id`                | Integer from 1 to 1500, unique across groups                                                                      |
 | Slot   | `open`, `preferred` | `true` or `false`                                                                                                 |
 | Slot   | `timing`            | `scheduled`, `async` or `unknown`                                                                                 |
-| Slot   | `times`             | At most 12 times. Not empty exactly when `timing` is `scheduled`                                                  |
+| Slot   | `times`             | At most 30 times. Not empty exactly when `timing` is `scheduled`                                                  |
 | Time   | `day`               | 1 (Monday) to 7                                                                                                   |
 | Time   | `start`, `end`      | Minutes, with `start` before `end`                                                                                |
 | Time   | `zone`              | 0–100, a number in place of the campus. 0 means unknown                                                           |

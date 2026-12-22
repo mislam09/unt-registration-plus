@@ -10,6 +10,8 @@ import java.util.*;
 
 record Preview(@NotNull @Size(min = 1, max = 10) List<@NotNull @Valid Group> groups,
                @NotNull @Valid Preferences preferences, @Min(1) @Max(20) int limit) {
+    /** A class held on fifteen weekends has a time for each of its thirty days. */
+    static final int MAX_TIMES = 30;
     /** Day offsets count from a Monday the browser chooses, so offset 0 falls on a Monday. */
     static final LocalDate MONDAY = LocalDate.of(2001, 1, 1);
 
@@ -30,7 +32,7 @@ record Preview(@NotNull @Size(min = 1, max = 10) List<@NotNull @Valid Group> gro
     record Slot(@Min(1) @Max(1500) int id, boolean open, boolean preferred,
                 @NotNull @Pattern(regexp = "scheduled|unknown|async", message = "must be scheduled, unknown or async")
                 String timing,
-                @NotNull @Size(max = 12) List<@NotNull @Valid Time> times) {
+                @NotNull @Size(max = MAX_TIMES) List<@NotNull @Valid Time> times) {
         Section section() {
             if (timing.equals("scheduled") == times.isEmpty()) {
                 throw new IllegalArgumentException("Invalid meeting pattern");
