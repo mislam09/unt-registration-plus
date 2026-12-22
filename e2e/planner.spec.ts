@@ -792,7 +792,7 @@ test('removing a course can be undone with its pins and exclusions', async ({ pa
   await expect(dialog.getByRole('button', { name: 'Remove from schedule' })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(dialog.getByRole('status')).toHaveText('Removed MATH 1710.')
-  // The button takes the accent colour over a short transition.
+  // The button takes the accent color over a short transition.
   await expect(dialog.getByRole('button', { name: 'Add to schedule' })).toHaveCSS(
     'background-color',
     'rgb(61, 77, 183)',
@@ -1070,7 +1070,7 @@ test('text fields and selects have borders of at least 3:1 contrast', async ({ p
     const fields = [...document.querySelectorAll('dialog input, dialog select, .search')]
     return fields.map((field) => {
       const border = luminance(getComputedStyle(field).borderTopColor)
-      // Fields sit on white dialogs and panels; the page background is the darkest neighbour.
+      // Fields sit on white dialogs and panels; the page background is the darkest neighbor.
       return Math.min(
         ...['rgb(255, 255, 255)', 'rgb(246, 247, 249)'].map((bg) => {
           const other = luminance(bg)

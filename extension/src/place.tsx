@@ -38,7 +38,7 @@ function createHost(beside: boolean) {
 }
 
 type Props = {
-  /** The element that gets the host as its last child or, with `before`, as its neighbour above. */
+  /** The element that gets the host as its last child or, with `before`, as its neighbor above. */
   at: HTMLElement
   before?: boolean
   /** For a search result, where the host stands beside the course's title if the list is wide. */
@@ -63,7 +63,7 @@ export function Place({ at, before = false, beside = false, children }: Props) {
 let rules: CSSStyleSheet | undefined
 
 /**
- * The rules for the page itself. myUNT centres the class cells of an option, which keeps a lecture and
+ * The rules for the page itself. myUNT centers the class cells of an option, which keeps a lecture and
  * its lab on the same lines only while every cell is equally high. A search result tells the pieces in
  * it how wide it is, and leaves them room beside a long title.
  */

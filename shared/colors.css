@@ -1,8 +1,8 @@
 /*
- * Colours shared by the planner, the website, the popup and the panel on myUNT. The accent is an
+ * Colors shared by the planner, the website, the popup and the panel on myUNT. The accent is an
  * indigo. shared/colors.test.ts holds the pairs used for text to WCAG AA contrast.
  *
- * The last block colours the parts of a grade bar: indigo above and orange below a neutral C, then a
+ * The last block colors the parts of a grade bar: indigo above and orange below a neutral C, then a
  * grey withdrawal. Each step differs in lightness from the one beside it.
  *
  * On myUNT they are set inside the shadow roots, on each piece, where the page cannot change them.
