@@ -490,7 +490,7 @@ export function nameParts(name: string, short: string) {
  * part of the name, which starts with the course label shown and equals the tooltip. A lane that
  * shows its dates in numbers keeps those in words as visually hidden text for the name. `lines` is the
  * measured room for its instructors. The name has all of them, while given names, then what follows a
- * last name, give way to last names and averages on screen. Those beside the room leave whole where the
+ * last name, give way to last names and averages on screen, as does the "GPA" after them. Those beside the room leave whole where the
  * column is too narrow.
  */
 function Event({

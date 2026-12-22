@@ -86,6 +86,36 @@ async function audit() {
   expect(results.violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([])
 }
 
+test('leaves out "GPA" before it cuts a last name in a week of seven days', async () => {
+  // Classes on the weekend, on dates of their own, make the columns narrow.
+  const weekend = ['2027-01-30', '2027-02-27', '2027-03-20', '2027-04-24'].flatMap((starts) => {
+    const ends = new Date(Date.parse(starts) + 86400000).toISOString().slice(0, 10)
+    return [6, 7].map((day) => ({ day, starts, ends }))
+  })
+  const { course, ...capture } = keeping(calculus, 1)
+  const [section] = course.sections
+  const meetings = weekend.map((dates) => ({ ...section.meetings[0], ...dates, start: 480, end: 680 }))
+  const own: Section = { ...section, detailDates: 'read', meetings }
+  await store(stored({ ...capture, course: { ...course, sections: [own] } }))
+  await openWithPlan()
+  const saturday = event('MATH 1710').first()
+  await expect(saturday).toHaveAccessibleName(
+    /^MATH 1710 · Lecture 002 · Saturday · 8:00–11:20\sAM · Jan 30, Feb 27, Mar 20, Apr 24 · BLB 180 · /,
+  )
+  await expect(saturday).toContainText('Ravi Castellan 3.17 GPA')
+  const cut = () =>
+    saturday
+      .locator('.event-people > span > span:last-child > span:first-child')
+      .evaluate((name) => name.scrollWidth - name.clientWidth)
+  for (const width of [1366, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 768 })
+    await expect.poll(cut, String(width)).toBeLessThanOrEqual(0)
+  }
+  // No line ends between a month and its day.
+  const lines = (dates: Element[]) => dates.map((date) => date.getClientRects().length)
+  expect(await saturday.locator('.date').evaluateAll(lines)).toEqual([1, 1, 1, 1])
+})
+
 test('names the instructors of saved courses with their averages, without a click', async () => {
   await open()
   await expect(card('CSCE 1030').locator('.staff > span:not(.visually-hidden)')).toHaveText([

@@ -1016,6 +1016,13 @@ button.event:hover:not(:disabled) {
 .event-people b {
   flex: none;
 }
+/* "GPA" gives way to a last name, but the average never does. */
+.event-box:not(.lane) > .event-people:not(.several) b {
+  display: grid;
+  grid-template-columns: max-content minmax(0, max-content);
+  flex: 0 1000 auto;
+  min-width: min-content;
+}
 .event-people.two {
   max-height: 2lh;
 }
@@ -1049,10 +1056,12 @@ button.event:hover:not(:disabled) {
 .brief.start .until {
   font-size: 0;
 }
-/* Names beside the room take what its line has left, and so does the "Jr" after a last name. One that
-   does not fit wraps below the empty start of the line, out of view, instead of being cut. */
+/* Names beside the room take what its line has left, and so do the "Jr" after a last name and the "GPA"
+   after an average. One that does not fit wraps below the empty start of the line, out of view, instead
+   of being cut. */
 .event-beside,
-.rest {
+.rest,
+.unit {
   flex: 1 1 0;
   min-width: 0;
   display: flex;
@@ -1066,10 +1075,11 @@ button.event:hover:not(:disabled) {
   white-space: nowrap;
 }
 .rest {
-  flex: 0 1000 auto;
+  flex: 0 1000000 auto;
 }
 .event-beside::before,
-.rest::before {
+.rest::before,
+.unit::before {
   content: '';
   height: 1lh;
 }
