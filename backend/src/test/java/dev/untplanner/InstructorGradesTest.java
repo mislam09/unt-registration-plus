@@ -228,9 +228,17 @@ class InstructorGradesTest {
     @Test
     void eachNameIsReadOnceThroughTheIndex() throws Exception {
         taught("2018 Fall", "ZZ 1", "Avery Reed");
-        // PostgreSQL reads a table as small as this one whole unless told not to, and may have planned
-        // the query for an earlier test.
-        db.execute("set local enable_seqscan = off");
+        // PostgreSQL would read a table of a few rows whole or through any index, and may have planned the
+        // query for an earlier test. With these rows and their statistics only one index is cheap.
+        db.update("""
+                with added as (
+                    insert into distribution
+                        (batch_id,period,course_code,section_number,session,instructor_label,convention)
+                    select -2,'2017 Fall','ZZ 1','more ' || n,'1','Other ' || n,'Historical'
+                    from generate_series(1,3000) n returning id)
+                insert into grade_count select id,'A',10 from added""");
+        db.execute("analyze distribution");
+        db.execute("analyze grade_count");
         db.execute("set local plan_cache_mode = force_custom_plan");
         // Counts the scans of this connection, which may include some of earlier tests.
         String scans = "select pg_stat_get_xact_numscans('distribution_instructor'::regclass)";
