@@ -749,7 +749,7 @@ test('removing a course can be undone with its pins and exclusions', async ({ pa
   const rows = page.locator('.discovery .course-row strong')
   await expect(rows).toHaveText(['CSCE 1030', 'MATH 1710', 'ENGL 1310', 'HIST 2610'])
   // Every row says what is chosen of its course.
-  const facts = (code: string) => page.locator('[data-course="' + code + '"] .facts')
+  const facts = (code: string) => page.locator('[data-course="' + code + '"] .row-facts')
   await expect(facts('CSCE 1030')).toHaveText([
     /^3 credits · \d+ open sections$/,
     '1 pinned · 1 excluded',
