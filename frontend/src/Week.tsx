@@ -563,7 +563,8 @@ function Event({
   const length = e.end - e.start
   const when = eventDates(e, term)
   const [held] = e.meetings ?? []
-  const place = [held?.room, held && awayCampus(held)].filter(Boolean).join(' · ') || knownMode(s)
+  const away = held && awayCampus(held)
+  const place = [held?.room, away].filter(Boolean).join(' · ') || knownMode(s)
   const flagged = flaggedStatus(s)
   // Part-of-term dates take their own line when they do not fit beside the time.
   const extra = when ? 25 : 0
@@ -711,7 +712,10 @@ function Event({
             'event-room',
             <>
               <MapPin />
-              <span>{place}</span>
+              {/* A long event wraps this before the campus, never inside "Discovery Park". */}
+              <span>
+                {away ? [held.room, away.replaceAll(' ', '\u00a0')].filter(Boolean).join(' · ') : place}
+              </span>
               {beside}
             </>,
           )}

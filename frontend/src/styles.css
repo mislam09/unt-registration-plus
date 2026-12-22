@@ -1109,6 +1109,13 @@ button.event:hover:not(:disabled) {
 .event-when.wraps > span:first-child {
   white-space: normal;
 }
+/* So does a room whose campus would be cut off. */
+.event-when.wraps ~ .event-room {
+  align-items: flex-start;
+}
+.event-when.wraps ~ .event-room > span {
+  white-space: normal;
+}
 /* A name and its average too long for one line leave out the given names: these wrap below the last
    name, out of view. With room for two lines they take the first. */
 .event-people > span {
@@ -1222,7 +1229,8 @@ button.event:hover:not(:disabled) {
 .event-dates {
   align-items: flex-start;
 }
-.event-dates svg {
+.event-dates svg,
+.wraps ~ .event-room svg {
   margin-top: calc((1lh - 12px) / 2);
 }
 /* The text sits in its own element, because a flex container's text-overflow never reaches an
@@ -1872,6 +1880,10 @@ summary {
   }
   .term-select {
     padding-left: 12px;
+  /* A narrow column has room for "FRLD 300 · Frisco" without the pin. */
+  .event-room svg {
+    display: none;
+  }
   }
 }
 dialog .ranking {

@@ -2038,6 +2038,40 @@ test('classes below the visible hours are named with a way to them', async ({ pa
   await expect(later).toHaveText('Later: MATH 1710, ART 1300 + 1')
   expect((await later.boundingBox())!.height).toBeLessThan(36)
 })
+test('a class away from the main campus shows its campus in the week', async ({ page }) => {
+  const all: Dates = [null, null]
+  const frisco = { campus: 'Frisco', room: 'FRLD 300' }
+  const discovery = { campus: 'Discovery Park', room: 'NTDP F218' }
+  await testCatalog(page, [
+    course('ACCT 2020', '501', [meeting(1, 600, 680, all, frisco)]),
+    course('CSCE 1030', '303', [meeting(2, 640, 810, all, discovery)]),
+    course('MATH 1710', '001', [meeting(3, 600, 680, all)]),
+  ])
+  const event = (code: string) => page.getByRole('button', { name: new RegExp('^' + code + ' · ') })
+  const name = 'ACCT 2020 · Lecture 501 · Monday · 10:00–11:20 AM · FRLD 300 · Frisco · Instructor 501'
+  await expect(event('ACCT 2020')).toHaveAccessibleName(name)
+  await expect(event('ACCT 2020')).toHaveAttribute('title', name)
+  await expect(event('MATH 1710')).toHaveAccessibleName(/ · GAB 105 · Instructor/)
+  for (const [width, height] of [
+    [1440, 900],
+    [1024, 768],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height })
+    for (const [code, place] of [
+      ['ACCT 2020', 'FRLD 300 · Frisco'],
+      ['CSCE 1030', 'NTDP F218 · Discovery Park'],
+    ])
+      await expect
+        .poll(
+          async () =>
+            (await eventText(event(code))).find(({ text }) => text.replace(/\s/g, ' ') === place)?.state,
+          code + ' at ' + width,
+        )
+        .toBe('whole')
+  }
+  await audit(page)
+})
 test('a class that has begun says so wherever it can be chosen', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-22T12:00:00'))
   const winter = { starts: '2026-12-14', ends: '2027-01-08' }
