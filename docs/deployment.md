@@ -162,9 +162,9 @@ the address.
 
 ### Going back across a migration
 
-Migrations only move forward, so after a rollback the older planner runs on the newer schema. If it
-cannot read that schema, the rollback fails after about six minutes, and its output contains lines
-such as
+Migrations only move forward, so after a rollback the older planner runs on the newer schema. If
+that schema lacks a table or column that it reads, the rollback fails after about six minutes, and its
+output contains lines such as
 
 ```text
 Schema "public" has a version (7) that is newer than the latest available migration (6) !
@@ -289,9 +289,10 @@ aws s3 ls "s3://$(./provision.sh show bucket)/backups/" --region us-east-2
 
 `restore.sh` first restores beside the running database and compares, so a bad dump changes
 nothing. `latest` is the newest dump that holds imported data. It ignores files whose name does
-not have the form above or lies in the future. A restore also fails when the planner cannot read
-the dump's schema. The planner is then down until you restore another one, such as the newest named
-`before-restore`. Before switching the service off for longer than 30 days, download a dump.
+not have the form above or lies in the future. A restore also fails when the dump's schema lacks a
+table or column that the planner reads. The planner is then down until you restore another one, such
+as the newest named `before-restore`. Before switching the service off for longer than 30 days,
+download a dump.
 
 ### Rotating secrets
 
