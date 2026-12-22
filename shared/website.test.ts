@@ -177,28 +177,24 @@ it('credits the grade records and the building data where the grade credit links
 })
 
 it('gives the same semesters on the support page as in the credits', () => {
-  const answer = plain(
-    [...parse('support').querySelectorAll('h2')].find(
-      (h2) => plain(h2) === 'A course has no grade history',
-    )!.nextElementSibling,
-  )
+  const history = answer('support', 'A course has no grade history')
   const covered = [...parse('legal').querySelectorAll('dt')].flatMap((dt) => plain(dt).split(/, | and /))
   expect(covered).toEqual(['Spring 2023 to Fall 2025', 'Fall 2017', 'Spring 2018', 'Fall 2018'])
-  expect(answer.match(/(Spring|Fall) \d{4}( to (Spring|Fall) \d{4})?/g)!.sort()).toEqual(covered.sort())
-  expect(answer).toContain('five or more students')
+  expect(history.match(/(Spring|Fall) \d{4}( to (Spring|Fall) \d{4})?/g)!.sort()).toEqual(covered.sort())
+  expect(history).toContain('five or more students')
 })
 
-it('says how each copy is updated, first one from the store', () => {
+it('says how each copy is updated, first one from GitHub', () => {
   // The extension's messages about an update link here.
   const [path, id] = pages.update.split('#')
   expect(path).toBe('/support')
-  const store = parse('support').getElementById(id)!.nextElementSibling!
-  expect(plain(store)).toContain('Chrome updates a copy from the Chrome Web Store by itself.')
-  expect(plain(store)).toContain('open chrome://extensions, turn on Developer mode and select Update')
-  const steps = store.nextElementSibling!
+  const steps = parse('support').getElementById(id)!.nextElementSibling!
   expect([...steps.querySelectorAll('a')].map((a) => a.href)).toEqual([release, guide])
   expect(plain(steps)).toContain('replace the contents of the extension’s folder')
   expect(plain(steps)).toContain('select the reload arrow on its card at chrome://extensions')
+  const store = plain(steps.nextElementSibling)
+  expect(store).toContain('Chrome updates a copy from there by itself.')
+  expect(store).toContain('open chrome://extensions, turn on Developer mode and select Update')
   // GitHub makes the fragment from the heading.
   expect(read('docs/user-guide.md')).toContain('\n## Update or remove the extension\n')
 })
