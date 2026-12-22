@@ -187,6 +187,12 @@ test('does not repeat a failed request by itself, and does so when a student ope
   await expect.poll(ui.status).toBe('Grades from Fall 2023 to Fall 2025')
   await expect.poll(async () => (await failed()).length).toBe(50)
   expect(requests).toHaveLength(3)
+  // Closing them asks for nothing.
+  await ui.click('Grades for CSCE 1025')
+  await expect.poll(async () => (await ui.state('Grades for CSCE 1025'))?.expanded).toBe(false)
+  await page.waitForTimeout(300)
+  expect(requests).toHaveLength(3)
+  expect(await failed()).toHaveLength(50)
 })
 
 for (const width of [1366, 390])

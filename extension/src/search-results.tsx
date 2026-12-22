@@ -151,7 +151,7 @@ export function SearchResults({ results }: { results: Result[] }) {
   const [open, toggle] = useOpen()
   function show(code: string) {
     toggle(code)
-    if (answers[code] === 'failed') retry()
+    if (answers[code] === 'failed' && !open.includes(code)) retry()
   }
   const failed = results.some(({ code }) => answers[code] === 'failed')
   const rows = results.map(({ code, row }) => {
