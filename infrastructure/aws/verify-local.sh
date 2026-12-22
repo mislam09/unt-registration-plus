@@ -760,7 +760,34 @@ check "after a healthy deployment it returns to the one before"
 succeeds ./release.sh --rollback
 [ "$(running)" = "unt-planner-app:$first" ] || failed "$(running) is running"
 https "$base/courses?term=demo&q=MATH" | grep -q '"classNumber"' || failed "no courses"
-succeeds ./remote.sh ./deploy.sh --revision "$second"
+ok
+# Runs a command that has to wait for the lock, and changes a state file before the lock is free,
+# as a deployment that it waits for would.
+after_waiting() {
+  # shellcheck disable=SC2016 # the instance's shell expands these
+  in_release sh -c '
+    state=/var/lib/unt-registration-plus file=$1
+    shift
+    exec 9>"$state/lock"
+    flock 9
+    "$@" 9>&- &
+    tries=0
+    until grep -qx flock /proc/[0-9]*/comm 2>/dev/null || [ "$tries" = 300 ]; do
+      tries=$((tries + 1))
+      sleep 0.1
+    done
+    echo 0000000 >"$state/$file"
+    exec 9>&-
+    wait $!' sh "$@"
+}
+check "what waits for a deployment goes by the revisions that it leaves"
+refuses 'no images for revision 0000000' after_waiting deployed ./restore.sh latest
+on_host sh -c 'echo "$1" >/var/lib/unt-registration-plus/deployed' sh "$first"
+refuses 'no images for revision 0000000' after_waiting previous ./deploy.sh --rollback
+[ "$(running)" = "unt-planner-app:$first" ] || failed "$(running) is running"
+succeeds after_waiting deployed ./deploy.sh --revision "$second"
+[ "$(running)" = "unt-planner-app:$second" ] || failed "$(running) is running"
+[ "$(on_host cat /var/lib/unt-registration-plus/previous)" = 0000000 ] || failed "recorded another earlier revision"
 ok
 bucket=$work/aws/s3/rehearsal-bucket/backups
 schema=$(superuser -c 'select version from flyway_schema_history order by installed_rank desc limit 1')

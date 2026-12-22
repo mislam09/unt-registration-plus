@@ -37,6 +37,9 @@ lock() {
   flock -w 1800 9 || fail "another deployment, import, backup or restore is still running"
   export PLANNER_LOCKED=1
 }
+# The last healthy revision, if any. Read it after taking the lock, which may wait for a
+# deployment that changes it.
+deployed_revision() { cat "$state/deployed" 2>/dev/null || true; }
 # Loads both images of a revision from the bucket, which keeps those of the last 30 days, unless
 # this host still has them. The download goes to the directory given. Call it with the lock held,
 # because a deployment removes the images of all revisions but two.

@@ -13,9 +13,9 @@ set -eu
 cd "$(dirname "$0")"
 . ./lib.sh
 [ "$#" -eq 1 ] || [ "$#" -eq 2 ] || fail "expected latest or the name of a backup, and at most a revision"
-revision=${2:-$(cat "$state/deployed" 2>/dev/null || true)}
-[ -n "$revision" ] || fail "deploy a revision first"
 lock
+revision=${2:-$(deployed_revision)}
+[ -n "$revision" ] || fail "deploy a revision first"
 key=$1
 if [ "$key" = latest ]; then
   key=$(backups | grep -v -e '-empty\.tar$' | tail -n 1)
