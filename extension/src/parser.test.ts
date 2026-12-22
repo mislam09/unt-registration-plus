@@ -307,7 +307,7 @@ describe('public PeopleSoft pages', () => {
     field('MTG_DT_LONG_1$88$$0', '01/11/2027&nbsp;- 03/05/2027,<br>03/08/2027&nbsp;- 05/07/2027')
     expect(read('90002').meetings).toEqual([
       {
-        ...{ day: 1, start: 540, end: 590, room: 'Env 110', campus: 'Denton' },
+        ...{ day: 1, start: 540, end: 590, room: 'ENV 110', campus: 'Denton' },
         ...{ starts: '2027-01-11', ends: '2027-03-05' },
       },
       {
