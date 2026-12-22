@@ -5,7 +5,7 @@ import { api } from './api'
 import { notice } from './consent'
 import { initial } from '../frontend/src/state'
 import type { Filters, Term } from './model'
-import { contact, issues, pages, repository } from './site'
+import { classSearch, contact, issues, pages, repository } from './site'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -169,6 +169,8 @@ it('credits the grade records and the building data where the grade credit links
     'https://github.com/jeffw16/unt-grade-distributions',
   ])
   expect(plain(credits)).toContain('Grades LLC')
+  const classes = page.getElementById('classes')!.nextElementSibling!
+  expect(classes.querySelector('a')!.href).toBe(classSearch)
   expect(plain(page.querySelector('main'))).toContain(
     'Data from the University of North Texas was used in the preparation of this product.',
   )
