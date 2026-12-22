@@ -163,8 +163,12 @@ export function usePlannerWorkspace(term: Term, store: Store, local?: Listings) 
     // Chrome gives a plan back with its fields in another order.
     if (!next || equal(next, ws)) return
     stored.current = next
-    // The option of the other tab counts its own schedules, not the ones ranked here.
-    ranked.current = undefined
+    // The option of the other tab counts its own schedules. They are the ones ranked here only when
+    // nothing else is different.
+    ranked.current =
+      ranked.current && equal({ ...next, option: ws.option }, ws)
+        ? { ...ranked.current, option: next.option }
+        : undefined
     setWs(next)
   })
   useEffect(() => store.subscribe((key, value) => adopt(key, value)), [store])

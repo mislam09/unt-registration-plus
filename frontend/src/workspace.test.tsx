@@ -189,10 +189,11 @@ async function openPlanner(rank: (prefs: Preferences) => number[]) {
     }
     return url.includes('/grades?') ? graded : new Promise(() => {})
   })
+  let tell: (key: string, value: unknown) => void = () => {}
   const store: Store = {
     read: () => ({ ...initial(term), codes: [code] }),
     write: async () => true,
-    subscribe: () => () => {},
+    subscribe: (listener) => ((tell = listener), () => {}),
   }
   let planner: ReturnType<typeof usePlannerWorkspace>
   function Probe() {
@@ -216,6 +217,9 @@ async function openPlanner(rank: (prefs: Preferences) => number[]) {
       const prefs = { ...planner.ws.prefs, ...others, pinned: places.map((i) => code + i) }
       return act(async () => planner.update({ ...planner.ws, prefs }))
     },
+    /** Another tab writes the plan of this one with these changes. */
+    elsewhere: (changes: Partial<Workspace>) =>
+      act(async () => tell(storageKey(term), { ...planner.ws, ...changes })),
     /** Waits for the schedules in this order, of which the planner shows the one at this place. */
     shows: async (names: string[], option: number) => {
       const seen = () => [teachers(), planner.ws.option]
@@ -270,4 +274,17 @@ test('keeps the schedule of a pin when its grades arrive later', async () => {
     await page.shows([ravi, mina, ada], option ? 0 : 2)
     await page.close()
   }
+})
+
+test('keeps a schedule chosen in another tab when the student pins a class in it', async () => {
+  const page = await openPlanner(({ pinned }) => (pinned.length ? [2, 0, 1] : [0, 1, 2]))
+  await page.giveGrades()
+  await page.shows([ada, ravi, mina], 0)
+  await page.elsewhere({ option: 1 })
+  await page.pin([1])
+  await page.shows([ravi, mina, ada], 0)
+  // A pin from there comes with a place among the schedules that it gives.
+  await page.elsewhere({ option: 1, prefs: { ...page.planner().ws.prefs, pinned: [] } })
+  await page.shows([ada, ravi, mina], 1)
+  await page.close()
 })
