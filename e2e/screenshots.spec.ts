@@ -38,11 +38,8 @@ const courses = [
   { code: 'HIST 2620', sections: ['700', '435', '205'] },
 ]
 
-/** The size of the images in the README and on the website, which are drawn with double pixels. */
-const large = { width: 1120, height: 700 }
-const small = { width: 1280, height: 800 }
 const settings = {
-  viewport: small,
+  viewport: { width: 1280, height: 800 },
   deviceScaleFactor: 2,
   locale: 'en-US',
   timezoneId: 'America/Chicago',
@@ -55,8 +52,11 @@ const slow = { timeout: 90_000 }
 
 const images = resolve(process.env.SCREENSHOTS_DIR || 'docs/images')
 
-/** Draws the page as it is, a store image with single pixels and any other with double ones. */
-async function capture(page: Page, name: string) {
+/**
+ * Draws the page as it is, or a part of it. A store image has single pixels. The README and the website
+ * show their images smaller than drawn, so those have double pixels.
+ */
+async function capture(page: Page, name: string, clip?: { x: number; y: number } & Size) {
   const store = name.startsWith('store/')
   await page.evaluate(() => document.fonts.ready)
   await page.mouse.move(0, 0)
@@ -64,14 +64,18 @@ async function capture(page: Page, name: string) {
   await mkdir(dirname(path), { recursive: true })
   await page.screenshot({
     path,
+    clip,
     scale: store ? 'css' : 'device',
     animations: 'disabled',
     caret: 'hide',
   })
-  expect(await size(path)).toEqual(store ? [1280, 800] : [2240, 1400])
+  const { width, height } = clip ?? page.viewportSize()!
+  expect(await size(path)).toEqual(store ? [1280, 800] : [2 * width, 2 * height])
   // Playwright writes compressed PNGs. Keep each image small enough for a page that shows several.
   expect((await stat(path)).size).toBeLessThan(store ? 250_000 : 500_000)
 }
+
+type Size = { width: number; height: number }
 
 /** The width and height a PNG file states in its header. */
 async function size(path: string) {
@@ -143,11 +147,20 @@ async function save(page: Page, { code, sections }: (typeof courses)[number]) {
   }
 }
 
-/** Scrolls the class page until the panel is the first thing below myUNT's header. */
-const showPanel = (page: Page) =>
-  injected(page).each(
-    'function () { for (const p of this.querySelectorAll(".panel")) p.scrollIntoView(); return [] }',
+/** Scrolls the class page until the panel is the first thing below myUNT's header, and returns its place. */
+async function showPanel(page: Page) {
+  const [place] = await injected(page).each<{ x: number; y: number }>(
+    `function () {
+      return [...this.querySelectorAll('.panel')].map((panel) => {
+        panel.style.scrollMarginTop = '10px'
+        panel.scrollIntoView()
+        const { x, y } = panel.getBoundingClientRect()
+        return { x, y }
+      })
+    }`,
   )
+  return place
+}
 
 /** Waits until the planner shows its first schedule with all grades. */
 async function planned(page: Page) {
@@ -172,12 +185,15 @@ test('the extension from the class search to a registration list', async () => {
     await search(course.code)
     await save(page, course)
   }
-  await showPanel(page)
+  const panel = await showPanel(page)
+  const options = page.locator('tr[id^="SSR_CLS_DTLS_VW$"]')
+  await whole(options.nth(0), options.nth(1), options.nth(2))
   await capture(page, 'store/1-class-options.png')
-  await page.setViewportSize(large)
-  await showPanel(page)
-  await capture(page, 'extension-panel.png')
-  await page.setViewportSize(small)
+  // The panel and the first options beside it, without the menu at the left of myUNT's page.
+  const part = { x: Math.round(panel.x) - 14, y: Math.round(panel.y) - 10, width: 992, height: 640 }
+  const third = (await options.nth(2).boundingBox())!
+  expect(third.y + third.height).toBeLessThanOrEqual(part.y + part.height)
+  await capture(page, 'extension-panel.png', part)
 
   await page.goto(new URL('index.html', (await workerOf(context)).url()).href)
   await page.getByRole('button', { name: `Add ${courses.length} saved courses` }).click()
@@ -199,7 +215,7 @@ test('the extension from the class search to a registration list', async () => {
 })
 
 test.describe('on the website', () => {
-  test.use({ ...settings, viewport: large })
+  test.use({ ...settings, viewport: { width: 1120, height: 700 } })
 
   test("the planner with the term's example schedule", async ({ page }) => {
     await page.goto('/')
