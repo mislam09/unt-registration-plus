@@ -864,8 +864,8 @@ test('drops courses and sections the catalog no longer lists', async ({ page }) 
     localStorage.setItem(key, JSON.stringify(ws))
   })
   await page.reload()
-  await expect(page.getByRole('status').filter({ hasText: 'Removed ZZZZ 9999' })).toContainText(
-    'Cleared pinned or excluded sections',
+  await expect(page.getByRole('status').filter({ hasText: 'Removed ZZZZ 9999' })).toHaveText(
+    /^Removed ZZZZ 9999 because .* no longer lists it\. Class 99999 is no longer listed for .*, so your choice for it was removed\.$/,
   )
   await expect(page.locator('.event')).toHaveCount(11)
   await expect(page.getByRole('button', { name: 'My courses 4' })).toBeVisible()

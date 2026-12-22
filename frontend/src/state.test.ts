@@ -111,11 +111,12 @@ it('drops courses and section constraints the catalog no longer lists', () => {
   }
   const result = reconcile(ws, [course])
   expect(result.missing).toEqual(['GONE 9'])
-  expect(result.stale).toBe(2)
+  expect(result.stale).toEqual(['77', '78'])
   expect(result.ws.codes).toEqual(['MATH 1'])
   expect(result.ws.prefs.pinned).toEqual(['1'])
   expect(result.ws.prefs.excluded).toEqual(['3'])
   const settled = reconcile(result.ws, [course])
+  expect(settled).toEqual({ ws: result.ws, missing: [], stale: [] })
   expect(settled.ws).toBe(result.ws)
 })
 const other = { ...course, code: 'HIST 2', sections: [{ classNumber: '9' }], options: [['9']] } as Course

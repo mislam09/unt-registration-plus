@@ -293,7 +293,8 @@ export function addCourses(ws: Workspace, added: string[]): Workspace {
   return { ...ws, codes, colors: colored(codes, ws.colors), option: 0, example: false }
 }
 
-export type Reconciled = { ws: Workspace; missing: string[]; stale: number }
+/** `missing` are the courses and `stale` the pinned or excluded class numbers that were dropped. */
+export type Reconciled = { ws: Workspace; missing: string[]; stale: string[] }
 
 /**
  * Drops courses the term no longer offers and pins or exclusions for class numbers
@@ -309,8 +310,8 @@ export function reconcile(ws: Workspace, offered: Course[]): Reconciled {
   )
   const pinned = ws.prefs.pinned.filter((id) => ids.has(id))
   const excluded = ws.prefs.excluded.filter((id) => ids.has(id))
-  const stale = ws.prefs.pinned.length - pinned.length + ws.prefs.excluded.length - excluded.length
-  if (!missing.length && !stale) return { ws, missing, stale }
+  const stale = [...ws.prefs.pinned, ...ws.prefs.excluded].filter((id) => !ids.has(id))
+  if (!missing.length && !stale.length) return { ws, missing, stale }
   const codes = ws.codes.filter((code) => present.has(code))
   return {
     ws: {

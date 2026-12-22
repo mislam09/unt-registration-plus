@@ -3,9 +3,10 @@ import { api } from '../../shared/api'
 import { equal } from '../../shared/equal'
 import { preview } from '../../shared/public'
 import type { Course, Preferences, Results, Term } from '../../shared/model'
+import { listed } from './grades'
 import type { Listings } from './listings'
 import { addCourses, initial, keepListed, parseWorkspace, placeOf, reconcile, storageKey } from './state'
-import type { Workspace } from './state'
+import type { Reconciled, Workspace } from './state'
 import type { Store } from './storage'
 import { useResource } from './ui'
 
@@ -26,8 +27,22 @@ function startingWorkspace(term: Term, store: Store, local?: Listings): Workspac
       : kept
   if (!local) return prior
   const add = new URLSearchParams(location.search).get('add')
-  const listed = local.courses.some((c) => c.code === add)
-  return addCourses(keepListed(prior, local.courses, local.unread), listed ? [add!] : [])
+  const offered = local.courses.some((c) => c.code === add)
+  return addCourses(keepListed(prior, local.courses, local.unread), offered ? [add!] : [])
+}
+
+/** Says which courses and chosen classes a term no longer lists. */
+export function droppedText({ missing, stale }: Pick<Reconciled, 'missing' | 'stale'>, term: Term) {
+  const courses =
+    missing.length > 0 &&
+    `Removed ${listed(missing)} because ${term.label} no longer lists ${missing.length > 1 ? 'them' : 'it'}.`
+  const [classes, choices] =
+    stale.length > 1
+      ? [`Classes ${listed(stale)} are`, 'your choices for them were']
+      : [`Class ${stale[0]} is`, 'your choice for it was']
+  const chosen =
+    stale.length > 0 && `${classes} no longer listed for ${term.label}, so ${choices} removed.`
+  return [courses, chosen].filter(Boolean).join(' ')
 }
 
 export type Schedules = Results & {
@@ -94,15 +109,7 @@ export function usePlannerWorkspace(term: Term, store: Store, local?: Listings) 
     const next = reconcile(ws, offered)
     if (next.ws === ws) return
     update(next.ws)
-    setNotice(
-      [
-        next.missing.length &&
-          'Removed ' + next.missing.join(', ') + ' because ' + term.label + ' no longer lists it.',
-        next.stale && 'Cleared pinned or excluded sections that are no longer listed.',
-      ]
-        .filter(Boolean)
-        .join(' '),
-    )
+    setNotice(droppedText(next, term))
   })
   useEffect(() => {
     if (!local && saved.data) reconcileSaved(saved.data)
