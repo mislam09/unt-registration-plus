@@ -840,6 +840,47 @@ test.describe('on the website', () => {
     expect(asked.filter((path) => path === 'instructors').length).toBeLessThanOrEqual(1)
   })
 
+  test('names instructors with their averages in courses outside the plan', async ({ page }) => {
+    const graded = (counts: Record<string, number>) => {
+      const sample = Object.values(counts).reduce((sum, n) => sum + n, 0)
+      return { latest: '2025 Fall', semesters: 2, counts, sample }
+    }
+    const release = { source: 'Sample grades', url: 'https://example.com/', convention: 'Sample codes' }
+    const summary = (code: string, instructorCount: number, taught: Record<string, object>) => ({
+      ...{ code, ...release, ...graded({ A: 6, C: 4 }), instructorCount },
+      instructors: Object.entries(taught).map(([name, counts]) => ({
+        name,
+        ...graded(counts as Record<string, number>),
+      })),
+    })
+    const courses = [
+      summary('BIOL 1710', 9, { 'Avery Reed': { B: 9 }, 'Kai Nguyen': { A: 9 }, 'Ann Other': { A: 9 } }),
+      summary('PSYC 1630', 1, { 'Avery Reed': { C: 9 } }),
+      summary('TECM 2700', 9, { 'Ann Other': { A: 9 } }),
+    ]
+    await page.route('**/api/v1/grades/summary?*', (route) => route.fulfill({ json: { courses } }))
+    const asked: string[] = []
+    page.on('request', (request) => {
+      const { pathname, searchParams } = new URL(request.url())
+      if (pathname === '/api/v1/grades') asked.push(searchParams.get('code')!)
+    })
+    await page.goto('/planner')
+    const row = (code: string) => page.locator('[data-course="' + code + '"]')
+    const staff = (code: string) => row(code).locator('.staff > span:not(.visually-hidden)')
+    await expect(row('BIOL 1710').locator('.past-grades')).toHaveText('Past grades 3.20 GPA')
+    // The summary leaves out most of those who taught this course, so the others are only counted.
+    await expect(staff('BIOL 1710')).toHaveText(['Kai Nguyen 4.00 GPA', 'Avery Reed 3.00 GPA', '2 more'])
+    await expect(staff('TECM 2700')).toHaveText(['2 instructors'])
+    // It names everyone who taught this one, and nobody has grades in the last.
+    await expect(staff('PSYC 1630')).toHaveText(['Avery Reed 2.00 GPA', 'Maya Shah', 'Noor Bennett'])
+    await expect(row('ECON 1100')).toContainText('No grades yet')
+    await expect(staff('ECON 1100')).toHaveText(['Alex Lin', 'Maya Shah'])
+    // Only the courses of the example are asked about one by one.
+    await page.waitForLoadState('networkidle')
+    expect(asked.toSorted()).toEqual(['CSCE 1030', 'ENGL 1310', 'HIST 2610', 'MATH 1710'])
+    await audit(page)
+  })
+
   test('leads to the extension and fits every width', async ({ page }) => {
     await page.goto('/planner')
     await expect(page.locator('.event').first()).toBeVisible()

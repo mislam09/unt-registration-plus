@@ -8,10 +8,9 @@ import {
   gpaText,
   namesWithoutGrades,
   sameName,
-  totals,
 } from '../../shared/instructors'
 import type { CourseRecords, InstructorRecord, Totals } from '../../shared/instructors'
-import type { Course, Grades, InstructorGrades, Section } from '../../shared/model'
+import type { Course, CourseGrades, Grades, InstructorGrades, Section } from '../../shared/model'
 import type { Choice } from './calendar'
 import { failureText, useResource } from './ui'
 
@@ -172,22 +171,38 @@ export function useRecords(courses: Pick<Course, 'code' | 'sections'>[]) {
   }, [key, version])
 }
 
-const inShort = new Map<string, Totals | null>()
+const summaries = new Map<string, CourseGrades | null>()
 
 /**
- * All grades of each of these courses together, null for a course without any. The service is asked once
+ * The grades of each of these courses in short, null for a course without any. The service is asked once
  * for each course, in one request for all that are new.
  */
-export function useCourseTotals(codes: string[]) {
+export function useSummaries(codes: string[]) {
   const { error, retry } = useResource(JSON.stringify(codes), async (signal) => {
-    const fresh = codes.filter((code) => !inShort.has(code))
+    const fresh = codes.filter((code) => !summaries.has(code))
     const found = fresh.length ? ((await api.summaries(fresh, signal)) ?? []) : []
-    for (const code of fresh) {
-      const grades = found.find((course) => course.code === code)
-      inShort.set(code, grades ? totals([grades]) : null)
-    }
+    for (const code of fresh) summaries.set(code, found.find((course) => course.code === code) ?? null)
   })
-  return { of: (code: string) => inShort.get(code), error, retry }
+  return { of: (code: string) => summaries.get(code), error, retry }
+}
+
+/**
+ * What the summary of a course says about the instructors of its sections, the highest average first.
+ * It names a few of all who taught the course. An instructor that it leaves out may have grades too, so
+ * the list has only those it names unless it names everyone.
+ */
+export function instructorsInShort(
+  course: Pick<Course, 'code' | 'sections'>,
+  summary: CourseGrades | null,
+): InstructorRecord[] {
+  const { source = '', url = '', convention = '', instructors = [], instructorCount = 0 } = summary ?? {}
+  const records = instructors.map(({ name, latest, counts, sample }) => ({
+    ...{ source, url, convention, counts, sample },
+    period: latest,
+    instructor: name,
+  }))
+  const known = courseRecords(course.code, instructorsOf(course), records).instructors
+  return instructorCount > instructors.length ? known.filter((record) => record.here) : known
 }
 
 /** "Avery Reed 2.50 GPA, Kai Nguyen" for these sections of a course, or that nobody is named yet. */
