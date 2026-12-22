@@ -1210,14 +1210,25 @@ button.event:hover:not(:disabled) {
   align-content: flex-start;
   max-height: 2lh;
 }
-/* Several names on one line are last names and bare averages, cut at the end of the line. */
+/* Several names on one line are last names and bare averages. The names are cut, never an average. */
 .several :is(.given, .rest, .unit) {
   display: none;
 }
-:is(.several, .lane .event-people) > span,
-:is(.several, .lane .event-people) > span > span:last-child {
+.lane .event-people > span,
+.lane .event-people > span > span:last-child {
   display: inline;
   white-space: inherit;
+}
+.event-people.several,
+.several > span,
+.several > span > span:last-child {
+  display: flex;
+  flex-wrap: nowrap;
+  min-width: 0;
+  white-space: pre;
+}
+.several .comma {
+  flex: none;
 }
 /* A brief event has its code and time side by side, above its instructors. AM and PM, and an end or a
    whole time that does not fit, take no room but stay in its name. */
@@ -1433,7 +1444,7 @@ dialog form {
 /* The text only for screen readers is placed in it, so that the dialog around it never scrolls. */
 .dialog-body {
   position: relative;
-  padding: 22px 24px;
+  padding: 22px;
   overflow: auto;
   min-height: 0;
   scrollbar-width: thin;
@@ -1459,6 +1470,9 @@ dialog form {
   color: #704614;
   font-size: 13px;
   padding: 10px 15px;
+}
+.warning button.text {
+  padding-inline: 0;
 }
 .dialog-body .warning {
   border-radius: 6px;
@@ -1861,6 +1875,9 @@ summary {
   border: none;
   min-width: 0;
   align-items: end;
+}
+.block-input button {
+  height: 40px;
 }
 .block-input label {
   display: grid;
@@ -2416,6 +2433,30 @@ dialog .ranking {
   .lane .event-people :is(.given, .rest, .unit, .comma),
   .event-box.lane > .unnamed {
     display: none;
+  }
+}
+/* A high contrast theme takes away the fills and shadows that mark a chosen button, the edge of a dialog
+   and the arrow of a list. */
+@media (forced-colors: active) {
+  :is(.tabs, .mobile-nav, .segment, .section-actions) button[aria-pressed='true'],
+  .comparison tr.chosen button {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  dialog,
+  .notice.removal,
+  .event-box {
+    border: 1px solid CanvasText;
+  }
+  .event-box {
+    border-left-width: 3px;
+  }
+  .course-link strong i {
+    forced-color-adjust: none;
+  }
+  dialog select {
+    appearance: auto;
   }
 }
 @media (prefers-reduced-motion: reduce) {
