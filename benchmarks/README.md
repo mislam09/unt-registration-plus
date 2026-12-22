@@ -2,8 +2,9 @@
 
 These measure how much work the schedule search saves over trying every combination, how long it
 takes near the API's limits, how the limits share a server between clients, and how fast the importer
-and the catalog API are. Every input is synthetic. The figures come from an Apple M6 with 12 cores and 32 GiB, macOS 27.2.1 and
-OpenJDK 21.0.13.1.
+and the catalog API are. Every input is synthetic, except that the runs about grades on myUNT read the
+[grade releases](../docs/data.md#grade-records). The figures come from an Apple M6 with 12 cores and
+32 GiB, macOS 27.2.1 and OpenJDK 21.0.13.1.
 
 ## Schedule search
 
@@ -171,9 +172,10 @@ in 19 s. By those times, the catalog limit admits 21 such students who start at 
 behind one address, and the schedule limit 8.
 
 **Grades on myUNT.** The extension shows grades without a click, so each page a student opens there
-sends one or two catalog reads. These runs gave the packaged planner, its proxy and PostgreSQL with both grade releases a fifth
-of two processors, which is what the server has once its CPU credits are used up. Scripted students
-opened pages of search results with up to 50 courses, and twice as rarely the class options of one.
+sends one or two catalog reads. These runs gave the packaged planner, its proxy and PostgreSQL with
+both grade releases a fifth of two processors, which is what the server has once its CPU credits are
+used up. Scripted students opened pages of search results with up to 50 courses, and half as often the
+class options of one course.
 
 | Students, and what other addresses sent                                                    | Requests | Refused | Failed | Median |    p95 | Longest |
 | ------------------------------------------------------------------------------------------ | -------: | ------: | -----: | -----: | -----: | ------: |
