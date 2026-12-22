@@ -421,14 +421,19 @@ button.course-link:hover:not(:disabled) {
   display: grid;
   gap: 1px;
 }
-.course-link .staff span {
+.course-link .staff > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 7px;
   margin: 0;
 }
 :is(.staff, .past-grades) b {
   color: var(--text);
   font-weight: 600;
-  margin-left: 3px;
   white-space: nowrap;
+}
+.past-grades b {
+  margin-left: 3px;
 }
 .left-out {
   width: 100%;
