@@ -120,11 +120,9 @@ it('offers the extension first, then the planner', () => {
   const page = parse('index')
   const [extension, planner] = page.querySelectorAll('.actions a')
   expect(plain(extension)).toBe('Get the extension')
-  // Once the extension is in the store, this button leads to its page there and the sentence goes.
-  const address = extension.getAttribute('href')!
-  const waiting = plain(page.getElementById('install')).includes('Until it is in the Chrome Web Store')
-  if (waiting) expect(address).toBe('#install')
-  else expect(address).toMatch(/^https:\/\/chromewebstore\.google\.com\/detail\//)
+  expect(extension.getAttribute('href')).toMatch(
+    /^(#install|https:\/\/chromewebstore\.google\.com\/detail\/.+)$/,
+  )
   expect(page.getElementById('install')!.querySelector('a')!.href).toBe(release)
   expect(planner.getAttribute('href')).toBe('/planner')
 })

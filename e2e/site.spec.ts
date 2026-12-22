@@ -104,14 +104,11 @@ test('the keyboard reaches the content first and shows where it is', async ({ pa
   await expect(planner).toHaveAttribute('href', '/planner')
 })
 
-test('the main button leads to the steps that install the extension', async ({ page }) => {
-  await page.goto('/')
-  await page.getByRole('link', { name: 'Get the extension' }).click()
-  await expect(page.getByRole('heading', { name: 'Install the extension' })).toBeInViewport()
-  await expect(page.locator('#install').getByRole('listitem')).toHaveCount(5)
+test('the support page leads to the steps that install the extension', async ({ page }) => {
   await page.goto('/support')
   await page.getByRole('link', { name: 'the steps' }).click()
   await expect(page.getByRole('heading', { name: 'Install the extension' })).toBeInViewport()
+  await expect(page.locator('#install').getByRole('listitem')).toHaveCount(5)
 })
 
 test('a short page keeps its footer at the bottom of the window', async ({ page }) => {

@@ -10,8 +10,7 @@ example schedule and needs no installation.
 
 ## Install and turn on
 
-The extension needs Chrome 120 or later on a computer. It is not in the Chrome Web Store yet, so add
-it from GitHub:
+The extension needs Chrome 120 or later on a computer. To add it from GitHub:
 
 1. Open the [latest release](https://github.com/mislam09/unt-registration-plus/releases/latest).
    Under **Assets**, download the extension's zip file, not the ones named "Source code".
