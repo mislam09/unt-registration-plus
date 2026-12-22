@@ -16,17 +16,17 @@ import static dev.untplanner.catalog.Course.*;
 @Repository
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class Catalog {
-    /** One word: the start of a subject's name, or a part of the title, the code or an instructor's name. */
+    /** A word without periods: the start of a subject's name, or a part of the title, code or instructor's name. */
     private static final String WORD = """
             (s.course_code in (
                     select course_code from offering where term_id=:term
                       and (split_part(course_code,' ',1) = any(:%1$ss)
-                           or strpos(lower(title),:%1$s) > 0
+                           or strpos(replace(lower(title),'.',''),:%1$s) > 0
                            or strpos(lower(replace(course_code,' ','')),:%1$s) > 0))
                  or s.class_number in (
                     select si.class_number from section_instructor si
                     join instructor i on i.id = si.instructor_id
-                    where si.term_id=:term and strpos(lower(i.name),:%1$s) > 0))
+                    where si.term_id=:term and strpos(replace(lower(i.name),'.',''),:%1$s) > 0))
             """;
     /** A word that titles also write in other forms, such as the number of a course in a sequence. */
     private static final String TITLE_WORD =
