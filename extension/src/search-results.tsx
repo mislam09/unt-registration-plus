@@ -162,7 +162,7 @@ export function SearchResults({ results }: { results: Result[] }) {
         <div className="piece line">
           <Figures answer={answer} />
           <button
-            className="plain"
+            className={answer === null && !expanded ? 'plain none' : 'plain'}
             aria-expanded={expanded}
             aria-label={'Grades for ' + code}
             title="Grades by instructor and semester"

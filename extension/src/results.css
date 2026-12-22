@@ -40,6 +40,10 @@
   padding: 3px 4px;
   pointer-events: auto;
 }
+/* Without grades there is nothing to open. The button keeps its place, so that no row moves. */
+.line button.none {
+  visibility: hidden;
+}
 /* Long names give way, so that the averages and the number of others stay in view. */
 .line .lately {
   grid-area: 3 / 1 / auto / -1;

@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import type { BrowserContext, Page } from '@playwright/test'
 import packageJson from '../package.json' with { type: 'json' }
+import { sampleSummaries } from './extension-pages'
 import * as tools from './extension-tools'
 import {
   askForCredits,
@@ -45,6 +46,11 @@ const today = (target: Page) =>
   )
 
 const grades = 'Grades for CSCE 1030'
+/** Answers for the service that the course has these grades in short, and none by instructor. */
+const graded = (courses = [{ ...sampleSummaries[0], code: 'CSCE 1030' }]) =>
+  context.route('**/api/v1/grades**', (route) =>
+    route.fulfill({ json: { records: [], coverage: [], courses } }),
+  )
 const hosts = (target: Page) =>
   target.evaluate(() =>
     [...document.querySelectorAll('*')]
@@ -59,6 +65,7 @@ test('stays off until the student agrees to the data notice', async () => {
   context.on('request', (request) => {
     if (request.url().includes('/api/v1/')) sent.push(request.url())
   })
+  await graded()
   await fixture(search, 'search')
   const other = await context.newPage()
   await fixture(detail, 'class-options', undefined, other)
@@ -75,12 +82,11 @@ test('stays off until the student agrees to the data notice', async () => {
 })
 
 test('injects once through PeopleSoft re-renders without changing the native listing', async () => {
-  await context.route('**/api/v1/grades**', (route) =>
-    route.fulfill({ json: { records: [], coverage: [], courses: [] } }),
-  )
+  await graded()
   await fixture(search, 'search')
   const ui = injected(page)
-  await expect.poll(ui.spoken).toEqual(['No grades yet', 'Grades'])
+  const line = ['2.81', 'average GPA ·', '124 students', 'Grades']
+  await expect.poll(ui.spoken).toEqual(line)
   expect((await ui.state(grades))?.description).toBe('Grades by instructor and semester')
   expect((await ui.state(grades))?.expanded).toBe(false)
   await ui.click(grades)
@@ -88,7 +94,7 @@ test('injects once through PeopleSoft re-renders without changing the native lis
   expect(await ui.state(grades)).toMatchObject({ focused: true, expanded: true })
   await ui.click(grades)
   await expect.poll(async () => (await ui.state(grades))?.expanded).toBe(false)
-  expect(await ui.spoken()).toEqual(['No grades yet', 'Grades'])
+  expect(await ui.spoken()).toEqual(line)
   await page.evaluate(() => {
     const li = document.querySelector('li')!
     const next = li.cloneNode(true) as HTMLElement
@@ -96,11 +102,22 @@ test('injects once through PeopleSoft re-renders without changing the native lis
     li.replaceWith(next)
   })
   await expect.poll(() => ui.count(grades)).toBe(1)
-  await expect.poll(ui.spoken).toEqual(['No grades yet', 'Grades'])
+  await expect.poll(ui.spoken).toEqual(line)
   await expect(page.locator('a[id^=PTS_LIST_TITLE]')).toHaveText('CSCE 1030')
   await expect(page.getByText('2 Class Options Available')).toBeVisible()
   await page.locator('li').evaluate((row) => row.remove())
   await expect.poll(() => hosts(page)).toEqual([])
+})
+
+test('offers no table for a course without grades', async () => {
+  await graded([])
+  await fixture(search, 'search')
+  const ui = injected(page)
+  await expect.poll(ui.spoken).toEqual(['No grades yet'])
+  expect(await ui.count(grades)).toBe(0)
+  // Nor does the keyboard come to a button there.
+  await page.keyboard.press('Tab')
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
 })
 
 test('asks for a reload after the extension was updated under an open page', async () => {
@@ -328,6 +345,7 @@ test('keeps the closed roots from a page that defines the host elements first', 
   await expect.poll(ui.spoken).toContain('2 of 2 options saved, 1 more hidden')
   expect(new Set(await roots())).toEqual(new Set([false]))
 
+  await graded()
   await fixture(search, 'search', (body) => probe + body)
   await ui.click(grades)
   await expect.poll(async () => (await ui.state(grades))?.expanded).toBe(true)

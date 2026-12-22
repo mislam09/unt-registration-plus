@@ -66,7 +66,9 @@ test('shows the grades and latest instructors of every listed course without a c
     'Last taught Fall 2018 Featherstonehaugh-Winterbourne 3.27 Dunhollow 2.82 3 more',
   )
   expect((await ui.roles('image'))[0].name).toBe('A 32.3%, B 28.2%, C 17.7%, D 4.8%, F 7.3%, W 9.7%')
-  expect(await ui.count(/^Grades for /)).toBe(50)
+  // A course without grades has nothing to open.
+  expect(await ui.count(/^Grades for /)).toBe(43)
+  expect(await ui.count('Grades for ' + sampleCourses[6][0])).toBe(0)
 
   // Nothing is asked for twice when myUNT draws the list again, and only new courses when it grows.
   const again = (courses: typeof sampleCourses) =>
