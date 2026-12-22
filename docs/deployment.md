@@ -183,7 +183,10 @@ aws s3 ls "s3://$(./provision.sh show bucket)/backups/" --region us-east-2 | gre
 ./remote.sh ./restore.sh 20261221T083000Z-schema-6-before-migration.tar 1a2b3c4
 ```
 
-If the instance no longer has the images of that revision, `restore.sh` takes them from the bucket.
+If the instance no longer has the images of that revision, `restore.sh` takes them from the bucket,
+which keeps them for 30 days after their upload. After that, check the older commit out and run
+`./release.sh` before the restore. It uploads the images again and then fails on the newer schema,
+and the planner stays down until the restore.
 
 ### Updating Caddy and PostgreSQL
 
