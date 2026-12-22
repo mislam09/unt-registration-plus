@@ -9,8 +9,9 @@ A class is on a line of its own, so `git diff` shows what changed between two re
 - **Courses.** The 200 undergraduate courses, numbered 1000 to 4999, with the most students in the
   grade records of Spring 2023, Spring 2024 and Spring 2025.
   [collect-catalog-courses.sql](../../scripts/collect-catalog-courses.sql) makes
-  [the list](../../scripts/collect-catalog-courses.txt). A course that is not offered in the term is
-  left out, and so is one whose page could not be read completely.
+  [the list](../../scripts/collect-catalog-courses.txt). A course that has a new code since then is
+  listed under the new one. A course that is not offered in the term is left out, and so is one whose
+  page could not be read completely.
 - **Classes.** Every section of these courses, open or not, except those of two sessions that UNT also
   lists under the spring term. Dual credit classes are for high school students. A winter class is left
   out once it has started, because its first day is the
@@ -38,7 +39,9 @@ node scripts/collect-catalog.mjs spring-2027 ../spring-2027-pages
 It asks for one page at a time, with three to five seconds before each request, and takes a little
 over an hour. The folder keeps the pages, so after a stop the same command goes on where it was. Use a
 new folder for a new reading. At the end the script writes `spring-2027.json`, says how many class options
-it left out and names the missing courses.
+it left out and names the missing courses. When UNT has moved one of them to another subject, add both
+codes to [collect-catalog-courses.sql](../../scripts/collect-catalog-courses.sql) and make the list
+again.
 
 Seats move all day. Check the file, then import it:
 
