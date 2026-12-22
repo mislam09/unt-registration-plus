@@ -361,6 +361,29 @@ test('shortens names in the week to last names, never to what follows them', asy
   await expect.poll(() => shown('MATH 1710')).toBe('Castellan Jr')
 })
 
+test('leaves out a mode that a listing does not have and says how to add credits', async () => {
+  await store({
+    ...stored(offering(history, [['001', 'Wren Halloway', [2, 4], 570]], { credits: null })),
+    ...stored(offering(calculus, [['001', 'Ravi Castellan', [1, 3], 720, { mode: 'Unconfirmed' }]])),
+  })
+  await open()
+  await page.getByRole('button', { name: 'Add 3 saved courses' }).click()
+  const dialog = page.getByRole('dialog')
+  await event('MATH 1710').first().click()
+  await expect(dialog.locator('.fact').first()).toHaveText('BLB 180 · Denton')
+  await expect(dialog.locator('.drawer-title p')).toHaveText('3 credits · 1 saved option')
+  await page.keyboard.press('Escape')
+  await event('HIST 2610').first().click()
+  await expect(dialog.locator('.fact').first()).toHaveText('BLB 180 · Denton · In person')
+  await expect(dialog.locator('.drawer-title p')).toHaveText(
+    'Credits unconfirmed · 1 saved option Expand Course Information in myUNT to add credits.',
+    { useInnerText: true },
+  )
+  await audit()
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await dialog.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
+})
+
 test('follows options saved and removed one by one and keeps the chosen schedule', async () => {
   await openWithPlan()
   const next = page.getByRole('button', { name: 'Next schedule' })
