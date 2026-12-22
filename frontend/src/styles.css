@@ -1493,6 +1493,9 @@ summary {
 .compare-line small {
   display: block;
 }
+.wide .compare-line > span {
+  text-align: right;
+}
 .block-input {
   margin: 14px 0 0;
   padding: 0;
@@ -1505,9 +1508,6 @@ summary {
   gap: 5px;
   flex: 1;
   min-width: 0;
-.wide .compare-line > span {
-  text-align: right;
-}
   font-size: 12px;
   font-weight: 600;
 }
@@ -1729,9 +1729,17 @@ dialog .ranking {
   .segment button svg {
     display: none;
   }
+  /* The instructor average goes below the arrows, where it leaves room for Compare. */
   .option-bar {
+    flex-wrap: wrap;
     padding: 10px;
     gap: 5px;
+  }
+  .summary {
+    order: 1;
+    width: 100%;
+    padding: 2px 4px 0;
+    border: none;
   }
   .arrows {
     gap: 9px;
@@ -1741,17 +1749,9 @@ dialog .ranking {
   }
   .compare span {
     display: none;
-  /* The instructor average goes below the arrows, where it leaves room for Compare. */
   }
-    flex-wrap: wrap;
   .agenda {
     padding: 0 12px;
-  }
-  .summary {
-    order: 1;
-    width: 100%;
-    padding: 2px 4px 0;
-    border: none;
   }
   .agenda-row {
     display: grid;
@@ -1820,10 +1820,18 @@ dialog .ranking {
   }
   .comparison button {
     gap: 4px;
+    white-space: nowrap;
   }
   .comparison th,
   .comparison td {
     white-space: normal;
+    padding: 5px 2px;
+  }
+  .comparison th {
+    font-size: 10px;
+  }
+  .comparison td small {
+    display: block;
     font-size: 11px;
   }
   .comparison :is(td small span:first-child, button svg) {
@@ -1837,17 +1845,9 @@ dialog .ranking {
   .sample-note {
     padding: 13px 18px;
   }
-    white-space: nowrap;
   footer {
     font-size: 10px;
     min-height: 34px;
-    padding: 5px 2px;
-  }
-  .comparison th {
-    font-size: 10px;
-  }
-  .comparison td small {
-    display: block;
   }
   .async {
     padding: 8px;
