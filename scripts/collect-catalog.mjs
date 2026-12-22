@@ -244,7 +244,8 @@ const unsettled = (about) => (about.filtered || !about.offered ? [] : unsettledM
 async function collect(browser, parser) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } })
   const page = await context.newPage()
-  page.setDefaultTimeout(30000)
+  // myUNT sometimes takes half a minute to answer.
+  page.setDefaultTimeout(90000)
   let addressOf
   let code = 'The class search'
   try {
