@@ -235,6 +235,12 @@ class Catalog(Record):
                         )
                     if (part.starts, part.ends) == (self.starts, self.ends):
                         part.starts = part.ends = None
+                # The planner tells a class outside the term by the dates of its section.
+                if not s.starts and s.meetings and all(m.starts for m in s.meetings):
+                    starts = min(m.starts for m in s.meetings)
+                    ends = max(m.ends for m in s.meetings)
+                    if ends < self.starts or starts > self.ends:
+                        s.starts, s.ends = starts, ends
         return self
 
     @model_validator(mode="after")

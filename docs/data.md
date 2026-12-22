@@ -7,9 +7,10 @@ describes the inputs, the rules and what the grade records contain. Commands ass
 
 ## Catalog snapshots
 
-[ingestion/catalogs](../ingestion/catalogs/README.md) has the catalog of the website's planner:
-those of UNT's 200 most-taken undergraduate courses that are offered in Spring 2027, with every
-class that UNT's public class search lists for them.
+[ingestion/catalogs](../ingestion/catalogs/README.md) has the classes that the website's planner
+shows. The file for Spring 2027 covers UNT's 200 most-taken undergraduate courses. It leaves out
+those that are not offered in that term, and has every class that UNT's public class search lists
+for the others.
 
 | Command                                | Effect                                                             |
 | -------------------------------------- | ------------------------------------------------------------------ |
@@ -35,9 +36,10 @@ options. The website's planner shows the term whose kind is `synthetic` only whe
   `arranged` when its times are up to the instructor, or `unknown`.
 - **Part-of-term sections** give inclusive `starts` and `ends` dates, both or neither. Meetings can
   have dates of their own within those of their section, which must include the meeting's weekday.
-  Otherwise they have the section's. No dates, or the term's own, mean the whole term.
+  Otherwise they have the section's. No dates, or the term's own, mean the whole term. A section
+  without dates whose meetings are all before the term, or all after it, takes its dates from them.
 - **Dates outside the term** can be up to 45 days before its first or after its last day, because
-  UNT lists its winter session, from 14 December to 8 January, under the spring term.
+  UNT lists its winter session, from December 14 to January 8, under the spring term.
 - **Variable credits**, such as a 1–6 unit research course, give the lowest count in `credits` and
   the highest in `credits_max`. Both range from 0 to 30 with at most one decimal place. An equal
   or missing `credits_max` means fixed credits.
