@@ -165,8 +165,9 @@ settings in `infrastructure/aws` too, check the older commit out and run `./rele
 
 An older planner may not answer every request that the published extension sends, and `deploy.sh`
 still reports it as healthy. So run the check from outside after a rollback too, with the zip of the
-published extension. If its API or extension tests fail, `./release.sh --rollback` once more returns
-to the newer planner.
+published extension. If its extension tests fail, `./release.sh --rollback` once more returns to the
+newer planner. Tests of the website, the planner and the API can fail, because the older planner lacks
+what they check.
 
 A commit that changes `host.yaml` or `edge.yaml` also needs `./provision.sh host` before its release
 or `./provision.sh edge` after it. A new alarm can report until that release, which brings the metric
