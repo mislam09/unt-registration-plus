@@ -239,7 +239,7 @@ export function collections(saved: Capture[]) {
           label: label + ' · myUNT',
           starts: '',
           ends: '',
-          source: 'Saved myUNT listings',
+          source: 'Saved courses',
           collected: entry.collected.slice(0, 10),
         },
         courses: [],

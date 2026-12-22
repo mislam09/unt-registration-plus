@@ -87,7 +87,7 @@ async function answer(message: Message): Promise<Reply | Consent> {
 chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
   if (!accepts(sender, chrome.runtime.id, chrome.runtime.getURL('popup.html'))) return false
   if (!validMessage(message)) {
-    reply(failed('This listing is incomplete or too large to save.'))
+    reply(failed('This course is incomplete or too large to save.'))
     return false
   }
   void answer(message).then(reply)

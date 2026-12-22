@@ -114,7 +114,7 @@ async function savedAt(key: string): Promise<Capture | undefined> {
 async function store(listing: Capture) {
   if (listing.course.options.length > optionLimit) throw new Refusal(tooMany)
   if (!validCapture(listing) || JSON.stringify(listing).length > listingLimit)
-    throw new Refusal('This listing is too large to save.')
+    throw new Refusal('This course is too large to save.')
   await chrome.storage.local.set({ [storageKey(listing)]: listing })
 }
 

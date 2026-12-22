@@ -133,7 +133,7 @@ it('answers other senders nothing, and says when an option cannot be saved', asy
   expect(await ask({ type: 'consent' }, frame)).toBe('unanswered')
   expect(await ask({ type: 'choose', capture: {} })).toEqual({
     ok: false,
-    error: 'This listing is incomplete or too large to save.',
+    error: 'This course is incomplete or too large to save.',
   })
   vi.spyOn(chrome.storage.local, 'set').mockRejectedValueOnce(new Error('Quota exceeded'))
   expect(await ask({ type: 'choose', capture: one })).toEqual({
