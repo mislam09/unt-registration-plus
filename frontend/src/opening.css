@@ -179,7 +179,7 @@ a.secondary:hover {
 .footer-links a {
   color: inherit;
   font-weight: inherit;
-  padding: 0 6px;
+  padding: 5px 6px;
 }
 
 @media (max-width: 620px) {

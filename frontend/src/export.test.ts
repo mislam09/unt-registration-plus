@@ -66,7 +66,7 @@ it('says what the class numbers are for and which day the classes of a catalog a
   const catalog = { ...term, collected: '2026-12-01' } as Term
   expect(seatsAsOf(catalog)).toBe('Seats as of December 1, 2026')
   expect(registrationNote(catalog)).toBe(
-    'Register in myUNT with these class numbers. Class details as of December 1, 2026.',
+    'Copy these class numbers and add them to your cart in myUNT. Seats as of December 1, 2026.',
   )
 })
 
@@ -127,10 +127,10 @@ it('dates each saved course by the day the student saved it', async () => {
   expect(listedDates(items, saved)).toEqual(['Saved October 1, 2026', '', 'Saved December 21, 2026'])
   expect(classList(items, spring, saved).split('\n')).toEqual([
     'Spring 2027 · myUNT · Saved courses',
-    'Register in myUNT with these class numbers.',
-    'ZZ 1010 · 3 credits · Lecture 001 · #90001 · Asynchronous · Saved October 1, 2026',
-    'ZZ 1010 · Lab 002 · #90002 · Asynchronous',
-    'ZZ 1020 · 3 credits · Lecture 001 · #90101 · Asynchronous · Saved December 21, 2026',
+    'Copy these class numbers and add them to your cart in myUNT.',
+    'ZZ 1010 · 3 credits · Lecture 001 · #90001 · No set times · Saved October 1, 2026',
+    'ZZ 1010 · Lab 002 · #90002 · No set times',
+    'ZZ 1020 · 3 credits · Lecture 001 · #90101 · No set times · Saved December 21, 2026',
   ])
 })
 

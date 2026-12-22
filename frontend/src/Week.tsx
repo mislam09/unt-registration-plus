@@ -1,4 +1,4 @@
-import { CalendarDays, CalendarRange, CircleAlert, Clock3, MapPin } from 'lucide-react'
+import { ArrowDown, CalendarDays, CalendarRange, CircleAlert, Clock3, MapPin } from 'lucide-react'
 import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import {
@@ -10,18 +10,21 @@ import {
   partialDates,
   range,
   sectionDates,
+  unreadDates,
 } from './calendar'
 import type { Choice, Positioned } from './calendar'
 import type { Block, Course, Meeting, Section, Term } from '../../shared/model'
 import { gpaText, shortNames } from '../../shared/instructors'
+import { unverifiedCampus } from '../../shared/public'
+import { listed } from './grades'
 import { taughtBy } from './records'
 import type { AverageOf } from './records'
 
 const withoutTimes = {
-  async: 'Asynchronous',
-  arranged: 'No set time',
-  unknown: 'Time unconfirmed',
-  scheduled: 'Time unconfirmed',
+  async: 'No set times',
+  arranged: 'No set times',
+  unknown: 'Time to be announced',
+  scheduled: 'Time to be announced',
 }
 
 /** The days, times and dates of a section, with the days that share the others in one part. */
@@ -48,15 +51,36 @@ export function knownMode(s: Section) {
   return s.mode === 'Unconfirmed' ? '' : s.mode
 }
 
+/** The campus of a meeting when it is a known one other than Denton, or ''. */
+const awayCampus = ({ campus }: Meeting) =>
+  !campus || campus === 'Denton' || campus === unverifiedCampus ? '' : campus
+
+/** The days, times and dates of a section, then its campuses when they are known ones other than Denton. */
+export const timesAndCampus = (s: Section, term: Term) =>
+  [times(s, term), ...new Set(s.meetings.map(awayCampus))].filter(Boolean).join(' · ')
+
+/** The same text with each date and range of dates whole, so that no line ends within "Jan 11 – Mar 5". */
+export const wholeDates = (text: string) =>
+  text.split(/([A-Z][a-z]{2} \d+(?: – (?:[A-Z][a-z]{2} )?\d+)?)/).map((part, i) =>
+    i % 2 ? (
+      <span className="date" key={i}>
+        {part}
+      </span>
+    ) : (
+      <Fragment key={i}>{part}</Fragment>
+    ),
+  )
+
 /** Rooms and campuses, or for sections without one, the instruction mode or a placeholder. */
 export function locations(s: Section) {
+  const campusOf = ({ campus }: Meeting) => (campus === unverifiedCampus ? 'Campus unknown' : campus)
   const places = [
-    ...new Set(s.meetings.map((m) => [m.room, m.campus].filter(Boolean).join(' · ')).filter(Boolean)),
+    ...new Set(s.meetings.map((m) => [m.room, campusOf(m)].filter(Boolean).join(' · ')).filter(Boolean)),
   ].join(', ')
   if (places) return places
   const mode = knownMode(s)
   if (s.timing === 'async' || /online|internet|web|remote/i.test(mode))
-    return mode || 'Instruction mode unconfirmed'
+    return mode || 'Instruction mode unknown'
   return (
     (mode ? mode + ' · ' : '') + (s.timing === 'arranged' ? 'No set room' : 'Location to be announced')
   )
@@ -73,45 +97,58 @@ export function StatusFlag({ section }: { section: Section }) {
   )
 }
 
-/** The dates of a section that meets for only part of the term. */
-export function SessionDates({ section, term }: { section: Section; term: Term }) {
-  const dates = sectionDates(section, term)
-  if (!dates) return null
-  // A line ends after a comma, not within a range.
-  const ranges = dates.split(/(?<=,) /)
+/** The student's own day, as the dates of a class are written. */
+function today() {
+  const now = new Date()
+  return [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+    .map((part) => String(part).padStart(2, '0'))
+    .join('-')
+}
+
+/**
+ * Whether a section with dates of its own began before today. One that is held from the first day of the
+ * term to the last never does, also when some of its meetings are not.
+ */
+export function alreadyStarted(s: Section, term: Term) {
+  const dates = sectionDates(s, term)
+  if (!dates || dates === unreadDates) return false
+  const held = s.meetings.length ? s.meetings : [s]
+  const first = held.map((m) => m.starts ?? term.starts).toSorted()[0]
+  const last = held
+    .map((m) => m.ends ?? term.ends)
+    .toSorted()
+    .at(-1)!
+  return first < today() && !(first === term.starts && last >= term.ends)
+}
+
+/** Marks a class that a student can be too late to join, such as one of the winter session. */
+export function StartedFlag({ section, term }: { section: Section; term: Term }) {
+  if (!alreadyStarted(section, term)) return null
   return (
-    <span>
-      ·{' '}
-      {ranges.map((range) => (
-        <Fragment key={range}>
-          <span className="date">{range}</span>{' '}
-        </Fragment>
-      ))}
+    <span className="flag started">
+      <CircleAlert aria-hidden />
+      Already started
     </span>
   )
 }
 
-/**
- * How the planner gets to know the dates of these sections, which only their class details on myUNT
- * show, and what comes of it.
- */
-export function OwnDates({ items, children }: { items: Choice[]; children?: ReactNode }) {
+/** Where to find the dates of these sections, which only their class details on myUNT show. */
+export function OwnDates({ items }: { items: Choice[] }) {
   if (!items.length) return null
-  const names = items.map(({ course, section }) => `${course.code} section ${section.number}`)
-  const last = names.pop()
+  const several = items.length > 1
   return (
     <p className="muted">
-      The exact dates of {names.length > 0 && names.join(', ') + ' and '}
-      {last} are in {names.length ? 'their' : 'its'} class details. To bring them here, open{' '}
-      {names.length ? 'each class' : 'the class'} in myUNT, then select <b>Meeting Information</b>.{' '}
-      {children}
+      {listed(items.map(({ course, section }) => `${course.code} section ${section.number}`))}{' '}
+      {several ? 'meet' : 'meets'} only on certain dates. To add them, open{' '}
+      {several ? 'each class' : 'the class'} in myUNT and select <b>Meeting Information</b>.
     </p>
   )
 }
 
-export function seatSummary(s: Section) {
-  if (s.seats == null) return s.status
-  return s.status + ' · ' + s.seats + (s.capacity != null ? ' of ' + s.capacity : '') + ' seats'
+export function seatSummary({ status, seats, capacity }: Section) {
+  if (seats == null) return status
+  const left = capacity == null ? seats : seats + ' of ' + capacity
+  return status + ' · ' + left + (left === 1 ? ' seat left' : ' seats left')
 }
 
 export function Agenda({
@@ -138,7 +175,9 @@ export function Agenda({
             </small>
           </span>
           <span>
-            <strong>{times(s, term)}</strong>
+            <strong>
+              {wholeDates(times(s, term))} <StartedFlag section={s} term={term} />
+            </strong>
             <small>{locations(s)}</small>
           </span>
           <span>{taughtBy(c.code, [s], average)}</span>
@@ -179,7 +218,7 @@ const hourFor = (minutes: number, parts: number[], gap: number, padding: number)
   Math.ceil((stack(parts, gap, padding) * 60) / minutes)
 function estimate(e: Positioned, term: Term): LaneFit {
   const widths = [lanes.narrow, lanes.narrow, lanes.single, lanes.single]
-  // Unavailable time beside a section shows only a label, which fits any hour.
+  // A busy time beside a section shows only a label, which fits any hour.
   if (!e.choice) return { widths, hours: [0, 0, 0, 0] }
   const minutes = e.end - e.start
   // The compact style's lines: 14 pixels for the code, 12 for the dates and the status.
@@ -273,6 +312,22 @@ function edges(area: HTMLElement) {
   frame.dataset.more = [area.scrollLeft > 1 && 'left', right > 1 && 'right'].filter(Boolean).join(' ')
   frame.style.setProperty('--bar-x', area.offsetWidth - area.clientWidth + 'px')
   frame.style.setProperty('--bar-y', area.offsetHeight - area.clientHeight + 'px')
+}
+
+/** The classes whose course code is below the visible part of the week, the earliest first. */
+function eventsBelow(area: HTMLElement) {
+  const end = area.getBoundingClientRect().bottom - (area.offsetHeight - area.clientHeight)
+  return [...area.querySelectorAll<HTMLElement>('button.event')]
+    .filter((event) => event.querySelector('strong > span')!.getBoundingClientRect().bottom > end)
+    .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+}
+
+/** "Later: MATH 1710, ART 1300 + 1" for the courses of these classes, or '' without any. */
+function laterText(events: HTMLElement[]) {
+  const codes = [...new Set(events.map((event) => event.dataset.code!))]
+  const others = codes.length - 2
+  if (!codes.length) return ''
+  return 'Later: ' + codes.slice(0, 2).join(', ') + (others > 0 ? ' + ' + others : '')
 }
 
 /**
@@ -484,6 +539,17 @@ export function nameParts(name: string, short: string) {
   return at < 0 ? ['', short, ''] : [name.slice(0, at), short, name.slice(at + short.length)]
 }
 
+/** "Shrestha 2.50 GPA, Reed" for the instructors of a section, or '' while nobody is named. */
+function lastNames(course: Course, { instructors }: Section, average: AverageOf) {
+  const names = instructors.map(({ name }) => name)
+  return shortNames(names)
+    .map((short, i) => {
+      const gpa = average(course.code, names[i])
+      return gpa == null ? short : short + ' ' + gpaText(gpa) + ' GPA'
+    })
+    .join(', ')
+}
+
 /**
  * One meeting in the week grid. Its accessible name comes from its content, which keeps every
  * detail as visually hidden text when the event is too short to show it. Every visible word is
@@ -516,7 +582,9 @@ function Event({
 }) {
   const length = e.end - e.start
   const when = eventDates(e, term)
-  const place = e.meetings?.[0].room || knownMode(s)
+  const [held] = e.meetings ?? []
+  const away = held && awayCampus(held)
+  const place = [held?.room, away].filter(Boolean).join(' · ') || knownMode(s)
   const flagged = flaggedStatus(s)
   // Part-of-term dates take their own line when they do not fit beside the time.
   const extra = when ? 25 : 0
@@ -586,6 +654,7 @@ function Event({
       className={'event c' + color + (lane ? ' lane' : '')}
       style={style}
       title={detail}
+      data-code={course.code}
       data-minutes={lane ? length : undefined}
       data-lane={lane ? laneKey(e, day) : undefined}
       data-people={lane ? undefined : laneKey(e, day)}
@@ -663,7 +732,10 @@ function Event({
             'event-room',
             <>
               <MapPin />
-              <span>{place}</span>
+              {/* A long event wraps this before the campus, never inside "Discovery Park". */}
+              <span>
+                {away ? [held.room, away.replaceAll(' ', '\u00a0')].filter(Boolean).join(' · ') : place}
+              </span>
               {beside}
             </>,
           )}
@@ -731,6 +803,8 @@ export function Week({
     codes: {} as Record<string, number>,
     people: {} as Record<string, People>,
   })
+  // What the button at the bottom of the week says of classes out of view.
+  const [later, setLater] = useState('')
   const measure = useEffectEvent(() => {
     const area = scroll.current
     if (!area) return
@@ -744,7 +818,13 @@ export function Week({
     edges(area)
     const head = area.querySelector('.week-head')!.getBoundingClientRect().height
     area.style.setProperty('--head', head + 'px')
+    setLater(laterText(eventsBelow(area)))
   })
+  function showLater() {
+    const [first] = eventsBelow(scroll.current!)
+    first?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    first?.focus({ preventScroll: true })
+  }
   const [resized] = useState(() => new ResizeObserver(() => measure()))
   useEffect(() => () => resized.disconnect(), [resized])
   useLayoutEffect(() => {
@@ -768,7 +848,10 @@ export function Week({
           role="region"
           aria-label="Weekly schedule"
           ref={scroll}
-          onScroll={(e) => edges(e.currentTarget)}
+          onScroll={(e) => {
+            edges(e.currentTarget)
+            setLater(laterText(eventsBelow(e.currentTarget)))
+          }}
           onFocus={(e) => {
             if (e.target.matches('button.event:focus-visible')) reveal(e.currentTarget, e.target)
           }}
@@ -809,19 +892,14 @@ export function Week({
                       width: 100 / e.columns + '%',
                     }
                     if (!e.choice) {
-                      // Screen readers hear when the block is, not just that it is busy.
-                      const unavailable = 'Unavailable · ' + label + ' · ' + range(e)
+                      // Screen readers hear when it is, not just that the student is busy.
+                      const busy = 'Busy · ' + label + ' · ' + range(e)
                       return (
-                        <div
-                          key={'busy-' + i}
-                          className="event busy"
-                          style={position}
-                          title={unavailable}
-                        >
+                        <div key={'busy-' + i} className="event busy" style={position} title={busy}>
                           <span className="busy-label" aria-hidden="true">
                             Busy
                           </span>
-                          {hidden(unavailable)}
+                          {hidden(busy)}
                         </div>
                       )
                     }
@@ -847,15 +925,26 @@ export function Week({
             </div>
           </div>
         </div>
+        {later && (
+          <button className="later" onClick={showLater}>
+            <ArrowDown />
+            {later}
+          </button>
+        )}
       </div>
       {!!untimed.length && (
         <div className="async">
           <CalendarDays />
-          No fixed time
+          No set times
           {untimed.map(({ course: c, section: s, color }) => (
             <button className={'c' + color} key={s.classNumber} onClick={() => open(c)}>
-              {[c.code, s.number, sectionDates(s, term)].filter(Boolean).join(' · ')}{' '}
+              <span>
+                {[c.code, s.number, knownMode(s), lastNames(c, s, average)].filter(Boolean).join(' · ')}
+                {sectionDates(s, term) && ' · '}
+                <span className="date">{sectionDates(s, term)}</span>
+              </span>{' '}
               <StatusFlag section={s} />
+              <StartedFlag section={s} term={term} />
             </button>
           ))}
         </div>

@@ -41,7 +41,6 @@ import type { Step, Workspace } from './state'
 import { usePlannerWorkspace } from './workspace'
 import { Discovery } from './Discovery'
 import { Agenda, OwnDates, Week } from './Week'
-import { useRecords } from './records'
 import { Failure, Modal, TryAgain, beside, retrying, useResource } from './ui'
 import { PreferencesDialog } from './PreferencesDialog'
 import { Compare, Registration } from './PlanDialogs'
@@ -109,7 +108,7 @@ function Planner({
   local?: Listings
   selectTerm: (id: string) => void
 }) {
-  const { ws, update, persisted, notice, setNotice, codes, optional, saved, courses, result } =
+  const { ws, update, persisted, notice, setNotice, codes, optional, saved, courses, average, result } =
     usePlannerWorkspace(term, store, local)
   const [dialog, setDialog] = useState<Dialog>(null)
   const [opened, setOpened] = useState<Course>()
@@ -124,9 +123,10 @@ function Planner({
   const undoAfterDetails = useRef(false)
   const { prefs } = ws
   const failed = saved.error ? saved : result.error ? result : undefined
-  // 400 and 422 mean the service refused the saved courses or sections themselves. Any other
-  // failure, such as a busy or unreachable service, leaves the last schedules on screen.
-  const rejected = failed?.status === 400 || failed?.status === 422
+  // These mean that the service refused the saved courses or sections themselves: 422 for a course
+  // that it no longer lists. Any other failure, such as a busy or unreachable service, leaves the last
+  // schedules on screen.
+  const rejected = [400, 413, 422].includes(failed?.status ?? 0)
   if (rejected && result.previous) result.discardPrevious()
   const previous = result.previous?.plans.length ? result.previous : undefined
   const shown = codes.length && !rejected ? (result.data ?? previous) : undefined
@@ -149,7 +149,6 @@ function Planner({
   const unavailable = omitted.flatMap((code) => shown?.unavailable?.[code] ?? [])
   // The last schedules can still have a course that was removed since, which keeps its color there.
   const items = choices(scheduled, plan, { ...shown?.colors, ...ws.colors })
-  const { average } = useRecords(scheduled)
   const days = classDays(items)
   const credits = creditTotal(summary.filter((c) => !omitted.includes(c.code)))
   const pending = (saved.loading || result.loading) && !shown
@@ -267,6 +266,16 @@ function Planner({
       resource.retry()
     })
   }
+  function review() {
+    setSelected(true)
+    browse(true)
+  }
+  // The courses are not kept by the browser, so the one that the service no longer lists is dropped
+  // with a notice before the schedules are made again.
+  function updateCourses() {
+    retry(saved)
+    result.retry()
+  }
   function reset() {
     setStep(undefined)
     update(ws.example ? startOwn(term, ws) : initial(term, false))
@@ -275,26 +284,44 @@ function Planner({
   }
   return (
     <div className="app">
+      <a
+        className="skip"
+        href="#schedule-title"
+        onClick={(e) => {
+          e.preventDefault()
+          flushSync(() => browse(false))
+          document.getElementById('schedule-title')?.focus()
+        }}
+      >
+        Skip to schedule
+      </a>
       <header className="app-header">
         <Brand about={() => setDialog('about')} />
-        <label className="term-select">
-          <CalendarDays />
-          <select
-            aria-label="Academic term"
-            value={term.id}
-            onChange={(e) => {
-              focusNext('.term-select select')
-              selectTerm(e.target.value)
-            }}
-          >
-            {terms.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.label}
-              </option>
-            ))}
-          </select>
-          <ChevronDown />
-        </label>
+        {terms.length === 1 ? (
+          <span className="term-select">
+            <CalendarDays />
+            <span>{term.label}</span>
+          </span>
+        ) : (
+          <label className="term-select">
+            <CalendarDays />
+            <select
+              aria-label="Term"
+              value={term.id}
+              onChange={(e) => {
+                focusNext('.term-select select')
+                selectTerm(e.target.value)
+              }}
+            >
+              {terms.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown />
+          </label>
+        )}
         <div className="top-actions">
           {!local && (
             <a className="extension-link" href={pages.home}>
@@ -302,13 +329,19 @@ function Planner({
               <span>Chrome extension</span>
             </a>
           )}
-          <button className="secondary" aria-label="Preferences" onClick={() => setDialog('settings')}>
+          <button
+            className="secondary"
+            aria-label="Preferences"
+            title="Preferences"
+            onClick={() => setDialog('settings')}
+          >
             <Settings2 />
             <span>Preferences</span>
           </button>
           <button
             className="primary"
             aria-label="Registration list"
+            title="Registration list"
             disabled={!canRegister}
             onClick={() => setDialog('registration')}
           >
@@ -325,13 +358,13 @@ function Planner({
       {notice && (
         <div role="status" className="notice">
           <span>{notice}</span>
-          <button className="icon" aria-label="Dismiss notice" onClick={() => setNotice('')}>
+          <button className="icon" aria-label="Dismiss" onClick={() => setNotice('')}>
             <X />
           </button>
         </div>
       )}
       {/* The status stays in place so that its texts are announced, without the buttons' names. */}
-      <div className={undoable ? 'notice' : undefined}>
+      <div className={undoable && (removal ? 'notice removal' : 'notice')}>
         <span role="status">{undoable && stepText(undoable)}</span>
         {undoable && (
           <span className="notice-actions">
@@ -341,17 +374,13 @@ function Planner({
                 {removal ? ' removing ' + undoable.code : ' and show the example again'}
               </span>
             </button>
-            <button
-              className="icon"
-              aria-label={removal ? 'Dismiss removal notice' : 'Dismiss notice'}
-              onClick={dismissUndo}
-            >
+            <button className="icon" aria-label="Dismiss" onClick={dismissUndo}>
               <X />
             </button>
           </span>
         )}
       </div>
-      <nav aria-label="Mobile navigation" className="mobile-nav">
+      <nav aria-label="Planner views" className="mobile-nav">
         <button aria-pressed={mobileBrowse} onClick={() => browse(true)}>
           <BookOpen />
           Courses ({codes.length})
@@ -463,11 +492,11 @@ function Planner({
                 </TryAgain>
               </p>
             )}
-            {shown?.truncated && !stale && !updating && (
-              <p role="status" className="warning">
+            {shown?.truncated && plan && !stale && !updating && (
+              <p role="status" className="unmet">
                 {shown.busy
-                  ? 'The planner was busy, so the search stopped early. Results may be incomplete. Trying again in a minute may find more. '
-                  : 'Search limit reached. Pin sections to narrow the search. Results may be incomplete.'}
+                  ? 'The planner is busy, so some schedules may be missing. '
+                  : 'There are too many combinations to check them all. Pin a section to narrow them down.'}
                 {shown.busy && (
                   <button className="text" onClick={() => retry(result)}>
                     Try again
@@ -522,11 +551,17 @@ function Planner({
               </div>
             ) : problem && !stale ? (
               <div className="empty">
-                <Failure message={problem} retry={() => retry(failed!)} />
-                {rejected && (
-                  <button className="text" onClick={() => setDialog('reset')}>
-                    Clear my courses
-                  </button>
+                {rejected ? (
+                  <Refusal
+                    message={problem}
+                    outdated={failed!.status === 422}
+                    update={updateCourses}
+                    review={review}
+                    preferences={() => setDialog('settings')}
+                    clear={() => setDialog('reset')}
+                  />
+                ) : (
+                  <Failure message={problem} retry={() => retry(failed!)} />
                 )}
               </div>
             ) : pending ? (
@@ -538,11 +573,12 @@ function Planner({
                 <CalendarDays />
                 <h2>
                   {shown?.busy
-                    ? 'Try again in a minute'
+                    ? 'The planner is busy'
                     : shown?.truncated
-                      ? 'Try a narrower search'
+                      ? 'Too many combinations'
                       : 'No schedule fits'}
                 </h2>
+                {shown?.truncated && !shown.busy && <p>Pin a section to narrow them down.</p>}
                 {shown?.reasons.map((reason) => (
                   <p key={reason}>{reason}</p>
                 ))}
@@ -560,13 +596,7 @@ function Planner({
                     Try again
                   </button>
                 )}
-                <button
-                  className={shown?.busy ? 'secondary' : 'primary'}
-                  onClick={() => {
-                    setSelected(true)
-                    browse(true)
-                  }}
-                >
+                <button className={shown?.busy ? 'secondary' : 'primary'} onClick={review}>
                   Review my courses
                 </button>
                 <button className="secondary" onClick={() => setDialog('settings')}>
@@ -593,10 +623,7 @@ function Planner({
             )}
           </div>
           <footer>
-            <span>
-              <span>Times shown in Central Time</span>
-              {!local && <span className="footer-seats">{seatsAsOf(term)}</span>}
-            </span>
+            {!local && <span className="footer-seats">{seatsAsOf(term)}</span>}
             <span className="footer-links">
               <button onClick={() => setDialog('about')}>About</button>
               <a href={pages.privacy} target="_blank" rel="noreferrer">
@@ -642,7 +669,7 @@ function Planner({
           courses={scheduled}
           term={term}
           index={index}
-          best={bestOf(shown!)}
+          prefs={shown!.prefs}
           stale={stale}
           average={average}
           select={setIndex}
@@ -668,6 +695,47 @@ function Planner({
       )}
       {dialog === 'about' && <AboutDialog term={term} local={!!local} close={close} />}
     </div>
+  )
+}
+
+/** What the service says about courses or sections that it refuses, with what the student can change. */
+function Refusal({
+  message,
+  outdated,
+  update,
+  review,
+  preferences,
+  clear,
+}: {
+  message: string
+  /** Whether a course is no longer listed, which loading the courses again settles. */
+  outdated: boolean
+  update: () => void
+  review: () => void
+  preferences: () => void
+  clear: () => void
+}) {
+  return (
+    <>
+      <p role="alert">{message}</p>
+      {outdated ? (
+        <button className="primary" onClick={update}>
+          Update courses
+        </button>
+      ) : (
+        <>
+          <button className="primary" onClick={review}>
+            Review courses
+          </button>
+          <button className="secondary" onClick={preferences}>
+            Edit preferences
+          </button>
+        </>
+      )}
+      <button className="text" onClick={clear}>
+        Clear schedule
+      </button>
+    </>
   )
 }
 

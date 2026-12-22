@@ -144,6 +144,18 @@ select {
   width: 100%;
   height: 40px;
 }
+/* The browser's own arrow touches the border. This one is drawn, as the page allows no data: images. */
+dialog select {
+  appearance: none;
+  padding: 9px 30px 9px 10px;
+  background:
+    linear-gradient(45deg, transparent 46%, var(--muted) 46% 64%, transparent 64%) right 15px center /
+      5px 5px no-repeat,
+    linear-gradient(-45deg, transparent 46%, var(--muted) 46% 64%, transparent 64%) right 11px center /
+      5px 5px no-repeat,
+    white;
+  text-overflow: ellipsis;
+}
 input::placeholder {
   color: #72747b;
 }
@@ -184,6 +196,18 @@ strong,
 b {
   font-weight: 650;
 }
+/* Out of view until the keyboard reaches it. */
+.skip {
+  position: absolute;
+  left: 12px;
+  top: -60px;
+  z-index: 11;
+  background: white;
+  padding: 10px 16px;
+}
+.skip:focus {
+  top: 12px;
+}
 .app {
   height: 100dvh;
   display: flex;
@@ -215,12 +239,27 @@ b {
 button.brand:hover:not(:disabled) {
   background: transparent;
 }
+a.brand {
+  color: var(--text);
+  text-decoration: none;
+}
 .term-select {
   display: flex;
   align-items: center;
   position: relative;
   border-left: 1px solid var(--line);
   padding-left: 22px;
+}
+/* A single term is plain text, in the type and place of the choice between several. */
+.term-select > span {
+  padding-left: 8px;
+  font-size: 13px;
+  font-weight: 560;
+  line-height: 32px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .term-select select {
   appearance: none;
@@ -232,7 +271,7 @@ button.brand:hover:not(:disabled) {
   width: auto;
   height: 32px;
 }
-.term-select svg:last-child {
+.term-select select + svg {
   width: 14px;
   position: absolute;
   right: 4px;
@@ -627,6 +666,7 @@ footer,
   box-shadow: 0 1px 2px #30354705;
 }
 .option-bar {
+  container: bar / inline-size;
   padding: 12px 17px;
   gap: 20px;
   border-bottom: 1px solid var(--line);
@@ -662,8 +702,6 @@ footer,
   border-color: #dcdee4;
 }
 .summary {
-  gap: 2px 10px;
-  flex-wrap: wrap;
   font-size: 12px;
   color: var(--muted);
   padding-left: 18px;
@@ -681,9 +719,26 @@ footer,
   color: var(--muted);
   font-weight: 450;
 }
-.summary > span + span:before {
+/* Each fact has a dot in its left margin. The margin of the first in a line is cut off, dot and all. */
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 2px;
+  margin-left: -20px;
+  clip-path: inset(0 0 0 20px);
+}
+.facts > * {
+  margin-left: 20px;
+}
+.facts > small {
+  margin-left: 6px;
+}
+.facts > span + span::before {
   content: '·';
-  margin-right: 10px;
+  position: absolute;
+  margin-left: -20px;
+  width: 20px;
+  text-align: center;
 }
 .compare {
   margin-left: auto;
@@ -691,6 +746,11 @@ footer,
 }
 .compare span {
   margin-left: -4px;
+}
+@container bar (width < 620px) {
+  .compare span {
+    display: none;
+  }
 }
 .calendar-frame {
   position: relative;
@@ -877,14 +937,16 @@ footer,
   min-height: 0;
   transition: opacity 0.15s;
 }
+/* A quick answer comes before the week fades. */
 .plan-view.updating {
   opacity: 0.62;
+  transition: opacity 0.1s 0.2s;
 }
 /* Schedules kept after a failed update lose their colours but keep the contrast of their text. */
 .plan-view.stale {
   filter: grayscale(1);
 }
-.updating {
+.summary .updating {
   color: var(--muted);
   font-style: italic;
 }
@@ -896,10 +958,23 @@ footer,
   background: #e8f3ff;
   color: #1d4778;
   font-size: 13px;
-  padding: 6px 8px 6px 15px;
+  padding: 6px 28px;
 }
 .notice .icon {
   color: inherit;
+}
+/* Over the page instead of above it, so that a removal moves nothing. */
+.notice.removal {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 10;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 6px 8px 6px 16px;
+  border-radius: 15px;
+  box-shadow: 0 20px 85px #1e233236;
 }
 .notice-actions {
   display: flex;
@@ -924,9 +999,30 @@ footer,
   width: 11px;
   height: 11px;
 }
-.flag.waitlist {
+.flag:is(.waitlist, .started) {
   color: #704614;
   background: #fff1d6;
+}
+/* Leads to classes below the visible part of the week. */
+.later {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--bar-y) + 10px);
+  transform: translateX(-50%);
+  z-index: 6;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 6px 13px;
+  background: white;
+  border-color: #d2d4db;
+  box-shadow: 0 4px 16px #1e233224;
+  color: var(--brand);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.later svg {
+  width: 14px;
+  height: 14px;
 }
 .event {
   display: block;
@@ -1012,6 +1108,13 @@ button.event:hover:not(:disabled) {
 }
 /* Tall events have a spare line, so a narrow column wraps the time after its dash. */
 .event-when.wraps > span:first-child {
+  white-space: normal;
+}
+/* So does a room whose campus would be cut off. */
+.event-when.wraps ~ .event-room {
+  align-items: flex-start;
+}
+.event-when.wraps ~ .event-room > span {
   white-space: normal;
 }
 /* A name and its average too long for one line leave out the given names: these wrap below the last
@@ -1127,7 +1230,8 @@ button.event:hover:not(:disabled) {
 .event-dates {
   align-items: flex-start;
 }
-.event-dates svg {
+.event-dates svg,
+.wraps ~ .event-room svg {
   margin-top: calc((1lh - 12px) / 2);
 }
 /* The text sits in its own element, because a flex container's text-overflow never reaches an
@@ -1157,6 +1261,7 @@ button.event:hover:not(:disabled) {
   flex-wrap: wrap;
 }
 .async button {
+  text-align: left;
   color: var(--ink);
   background: var(--tint);
   padding: 5px 9px;
@@ -1198,13 +1303,17 @@ footer {
   font-size: 11.5px;
   color: var(--muted);
 }
-footer > :first-child {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 16px;
-}
 footer button {
-  padding: 5px 0;
+  border: none;
+  padding: 5px 6px;
+  color: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.footer-links {
+  margin-left: auto;
 }
 /* Beside the schedule, the list of courses says it already. */
 @media (min-width: 901px) {
@@ -1510,6 +1619,9 @@ dialog.drawer {
   padding: 3px 0;
   margin: -3px 0;
   border: none;
+  line-height: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .note {
   background: var(--brand-tint);
@@ -1596,12 +1708,12 @@ dialog.drawer {
 .span {
   grid-column: 1/-1;
 }
-/* A message belongs to the field above it. */
-.form-grid .warning {
+/* A message or note belongs to the field above it. */
+.form-grid :is(.warning, .muted) {
   margin: -7px 0 0;
 }
-.preferences .muted {
-  margin: 9px 0 16px;
+.preferences .form-grid {
+  margin-bottom: 14px;
 }
 .preferences .check {
   padding: 5px 0;
@@ -1644,11 +1756,30 @@ summary {
   padding: 9px 0;
   border-bottom: 1px solid #e7e9ee;
 }
+/* A class number stays beside its class, also when a flag makes that line long. */
+.compare-line > span {
+  flex: 1;
+  min-width: 0;
+}
 .compare-line small {
   display: block;
 }
-.wide .compare-line > span {
-  text-align: right;
+.compare-line p {
+  margin: 0;
+  line-height: inherit;
+}
+.compare-line p + p {
+  margin-top: 6px;
+}
+.wide .compare-line {
+  align-items: baseline;
+}
+.wide .compare-line > strong {
+  flex: 0 0 92px;
+}
+.wide .compare-line > div {
+  flex: 1;
+  min-width: 0;
 }
 .block-input {
   margin: 14px 0 0;
@@ -1686,8 +1817,10 @@ summary {
 .comparison tbody tr {
   cursor: pointer;
 }
-.comparison tbody tr:hover,
-.chosen {
+.comparison tbody tr:hover {
+  background: #f8f9fc;
+}
+.comparison tbody tr.chosen {
   background: var(--brand-tint);
   color: var(--brand);
 }
@@ -1706,6 +1839,13 @@ summary {
 .comparison button {
   padding: 6px 0;
 }
+.comparison .spelled {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 .exports {
   flex-wrap: wrap;
   margin: 18px 0;
@@ -1715,13 +1855,25 @@ summary {
   font-size: 13px;
   padding: 8px 10px;
 }
+/* One click selects them all. */
+.dialog-body .class-numbers {
+  font-variant-numeric: tabular-nums;
+  user-select: all;
+}
 @media (max-width: 1100px) {
   .workspace {
     grid-template-columns: 310px minmax(0, 1fr);
   }
-  .summary > :not(.instructor-average),
+  .facts > :not(.instructor-average),
   .summary:not(:has(.instructor-average)) {
     display: none;
+  }
+  .instructor-average .spelled {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   .event-box {
     padding: 3px 6px;
@@ -1731,6 +1883,10 @@ summary {
   }
   .event-box > span {
     font-size: 10.5px;
+  }
+  /* A narrow column has room for "FRLD 300 · Frisco" without the pin. */
+  .event-room svg {
+    display: none;
   }
   .app-header {
     padding: 0 20px;
@@ -1818,18 +1974,23 @@ dialog .ranking {
     color: var(--brand);
     box-shadow: inset 0 -2px var(--brand);
   }
+  .app-header {
+    gap: 12px;
+    padding: 0 16px;
+  }
+  .notice {
+    padding-inline: 16px;
+  }
+  .agenda-row {
+    font-size: 12px;
+  }
+}
+@media (max-width: 720px) {
   .top-actions button span {
     display: none;
   }
   .top-actions button {
     padding: 9px;
-  }
-  .app-header {
-    gap: 12px;
-    padding: 0 16px;
-  }
-  .agenda-row {
-    font-size: 12px;
   }
 }
 /* A phone or tablet has no room for the link, and its browsers have no Chrome extensions. */
@@ -1870,6 +2031,12 @@ dialog .ranking {
     padding-left: 0;
     font-size: 12px;
     height: 20px;
+    color: #565b6e;
+  }
+  .term-select > span {
+    padding-left: 0;
+    font-size: 12px;
+    line-height: 20px;
     color: #565b6e;
   }
   .term-select svg:first-child {
@@ -1922,9 +2089,6 @@ dialog .ranking {
   .arrows b {
     font-size: 13px;
   }
-  .compare span {
-    display: none;
-  }
   .agenda {
     padding: 0 12px;
   }
@@ -1966,6 +2130,9 @@ dialog .ranking {
   .drawer-title {
     padding: 0 16px 10px;
   }
+  .drawer .tabs {
+    padding: 0 16px;
+  }
   .drawer-title h3 {
     font-size: 18px;
   }
@@ -1985,9 +2152,11 @@ dialog .ranking {
   .compare-line {
     flex-wrap: wrap;
   }
-  .wide .compare-line > span {
+  .wide .compare-line > :is(strong, div) {
     flex-basis: 100%;
-    text-align: left;
+  }
+  .wide .compare-line {
+    row-gap: 2px;
   }
   /* Every comparison column fits a phone without scrolling sideways, with hours above minutes. */
   .comparison {
@@ -2009,7 +2178,7 @@ dialog .ranking {
     display: block;
     font-size: 11px;
   }
-  .comparison :is(td small span:first-child, button svg) {
+  .comparison button svg {
     display: none;
   }
   /* The head of the column names its rows. The word stays in the names of their buttons. */

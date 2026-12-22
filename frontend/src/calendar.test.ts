@@ -125,16 +125,22 @@ describe('part-of-term meetings', () => {
       ...choice('ZZ 1060', '410', []),
       section: { ...choice('ZZ 1060', '410', []).section, timing, ...dates },
     })
-    expect(times(held('async').section, term)).toBe('Asynchronous · Dec 14 – Jan 8')
-    expect(times(held('arranged').section, term)).toBe('No set time · Dec 14 – Jan 8')
-    expect(times(held('unknown').section, term)).toBe('Time unconfirmed · Dec 14 – Jan 8')
+    expect(times(held('async').section, term)).toBe('No set times · Dec 14 – Jan 8')
+    expect(times(held('arranged').section, term)).toBe('No set times · Dec 14 – Jan 8')
+    expect(times(held('unknown').section, term)).toBe('Time to be announced · Dec 14 – Jan 8')
     expect(sectionDates(held('async').section, term)).toBe('Dec 14 – Jan 8')
     // One that runs all term, or whose dates nobody gave, needs none.
     const { starts, ends } = term
-    expect(times(held('async', { starts, ends }).section, term)).toBe('Asynchronous')
-    expect(times(held('arranged', {}).section, term)).toBe('No set time')
+    expect(times(held('async', { starts, ends }).section, term)).toBe('No set times')
+    expect(times(held('arranged', {}).section, term)).toBe('No set times')
     expect(classList([held('async')], term).split('\n')[2]).toBe(
-      'ZZ 1060 · Lecture 410 · #410 · Asynchronous · Dec 14 – Jan 8',
+      'ZZ 1060 · Lecture 410 · #410 · No set times · Dec 14 – Jan 8',
+    )
+  })
+  it('names a campus away from the main one in the list of classes', () => {
+    const frisco = choice('ZZ 1070', '501', [meeting(2, 600, 710, { ...whole, campus: 'Frisco' })])
+    expect(classList([frisco], term).split('\n')[2]).toBe(
+      'ZZ 1070 · Lecture 501 · #501 · Tue · 10:00–11:50 AM · Frisco',
     )
   })
   it('tells a class before or after the term from one that is held in it', () => {
@@ -182,7 +188,7 @@ describe('part-of-term meetings', () => {
     expect(text).toContain('COUNT=17;BYDAY=FR')
     expect(classList([eight, full], term).split('\n')).toEqual([
       'Spring 2027 · Test catalog',
-      'Register in myUNT with these class numbers. Class details as of December 19, 2026.',
+      'Copy these class numbers and add them to your cart in myUNT. Seats as of December 19, 2026.',
       'ZZ 1010 · Lecture 081 · #081 · Tue / Thu · 10:00–11:50 AM · Jan 11 – Mar 5',
       'ZZ 1030 · Lecture 001 · #001 · Fri · 9:00–9:50 AM',
     ])
@@ -274,7 +280,7 @@ describe('part-of-term meetings', () => {
     for (const kind of ['official', 'synthetic'] as const)
       expect(classList([full], { ...term, kind }).split('\n')).toEqual([
         'Spring 2027 · Test catalog',
-        'Register in myUNT with these class numbers. Class details as of December 19, 2026.',
+        'Copy these class numbers and add them to your cart in myUNT. Seats as of December 19, 2026.',
         'ZZ 1030 · Lecture 001 · #001 · Fri · 9:00–9:50 AM',
       ])
   })

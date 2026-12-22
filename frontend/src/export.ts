@@ -1,9 +1,9 @@
 import type { Term } from '../../shared/model'
-import { captures, termId } from '../../shared/public'
+import { captures, termId, unverifiedCampus } from '../../shared/public'
 import { days } from './calendar'
 import type { Choice } from './calendar'
 import { listedCredits } from '../../shared/credits'
-import { times } from './Week'
+import { timesAndCampus } from './Week'
 
 /**
  * An iCalendar TEXT value. Line breaks of any kind become an escaped newline, tabs become spaces
@@ -93,7 +93,8 @@ export function calendarFile(items: Choice[], term: Term) {
         'DTEND;TZID=America/Chicago:' + localDate(first + m.end * 60000),
         'RRULE:FREQ=WEEKLY;COUNT=' + count + ';BYDAY=' + days[m.day - 1].slice(0, 2).toUpperCase(),
         'SUMMARY:' + escapeText(course.code + ' · ' + section.component + ' ' + section.number),
-        'LOCATION:' + escapeText([m.room, m.campus].filter(Boolean).join(', ')),
+        'LOCATION:' +
+          escapeText([m.room, m.campus !== unverifiedCampus && m.campus].filter(Boolean).join(', ')),
         'END:VEVENT',
       )
     }
@@ -131,8 +132,8 @@ export function listedDates(items: Choice[], saved: Record<string, string> = {})
  * Courses saved from myUNT have a date each instead of the catalog's one.
  */
 export function registrationNote(term: Term) {
-  const note = 'Register in myUNT with these class numbers.'
-  return term.kind === 'public' ? note : `${note} ${detailsAsOf(term)}.`
+  const note = 'Copy these class numbers and add them to your cart in myUNT.'
+  return term.kind === 'public' ? note : `${note} ${seatsAsOf(term)}.`
 }
 
 export function classList(items: Choice[], term: Term, saved?: Record<string, string>) {
@@ -142,7 +143,14 @@ export function classList(items: Choice[], term: Term, saved?: Record<string, st
     term.label + ' · ' + term.source,
     registrationNote(term),
     ...items.map(({ course: c, section: s }, i) =>
-      [c.code, credits[i], s.component + ' ' + s.number, '#' + s.classNumber, times(s, term), dates[i]]
+      [
+        c.code,
+        credits[i],
+        s.component + ' ' + s.number,
+        '#' + s.classNumber,
+        timesAndCampus(s, term),
+        dates[i],
+      ]
         .filter(Boolean)
         .join(' · '),
     ),

@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { expect, test, vi } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { initial, storageKey } from './state'
 import type { Workspace } from './state'
 import type { Store } from './storage'
 import { usePlannerWorkspace } from './workspace'
-import type { Term } from '../../shared/model'
+import type { Listings } from './listings'
+import type { Course, Plan, Term } from '../../shared/model'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+afterEach(() => vi.unstubAllGlobals())
 
 test('takes over a plan from another tab only when it says something else', async () => {
   const term = { id: 'public-2027-Spring', kind: 'public', label: 'Spring 2027' } as Term
@@ -69,5 +71,129 @@ test('opens the present example of a term, with the preferences set, unless the 
   expect(await opened(open, now)).toEqual({ ...initial(now), prefs: { ...prefs, openOnly: false } })
   const own = { ...example, example: false }
   expect(await opened(own, now)).toEqual(own)
-  vi.unstubAllGlobals()
+})
+
+const course = (code: string, ...names: string[]): Course => ({
+  code,
+  title: 'Test course',
+  credits: 3,
+  description: '',
+  prerequisites: '',
+  corequisites: '',
+  options: names.map((_, i) => [code + i]),
+  matches: [],
+  sections: names.map((name, i) => ({
+    classNumber: code + i,
+    number: '00' + i,
+    component: 'Lecture',
+    mode: 'In person',
+    status: 'Open',
+    seats: null,
+    capacity: null,
+    timing: 'scheduled',
+    instructors: [{ id: name, name }],
+    meetings: [
+      {
+        ...{ day: 1, start: 540 + i * 60, end: 590 + i * 60 },
+        ...{ campus: null, room: null, starts: null, ends: null },
+      },
+    ],
+  })),
+})
+
+test('adds the course that myUNT names, with every saved course when the plan is empty', async () => {
+  const term = { id: 'public-2027-Spring', kind: 'public', label: 'Spring 2027' } as Term
+  const local: Listings = {
+    ...{ term, name: 'Spring 2027', savedAt: {}, contents: {}, unread: [] },
+    courses: ['CSCE 1030', 'HIST 2610', 'MATH 1710'].map((code) => course(code, 'Ada Finch')),
+  }
+  vi.stubGlobal('fetch', () => new Promise(() => {}))
+  /** The courses of the plan that a page with this address opens. */
+  const opened = async (address: string, codes: string[] = []) => {
+    history.replaceState(null, '', address)
+    let ws: Workspace
+    const kept = { ...initial(term), codes }
+    const store: Store = { read: () => kept, write: async () => true, subscribe: () => () => {} }
+    function Probe() {
+      ws = usePlannerWorkspace(term, store, local).ws
+      return null
+    }
+    const root = createRoot(document.createElement('div'))
+    await act(async () => root.render(<Probe />))
+    await act(async () => root.unmount())
+    return ws!.codes
+  }
+  expect(await opened('/?add=HIST+2610')).toEqual(['HIST 2610', 'CSCE 1030', 'MATH 1710'])
+  // A student with a plan left the others out of it.
+  expect(await opened('/?add=HIST+2610', ['MATH 1710'])).toEqual(['MATH 1710', 'HIST 2610'])
+  expect(await opened('/?add=HIST+2610', ['HIST 2610'])).toEqual(['HIST 2610'])
+  // Without a course that is saved, an empty plan stays empty.
+  expect(await opened('/?add=ART+1300')).toEqual([])
+  expect(await opened('/')).toEqual([])
+})
+
+test('orders schedules that rank alike by grades and keeps the one that the student chose', async () => {
+  const term = { id: 'spring-2027', kind: 'official', label: 'Spring 2027' } as Term
+  const offered = course('ZZ 7710', 'Ada Finch', 'Ravi Moss', 'Mina Vale')
+  const plan = (i: number, penalty: number) =>
+    ({
+      ...{ classes: { 'ZZ 7710': ['ZZ 7710' + i] }, penalty, days: 1, gapMinutes: 0, transfers: 0 },
+      ...{ longestDay: 50, outsideMinutes: 0 },
+      breakdown: { outsideHours: 0, gaps: 0, instructors: 0, days: 0, transfers: 0, longDays: 0 },
+    }) satisfies Plan
+  const record = (instructor: string, counts: Record<string, number>) => ({
+    ...{ period: '2025 Fall', instructor, counts, sample: 10 },
+    ...{ source: 'Test grades', url: null, convention: 'Test codes' },
+  })
+  let giveGrades = () => {}
+  const graded = new Promise<Response>((resolve) => {
+    const records = [
+      record('Ada Finch', { C: 10 }),
+      record('Ravi Moss', { A: 10 }),
+      record('Mina Vale', { A: 10 }),
+    ]
+    giveGrades = () => resolve(Response.json({ records, coverage: [] }))
+  })
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.includes('/courses/batch')) return Response.json([offered])
+    if (url.includes('/schedules/generate'))
+      return Response.json({
+        plans: [plan(0, 0), plan(1, 0), plan(2, 4)],
+        reasons: [],
+        truncated: false,
+      })
+    return url.includes('/grades?') ? graded : new Promise(() => {})
+  })
+  const store: Store = {
+    read: () => ({ ...initial(term), codes: ['ZZ 7710'] }),
+    write: async () => true,
+    subscribe: () => () => {},
+  }
+  let planner: ReturnType<typeof usePlannerWorkspace>
+  function Probe() {
+    planner = usePlannerWorkspace(term, store)
+    return null
+  }
+  const root = createRoot(document.createElement('div'))
+  const teachers = () =>
+    planner.result.data?.plans.map(({ classes }) => {
+      const { instructors } = offered.sections.find((s) => s.classNumber === classes['ZZ 7710'][0])!
+      return instructors[0].name
+    })
+  const listed = (names: string[]) =>
+    vi.waitFor(async () => {
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+      expect(teachers()).toEqual(names)
+    })
+  await act(async () => root.render(<Probe />))
+  await listed(['Ada Finch', 'Ravi Moss', 'Mina Vale'])
+  // The student moves on before the grades have arrived, and stays at the same schedule.
+  await act(async () => planner.update({ ...planner.ws, option: 1 }))
+  await act(async () => giveGrades())
+  await listed(['Ravi Moss', 'Ada Finch', 'Mina Vale'])
+  expect(planner!.ws.option).toBe(0)
+  // Schedules that are given up do not stay behind as the previous ones.
+  await act(async () => planner.result.discardPrevious())
+  expect(planner!.result.previous).toBeUndefined()
+  await act(async () => root.unmount())
 })

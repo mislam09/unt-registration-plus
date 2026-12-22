@@ -144,7 +144,7 @@ function FilterDialog({
           ))}
           {invalid && (
             <p className="span warning" role="alert">
-              End time must be after start time.
+              The end time must be after the start time.
             </p>
           )}
         </div>
@@ -256,8 +256,8 @@ export function Discovery({
     list.current?.scrollTo(0, 0)
   }
   return (
-    <aside className="discovery" aria-label="Course catalog">
-      <nav className="tabs" aria-label="Course panels">
+    <aside className="discovery" aria-label="Courses">
+      <nav className="tabs" aria-label="Course lists">
         <button aria-pressed={!selected} onClick={() => setSelected(false)}>
           {local ? 'From myUNT' : 'Explore'}
         </button>

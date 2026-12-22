@@ -6,6 +6,7 @@ import { Modal, useResource } from './ui'
 
 const links = (local: boolean) => [
   ...(local ? [] : [[pages.home, 'Chrome extension']]),
+  [pages.support, 'Support'],
   [pages.privacy, 'Privacy policy'],
   [pages.legal, 'Data sources and licenses'],
   [repository, 'Source code'],
@@ -22,8 +23,8 @@ export function AboutDialog({ term, local, close }: { term: Term; local: boolean
     <Modal title="About UNT Registration Plus" close={close}>
       <div className="dialog-body">
         <p>
-          UNT Registration Plus shows past grades by instructor in myUNT class search, saves the sections
-          you choose and builds schedules that fit together.
+          UNT Registration Plus compares instructors by past grades and builds weekly schedules that fit
+          together.
         </p>
         <ul className="links">
           {links(local).map(([href, label]) => (

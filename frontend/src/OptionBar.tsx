@@ -6,6 +6,7 @@ import type { Choice } from './calendar'
 import { instructorAverage } from './records'
 import type { AverageOf } from './records'
 import type { Unmet } from './ranking'
+import { counted } from '../../shared/grades'
 import { gpaText } from '../../shared/instructors'
 
 /**
@@ -24,12 +25,12 @@ export function InstructorAverage({ items, average }: { items: Choice[]; average
   return (
     <>
       {gpaText(mean)}
+      <span className="spelled"> GPA</span>
       {known < named && !loading && (
         <small>
           {' '}
-          <span>from </span>
-          {known} of {named}
-          <span className="visually-hidden"> instructors</span>
+          ({known} of {named}
+          <span className="spelled"> instructors</span>)
         </small>
       )}
     </>
@@ -61,12 +62,14 @@ export function OptionBar({
   select: (option: number) => void
   compare: () => void
 }) {
+  const { mean, loading } = instructorAverage(items, average)
   return (
     <div className="option-bar" aria-busy={updating}>
       <div className="arrows">
         <button
           className="icon"
           aria-label="Previous schedule"
+          title="Previous schedule"
           disabled={updating || index === 0}
           onClick={() => select(index - 1)}
         >
@@ -81,6 +84,7 @@ export function OptionBar({
         <button
           className="icon"
           aria-label="Next schedule"
+          title="Next schedule"
           disabled={updating || index === count - 1}
           onClick={() => select(index + 1)}
         >
@@ -88,31 +92,37 @@ export function OptionBar({
         </button>
       </div>
       <div className="summary">
-        <span
-          className="instructor-average"
-          title="The mean of the average GPAs that these instructors have in these courses"
-        >
-          Instructor average{' '}
-          <strong>
-            <InstructorAverage items={items} average={average} />
-          </strong>
-        </span>
-        {updating ? (
-          <span className="updating">Updating…</span>
-        ) : (
-          <>
-            <span>{duration(plan.gapMinutes)} in gaps</span>
-            <span>
-              {plan.transfers} campus {plan.transfers === 1 ? 'change' : 'changes'}
+        <div className="facts">
+          {(mean !== null || loading) && (
+            <span
+              className="instructor-average"
+              title="Average GPA of these instructors in these courses"
+            >
+              Instructor average{' '}
+              <strong>
+                <InstructorAverage items={items} average={average} />
+              </strong>
             </span>
-            {partTerm(items, term) && <small>(averaged over the term’s weeks)</small>}
-          </>
-        )}
+          )}
+          {updating ? (
+            <span className="updating">Updating…</span>
+          ) : (
+            <>
+              <span>{plan.gapMinutes ? duration(plan.gapMinutes) + ' in gaps' : 'No gaps'}</span>
+              <span>
+                {plan.transfers ? counted(plan.transfers, 'campus change') : 'No campus changes'}
+              </span>
+              {partTerm(items, term) && <small>(weekly average)</small>}
+            </>
+          )}
+        </div>
       </div>
-      <button className="text compare" disabled={updating} onClick={compare}>
-        <ArrowLeftRight />
-        Compare<span> schedules</span>
-      </button>
+      {count > 1 && (
+        <button className="text compare" disabled={updating} onClick={compare}>
+          <ArrowLeftRight />
+          Compare<span> schedules</span>
+        </button>
+      )}
     </div>
   )
 }
@@ -147,7 +157,7 @@ export function UnmetInstructors({ unmet, open }: { unmet: Unmet[]; open: (code:
         return (
           <Fragment key={teachers[0].code + teachers[0].ids[0]}>
             {i > 0 && ' '}
-            {blocked ? 'No schedule that fits has ' : 'None of these has '}
+            {blocked ? 'No schedule with ' : 'No schedule shown has '}
             {named.map(({ code, name, ids }, i) => (
               <Fragment key={code + ids[0]}>
                 {i > 0 && (i === named.length - 1 && !others ? ' or ' : ', ')}
@@ -159,9 +169,9 @@ export function UnmetInstructors({ unmet, open }: { unmet: Unmet[]; open: (code:
               </Fragment>
             ))}
             {others > 0 && ` or ${others} more of your preferred instructors`}
-            {'. '}
+            {blocked ? ' fits. ' : '. '}
             {!pins.length
-              ? 'Schedules leave out sections without confirmed times.'
+              ? 'Their class times are not announced yet.'
               : (teachers.length === 1 && pins.length <= 3
                   ? 'Pin section ' + pins.join(' or ')
                   : 'Pin one of their sections') + (blocked ? ' to see why.' : ' to see one that does.')}

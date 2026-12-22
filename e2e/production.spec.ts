@@ -546,7 +546,10 @@ test.describe('planner', () => {
       const [newest] = terms.sort((a, b) => b.starts.localeCompare(a.starts))
       await page.setViewportSize({ width, height: 844 })
       await page.goto('/planner')
-      await expect(page.getByLabel('Academic term')).toHaveValue(newest.id)
+      const shown = page.locator('.app-header .term-select')
+      // A single term is plain text.
+      if (terms.length === 1) await expect(shown).toHaveText(newest.label)
+      else await expect(shown.getByLabel('Term')).toHaveValue(newest.id)
       const views: Record<string, () => Promise<unknown>> = {
         week: async () => {
           await page.getByRole('button', { name: 'Week', exact: true }).click()
@@ -712,9 +715,8 @@ test.describe('extension', () => {
       const opened = context.waitForEvent('page')
       await ui.click(/^Open planner\b/)
       const planner = await opened
-      const term = planner.getByLabel('Academic term')
-      await expect(term).toHaveValue('public-2027-Spring')
-      await expect(term.locator('option', { hasText: /demo|fictional/i })).toHaveCount(0)
+      // The terms saved from myUNT are the only ones, and one alone is plain text.
+      await expect(planner.locator('.app-header .term-select')).toHaveText(/^Spring 2027/)
       const preview = await answered('/schedules/preview')
       expect((await preview.json()).plans.length).toBeGreaterThan(0)
       await expect(planner.locator('.event').first()).toBeVisible()

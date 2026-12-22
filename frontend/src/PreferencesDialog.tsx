@@ -141,6 +141,19 @@ export function PreferencesDialog({
 }) {
   const [draft, set] = useState(prefs)
   const [block, setBlock] = useState({ day: 1, start: 720, end: 780 })
+  // Whether the student set the busy time below, which then counts without the Add button too.
+  const [edited, setEdited] = useState(false)
+  const emptied = Number.isNaN(block.start + block.end)
+  const reversed = !emptied && block.start >= block.end
+  const ready =
+    block.start < block.end &&
+    draft.blocked.length < 30 &&
+    !draft.blocked.some((b) => b.day === block.day && b.start === block.start && b.end === block.end)
+  const added = { ...draft, blocked: [...draft.blocked, block] }
+  function editBlock(change: Partial<typeof block>) {
+    setBlock({ ...block, ...change })
+    setEdited(true)
+  }
   const hours = draft.earliest < draft.latest
   const { travelMinutes: travel } = draft
   const sought = useRef<HTMLInputElement>(null)
@@ -151,7 +164,7 @@ export function PreferencesDialog({
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          apply(draft)
+          apply(edited && ready ? added : draft)
           close()
         }}
       >
@@ -175,6 +188,7 @@ export function PreferencesDialog({
                 onChange={(e) => set({ ...draft, latest: toMinutes(e.target.value) })}
               />
             </label>
+            <p className="span muted">Classes outside these hours rank lower.</p>
             {!hours && (
               <p className="span warning" role="alert">
                 {Number.isNaN(draft.earliest + draft.latest)
@@ -199,10 +213,6 @@ export function PreferencesDialog({
               </p>
             )}
           </div>
-          <p className="muted">
-            Schedules leave this much time between classes on different campuses. Schedules with classes
-            outside your preferred hours rank lower.
-          </p>
           {(Object.keys(checks) as (keyof typeof checks)[]).map((k) => (
             <label key={k} className="check">
               <input
@@ -214,13 +224,13 @@ export function PreferencesDialog({
               {checks[k]}
             </label>
           ))}
-          <h3>Unavailable times</h3>
+          <h3>Busy times</h3>
           {draft.blocked.map((b, i) => (
             <div key={i} className="block-row">
               {days[b.day - 1]} · {range(b)}
               <button
                 type="button"
-                aria-label="Remove time block"
+                aria-label={'Remove busy time, ' + days[b.day - 1] + ', ' + range(b)}
                 className="icon"
                 onClick={() => set({ ...draft, blocked: draft.blocked.filter((_, n) => n !== i) })}
               >
@@ -229,10 +239,10 @@ export function PreferencesDialog({
             </div>
           ))}
           <fieldset className="block-input">
-            <legend className="visually-hidden">Add an unavailable time</legend>
+            <legend className="visually-hidden">Add a busy time</legend>
             <label>
               Day
-              <select value={block.day} onChange={(e) => setBlock({ ...block, day: +e.target.value })}>
+              <select value={block.day} onChange={(e) => editBlock({ day: +e.target.value })}>
                 {days.map((d, i) => (
                   <option key={d} value={i + 1}>
                     {d.slice(0, 3)}
@@ -246,28 +256,27 @@ export function PreferencesDialog({
                 <input
                   type="time"
                   value={timeValue(block[k])}
-                  onChange={(e) => setBlock({ ...block, [k]: toMinutes(e.target.value) })}
+                  onChange={(e) => editBlock({ [k]: toMinutes(e.target.value) })}
                 />
               </label>
             ))}
             <button
               type="button"
               className="secondary"
-              disabled={
-                !(block.start < block.end) ||
-                draft.blocked.length >= 30 ||
-                draft.blocked.some(
-                  (b) => b.day === block.day && b.start === block.start && b.end === block.end,
-                )
-              }
-              onClick={() => set({ ...draft, blocked: [...draft.blocked, block] })}
+              disabled={!ready}
+              onClick={() => {
+                set(added)
+                setEdited(false)
+              }}
             >
               <Plus />
               Add
             </button>
           </fieldset>
-          {!(block.start < block.end) && (
-            <p className="warning">End time must be later than start time.</p>
+          {reversed && (
+            <p className="warning" role="alert">
+              The end time must be after the start time.
+            </p>
           )}
           <PreferredInstructors
             courses={courses}
@@ -279,7 +288,7 @@ export function PreferencesDialog({
           <button type="button" onClick={close}>
             Cancel
           </button>
-          <button className="primary" disabled={!hours || !reachable}>
+          <button className="primary" disabled={!hours || !reachable || (edited && reversed)}>
             Apply preferences
           </button>
         </div>
