@@ -71,8 +71,8 @@ can run beside the packaged app. The jar uses the same port as the app, so stop 
 start the jar, or choose another port with `PORT=8081`.
 
 The jar applies migrations to `planner` when it starts and serves the API. `GET /api/v1/health`
-shows whether it can read the catalog. The planner and the website are bundled only into the Docker
-image, so use the development server below with the jar.
+shows whether it can read the catalog and the grade records. The planner and the website are bundled
+only into the Docker image, so use the development server below with the jar.
 
 ## Importer
 

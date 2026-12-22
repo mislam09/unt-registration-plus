@@ -141,9 +141,10 @@ On the instance, `deploy.sh`
 3. applies pending migrations as the schema owner in a one-shot container, and stops if one
    fails, with the previous planner still running,
 4. replaces the planner and the proxy, which interrupts service for some seconds, and waits
-   until the planner is healthy, which includes reading every column that a course search uses. If
-   the new planner does not become healthy within six minutes, the release prints the end of its
-   log, and **the service stays down until you run `./release.sh --rollback`**.
+   until the planner is healthy, which includes reading every column that the term list, the course
+   search and the grades use. If the new planner does not become healthy within six minutes, the
+   release prints the end of its log, and **the service stays down until you run
+   `./release.sh --rollback`**.
 
 `./release.sh --rollback` returns to the last healthy revision after a release that failed on the
 instance, and otherwise to the one before the current. A release that failed on your own
@@ -159,8 +160,8 @@ the address.
 ### Going back across a migration
 
 Migrations only move forward, so after a rollback the older planner runs on the newer schema. If it
-cannot search that schema, the rollback fails after about six minutes, and its output contains
-lines such as
+cannot read that schema, the rollback fails after about six minutes, and its output contains lines
+such as
 
 ```text
 Schema "public" has a version (6) that is newer than the latest available migration (5) !

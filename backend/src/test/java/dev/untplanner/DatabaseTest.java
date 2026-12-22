@@ -1,7 +1,5 @@
 package dev.untplanner;
 
-import dev.untplanner.catalog.Catalog;
-import dev.untplanner.catalog.Search;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -48,7 +46,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class DatabaseTest {
     @Autowired MockMvc http;
     @Autowired JdbcTemplate db;
-    @Autowired Catalog catalog;
 
     @Test
     void readyWhenDatabaseResponds() throws Exception {
@@ -56,15 +53,18 @@ class DatabaseTest {
                 .andExpect(content().string("{\"status\":\"up\"}"));
     }
 
+    /** Requests that together read every column the catalog and the grade records are served from. */
+    private static final List<String> READS =
+            List.of("/api/v1/terms", "/api/v1/courses?term=T&q=ZZ", "/api/v1/grades?code=ZZ 1");
+
     /** As after a rollback to a planner that is older than the schema. */
     @Test
-    void healthFailsForExactlyTheColumnsThatASearchReads() {
+    void healthFailsForExactlyTheColumnsThatTheCatalogAndTheGradesRead() throws Exception {
         insertSection();
         db.update("insert into instructor values ('test-1','Avery Reed')");
         db.update("insert into section_instructor values ('T','1','test-1')");
         db.update("insert into meeting values ('T','1',1,600,650,null,null,null,null)");
         db.update("insert into option_member values ('T','ZZ 1',1,'1')");
-        var search = new Search("T", "ZZ", null, null, null, null, null, null, null, null, null, null, null);
         // Last come those of section, which a search reads with "select *": a statement that is still
         // prepared for the last new name would fail the search at the end.
         var columns = db.query("""
@@ -78,17 +78,30 @@ class DatabaseTest {
         for (var column : columns) {
             db.execute("alter table " + column + " to renamed");
             db.execute("savepoint renamed");
-            boolean searchable = succeeds(() -> catalog.search(search));
+            boolean readable = READS.stream().allMatch(path -> answers(path, column));
             db.execute("rollback to savepoint renamed");
-            softly.assertThat(health().equals(UP)).as(column).isEqualTo(searchable);
+            softly.assertThat(health().equals(UP)).as(column).isEqualTo(readable);
             db.execute("rollback to savepoint intact");
             // The driver keeps statements prepared on the server, and this makes it prepare them again.
             db.execute("deallocate all");
-            if (!searchable) read++;
+            if (!readable) read++;
         }
         softly.assertAll();
-        assertThat(read).isGreaterThan(30);
-        assertThat(catalog.search(search).items()).hasSize(1);
+        assertThat(read).isGreaterThan(60);
+        assertThat(READS).allMatch(path -> answers(path, "at the end"));
+        http.perform(get(READS.get(1))).andExpect(jsonPath("$.items.length()").value(1));
+    }
+
+    /** Whether a request succeeds. Each client has a limit, so every column gets its own. */
+    private boolean answers(String path, String client) {
+        try {
+            return http.perform(get(path).with(request -> {
+                request.setRemoteAddr(client);
+                return request;
+            })).andReturn().getResponse().getStatus() == 200;
+        } catch (Exception unreadable) {
+            return false;
+        }
     }
 
     @Test
@@ -102,15 +115,6 @@ class DatabaseTest {
     /** A new controller, because one repeats its last answer for a second. */
     private HealthController.Health health() {
         return new HealthController(JdbcClient.create(db)).health().getBody();
-    }
-
-    private static boolean succeeds(Runnable read) {
-        try {
-            read.run();
-            return true;
-        } catch (RuntimeException unreadable) {
-            return false;
-        }
     }
 
     @Test
