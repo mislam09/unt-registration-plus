@@ -228,7 +228,7 @@ public class GradeHistory {
                 from section join grade_count g on g.distribution_id=section.id
                 where in_newest_release order by semester
                 """.formatted(NEWEST_FIRST))
-                // Fifty large courses have 27,000 rows, too many to hold for every request at once.
+                // The fifty largest courses have 31,000 rows, too many to hold for every request at once.
                 .withFetchSize(5000)
                 .param("codes", asked).query(rs -> {
                     String period = rs.getString(2), instructor = rs.getString(6), grade = rs.getString(7);
