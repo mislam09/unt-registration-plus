@@ -16,8 +16,8 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failure?
     if (this.state.failure === undefined) return this.props.children
     return (
       <main className="startup" role="alert">
-        <h1>The planner stopped</h1>
-        <p>Reload the page to go on. Your courses and plans are saved in this browser.</p>
+        <h1>Something went wrong</h1>
+        <p>Reload the page to continue. Your courses and plans are saved in this browser.</p>
         <div className="startup-actions">
           <button className="primary" onClick={() => location.reload()}>
             <RotateCcw /> Reload

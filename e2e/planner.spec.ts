@@ -606,13 +606,14 @@ test('the about dialog says what the planner does and links to its public pages'
   const dialog = page.getByRole('dialog', { name: 'About UNT Registration Plus' })
   await expect(dialog.getByRole('heading', { name: 'About UNT Registration Plus' })).toBeVisible()
   await expect(dialog.locator('.dialog-body > p')).toHaveText([
-    'UNT Registration Plus shows past grades by instructor in myUNT class search, saves the sections you choose and builds schedules that fit together.',
+    'UNT Registration Plus compares instructors by past grades and builds weekly schedules that fit together.',
     'Version ' + packageJson.version,
     'Demo term (fictional classes) · Class details as of December 19, 2026',
   ])
   const links = dialog.getByRole('listitem').getByRole('link')
   await expect(links).toHaveText([
     'Chrome extension',
+    'Support',
     'Privacy policy',
     'Data sources and licenses',
     'Source code',
@@ -621,6 +622,7 @@ test('the about dialog says what the planner does and links to its public pages'
   ])
   expect(await links.evaluateAll((all) => all.map((link) => link.getAttribute('href')))).toEqual([
     '/',
+    '/support',
     '/privacy',
     '/legal',
     'https://github.com/mislam09/unt-registration-plus',
@@ -686,7 +688,7 @@ test('preferred instructors stand by course, the highest average first', async (
 })
 test('the about and registration dialogs say which day the classes are of', async ({ page }) => {
   await testCatalog(page, [course('HIST 2610', '001', [meeting(1, 540, 590, [null, null])])])
-  await page.locator('.app-header .brand').click()
+  await page.getByRole('button', { name: 'About', exact: true }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toContainText('Spring 2027 · Class details as of December 19, 2026')
   await page.keyboard.press('Escape')
@@ -839,7 +841,7 @@ for (const width of [360, 768, 1024, 1440])
       ).toBeGreaterThanOrEqual(0)
       await audit(page)
     }
-    for (const name of [/^UNT Registration Plus/, 'Registration list', /^Compare/, 'Preferences']) {
+    for (const name of ['About', 'Registration list', /^Compare/, 'Preferences']) {
       await page.getByRole('button', { name }).click()
       await fits(String(name))
       await page.keyboard.press('Escape')

@@ -992,7 +992,7 @@ test.describe('on the website', () => {
     })
     await page.goto('/planner')
     const failure = page.getByRole('alert')
-    await expect(failure.getByRole('heading', { name: 'The planner stopped' })).toBeVisible()
+    await expect(failure.getByRole('heading', { name: 'Something went wrong' })).toBeVisible()
     await expect(failure.getByRole('link', { name: 'Report a problem' })).toHaveAttribute(
       'href',
       'https://github.com/mislam09/unt-registration-plus/issues',
