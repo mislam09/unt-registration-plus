@@ -1,6 +1,8 @@
 # Data written by the benchmark scripts, kept as they write it
 benchmarks/*.csv
 benchmarks/*.json
+# Classes, one on a line
+ingestion/catalogs/*.json
 # Lockfiles
 package-lock.json
 # Build and test output

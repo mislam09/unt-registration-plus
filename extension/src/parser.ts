@@ -77,6 +77,9 @@ function parseSection(row: Element, link: HTMLAnchorElement): Reading | null {
     schedule !== 'None' || (online && online < rooms.length) ? 'unknown' : online ? 'async' : 'arranged'
   const availability = field('DESCR50').join(' ')
   const seats = /^Open Seats (\d+) of (\d+)$/.exec(availability)
+  // A class that is full says itself whether its wait list has places. The status of the row is that of
+  // the whole option, such as "Closed" where the lecture of a wait-listed lab has no wait list.
+  const waiting = /^Waitlist Available Places [1-9]/.test(availability)
   const status = classStatus(row)
   // Someone who teaches at two of the times is there once for each.
   const names = distinctNames(
@@ -93,7 +96,7 @@ function parseSection(row: Element, link: HTMLAnchorElement): Reading | null {
       ? +seats[1] > 0
         ? 'Open'
         : 'Closed'
-      : /wait list/i.test(availability) || status === 'Wait List'
+      : waiting || status === 'Wait List'
         ? 'Waitlist'
         : status === 'Closed'
           ? 'Closed'

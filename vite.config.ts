@@ -27,5 +27,5 @@ export default defineConfig({
     strictPort: true,
     proxy: { '/api': 'http://127.0.0.1:' + apiPort },
   },
-  test: { root: '.', include: ['{frontend,extension,shared}/**/*.test.{ts,tsx}'] },
+  test: { root: '.', include: ['{frontend,extension,shared,scripts}/**/*.test.{ts,tsx}'] },
 })

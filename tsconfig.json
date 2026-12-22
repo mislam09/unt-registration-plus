@@ -13,5 +13,5 @@
     "noUnusedParameters": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["frontend", "extension", "shared", "e2e", "*.ts"]
+  "include": ["frontend", "extension", "shared", "scripts", "e2e", "*.ts"]
 }
