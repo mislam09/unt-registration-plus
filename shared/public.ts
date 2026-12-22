@@ -1,3 +1,4 @@
+import { names, nicknames, titles } from '../backend/src/main/resources/search-words.json'
 import { request } from './api'
 import { periodLabel } from './grades'
 import { results } from './shapes'
@@ -297,17 +298,30 @@ function offersCredits({ credits, creditsMax }: Course, value: number) {
   return credits !== null && value >= credits && value <= (creditsMax ?? credits)
 }
 
-/** The number of a course in a sequence, which titles write in Roman numerals. */
-const sequenceNumbers = new Map([
-  ['1', /\b(1|i)\b/i],
-  ['2', /\b(2|ii)\b/i],
-  ['3', /\b(3|iii)\b/i],
-])
+type Named = Record<string, string>
 
-/** Whether each of several words is in the text, and 1, 2 or 3 in the title, as in the catalog API. */
-function hasWords(words: string[], text: string, title: string) {
-  const has = (word: string) => sequenceNumbers.get(word)?.test(title) ?? text.includes(word)
-  return words.length > 1 && words.every(has)
+/** The subjects with a name in which a word starts like this one. */
+function subjectsLike(word: string) {
+  const called = ([code, name]: [string, string]) => [name, (nicknames as Named)[code]].join(' ')
+  return Object.entries(names)
+    .filter((subject) =>
+      called(subject)
+        .toLowerCase()
+        .split(/\W+/)
+        .some((w) => w.startsWith(word)),
+    )
+    .map(([code]) => code)
+}
+
+/** A test of a course and the text of one of its sections for a word, as in the catalog API. */
+function wordTest(word: string): (course: Course, text: string) => boolean {
+  if (Object.hasOwn(titles, word)) {
+    const forms = [word, ...titles[word as keyof typeof titles]].join('|')
+    const title = new RegExp('\\b(' + forms + ')\\b', 'i')
+    return (course) => title.test(course.title)
+  }
+  const subjects = subjectsLike(word)
+  return ({ code }, text) => text.includes(word) || subjects.includes(code.split(' ')[0])
 }
 
 export function filterLocal(courses: Course[], given: Filters, offset: number): Page {
@@ -315,7 +329,7 @@ export function filterLocal(courses: Course[], given: Filters, offset: number): 
   for (const [key, value] of Object.entries(given))
     if (value?.trim()) filters[key as keyof Filters] = value.trim()
   const contains = (text: string, query = '') => text.toLowerCase().includes(query.toLowerCase())
-  const words = [...new Set(filters.q?.toLowerCase().split(/\s+/))].slice(0, 8)
+  const words = [...new Set(filters.q?.toLowerCase().split(/\s+/))].slice(0, 8).map(wordTest)
   const result: Course[] = []
   for (const course of courses) {
     if (filters.subject && course.code.split(' ')[0] !== filters.subject.toUpperCase()) continue
@@ -325,7 +339,7 @@ export function filterLocal(courses: Course[], given: Filters, offset: number): 
       const text = [course.title, course.code, course.code.replace(' ', ''), names, section.classNumber]
         .join(' ')
         .toLowerCase()
-      if (!contains(text, filters.q) && !hasWords(words, text, course.title)) return false
+      if (!contains(text, filters.q) && !words.every((has) => has(course, text))) return false
       if (filters.status && section.status !== filters.status) return false
       if (filters.mode && section.mode.toLowerCase() !== filters.mode.toLowerCase()) return false
       if (!contains(names, filters.instructor)) return false

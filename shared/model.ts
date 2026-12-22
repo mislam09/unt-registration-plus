@@ -6,7 +6,7 @@ export type Term = {
   collected: string
   kind: 'synthetic' | 'official' | 'external' | 'public'
   source: string
-  /** What the classes of a catalog cover, such as "UNT's 200 most-taken undergraduate courses". */
+  /** What the classes of a catalog cover, such as "UNT’s most-taken undergraduate courses". */
   scope?: string | null
   /** The schedule that a catalog opens with: its courses, and the class numbers pinned in them. */
   example?: { codes: string[]; pinned: string[] } | null

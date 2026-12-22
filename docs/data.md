@@ -9,8 +9,7 @@ describes the inputs, the rules and what the grade records contain. Commands ass
 
 [ingestion/catalogs](../ingestion/catalogs/README.md) has the classes that the website's planner
 shows. The file for Spring 2027 covers UNT's 200 most-taken undergraduate courses. It leaves out
-those that are not offered in that term, and has every class that UNT's public class search lists
-for the others.
+those that students cannot take in that term, and has every class of the others that they can still add.
 
 | Command                                | Effect                                                             |
 | -------------------------------------- | ------------------------------------------------------------------ |
@@ -25,7 +24,7 @@ collection date and term, and lists every offering with its sections, meetings, 
 options. The website's planner shows the term whose kind is `synthetic` only when there is no other.
 
 - **Scope and example** are optional. `scope` says in a short phrase which courses the snapshot has,
-  such as "UNT's 200 most-taken undergraduate courses". `example` is the schedule that a first visit
+  such as "UNT’s most-taken undergraduate courses". `example` is the schedule that a first visit
   to the planner shows. It gives up to 10 `courses` of the snapshot, and in `pinned` some of their
   classes. The classes pinned for one course must be in one of its options.
 - **Options** list the class numbers that must be taken together, such as a lecture and its lab.
