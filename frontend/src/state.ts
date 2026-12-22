@@ -1,5 +1,6 @@
 import { sameName } from '../../shared/instructors'
 import type { Block, Course, Plan, Preferences, Term } from '../../shared/model'
+import { choiceKey } from './listings'
 
 /** The most courses the scheduler takes in one request. */
 export const courseLimit = 10
@@ -116,6 +117,19 @@ export function parseWorkspace(term: Term, stored: unknown): Workspace | undefin
     example: example === true,
     prefs: { ...defaults, ...Object.fromEntries(known) },
   }
+}
+
+/**
+ * The term that the website opens: the one chosen last, else the latest that the student has a plan
+ * for, else the latest. A term added to the service then does not hide a plan for the one before.
+ */
+export function websiteTerm(terms: Term[], read: (key: string) => unknown) {
+  const chosen = read(choiceKey) as { term?: unknown } | undefined
+  const planned = (term: Term) => {
+    const plan = parseWorkspace(term, read(storageKey(term)))
+    return !!plan?.codes.length && !plan.example
+  }
+  return terms.find(({ id }) => id === chosen?.term) ?? terms.find(planned) ?? terms[0]
 }
 
 export function toggle(list: string[], value: string) {

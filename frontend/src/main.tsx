@@ -34,6 +34,7 @@ import {
   toggleCourse,
   toggleOptional,
   undoRemoval,
+  websiteTerm,
   websiteTerms,
 } from './state'
 import type { Step, Workspace } from './state'
@@ -672,10 +673,18 @@ function Planner({
 
 /** The website's planner, for the terms of the service's catalogs. */
 function Website() {
-  const source = useResource('terms', (signal) => api.terms(signal))
-  const terms = websiteTerms(source.data ?? [])
-  const [chosen, choose] = useState<string>()
-  const term = terms.find((t) => t.id === chosen) ?? terms[0]
+  // The term to open is read once, since what the student does there changes what is kept.
+  const source = useResource('terms', async (signal) => {
+    const terms = websiteTerms(await api.terms(signal))
+    return { terms, opened: websiteTerm(terms, webStore.read) }
+  })
+  const { terms = [], opened } = source.data ?? {}
+  const [chosen, setChosen] = useState<string>()
+  const term = terms.find((t) => t.id === chosen) ?? opened
+  function choose(id: string) {
+    setChosen(id)
+    void webStore.write(choiceKey, choice(id))
+  }
   return (
     <div className="page">
       <ServiceMessages />

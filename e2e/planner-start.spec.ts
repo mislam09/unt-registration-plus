@@ -704,12 +704,39 @@ test.describe('on the website', () => {
     await page.getByLabel('Find courses').fill('no such course')
     const hint = page.locator('.course-list .hint p').first()
     await expect(hint).toHaveText('Try a different course code or clear your filters.')
-    // Each term keeps its own plan.
+    // Each term keeps its own plan, and the one chosen last opens next time.
     await page.getByRole('button', { name: 'Reset search' }).click()
     await page.getByRole('button', { name: 'Add BIOL 1710' }).click()
     await expect(page.getByRole('button', { name: 'My courses 1' })).toBeVisible()
     await page.getByLabel('Academic term').selectOption('spring-2027')
     await expect(page.getByRole('button', { name: 'My courses 0' })).toBeVisible()
+    await page.getByRole('button', { name: 'Add ART 1300' }).click()
+    await page.reload()
+    await expect(page.getByLabel('Academic term')).toHaveValue('spring-2027')
+    await expect(page.locator('.schedule-head p')).toHaveText(/^1 course · /)
+    await page.getByLabel('Academic term').selectOption('fall-2027')
+    await expect(page.getByRole('button', { name: 'Remove BIOL 1710' })).toBeVisible()
+    await page.reload()
+    await expect(page.getByLabel('Academic term')).toHaveValue('fall-2027')
+  })
+
+  test('opens the term of a plan when the service has a later one', async ({ page }) => {
+    await page.goto('/planner')
+    await page.getByRole('button', { name: 'Add BIOL 1710' }).click()
+    await expect(page.getByRole('button', { name: 'My courses 1' })).toBeVisible()
+    await page.evaluate(() => {
+      const plan = localStorage.getItem('planner:v1:demo')!
+      localStorage.setItem('planner:v1:spring-2027', plan)
+    })
+    await realTerms(page, { scope })
+    await page.reload()
+    const term = page.getByLabel('Academic term')
+    await expect(term).toHaveValue('spring-2027')
+    await expect(page.getByRole('button', { name: 'Remove BIOL 1710' })).toBeVisible()
+    // It stays open while its last course goes.
+    await page.getByRole('button', { name: 'Remove BIOL 1710' }).click()
+    await expect(heading(page, 'Build your week')).toBeVisible()
+    await expect(term).toHaveValue('spring-2027')
   })
 
   test('replaces the example with a schedule of the student’s own', async ({ page }) => {

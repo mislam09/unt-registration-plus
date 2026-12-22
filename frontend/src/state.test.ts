@@ -13,8 +13,10 @@ import {
   toggleCourse,
   toggleOptional,
   undoRemoval,
+  websiteTerm,
   websiteTerms,
 } from './state'
+import { choice, choiceKey } from './listings'
 import type { Term, Course } from '../../shared/model'
 
 const term = { kind: 'official', id: 'a' } as Term
@@ -72,6 +74,24 @@ it('plans the real terms on the website, the latest first, and a made-up one onl
   expect(websiteTerms([made, spring, fall])).toEqual([fall, spring])
   expect(websiteTerms([made])).toEqual([made])
   expect(websiteTerms([])).toEqual([])
+})
+it('opens the term chosen last on the website, else the latest with a plan, else the latest', () => {
+  const example = { codes: ['MATH 1'], pinned: [] }
+  const spring = { ...term, id: 'spring-2027', example }
+  const fall = { ...spring, id: 'fall-2027' }
+  const opened = (kept: Record<string, unknown>) => websiteTerm([fall, spring], (key) => kept[key])
+  expect(opened({})).toBe(fall)
+  expect(opened({ [choiceKey]: choice('spring-2027') })).toBe(spring)
+  // The example is no plan, nor is one that was only started.
+  expect(opened({ [storageKey(spring)]: initial(spring) })).toBe(fall)
+  expect(opened({ [storageKey(spring)]: initial(spring, false) })).toBe(fall)
+  const own = { [storageKey(spring)]: addCourses(initial(spring, false), ['HIST 2']) }
+  expect(opened(own)).toBe(spring)
+  expect(opened({ ...own, [choiceKey]: choice('fall-2027') })).toBe(fall)
+  // A term that the service no longer has, or the form of an earlier release, counts as no choice.
+  for (const kept of [choice('fall-2026'), 'spring-2027', null])
+    expect(opened({ [choiceKey]: kept })).toBe(fall)
+  expect(websiteTerm([], () => undefined)).toBeUndefined()
 })
 it('keeps a plan for each term', () => {
   expect(storageKey(term)).not.toBe(storageKey({ ...term, id: 'b' }))

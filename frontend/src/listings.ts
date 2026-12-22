@@ -91,7 +91,7 @@ export function savedDate(collected: string, now = new Date()) {
   return { text: 'Saved ' + day + (old ? ' · ' + days + ' days ago' : ''), old }
 }
 
-/** Where the extension keeps the term a student last asked for. */
+/** Where the planner keeps the term a student last asked for. */
 export const choiceKey = 'planner:term'
 
 /** A term as the student asked for it, which only a course saved later outranks. */
