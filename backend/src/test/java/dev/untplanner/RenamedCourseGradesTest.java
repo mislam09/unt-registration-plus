@@ -42,10 +42,15 @@ class RenamedCourseGradesTest {
 
     /** Adds one section whose students all got this grade. */
     private void taught(String period, String code, String instructor, String grade, int students) {
+        taught(period, code, instructor, grade, students, "Historical");
+    }
+
+    private void taught(String period, String code, String instructor, String grade, int students,
+                        String convention) {
         long id = db.queryForObject("""
                 insert into distribution (batch_id,period,course_code,section_number,session,instructor_label,convention)
-                values (-2,?,?,?,'1',?,'Historical') returning id""", Long.class, period, code,
-                String.valueOf(section++), instructor);
+                values (-2,?,?,?,'1',?,?) returning id""", Long.class, period, code,
+                String.valueOf(section++), instructor, convention);
         db.update("insert into grade_count values (?,?,?)", id, grade, students);
     }
 
@@ -100,6 +105,19 @@ class RenamedCourseGradesTest {
                 "url":"https://example.org/","convention":"Historical","instructorCount":2,"instructors":[\
                 {"name":"Avery Reed","latest":"2018 Spring","semesters":2,"counts":{"A":10,"B":25},"sample":35},\
                 {"name":"Jordan Lee","latest":"2018 Spring","semesters":1,"counts":{"C":7},"sample":7}]}]}"""));
+    }
+
+    /** Releases count grades in different ways, so the summary covers the newest one of both codes. */
+    @Test
+    void theSummaryLeavesOutAnOldCodeThatOnlyAnEarlierReleaseHas() throws Exception {
+        taught("2017 Fall", OLD, "Avery Reed", "A", 10);
+        taught("2018 Spring", NEW, "Avery Reed", "B", 5, "Newer");
+        ask("/grades/summary", "code", NEW).andExpect(jsonPath("$.courses[0].latest").value("2018 Spring"))
+                .andExpect(jsonPath("$.courses[0].semesters").value(1))
+                .andExpect(jsonPath("$.courses[0].counts").value(equalTo(Map.of("B", 5))))
+                .andExpect(jsonPath("$.courses[0].convention").value("Newer"));
+        ask("/grades", "code", NEW).andExpect(jsonPath("$.records[*].sample").value(equalTo(List.of(5, 10))))
+                .andExpect(jsonPath("$.formerCode").value(OLD));
     }
 
     @Test
