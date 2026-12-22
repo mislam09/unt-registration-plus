@@ -815,7 +815,7 @@ test.describe('on the website', () => {
     })
     await page.goto('/planner')
     await expect(page.locator('.event').first()).toBeVisible()
-    await expect(page.locator('.past-grades').first()).toBeVisible()
+    await expect.poll(() => asked.filter((path) => path.startsWith('grades/summary')).length).toBe(1)
     await page.waitForLoadState('networkidle')
     // The grades of the four courses in the example, and one summary for the list of twelve.
     const once = ['courses', 'courses/batch', 'grades/summary of 12', 'meta', 'schedules/generate']

@@ -190,7 +190,11 @@ test('Not now leaves the extension off and the notice within reach', async () =>
 
   const view = await popup()
   const closed = view.waitForEvent('close')
-  await view.getByRole('button', { name: notice.decline }).click()
+  // The popup can close before the click is reported as done.
+  const decline = view.getByRole('button', { name: notice.decline })
+  await decline.click().catch((error) => {
+    if (!view.isClosed()) throw error
+  })
   await closed
   expect(await stored(page)).toEqual({})
   expect(requests).toEqual([])

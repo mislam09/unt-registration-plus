@@ -95,6 +95,8 @@ test('options saved with version 1.0.0 can be changed on myUNT', async () => {
   await agree(context)
   const ui = injected(page)
   await serve(page, detail, classPage(classPages[0]))
+  // The welcome page opened in front, and Chrome on Linux names nothing on a page behind another.
+  await page.bringToFront()
   await expect.poll(ui.spoken).toContain('4 of 4 options saved')
   await ui.click(/option 4, sections 002 and 304$/)
   await expect.poll(ui.spoken).toContain('3 of 4 options saved')
