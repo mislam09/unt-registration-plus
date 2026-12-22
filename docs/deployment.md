@@ -481,8 +481,8 @@ aws cloudformation delete-stack --region us-east-2 --stack-name unt-registration
   metrics and reads those of us-east-1, for CloudFront's request count. Containers cannot use it:
   the metadata service requires tokens that expire one network hop before them.
 
-To change a planner setting from the [API reference](api.md), such as a rate limit, add it under
-`environment` of the `app` service in `infrastructure/aws/compose.yaml`, commit and release.
+To change a planner setting from the [API reference](api.md), such as a rate limit, add or
+change it under `environment` of the `app` service in `infrastructure/aws/compose.yaml`, commit and release.
 
 ## Local rehearsal
 

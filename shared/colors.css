@@ -3,7 +3,7 @@
  * indigo. shared/colors.test.ts holds the pairs used for text to WCAG AA contrast.
  *
  * The last block colors the parts of a grade bar: indigo above and orange below a neutral C, then a
- * grey withdrawal. Each step differs in lightness from the one beside it.
+ * gray withdrawal. Each step differs in lightness from the one beside it.
  *
  * On myUNT they are set inside the shadow roots, on each piece, where the page cannot change them.
  */

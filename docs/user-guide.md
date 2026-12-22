@@ -41,9 +41,9 @@ Course results show, in each row:
 - who **taught recently**, with each instructor's average. If the course was last taught more than two
   years ago, the row names the semester instead. Open the course to see who teaches it this term.
 
-Select **Grades** for the whole list of instructors, then an instructor for their grades by semester.
-In the planner, open a course and select **Grade history** for the older semesters as well. A course without records says **No grades
-yet**.
+Select **Grades** for the whole list of instructors, then an instructor for their grades by
+semester. In the planner, open a course and select **Grade history** for the older semesters as
+well. A course without records says **No grades yet**.
 
 - The average counts an A as 4, B as 3, C as 2, D as 1 and F as 0. It needs five of these grades. W,
   for a withdrawal, is in the bar and not in the average.
@@ -112,24 +112,25 @@ course from the list, or select **Start my own**.
 The planner shows up to five schedules, best first, and updates them as you change something.
 
 - **Look through them** with the arrows above the calendar, or select **Compare schedules** to see
-  their instructor averages, days, gaps, longest days and campus changes side by side. Select one there
-  to see the times of its classes, then **Use schedule** to show it in the calendar. When more than five fit, the line below the number says so, as in
-  "best of 16 or more".
+  their instructor averages, days, gaps, longest days and campus changes side by side. Select one
+  there to see the times of its classes, then **Use schedule** to show it in the calendar. When more
+  than five fit, the line below the number says so, as in "best of 16 or more".
 - **See who teaches.** Courses and classes name their instructors with their average GPA. The
-  **Instructor average** of a schedule is the mean of these averages. Of two schedules that meet your
-  preferences equally well, the one with the higher average comes first.
-- **See what is left out.** A saved course says how many of its options have a class that is not open.
-  To use them too, select **Change setting** and turn off **Only use open sections**. When an instructor
-  you prefer is in none of the schedules, a line above the calendar names the section to pin.
+  **Instructor average** of a schedule is the mean of these averages. Of two schedules that meet
+  your preferences equally well, the one with the higher average comes first.
+- **See what is left out.** A saved course says how many of its options have a class that is not
+  open. To use them too, select **Change setting** and turn off **Only use open sections**. When an
+  instructor you prefer is in none of the schedules, a line above the calendar names the section to
+  pin.
 - **Require or rule out a section.** Open a course, which shows the grades beside each section's
   instructor, then select **Pin** or **Exclude** beside the section. In a course with many sections,
   choose an instructor or **Open only** above the list.
 - **Make a course optional** under **In schedule** when you would take it only if it fits. The
   planner names the optional courses it left out.
-- **Set your preferences.** Under **Preferences**, choose the hours you like, add your busy times, set
-  the travel time between campuses, or ask for fewer gaps, more free days, fewer campus changes, shorter
-  days or the instructors you prefer, who are listed with their averages. Then select **Apply
-  preferences**.
+- **Set your preferences.** Under **Preferences**, choose the hours you like, add your busy times,
+  set the travel time between campuses, or ask for fewer gaps, more free days, fewer campus changes,
+  shorter days or the instructors you prefer, who are listed with their averages. Then select
+  **Apply preferences**.
 
 A lecture stays with its lab or recitation, as myUNT pairs them. Eight-week sessions can share a
 time when they meet in different halves of the term. Travel time applies between rooms at two
@@ -149,18 +150,18 @@ sections. Remove a pin, turn off **Only use open sections** or make a course opt
 1. Select **Registration list** to see the class number and times of every section in the schedule.
 2. Select **Copy class numbers**, then **Open myUNT**, and add them to your cart there. **Download
    list** saves them with their times as a text file.
-3. Select **Download calendar** to save the schedule as a file for Google Calendar, Apple Calendar or
-   Outlook. It repeats each class every week, holidays and spring break included, so delete those days in
-   your calendar. The button appears when at least one class has dates. The file leaves out classes without set
-   times, and a class marked **Dates in class details** until you open its **Meeting Information** in
-   myUNT.
+3. Select **Download calendar** to save the schedule as a file for Google Calendar, Apple Calendar
+   or Outlook. It repeats each class every week, holidays and spring break included, so delete those
+   days in your calendar. The button appears when at least one class has dates. The file leaves out
+   classes without set times, and a class marked **Dates in class details** until you open its
+   **Meeting Information** in myUNT.
 
 ## Update or remove saved courses
 
-Each saved course says when its seats and times were read, such as **Saved today**. Open the course in myUNT to bring the
-saved options on the page up to date. The website's planner shows one date for all of its classes,
-the day they were read from UNT class search. Select **Check myUNT** beside this date to look up the
-current seats and times.
+Each saved course says when its seats and times were read, such as **Saved today**. Open the course
+in myUNT to bring the saved options on the page up to date. The website's planner shows one date for
+all of its classes, the day they were read from UNT class search. Select **Check myUNT** beside this
+date to look up the current seats and times.
 
 Select **Saved** beside an option to remove it. To delete a course, select **Remove** in the popup, then
 **Confirm**. Removing its last option deletes it too. A deleted course leaves your schedule.
@@ -169,17 +170,19 @@ Select **Saved** beside an option to remove it. To delete a course, select **Rem
 
 A copy from GitHub does not update by itself. To update it:
 
-1. [Download the new zip file](https://github.com/mislam09/unt-registration-plus/releases/latest/download/unt-registration-plus.zip)
+1. [Download the new zip
+   file](https://github.com/mislam09/unt-registration-plus/releases/latest/download/unt-registration-plus.zip)
    and unzip it.
-2. Replace the contents of the folder you chose before with the new files. Keep the folder's name and
-   place, so that Chrome keeps your saved courses.
+2. Replace the contents of the folder you chose before with the new files. Keep the folder's name
+   and place, so that Chrome keeps your saved courses.
 3. Select the reload arrow on the extension's card in `chrome://extensions`.
 
 Once the extension is in the Chrome Web Store, Chrome updates a copy from there by itself. To update
 it at once, open `chrome://extensions`, turn on **Developer mode** and select **Update**.
 
-After an update, reload any open myUNT and planner tabs. **Remove** on the extension's card deletes
-it with everything it saved.
+After an update, reload any open myUNT and planner tabs. If the data notice has changed, the
+extension stays off until you open it from the toolbar and select **Agree and turn on** again.
+**Remove** on the extension's card deletes it with everything it saved.
 
 ## Get help
 

@@ -209,8 +209,8 @@ extension, so if yours is on another port, set `VITE_API_BASE` for the build.
 
 `npm run screenshots` needs a build and an API with the current term of UNT and its example schedule,
 because its images show real classes. It opens UNT's public class search, signed out, for about twenty
-pages. The file names the sections that it saves, which need another choice when the term changes or
-they fill up.
+pages. `e2e/screenshots.spec.ts` names the sections that it saves, which need another choice when the
+term changes or they fill up.
 
 The myUNT check saves CSCE 1030 from the first listed term and compares it with the page. It
 depends on that course being offered.

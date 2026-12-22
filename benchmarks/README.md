@@ -98,9 +98,9 @@ ms.
 The same command draws sets from the 40 most-taken courses of the
 [Spring 2027 catalog](../ingestion/catalogs/README.md), with fixed seeds, and solves them with the
 preferences that the planner starts with and at most 5 plans. The rows below are for the classes as
-first read on December 22, 2026: 189 courses with 1,854 sections, a few less than the catalog has now. A
-course has 7 options at the median and
-85 at most, in ENGL 1320. Times are medians of five runs. To run this part alone, use
+first read on December 22, 2026: 189 courses with 1,854 sections, slightly fewer than
+the catalog has now. A course has 7 options at the median and 85 at most, in ENGL 1320. Times are
+medians of five runs. To run this part alone, use
 `-Dtest=SchedulerComparisonTest#schedulesPopularCoursesOfARealTerm`.
 
 | Courses | Sets | No schedule | Median nodes | Max nodes | Truncated | Median ms | p99 ms | Max ms |

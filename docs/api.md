@@ -379,7 +379,8 @@ invalid.
 ### Schedule request limits
 
 Both schedule routes share one allowance per address: a burst of 60, then one every 250 ms. Search
-time uses it up as well, one request for each 50 ms.
+time uses it up as well, one request for each 50 ms. The deployment in `infrastructure/aws` allows a
+burst of 180, then one every 100 ms, because students on campus can share one address.
 
 Searches run in slots shared by all clients. An address may run three at a time, or one less than
 the number of slots if that is fewer, and as many more may wait. A request waits up to 200 ms for
