@@ -67,18 +67,20 @@ function nearName(a: string, b: string) {
 }
 
 /**
- * The labels under which the grades have an instructor: every one spelled like the name, or else the
- * only one that differs by a middle name. That one must not fit any other of the course's instructors.
+ * The labels under which the grades have an instructor: every one spelled like the name and, where the
+ * newest release has none of those, the only one that differs by a middle name. That one must not fit
+ * any other of the course's instructors.
  */
-export function recordedAs(name: string, records: Pick<History, 'instructor'>[], others: string[] = []) {
+export function recordedAs(name: string, records: History[], others: string[] = []) {
   const exact = labelsFor(name, records)
-  if (exact.length) return exact
+  const newest = newestRelease(records, (r) => r.period)
+  if (labelsFor(name, newest).length) return exact
   const near = [...new Set(records.map((r) => r.instructor))].filter(
     (label) =>
       nearName(label, name) &&
       !others.some((n) => !sameName(n, name) && (sameName(n, label) || nearName(n, label))),
   )
-  return distinctNames(near).length === 1 ? near : []
+  return distinctNames(near).length === 1 ? [...exact, ...near] : exact
 }
 
 /** A name without its middle name, as grade records may have it, or null for one without. */
@@ -230,7 +232,9 @@ export function courseRecords(
 ): CourseRecords {
   const newest = newestRelease(records, (r) => r.period)
   // The names on a team count one by one.
-  const people = records.flatMap((r) => r.instructor.split('; ').map((instructor) => ({ instructor })))
+  const people = records.flatMap((r) =>
+    r.instructor.split('; ').map((instructor) => ({ ...r, instructor })),
+  )
   const instructors = distinctNames(names).map((name): InstructorRecord => {
     const labels = recordedAs(name, people, names)
     const here = summarize(newest.filter((r) => labels.includes(r.instructor)))

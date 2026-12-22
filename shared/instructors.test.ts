@@ -49,8 +49,11 @@ it('returns every spelling of a name that grade files record differently', () =>
 })
 
 it('finds the only label that differs from a name by a middle name', () => {
-  const labels = (...instructors: string[]) =>
-    instructors.map((instructor) => ({ instructor })) as History[]
+  const release = { source: 'Synthetic release', url: 'https://example.org/1', convention: 'One' }
+  const labels = (...instructors: string[]): History[] =>
+    instructors.map((instructor) => {
+      return { ...release, period: '2025 Fall', instructor, counts: { A: 9 }, sample: 9 }
+    })
   // myUNT writes a middle name or a second last name that the records do not have, or leaves one out.
   expect(recordedAs('Marco Iven Tessaro', labels('Marco Tessaro', 'Kai Nguyen'))).toEqual([
     'Marco Tessaro',
@@ -260,6 +263,41 @@ describe('the records of a course', () => {
       ['Noa Lynn Park', null, '2025 Summer'],
       ['Sam Otis Ortiz', null, '2017 Fall'],
     ])
+  })
+  it('find an instructor whose middle name only an older release has', () => {
+    const taken = [
+      record('2018 Fall', 'Corin Lee Tarvell', { A: 90 }, older),
+      record('2025 Fall', 'Corin Tarvell', { A: 5, B: 5 }),
+    ]
+    const only = (name: string, from: History[], ...others: string[]) =>
+      of(name, courseRecords('CSCE 1030', [name, ...others], from))
+    expect(only('Corin Lee Tarvell', taken)).toMatchObject({
+      here: { gpa: 3.5, students: 10, latest: '2025 Fall' },
+      earlier: null,
+    })
+    // The other way around too, and on a team, whose grades are nobody's own.
+    expect(
+      only('Corin Tarvell', [
+        record('2018 Fall', 'Corin Tarvell', { A: 90 }, older),
+        record('2025 Fall', 'Corin Lee Tarvell', { B: 5 }),
+      ]),
+    ).toMatchObject({ here: { gpa: 3, students: 5 } })
+    const team = [taken[0], record('2025 Fall', 'Corin Tarvell; Noa Park', { A: 9 })]
+    expect(only('Corin Lee Tarvell', team)).toMatchObject({ here: null, earlier: '2025 Fall' })
+    // Not where the newest release has the whole name, or where the short one can be someone else.
+    const both = [...taken, record('2025 Spring', 'Corin Lee Tarvell; Noa Park', { A: 9 })]
+    expect(only('Corin Lee Tarvell', both)).toMatchObject({ here: null, earlier: '2025 Spring' })
+    for (const other of ['Corin Tarvell', 'Corin Ray Tarvell'])
+      expect(only('Corin Lee Tarvell', taken, other), other).toMatchObject({
+        here: null,
+        earlier: '2018 Fall',
+      })
+    const two = [
+      record('2018 Fall', 'Corin Tarvell', { A: 90 }, older),
+      record('2025 Fall', 'Corin Lee Tarvell', { B: 5 }),
+      record('2025 Fall', 'Corin Ray Tarvell', { B: 5 }),
+    ]
+    expect(only('Corin Tarvell', two)).toMatchObject({ here: null, earlier: '2018 Fall' })
   })
   it('are empty without grades', () => {
     for (const none of [[], [record('2025 Fall', 'Robin Vale', {})]])
