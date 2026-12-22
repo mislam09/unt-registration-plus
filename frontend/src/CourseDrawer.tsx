@@ -2,8 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Check, ExternalLink, MapPin, Pin, Plus, UsersRound, X } from 'lucide-react'
 import type { Course, Coverage, Grades as GradeHistory, History, Plan, Term } from '../../shared/model'
 import type { Workspace } from './state'
-import { changeSection } from './state'
-import { undatedSections } from './calendar'
+import { outsideTerm, undatedSections } from './calendar'
 import { creditText } from '../../shared/credits'
 import {
   byGrade,
@@ -14,7 +13,7 @@ import {
   periodLabel,
   sameSeries,
 } from '../../shared/grades'
-import { gradeCredit, pages } from '../../shared/site'
+import { classSearch, gradeCredit, pages } from '../../shared/site'
 import {
   averageGpa,
   barShares,
@@ -26,6 +25,7 @@ import {
 } from '../../shared/instructors'
 import type { InstructorRecord } from '../../shared/instructors'
 import type { Share } from '../../shared/grades'
+import { seatsAsOf } from './export'
 import { instructorLabel, listed, semesterRange } from './grades'
 import { optionCount } from './listings'
 import { instructorsOf, recordOf, summaryText, taughtBy, useRecords } from './records'
@@ -109,12 +109,10 @@ function Distribution({
   records,
   coverage,
   focus = [],
-  fictional,
 }: {
   records: History[]
   coverage: Coverage[]
   focus?: string[]
-  fictional: boolean
 }) {
   // A semester can have coverage and no records when every section was left out.
   const slots: Slot[] = [...records, ...coverage]
@@ -234,8 +232,7 @@ function Distribution({
       {sample ? (
         <>
           <h3>
-            {sample.toLocaleString()} students{fictional && ' at UNT'} ·{' '}
-            {semesterRange(rows.map((r) => r.period))}
+            {sample.toLocaleString()} students · {semesterRange(rows.map((r) => r.period))}
           </h3>
           {average !== null && (
             <p className="average">
@@ -280,37 +277,18 @@ function Grades({
   error,
   retry,
   focus,
-  fictional,
 }: {
   code: string
   history?: GradeHistory
   error?: string
   retry: () => void
   focus?: string[]
-  /** The term is a sample whose courses borrow the codes of real ones, which the records are of. */
-  fictional: boolean
 }) {
   if (error) return <Failure message={error} retry={retry} />
   if (!history) return <p role="status">Loading grade history…</p>
   const { records, coverage } = history
   if (!records.length && !coverage.length) return <p>No grade history for {code}.</p>
-  return (
-    <>
-      {fictional && (
-        <p className="note">
-          Past grades and instructors of the real {code} at UNT. The classes in this sample term are
-          fictional.
-        </p>
-      )}
-      <Distribution
-        key={focus?.join('\n')}
-        records={records}
-        coverage={coverage}
-        focus={focus}
-        fictional={fictional}
-      />
-    </>
-  )
+  return <Distribution key={focus?.join('\n')} records={records} coverage={coverage} focus={focus} />
 }
 
 /**
@@ -396,33 +374,31 @@ export function CourseDrawer({
   course: c,
   close,
   workspace: ws,
-  update,
+  mark,
   toggle,
   plan,
   term,
-  removal,
+  done,
   returnFocus,
 }: {
   course: Course
   close: () => void
   workspace: Workspace
-  update: (ws: Workspace) => void
+  /** Pins or excludes a section, or takes that back. */
+  mark: (id: string, action: 'pinned' | 'excluded') => void
   /** Adds the course to the schedule, or removes it with an undo. */
   toggle: (c: Course) => void
   plan?: Plan
   term: Term
-  /** What removing this course undid, while its removal can be undone. */
-  removal?: string
+  /** What adding or removing this course did, while that can be undone. */
+  done?: string
   returnFocus?: () => HTMLElement | null
 }) {
   const [grades, setGrades] = useState(false)
   const [focus, setFocus] = useState<string[]>()
-  const synthetic = term.kind === 'synthetic'
-  // The names in a demo are invented, so only the grades of the course itself are asked for, once the
-  // student opens them.
-  const records = useRecords([synthetic ? { ...c, sections: [] } : c], grades || !synthetic)
+  const records = useRecords([c])
   const history = records.grades(c.code)
-  const known = synthetic ? undefined : records.of(c.code)
+  const known = records.of(c.code)
   const added = ws.codes.includes(c.code)
   const full = !added && ws.codes.length >= 10
   const selected = plan?.classes[c.code] || []
@@ -433,7 +409,6 @@ export function CourseDrawer({
         <h3>{c.title}</h3>
         <p>
           {creditText(c)} · {optionCount(c, term)}
-          {synthetic ? ' · Fictional classes' : ''}
           {c.credits == null && term.kind === 'public' && (
             <>
               <br />
@@ -441,6 +416,15 @@ export function CourseDrawer({
             </>
           )}
         </p>
+        {/* It stands above the part that scrolls, so that no count of seats is without its day. */}
+        {term.kind !== 'public' && (
+          <p className="seats-date">
+            {seatsAsOf(term)} ·{' '}
+            <a href={classSearch} target="_blank" rel="noreferrer">
+              Check myUNT
+            </a>
+          </p>
+        )}
         <button className={added ? 'secondary' : 'primary'} disabled={full} onClick={() => toggle(c)}>
           {added ? (
             <>
@@ -454,10 +438,10 @@ export function CourseDrawer({
             </>
           )}
         </button>
-        {/* The page's own status is inert while these details are open, so they announce a
-            removal made here. */}
+        {/* The page's own status is inert while these details are open, so they announce what a
+            change made here did. */}
         <div role="status" className="removed">
-          {removal}
+          {done}
         </div>
       </div>
       <nav className="tabs" aria-label="Course details">
@@ -482,7 +466,6 @@ export function CourseDrawer({
             error={records.error}
             retry={records.retry}
             focus={focus}
-            fictional={synthetic}
           />
         ) : (
           <>
@@ -517,7 +500,7 @@ export function CourseDrawer({
                 <Spread shares={known.course.shares} />
               </div>
             )}
-            {!synthetic && records.error && (
+            {records.error && (
               <p role="status" className="warning">
                 Grades did not load. {beside(records.error)}{' '}
                 <TryAgain className="text" retry={records.retry}>
@@ -569,6 +552,15 @@ export function CourseDrawer({
                   )}
                   <strong>{times(s, term)}</strong>
                   <OwnDates items={undatedSections([{ course: c, section: s, color: 0 }])} />
+                  {outsideTerm(s, term) &&
+                    !pinned &&
+                    !excluded &&
+                    c.sections.some((other) => !outsideTerm(other, term)) && (
+                      <p className="muted">
+                        {s.ends! < term.starts ? 'Before' : 'After'} the term. Schedules use it only when
+                        you pin it.
+                      </p>
+                    )}
                   <div className="fact">
                     <MapPin />
                     <span>
@@ -578,7 +570,7 @@ export function CourseDrawer({
                   </div>
                   <div className="fact">
                     <UsersRound />
-                    {!synthetic && s.instructors.length ? (
+                    {s.instructors.length ? (
                       <div className="instructors">
                         {s.instructors.map(({ id, name }) => (
                           <SectionInstructor
@@ -620,7 +612,7 @@ export function CourseDrawer({
                       disabled={full || unpinnable}
                       aria-label={'Pin section ' + s.number}
                       aria-describedby={unpinnable ? 'pin-note-' + id : undefined}
-                      onClick={() => update(changeSection(ws, c, id, 'pinned'))}
+                      onClick={() => mark(id, 'pinned')}
                     >
                       <Pin />
                       Pin
@@ -629,7 +621,7 @@ export function CourseDrawer({
                       aria-pressed={excluded}
                       disabled={!added}
                       aria-label={'Exclude section ' + s.number}
-                      onClick={() => update(changeSection(ws, c, id, 'excluded'))}
+                      onClick={() => mark(id, 'excluded')}
                     >
                       <X />
                       Exclude

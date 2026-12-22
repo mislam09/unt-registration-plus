@@ -1,4 +1,4 @@
-/* The page around the planner, with the demo banner and messages of the service above it. */
+/* The page around the planner, with messages of the service above it. */
 .page {
   height: 100dvh;
   display: flex;
@@ -7,44 +7,6 @@
 .page > .app {
   height: auto;
   flex: 1;
-}
-.demo-banner {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 2px 14px;
-  padding: 6px 14px;
-  background: var(--brand-dark);
-  color: white;
-  font-size: 12.5px;
-}
-/* Course details cover the banner, as other dialogs can on a small screen, so they open with its
-   words. */
-.demo-banner ~ .app .dialog-shell::before {
-  flex: none;
-  padding: 6px 14px;
-  background: var(--brand-dark);
-  color: white;
-  font-size: 12.5px;
-  font-weight: 650;
-  text-align: center;
-}
-.demo-banner ~ .app .drawer .dialog-shell::before {
-  content: 'Demo with fictional classes';
-}
-@media (max-width: 620px), (max-height: 620px) {
-  .demo-banner ~ .app .dialog-shell::before {
-    content: 'Demo with fictional classes';
-  }
-}
-.demo-banner a {
-  color: inherit;
-  text-decoration: underline;
-}
-.demo-banner a:focus-visible {
-  outline-color: white;
 }
 .notice.update {
   flex-wrap: wrap;
@@ -203,7 +165,7 @@ a.secondary:hover {
   padding: 1px 6px;
   margin-left: -6px;
 }
-.sample-note a {
+.list-note a {
   flex: none;
 }
 .footer-links {

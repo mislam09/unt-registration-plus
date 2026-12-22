@@ -57,8 +57,7 @@ export function OptionBar({
   items: Choice[]
   term: Term
   updating: boolean
-  /** Without it, as for the invented instructors of a demo, no average is shown. */
-  average?: AverageOf
+  average: AverageOf
   select: (option: number) => void
   compare: () => void
 }) {
@@ -89,17 +88,15 @@ export function OptionBar({
         </button>
       </div>
       <div className="summary">
-        {average && (
-          <span
-            className="instructor-average"
-            title="The mean of the average GPAs that these instructors have in these courses"
-          >
-            Instructor average{' '}
-            <strong>
-              <InstructorAverage items={items} average={average} />
-            </strong>
-          </span>
-        )}
+        <span
+          className="instructor-average"
+          title="The mean of the average GPAs that these instructors have in these courses"
+        >
+          Instructor average{' '}
+          <strong>
+            <InstructorAverage items={items} average={average} />
+          </strong>
+        </span>
         {updating ? (
           <span className="updating">Updating…</span>
         ) : (

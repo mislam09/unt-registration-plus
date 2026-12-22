@@ -11,14 +11,17 @@ import {
 } from 'lucide-react'
 import { api } from '../../shared/api'
 import { campusNames, filterLocal } from '../../shared/public'
-import type { Course, Filters, Term } from '../../shared/model'
+import type { Course, CourseGrades, Filters, Term } from '../../shared/model'
 import { days, timeValue, toMinutes } from './calendar'
 import { creditText } from '../../shared/credits'
-import { classSearch } from '../../shared/site'
+import { classSearch, pages } from '../../shared/site'
+import { seatsAsOf } from './export'
 import { leftOut, optionCount, savedDate } from './listings'
 import type { Listings } from './listings'
-import { instructorsOf, recordOf, shortAverage, useRecords } from './records'
-import type { CourseRecords } from '../../shared/instructors'
+import { instructorsInShort, instructorsOf, shortAverage, useRecords, useSummaries } from './records'
+import { averageText, totals } from '../../shared/instructors'
+import type { InstructorRecord } from '../../shared/instructors'
+import { counted } from '../../shared/grades'
 import { Failure, Modal, TryAgain, beside, useResource } from './ui'
 
 type PanelProps = {
@@ -41,7 +44,6 @@ type PanelProps = {
   openOnly: boolean
   editOpenOnly: () => void
   reset: () => void
-  sample: boolean
   selected: boolean
   setSelected: (show: boolean) => void
 }
@@ -166,25 +168,40 @@ function FilterDialog({
 const namedInstructors = 3
 
 /**
- * The instructors of a course's saved options with their averages, the highest first. Until those
- * have loaded, the names keep the room for them.
+ * The instructors of a course's sections with their averages, the highest first. Until those have
+ * loaded, the names keep the room for them. Records of only some instructors leave the others to the
+ * line that counts them.
  */
-function Instructors({ course, records }: { course: Course; records?: CourseRecords }) {
-  const names = records?.instructors.map((record) => record.name) ?? instructorsOf(course)
-  if (!names.length) return null
-  const named = names.length === namedInstructors + 1 ? names.length : namedInstructors
+function Instructors({ course, records }: { course: Course; records?: InstructorRecord[] }) {
+  const all = instructorsOf(course)
+  if (!all.length) return null
+  const named = all.length === namedInstructors + 1 ? all.length : namedInstructors
+  const shown = (records?.map((record) => record.name) ?? all).slice(0, named)
+  const others = all.length - shown.length
   return (
     <small className="staff">
       <span className="visually-hidden">Instructors: </span>
-      {names.slice(0, named).map((name) => {
-        const record = recordOf(records, name)
+      {shown.map((name) => {
+        const record = records?.find((record) => record.name === name)
         return (
           <span key={name}>
             {name} {record ? <b>{shortAverage(record)}</b> : <b aria-hidden="true">&nbsp;</b>}
           </span>
         )
       })}
-      {names.length > named && <span>{names.length - named} more</span>}
+      {others > 0 && <span>{shown.length ? others + ' more' : counted(others, 'instructor')}</span>}
+    </small>
+  )
+}
+
+/** The average of all past classes of a course. The line keeps its room until that is known. */
+function PastGrades({ grades }: { grades?: CourseGrades | null }) {
+  if (grades === undefined) return <small>&nbsp;</small>
+  if (!grades) return <small>No grades yet</small>
+  const [average] = averageText(totals([grades])).split(' · ')
+  return (
+    <small className="past-grades">
+      Past grades <b>{average}</b>
     </small>
   )
 }
@@ -206,7 +223,6 @@ export function Discovery({
   openOnly,
   editOpenOnly,
   reset,
-  sample,
   selected,
   setSelected,
 }: PanelProps) {
@@ -224,9 +240,16 @@ export function Discovery({
   )
   const count = Object.entries(filters).filter(([key, v]) => key !== 'q' && v).length
   const courses = selected ? saved : query.data?.items || []
-  // The service's own catalogs list every section, so only the courses of the plan name instructors.
-  const staffed = term.kind === 'synthetic' ? [] : courses.filter((c) => local || codes.includes(c.code))
-  const records = useRecords(staffed)
+  // A catalog has many courses, so those outside the plan show what the summaries say of instructors.
+  const complete = courses.filter((c) => local || codes.includes(c.code))
+  const records = useRecords(complete)
+  const summaries = useSummaries(local ? [] : courses.map((c) => c.code))
+  const gradesError = records.error || summaries.error
+  function recordsOf(course: Course) {
+    if (complete.includes(course)) return records.of(course.code)?.instructors
+    const summary = summaries.of(course.code)
+    return summary === undefined ? undefined : instructorsInShort(course, summary)
+  }
   function change(next: Filters) {
     setFilters(next)
     setOffset(0)
@@ -322,7 +345,8 @@ export function Discovery({
             <strong>{selected ? 'No courses added' : 'No courses found'}</strong>
             <p>
               {!selected
-                ? 'Try a different course code or clear your filters.'
+                ? (term.scope ? 'The planner covers ' + term.scope + '. ' : '') +
+                  'Try a different course code or clear your filters.'
                 : local
                   ? 'Add a course you saved from myUNT to your schedule.'
                   : 'Explore the catalog and add a course to your schedule.'}
@@ -336,12 +360,23 @@ export function Discovery({
             >
               {selected ? 'Explore courses' : 'Reset search'}
             </button>
+            {!selected && !local && (
+              <p>
+                The <a href={pages.home}>Chrome extension</a> plans any other UNT class.
+              </p>
+            )}
           </div>
         )}
-        {records.error && (
+        {gradesError && (
           <p className="hint grades-failed" role="status">
-            Grades did not load. {beside(records.error)}{' '}
-            <TryAgain className="text" retry={records.retry}>
+            Grades did not load. {beside(gradesError)}{' '}
+            <TryAgain
+              className="text"
+              retry={() => {
+                if (records.error) records.retry()
+                if (summaries.error) summaries.retry()
+              }}
+            >
               Try again
             </TryAgain>
           </p>
@@ -378,7 +413,8 @@ export function Discovery({
                     <span className={age.old ? 'saved-date old' : 'saved-date'}>{age.text}</span>
                   </small>
                 )}
-                {staffed.includes(c) && <Instructors course={c} records={records.of(c.code)} />}
+                {!local && <PastGrades grades={summaries.of(c.code)} />}
+                <Instructors course={c} records={recordsOf(c)} />
               </button>
               {selected && added && codes.length > 1 && (
                 <label className="check optional">
@@ -437,7 +473,7 @@ export function Discovery({
       </div>
       {room <= 0 && <p className="hint">Ten courses chosen. Remove one to add another.</p>}
       {local && (
-        <div className="sample-note">
+        <div className="list-note">
           <span>
             <b>Saved from myUNT</b>
             <small>Open a course there to save more options and update its seats.</small>
@@ -447,17 +483,17 @@ export function Discovery({
           </a>
         </div>
       )}
-      {term.kind === 'synthetic' && (
-        <div className="sample-note">
+      {!local && (
+        <div className="list-note">
           <span>
-            <b>Demo catalog</b>
-            <small>Fictional classes and seats</small>
+            <b>{term.scope ?? term.source}</b>
+            <small>
+              {seatsAsOf(term)}{' '}
+              <a href={classSearch} target="_blank" rel="noreferrer">
+                Check myUNT
+              </a>
+            </small>
           </span>
-          {sample && (
-            <button className="text" onClick={reset}>
-              Start empty
-            </button>
-          )}
         </div>
       )}
       {filtering && <FilterDialog filters={filters} close={() => setFiltering(false)} apply={change} />}

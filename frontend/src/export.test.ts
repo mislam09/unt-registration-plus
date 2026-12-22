@@ -6,7 +6,7 @@ import {
   longDate,
   registrationNote,
   savedTimes,
-  updatedDate,
+  seatsAsOf,
 } from './export'
 import type { Choice } from './calendar'
 import type { Course, Section, Term } from '../../shared/model'
@@ -60,16 +60,13 @@ it('keeps unique identifiers on one line without control characters', () => {
   expect(uid).toBe('UID:te\\nst-9\\n9-1-540@untplanner.local')
 })
 
-it('says what the class numbers are for and when a catalog was last updated', () => {
+it('says what the class numbers are for and which day the classes of a catalog are of', () => {
   // The catalog's day is shown as it is in every time zone.
   vi.stubEnv('TZ', 'America/Chicago')
   const catalog = { ...term, collected: '2026-12-01' } as Term
-  expect(updatedDate(catalog)).toBe('December 1, 2026')
+  expect(seatsAsOf(catalog)).toBe('Seats as of December 1, 2026')
   expect(registrationNote(catalog)).toBe(
-    'Register in myUNT with these class numbers. Class details last updated December 1, 2026.',
-  )
-  expect(registrationNote({ ...catalog, kind: 'synthetic' })).toBe(
-    'This sample schedule uses fictional classes and class numbers.',
+    'Register in myUNT with these class numbers. Class details as of December 1, 2026.',
   )
 })
 

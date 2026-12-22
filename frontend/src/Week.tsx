@@ -122,7 +122,7 @@ export function Agenda({
 }: {
   items: Choice[]
   term: Term
-  average?: AverageOf
+  average: AverageOf
   open: (course: Course) => void
 }) {
   return (
@@ -510,7 +510,7 @@ function Event({
   term: Term
   numbers: boolean
   lines?: People
-  average?: AverageOf
+  average: AverageOf
   style: CSSProperties
   open: (c: Course) => void
 }) {
@@ -548,7 +548,7 @@ function Event({
   const beside = !people && (
     <span className="event-beside" aria-hidden="true">
       {s.instructors.map(({ id, name }, i) => {
-        const gpa = average?.(course.code, name)
+        const gpa = average(course.code, name)
         return (
           <span key={id}>
             · {lastNames[i]}
@@ -672,7 +672,7 @@ function Event({
           <span className={'event-people' + arrangement} aria-hidden="true">
             {s.instructors.length
               ? s.instructors.map(({ id, name }, i) => {
-                  const gpa = average?.(course.code, name)
+                  const gpa = average(course.code, name)
                   const [given, last, rest] = nameParts(name, lastNames[i])
                   return (
                     <span key={id}>
@@ -715,7 +715,7 @@ export function Week({
   items: Choice[]
   term: Term
   blocked: Block[]
-  average?: AverageOf
+  average: AverageOf
   open: (c: Course) => void
 }) {
   const { start, end, columns } = layout(items, blocked)

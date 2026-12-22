@@ -26,7 +26,7 @@ it('takes every address in the extension from the API base it was built with', a
   expect(apiRoot).toBe('https://planner.example:8443/api/v1')
   expect(pages).toEqual({
     home: 'https://planner.example:8443/',
-    demo: 'https://planner.example:8443/demo',
+    planner: 'https://planner.example:8443/planner',
     privacy: 'https://planner.example:8443/privacy',
     legal: 'https://planner.example:8443/legal',
     gradeData: 'https://planner.example:8443/legal#grade-data',

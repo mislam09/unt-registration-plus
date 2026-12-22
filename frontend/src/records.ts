@@ -10,9 +10,9 @@ import {
   sameName,
 } from '../../shared/instructors'
 import type { CourseRecords, InstructorRecord, Totals } from '../../shared/instructors'
-import type { Course, Grades, InstructorGrades, Section } from '../../shared/model'
+import type { Course, CourseGrades, Grades, InstructorGrades, Section } from '../../shared/model'
 import type { Choice } from './calendar'
-import { failureText } from './ui'
+import { failureText, useResource } from './ui'
 
 /** The instructors of a course's sections, each name once. */
 export const instructorsOf = (course: Pick<Course, 'sections'>) =>
@@ -141,17 +141,13 @@ export type AverageOf = (code: string, name: string) => number | null | undefine
 
 /**
  * The grades of these courses and their instructors, which the service is asked for unless another
- * view already did. Nothing is sent while disabled.
+ * view already did.
  */
-export function useRecords(courses: Pick<Course, 'code' | 'sections'>[], enabled = true) {
+export function useRecords(courses: Pick<Course, 'code' | 'sections'>[]) {
   const version = useSyncExternalStore(store.subscribe, store.version)
-  const key = JSON.stringify(
-    enabled ? courses.map((c): Asked => ({ code: c.code, names: instructorsOf(c) })) : [],
-  )
+  const key = JSON.stringify(courses.map((c): Asked => ({ code: c.code, names: instructorsOf(c) })))
   const ask = useEffectEvent(() => store.ask(JSON.parse(key)))
-  useEffect(() => {
-    if (enabled) ask()
-  }, [key, enabled])
+  useEffect(() => ask(), [key])
   return useMemo(() => {
     const listed: Asked[] = JSON.parse(key)
     const answers = listed.map(({ code }) => store.answer(code))
@@ -173,6 +169,40 @@ export function useRecords(courses: Pick<Course, 'code' | 'sections'>[], enabled
     }
     // `version` stands for what the store holds.
   }, [key, version])
+}
+
+const summaries = new Map<string, CourseGrades | null>()
+
+/**
+ * The grades of each of these courses in short, null for a course without any. The service is asked once
+ * for each course, in one request for all that are new.
+ */
+export function useSummaries(codes: string[]) {
+  const { error, retry } = useResource(JSON.stringify(codes), async (signal) => {
+    const fresh = codes.filter((code) => !summaries.has(code))
+    const found = fresh.length ? ((await api.summaries(fresh, signal)) ?? []) : []
+    for (const code of fresh) summaries.set(code, found.find((course) => course.code === code) ?? null)
+  })
+  return { of: (code: string) => summaries.get(code), error, retry }
+}
+
+/**
+ * What the summary of a course says about the instructors of its sections, the highest average first.
+ * It names a few of all who taught the course. An instructor that it leaves out may have grades too, so
+ * the list has only those it names unless it names everyone.
+ */
+export function instructorsInShort(
+  course: Pick<Course, 'code' | 'sections'>,
+  summary: CourseGrades | null,
+): InstructorRecord[] {
+  const { source = '', url = '', convention = '', instructors = [], instructorCount = 0 } = summary ?? {}
+  const records = instructors.map(({ name, latest, counts, sample }) => ({
+    ...{ source, url, convention, counts, sample },
+    period: latest,
+    instructor: name,
+  }))
+  const known = courseRecords(course.code, instructorsOf(course), records).instructors
+  return instructorCount > instructors.length ? known.filter((record) => record.here) : known
 }
 
 /** "Avery Reed 2.50 GPA, Kai Nguyen" for these sections of a course, or that nobody is named yet. */

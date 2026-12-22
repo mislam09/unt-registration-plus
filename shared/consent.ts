@@ -37,11 +37,8 @@ export const notice = {
         'Viewing search results, or grades in them, sends the listed course codes to this project’s ' +
         'server. Opening a course’s class options sends its course code, and the names of the listed ' +
         'instructors who have no recent grades of their own in that course. The planner sends the ' +
-        'same for its courses, and asks the server for its terms and any service message. In a term ' +
-        'from the server’s own catalog, the planner also sends your searches, the courses, classes ' +
-        'and instructors you choose, which courses you marked optional, and your schedule ' +
-        'preferences. A link to an instructor’s reviews searches Rate My Professors for that name ' +
-        'when you select it.',
+        'same for its courses, and asks the server for any service message. A link to an ' +
+        'instructor’s reviews searches Rate My Professors for that name when you select it.',
     },
     {
       heading: 'What a schedule sends',

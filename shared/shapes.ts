@@ -64,6 +64,8 @@ export const term = fields<Term>({
   collected: text,
   kind: text,
   source: text,
+  scope: maybe(text),
+  example: maybe(fields<NonNullable<Term['example']>>({ codes: list(text), pinned: list(text) })),
 })
 
 const meeting = fields<Meeting>({

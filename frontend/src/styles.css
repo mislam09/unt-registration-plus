@@ -250,6 +250,13 @@ button.brand:hover:not(:disabled) {
 .top-actions button {
   min-height: 38px;
 }
+.extension-link {
+  padding: 0 10px;
+  text-decoration: none;
+}
+.extension-link:hover {
+  text-decoration: underline;
+}
 .workspace {
   display: grid;
   grid-template-columns: clamp(332px, 27.5vw, 410px) minmax(0, 1fr);
@@ -414,14 +421,19 @@ button.course-link:hover:not(:disabled) {
   display: grid;
   gap: 1px;
 }
-.course-link .staff span {
+.course-link .staff > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 7px;
   margin: 0;
 }
-.staff b {
+:is(.staff, .past-grades) b {
   color: var(--text);
   font-weight: 600;
-  margin-left: 3px;
   white-space: nowrap;
+}
+.past-grades b {
+  margin-left: 3px;
 }
 .left-out {
   width: 100%;
@@ -490,7 +502,7 @@ button.course-link:hover:not(:disabled) {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.sample-note {
+.list-note {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -499,8 +511,10 @@ button.course-link:hover:not(:disabled) {
   padding: 14px 18px 15px 22px;
   background: #fcfcfc;
 }
-.sample-note small {
-  display: block;
+.list-note small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
   margin-top: 2px;
 }
 .pager {
@@ -519,6 +533,7 @@ button.course-link:hover:not(:disabled) {
 .hint p,
 .failure p {
   margin: 10px 0 16px;
+  text-wrap: balance;
 }
 .failure {
   background: white;
@@ -545,6 +560,7 @@ button.course-link:hover:not(:disabled) {
 }
 .empty p {
   color: var(--muted);
+  text-wrap: balance;
 }
 .schedule {
   min-width: 0;
@@ -572,6 +588,10 @@ footer,
   color: var(--muted);
   font-size: 13px;
   margin-top: 2px;
+}
+.schedule-head .own {
+  margin: 0 auto 0 22px;
+  font-size: 13px;
 }
 .segment {
   gap: 2px;
@@ -1177,8 +1197,19 @@ footer {
   font-size: 11.5px;
   color: var(--muted);
 }
+footer > :first-child {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
 footer button {
   padding: 5px 0;
+}
+/* Beside the schedule, the list of courses says it already. */
+@media (min-width: 901px) {
+  .footer-seats {
+    display: none;
+  }
 }
 
 dialog {
@@ -1243,6 +1274,11 @@ dialog form {
 .dialog-body p {
   margin-bottom: 14px;
   line-height: 1.6;
+  text-wrap: pretty;
+}
+/* Its lines keep the date whole. */
+.dialog-body .registration-note {
+  text-wrap: balance;
 }
 .dialog-body h3 {
   margin: 20px 0 8px;
@@ -1287,7 +1323,10 @@ dialog.drawer {
 .drawer-title p {
   color: var(--muted);
   font-size: 13px;
-  margin: 4px 0 14px;
+  margin: 3px 0 0;
+}
+.drawer-title > button {
+  margin-top: 14px;
 }
 .drawer-title .removed:not(:empty) {
   color: var(--muted);
@@ -1327,6 +1366,9 @@ dialog.drawer {
   border-top: 1px solid var(--line);
   padding: 18px 0;
   font-size: 13px;
+}
+.section-row > .muted {
+  margin: 0;
 }
 .section-head b {
   font-size: 15px;
@@ -1576,8 +1618,16 @@ dialog.drawer {
   display: block;
   margin: -4px 0 5px 25px;
 }
-.preferred small span {
-  display: block;
+.preferences details details {
+  margin-top: 14px;
+}
+.preferences details details summary {
+  margin-bottom: 3px;
+  font-size: 13px;
+}
+.preferences summary small {
+  margin-left: 4px;
+  font-weight: 450;
 }
 summary {
   cursor: pointer;
@@ -1778,6 +1828,12 @@ dialog .ranking {
     font-size: 12px;
   }
 }
+/* A phone or tablet has no room for the link, and its browsers have no Chrome extensions. */
+@media (max-width: 1000px) {
+  .extension-link {
+    display: none;
+  }
+}
 @media (max-width: 620px) {
   .app-header {
     display: grid;
@@ -1820,6 +1876,13 @@ dialog .ranking {
   }
   .schedule-head {
     padding: 0 4px 14px;
+    flex-wrap: wrap;
+    row-gap: 12px;
+  }
+  .schedule-head .own {
+    order: 1;
+    width: 100%;
+    margin: 0;
   }
   .schedule-head h1 {
     font-size: 18px;
@@ -1958,7 +2021,7 @@ dialog .ranking {
     width: min-content;
     margin-left: auto;
   }
-  .sample-note {
+  .list-note {
     padding: 13px 18px;
   }
   footer {

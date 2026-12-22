@@ -40,8 +40,7 @@ export function Compare({
   select: (n: number) => void
   courses: Course[]
   term: Term
-  /** Without it, as for the invented instructors of a demo, no average is shown. */
-  average?: AverageOf
+  average: AverageOf
 }) {
   const [selected, setOption] = useState(index)
   const option = Math.min(selected, plans.length - 1)
@@ -67,17 +66,17 @@ export function Compare({
         <p className="muted">
           {best &&
             `These are the ${plans.length} ${best}. Pin a section to see the best schedules with it. `}
-          Select a schedule to see its sections. Lower penalties fit your preferences better.
+          Select a schedule to see its sections. Lower penalties fit your preferences better. Instructor
+          average is the mean GPA of its instructors.
           {omitting &&
             ' Schedules that leave out fewer optional courses come first, whatever their penalty.'}
-          {average && ' Instructor average is the mean GPA of its instructors.'}
         </p>
         <div className="table-scroll">
           <table className="comparison">
             <thead>
               <tr>
                 <th>Schedule</th>
-                {average && <th>Instructor average</th>}
+                <th>Instructor average</th>
                 <th>Days</th>
                 <th>Total gaps</th>
                 <th>Longest day</th>
@@ -98,11 +97,9 @@ export function Compare({
                       {option === i && <Check />}
                     </button>
                   </td>
-                  {average && (
-                    <td>
-                      <InstructorAverage items={choices(courses, p)} average={average} />
-                    </td>
-                  )}
+                  <td>
+                    <InstructorAverage items={choices(courses, p)} average={average} />
+                  </td>
                   <td>{p.days}</td>
                   <td>
                     <span className="duration">{duration(p.gapMinutes)}</span>
@@ -183,7 +180,6 @@ export function Registration({
   const dates = listedDates(items, saved)
   const calendar = calendarReady(items, term)
   const undated = undatedSections(items)
-  const synthetic = term.kind === 'synthetic'
   async function copy() {
     try {
       await navigator.clipboard.writeText(numbers)
@@ -195,7 +191,7 @@ export function Registration({
   return (
     <Modal title="Registration list" close={close}>
       <div className="dialog-body">
-        <p className={synthetic ? 'note' : undefined}>{registrationNote(term)}</p>
+        <p className="registration-note">{registrationNote(term)}</p>
         {items.map(({ course: c, section: s }, i) => (
           <div key={s.classNumber} className="compare-line">
             <span>
@@ -252,15 +248,10 @@ export function Registration({
         </OwnDates>
       </div>
       <div className="dialog-actions">
-        {/* Demo class numbers have nothing to register in myUNT, so it is not offered. */}
-        <button className={synthetic ? 'primary' : undefined} onClick={close}>
-          Done
-        </button>
-        {!synthetic && (
-          <a className="primary" href="https://my.unt.edu/" target="_blank" rel="noreferrer">
-            Open myUNT <ExternalLink />
-          </a>
-        )}
+        <button onClick={close}>Done</button>
+        <a className="primary" href="https://my.unt.edu/" target="_blank" rel="noreferrer">
+          Open myUNT <ExternalLink />
+        </a>
       </div>
     </Modal>
   )

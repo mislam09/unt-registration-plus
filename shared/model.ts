@@ -6,6 +6,10 @@ export type Term = {
   collected: string
   kind: 'synthetic' | 'official' | 'external' | 'public'
   source: string
+  /** What the classes of a catalog cover, such as "UNT's 200 most-taken undergraduate courses". */
+  scope?: string | null
+  /** The schedule that a catalog opens with: its courses, and the class numbers pinned in them. */
+  example?: { codes: string[]; pinned: string[] } | null
 }
 export type Block = { day: number; start: number; end: number }
 /** Inclusive ISO `starts` and `ends` dates limit a meeting to part of the term; null means all of it. */
@@ -31,7 +35,10 @@ export type Section = {
   seats: number | null
   capacity: number | null
   timing: Timing
-  /** The inclusive ISO dates of a section saved from myUNT, which one without set times has as well. */
+  /**
+   * The inclusive ISO dates of a section saved from myUNT, or of one in a catalog that does not run the
+   * whole term. One without set times has them as well.
+   */
   starts?: string | null
   ends?: string | null
   /**

@@ -88,7 +88,6 @@ const record = {
 }
 const answers: Record<string, unknown> = {
   '/api/v1/meta': { apiVersion: 1, minExtensionVersion: '1.0.0', notice: null },
-  '/api/v1/terms': [],
   '/api/v1/grades': { records: [record], coverage: [] },
   '/api/v1/schedules/preview': { plans: [plan], reasons: [], truncated: false },
 }
@@ -169,6 +168,10 @@ test('the package holds the license terms and asks only for storage and class se
     ['THIRD-PARTY-NOTICES.txt', 'frontend/public/THIRD-PARTY-NOTICES.txt'],
   ])
     expect(await readFile(join(extension, name), 'utf8'), name).toBe(await readFile(source, 'utf8'))
+  // The website's address, which the service fills in, has no place in the extension's page.
+  const page = await readFile(join(extension, 'index.html'), 'utf8')
+  expect(page).toContain('<title>Schedule Planner · UNT Registration Plus</title>')
+  expect(page).not.toMatch(/\{\{|canonical|og:url/)
   const manifest = JSON.parse(await readFile(join(extension, 'manifest.json'), 'utf8'))
   expect(manifest).toMatchObject({ version: packageJson.version, permissions: ['storage'] })
   expect(Object.keys(manifest).filter((key) => /permissions/.test(key))).toEqual(['permissions'])

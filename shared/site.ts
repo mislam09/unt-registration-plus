@@ -15,7 +15,7 @@ const site = inExtension ? new URL(builtFor).origin : ''
 /** Pages of the public website, which the service's origin serves beside the API. */
 export const pages = {
   home: site + '/',
-  demo: site + '/demo',
+  planner: site + '/planner',
   privacy: site + '/privacy',
   legal: site + '/legal',
   gradeData: site + '/legal#grade-data',

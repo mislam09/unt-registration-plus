@@ -489,7 +489,7 @@ test('says of how many schedules it lists the best and how to see a preferred in
   await store(stored(...twoDays))
   await openWithPlan(6)
   const place = page.locator('.arrows')
-  await expect(place).toHaveText(/^Schedule 1 of 5best of at least \d+$/)
+  await expect(place).toContainText('Schedule 1 of 5')
   await page.getByRole('button', { name: 'Preferences' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('checkbox', { name: 'Reduce gaps between classes' }).uncheck()
@@ -500,6 +500,8 @@ test('says of how many schedules it lists the best and how to see a preferred in
   await expect(line).toHaveText(
     `None of these has ${lindqvist} (MATH 1710). Pin section 005 to see one that does.`,
   )
+  // With these preferences the search has to rank more schedules than it lists.
+  await expect(place).toHaveText(/^Schedule 1 of 5best of at least \d+$/)
   await expect(page.getByRole('status').filter({ has: line })).toHaveCount(1)
   await audit()
 

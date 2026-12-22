@@ -1,28 +1,43 @@
 import { StrictMode, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import {
   CalendarDays,
   ChevronDown,
   ClipboardList,
   List,
+  Puzzle,
   Settings2,
   BookOpen,
   ArrowRight,
   X,
 } from 'lucide-react'
 import { api } from '../../shared/api'
+import { equal } from '../../shared/equal'
 import { unreadableMessage } from '../../shared/public'
 import { inExtension, pages } from '../../shared/site'
 import type { Course, Term } from '../../shared/model'
 import { choices, classDays, undatedSections } from './calendar'
 import { creditTotal } from '../../shared/credits'
-import { choice, choiceKey, newest, openingTerm, readListings, savedTerm } from './listings'
+import { choice, choiceKey, newest, openingTerm, readListings } from './listings'
 import type { Listings } from './listings'
 import { removeListing } from './removal'
 import { openExtensionStore, webStore } from './storage'
 import type { Store } from './storage'
-import { addCourses, courseLimit, initial, toggleCourse, toggleOptional, undoRemoval } from './state'
-import type { Removal } from './state'
+import {
+  addCourses,
+  changeSection,
+  courseLimit,
+  initial,
+  startOwn,
+  startedOwn,
+  toggleCourse,
+  toggleOptional,
+  undoRemoval,
+  websiteTerm,
+  websiteTerms,
+} from './state'
+import type { Step, Workspace } from './state'
 import { usePlannerWorkspace } from './workspace'
 import { Discovery } from './Discovery'
 import { Agenda, OwnDates, Week } from './Week'
@@ -32,12 +47,12 @@ import { PreferencesDialog } from './PreferencesDialog'
 import { Compare, Registration } from './PlanDialogs'
 import { OptionBar, UnmetInstructors } from './OptionBar'
 import { bestOf, unmet } from './ranking'
+import { seatsAsOf } from './export'
 import { AboutDialog } from './AboutDialog'
 import { CourseDrawer } from './CourseDrawer'
 import { ErrorBoundary } from './ErrorBoundary'
 import {
   Brand,
-  DemoBanner,
   FirstRun,
   Message,
   NoticeGate,
@@ -60,8 +75,13 @@ function focusFirstShown(...selectors: string[]) {
   }
 }
 
-/** "Removed CSCE 1030, clearing its pinned and excluded sections." */
-function removalText({ code, before, after }: Removal) {
+/**
+ * "Removed CSCE 1030, clearing its pinned and excluded sections." or "Started your own schedule with
+ * CSCE 1030."
+ */
+function stepText(step: Step) {
+  const { code, before, after } = step
+  if (startedOwn(step)) return 'Started your own schedule with ' + code + '.'
   const cleared = (['pinned', 'excluded'] as const).map(
     (key) => before.prefs[key].length - after.prefs[key].length,
   )
@@ -98,7 +118,7 @@ function Planner({
   const [view, setView] = useState<'week' | 'list'>(() => (window.innerWidth < 680 ? 'list' : 'week'))
   const [selected, setSelected] = useState(false)
   const [mobileBrowse, browse] = useState(false)
-  const [removed, setRemoved] = useState<Removal>()
+  const [step, setStep] = useState<Step>()
   const undoButton = useRef<HTMLButtonElement>(null)
   const restoredRow = useRef<string>(undefined)
   const undoAfterDetails = useRef(false)
@@ -129,10 +149,7 @@ function Planner({
   const unavailable = omitted.flatMap((code) => shown?.unavailable?.[code] ?? [])
   // The last schedules can still have a course that was removed since, which keeps its color there.
   const items = choices(scheduled, plan, { ...shown?.colors, ...ws.colors })
-  // The instructors of a demo are invented, so no grades belong to them.
-  const graded = term.kind !== 'synthetic'
-  const records = useRecords(scheduled, graded)
-  const average = graded ? records.average : undefined
+  const { average } = useRecords(scheduled)
   const days = classDays(items)
   const credits = creditTotal(summary.filter((c) => !omitted.includes(c.code)))
   const pending = (saved.loading || result.loading) && !shown
@@ -166,30 +183,41 @@ function Planner({
   function setIndex(option: number) {
     update({ ...ws, option })
   }
-  // Removing a course also clears its pins and exclusions, so the removal offers an undo. Later
-  // changes, such as saving another course, keep the offer, since undoing merges with them.
-  function toggleSaved(c: Course) {
-    const next = toggleCourse(ws, c)
+  // A course that the example does not have starts the student's own schedule in its place. That offers
+  // an undo, and so does a removal, which also clears the course's pins and exclusions.
+  function change({ code }: Course, edit: (ws: Workspace) => Workspace) {
+    const had = ws.codes.includes(code)
+    const starting = ws.example && !had
+    const next = edit(starting ? startOwn(term, ws) : ws)
+    // The example's schedules do not stand in for the new ones, not even while those load.
+    if (starting) result.discardPrevious()
     update(next)
-    if (ws.codes.includes(c.code)) setRemoved({ code: c.code, before: ws, after: next })
+    if (starting || (had && !next.codes.includes(code))) setStep({ code, before: ws, after: next })
   }
-  // A removed course can come back while its listing is still saved and the schedule has room.
+  const toggleSaved = (c: Course) => change(c, (ws) => toggleCourse(ws, c))
+  // The example can come back until the new schedule is changed. A removed course can while its
+  // listing is still saved and the schedule has room. Later changes, such as saving another course, keep
+  // that offer, since undoing merges with them.
   const undoable =
-    removed &&
-    !codes.includes(removed.code) &&
-    ws.codes.length < courseLimit &&
-    (!local || local.courses.some((c) => c.code === removed.code))
-      ? removed
+    step &&
+    (startedOwn(step)
+      ? equal({ ...ws, option: 0 }, step.after)
+      : !codes.includes(step.code) &&
+        ws.codes.length < courseLimit &&
+        (!local || local.courses.some((c) => c.code === step.code)))
+      ? step
       : undefined
-  function undo(removal: Removal) {
-    update(undoRemoval(ws, removal))
-    setRemoved(undefined)
-    restoredRow.current = removal.code
+  const removal = undoable && !startedOwn(undoable)
+  function undo(step: Step) {
+    if (startedOwn(step)) result.discardPrevious()
+    update(startedOwn(step) ? step.before : undoRemoval(ws, step))
+    setStep(undefined)
+    restoredRow.current = step.code
   }
   useEffect(() => {
     // A row removed from My courses takes the focus with it, so the focus moves to Undo.
-    if (removed && document.activeElement === document.body) undoButton.current?.focus()
-  }, [removed])
+    if (step && document.activeElement === document.body) undoButton.current?.focus()
+  }, [step])
   useEffect(() => {
     // Course details are a modal dialog, so a removal made there offers Undo once they close.
     if (!detail && undoAfterDetails.current) undoButton.current?.focus()
@@ -203,15 +231,13 @@ function Planner({
       restoredRow.current = undefined
       return
     }
-    const row = document.querySelector<HTMLElement>(
-      '.course-row[data-course="' + CSS.escape(code) + '"] .add',
-    )
-    if (!row && saved.loading) return
+    const row = '.course-row[data-course="' + CSS.escape(code) + '"] .add'
+    if (!document.querySelector(row) && saved.loading) return
     restoredRow.current = undefined
-    ;(row ?? document.querySelector<HTMLElement>(savedTab))?.focus()
+    focusFirstShown(row, savedTab, '#schedule-title')
   }, [ws, courses, saved.loading])
   function dismissUndo() {
-    setRemoved(undefined)
+    setStep(undefined)
     // The notice takes its buttons away, so the focus moves to My courses or the schedule.
     focusFirstShown(savedTab, '#schedule-title')
   }
@@ -221,10 +247,18 @@ function Planner({
     update(addCourses(ws, unplanned))
     focusFirstShown('#schedule-title', savedTab)
   }
+  // The button that leads to the search can go with what it replaces, so the search takes the focus.
   function explore() {
-    setSelected(false)
-    browse(true)
+    flushSync(() => {
+      setSelected(false)
+      browse(true)
+    })
     document.querySelector<HTMLInputElement>('.search input')?.focus()
+  }
+  // The button goes with the empty schedule, so the focus moves to the heading that names the example.
+  function loadExample() {
+    flushSync(() => update(initial(term)))
+    focusFirstShown('#schedule-title')
   }
   // A retry takes away the notice or result that offered it, so the focus moves to the heading.
   function retry(resource: { retry: () => void }) {
@@ -234,11 +268,10 @@ function Planner({
     })
   }
   function reset() {
-    setRemoved(undefined)
-    update(initial(term, false))
-    setSelected(false)
-    browse(true)
+    setStep(undefined)
+    update(ws.example ? startOwn(term, ws) : initial(term, false))
     close()
+    explore()
   }
   return (
     <div className="app">
@@ -263,6 +296,12 @@ function Planner({
           <ChevronDown />
         </label>
         <div className="top-actions">
+          {!local && (
+            <a className="extension-link" href={pages.home}>
+              <Puzzle />
+              <span>Chrome extension</span>
+            </a>
+          )}
           <button className="secondary" aria-label="Preferences" onClick={() => setDialog('settings')}>
             <Settings2 />
             <span>Preferences</span>
@@ -291,15 +330,22 @@ function Planner({
           </button>
         </div>
       )}
-      {/* The status stays in place so that removals are announced, without the buttons' names. */}
+      {/* The status stays in place so that its texts are announced, without the buttons' names. */}
       <div className={undoable ? 'notice' : undefined}>
-        <span role="status">{undoable && removalText(undoable)}</span>
+        <span role="status">{undoable && stepText(undoable)}</span>
         {undoable && (
           <span className="notice-actions">
             <button ref={undoButton} className="text" onClick={() => undo(undoable)}>
-              Undo<span className="visually-hidden"> removing {undoable.code}</span>
+              Undo
+              <span className="visually-hidden">
+                {removal ? ' removing ' + undoable.code : ' and show the example again'}
+              </span>
             </button>
-            <button className="icon" aria-label="Dismiss removal notice" onClick={dismissUndo}>
+            <button
+              className="icon"
+              aria-label={removal ? 'Dismiss removal notice' : 'Dismiss notice'}
+              onClick={dismissUndo}
+            >
               <X />
             </button>
           </span>
@@ -333,19 +379,18 @@ function Planner({
           editOpenOnly={() => setDialog('open-only')}
           optional={optional}
           toggleOptional={(code) => update(toggleOptional(ws, code))}
-          sample={ws.sample}
           selected={selected}
           setSelected={setSelected}
           toggle={toggleSaved}
           unplanned={unplanned}
           addUnplanned={addUnplanned}
-          reset={() => (ws.sample ? reset() : setDialog('reset'))}
+          reset={() => (ws.example ? reset() : setDialog('reset'))}
         />
         <section className="schedule" aria-label="Schedule planner">
           <div className="schedule-head">
             <div>
               <h1 id="schedule-title" tabIndex={-1}>
-                Weekly schedule
+                {ws.example ? 'Example schedule' : 'Weekly schedule'}
               </h1>
               <p>
                 {omitted.length > 0 && count - omitted.length + ' of '}
@@ -354,6 +399,11 @@ function Planner({
                 {plan && ' · ' + days + ' class ' + (days === 1 ? 'day' : 'days')}
               </p>
             </div>
+            {ws.example && (
+              <button className="secondary own" onClick={reset}>
+                Start my own
+              </button>
+            )}
             <div className="segment" role="group" aria-label="Schedule view">
               <button aria-pressed={view === 'week'} onClick={() => setView('week')}>
                 <CalendarDays />
@@ -400,7 +450,7 @@ function Planner({
             <div role="status" className="unmet-status">
               {!!codes.length && !pending && current && plan && (
                 <UnmetInstructors
-                  unmet={unmet(shown!)}
+                  unmet={unmet(shown!, term)}
                   open={(code) => setOpened(courses.find((c) => c.code === code))}
                 />
               )}
@@ -458,10 +508,16 @@ function Planner({
                     </button>
                   </>
                 )}
-                {term.kind === 'synthetic' && (
-                  <button className="text" onClick={() => update(initial(term))}>
-                    Load sample schedule
+                {term.example && (
+                  <button className="text" onClick={loadExample}>
+                    Load example schedule
                   </button>
+                )}
+                {!local && (
+                  <p>
+                    The <a href={pages.home}>Chrome extension</a> plans with the classes you save from
+                    myUNT.
+                  </p>
                 )}
               </div>
             ) : problem && !stale ? (
@@ -537,7 +593,10 @@ function Planner({
             )}
           </div>
           <footer>
-            <span>Times shown in Central Time</span>
+            <span>
+              <span>Times shown in Central Time</span>
+              {!local && <span className="footer-seats">{seatsAsOf(term)}</span>}
+            </span>
             <span className="footer-links">
               <button onClick={() => setDialog('about')}>About</button>
               <a href={pages.privacy} target="_blank" rel="noreferrer">
@@ -552,15 +611,15 @@ function Planner({
           key={detail.code}
           course={detail}
           close={() => {
-            undoAfterDetails.current = undoable?.code === detail.code
+            undoAfterDetails.current = !!removal && undoable.code === detail.code
             setOpened(undefined)
           }}
           workspace={ws}
-          update={update}
+          mark={(id, action) => change(detail, (ws) => changeSection(ws, detail, id, action))}
           toggle={toggleSaved}
           plan={plan}
           term={term}
-          removal={undoable?.code === detail.code ? removalText(undoable) : undefined}
+          done={undoable?.code === detail.code ? stepText(undoable) : undefined}
           returnFocus={() =>
             document.querySelector<HTMLElement>(
               '.course-row[data-course="' + CSS.escape(detail.code) + '"] .course-link',
@@ -571,11 +630,10 @@ function Planner({
       {(dialog === 'settings' || dialog === 'open-only') && (
         <PreferencesDialog
           first={dialog === 'open-only' ? 'openOnly' : undefined}
-          graded={graded}
           prefs={prefs}
           courses={courses}
           close={close}
-          apply={(prefs) => update({ ...ws, prefs, option: 0, sample: false })}
+          apply={(prefs) => update({ ...ws, prefs, option: 0 })}
         />
       )}
       {dialog === 'compare' && canCompare && (
@@ -613,17 +671,22 @@ function Planner({
   )
 }
 
-/** The website's planner. It opens the demo as soon as the service names its term. */
+/** The website's planner, for the terms of the service's catalogs. */
 function Website() {
-  const source = useResource('terms', (signal) => api.terms(signal))
-  const demo = source.data?.filter((t) => t.kind === 'synthetic')
-  // A service without a demo, as when developing against an imported catalog, offers what it has.
-  const terms = demo?.length ? demo : (source.data ?? [])
-  const [chosen, choose] = useState<string>()
-  const term = terms.find((t) => t.id === chosen) ?? terms[0]
+  // The term to open is read once, since what the student does there changes what is kept.
+  const source = useResource('terms', async (signal) => {
+    const terms = websiteTerms(await api.terms(signal))
+    return { terms, opened: websiteTerm(terms, webStore.read) }
+  })
+  const { terms = [], opened } = source.data ?? {}
+  const [chosen, setChosen] = useState<string>()
+  const term = terms.find((t) => t.id === chosen) ?? opened
+  function choose(id: string) {
+    setChosen(id)
+    void webStore.write(choiceKey, choice(id))
+  }
   return (
     <div className="page">
-      {(!term || term.kind === 'synthetic') && <DemoBanner />}
       <ServiceMessages />
       {term ? (
         <Planner key={term.id} term={term} terms={terms} store={webStore} selectTerm={choose} />
@@ -631,10 +694,10 @@ function Website() {
         <main className="startup">
           <Brand />
           {source.loading ? (
-            <p role="status">Loading the demo…</p>
+            <p role="status">Loading the Schedule Planner…</p>
           ) : (
             <Failure
-              message={source.error || 'The demo has no classes at the moment.'}
+              message={source.error || 'The Schedule Planner has no classes at the moment.'}
               retry={source.retry}
             />
           )}
@@ -646,10 +709,7 @@ function Website() {
 
 const listingPrefix = 'listing:'
 
-/**
- * The extension's planner. What the student saved opens at once, and the service's own terms join the
- * menu when they arrive. Its demo is left to the website.
- */
+/** The extension's planner, for the courses that the student saved from myUNT. */
 function Extension() {
   const opened = useResource('opened', async () => ({
     store: await openExtensionStore(),
@@ -700,17 +760,11 @@ function Extension() {
 }
 
 function SavedTerms({ store, saved }: { store: Store; saved: Listings[] }) {
-  const service = useResource('terms', (signal) => api.terms(signal))
-  const catalogs = service.data?.filter((t) => t.kind !== 'synthetic') ?? []
-  const terms = [...saved.map((s) => s.term), ...catalogs]
   const [asked] = useState(() => new URLSearchParams(location.search).get('term'))
   const [chosen, setChosen] = useState(() => openingTerm(saved, asked, store.read(choiceKey)))
   const [seen, setSeen] = useState(() => (saved[0] ? newest(saved[0]).at : ''))
-  const found = terms.find((t) => t.id === chosen)
-  // A term of the service can open only once the service has named it.
-  const awaited = !found && service.loading && !!chosen && !savedTerm(chosen)
-  const term = found ?? (awaited ? undefined : saved[0]?.term)
-  const opened = term?.id
+  const listings = saved.find((s) => s.term.id === chosen) ?? saved[0]
+  const opened = listings?.term.id
   const elsewhere = saved.find((s) => s.term.id !== opened)
   const arrived = opened && elsewhere && newest(elsewhere).at > seen ? elsewhere : undefined
   useEffect(() => {
@@ -724,14 +778,7 @@ function SavedTerms({ store, saved }: { store: Store; saved: Listings[] }) {
     markSeen()
     void store.write(choiceKey, choice(id))
   }
-  if (awaited)
-    return (
-      <main className="startup">
-        <Brand />
-        <p role="status">Loading your term…</p>
-      </main>
-    )
-  if (!term) return <FirstRun catalogs={catalogs} open={choose} />
+  if (!listings) return <FirstRun />
   return (
     <>
       <Message
@@ -749,11 +796,11 @@ function SavedTerms({ store, saved }: { store: Store; saved: Listings[] }) {
         </button>
       </Message>
       <Planner
-        key={term.id}
-        term={term}
-        terms={terms}
+        key={opened}
+        term={listings.term}
+        terms={saved.map((s) => s.term)}
         store={store}
-        local={saved.find((s) => s.term.id === term.id)}
+        local={listings}
         selectTerm={choose}
       />
     </>

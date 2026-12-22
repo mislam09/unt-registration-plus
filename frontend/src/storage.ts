@@ -48,7 +48,8 @@ export const webStore: Store = {
 /**
  * Moves plans for saved listings that earlier versions kept in localStorage. Each stays there until
  * its copy is stored, and a plan already in extension storage is newer than the one left behind. The
- * demo is now only on the website, so its plan goes, as does the old form of the last chosen term.
+ * extension plans only saved courses, so the plan of its former demo term goes, as does the old form
+ * of the last chosen term.
  */
 async function adoptOldPlans(kept: Record<string, unknown>) {
   // The extension's worker has none. It leaves the plans there to the next page that opens.

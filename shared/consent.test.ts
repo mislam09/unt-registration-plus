@@ -105,6 +105,10 @@ it('describes what the pages of myUNT and the grades in the planner send', async
     'the names of the listed instructors who have no recent grades of their own in that course',
   )
   expect(text).toContain('The planner sends the same for its courses')
+  // The extension plans only saved courses, so it asks for nothing of a catalog.
+  await api.meta()
+  expect(asked.at(-1)!.pathname).toBe('/api/v1/meta')
+  expect(text).toContain('and asks the server for any service message.')
 })
 
 /** The name of every field in a request, apart from those inside a field in `whole`. */
@@ -187,37 +191,4 @@ it('describes everything that a schedule request sends for saved options', async
   await preview([course], initial({ kind: 'public' } as Term).prefs, new AbortController().signal)
   // The notice names the student's own settings together.
   expectDescribed('What a schedule sends', fields(sent(), ['preferences']), words)
-})
-
-it('describes everything that a schedule request sends in a term from the server’s catalog', async () => {
-  const chosen = 'the courses, classes and instructors you choose'
-  const settings = 'your schedule preferences'
-  const words: Record<string, string> = {
-    term: 'In a term from the server’s own catalog',
-    courses: chosen,
-    pinned: chosen,
-    excluded: chosen,
-    preferredInstructors: chosen,
-    optional: 'which courses you marked optional',
-    preferences: settings,
-    earliest: settings,
-    latest: settings,
-    travelMinutes: settings,
-    openOnly: settings,
-    minimizeGaps: settings,
-    fewerDays: settings,
-    fewerTransfers: settings,
-    shorterDays: settings,
-    blocked: settings,
-    day: settings,
-    start: settings,
-    end: settings,
-    // The number of schedules to return, which is the same for every student.
-    limit: '',
-  }
-  const { codes, prefs } = initial({ kind: 'synthetic' } as Term)
-  const blocked = [{ day: 1, start: 720, end: 780 }]
-  const sent = requests()
-  await api.solve('demo', codes, [codes[0]], { ...prefs, blocked }, new AbortController().signal)
-  expectDescribed('What it sends', fields(sent()), words)
 })
