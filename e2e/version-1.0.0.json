@@ -1,0 +1,581 @@
+{
+  "data-notice": {
+    "version": 1
+  },
+  "listing:public-2027-Spring:CSCE 1030": {
+    "collected": "2026-12-22T18:18:42.863Z",
+    "course": {
+      "code": "CSCE 1030",
+      "corequisites": "",
+      "credits": 3,
+      "creditsMax": null,
+      "description": "1030. Computer Science I. 3 hours. Design and test small programs using functions, control flow, arrays and files.",
+      "matches": [],
+      "options": [
+        ["90114", "90121"],
+        ["90114", "90122"],
+        ["90115", "90123"],
+        ["90115", "90124"]
+      ],
+      "prerequisites": "",
+      "sections": [
+        {
+          "capacity": 90,
+          "classNumber": "90114",
+          "component": "Section",
+          "ends": "2027-05-07",
+          "instructors": [
+            {
+              "id": "882b4068235544feafc19501",
+              "name": "Tobin Merrowby"
+            }
+          ],
+          "meetings": [
+            {
+              "campus": "Discovery Park",
+              "day": 2,
+              "end": 650,
+              "ends": "2027-05-07",
+              "room": "NTDP B142",
+              "start": 570,
+              "starts": "2027-01-11"
+            },
+            {
+              "campus": "Discovery Park",
+              "day": 4,
+              "end": 650,
+              "ends": "2027-05-07",
+              "room": "NTDP B142",
+              "start": 570,
+              "starts": "2027-01-11"
+            }
+          ],
+          "mode": "Unconfirmed",
+          "number": "001",
+          "seats": 14,
+          "starts": "2027-01-11",
+          "status": "Open",
+          "timing": "scheduled"
+        },
+        {
+          "capacity": 90,
+          "classNumber": "90115",
+          "component": "Section",
+          "ends": "2027-05-07",
+          "instructors": [
+            {
+              "id": "e0826fe13d104570b5b8f19d",
+              "name": "Linnea Foxgrove"
+            }
+          ],
+          "meetings": [
+            {
+              "campus": "Discovery Park",
+              "day": 1,
+              "end": 860,
+              "ends": "2027-05-07",
+              "room": "NTDP B155",
+              "start": 780,
+              "starts": "2027-01-11"
+            },
+            {
+              "campus": "Discovery Park",
+              "day": 3,
+              "end": 860,
+              "ends": "2027-05-07",
+              "room": "NTDP B155",
+              "start": 780,
+              "starts": "2027-01-11"
+            }
+          ],
+          "mode": "Unconfirmed",
+          "number": "002",
+          "seats": 22,
+          "starts": "2027-01-11",
+          "status": "Open",
+          "timing": "scheduled"
+        },
+        {
+          "capacity": 30,
+          "classNumber": "90121",
+          "component": "Section",
+          "ends": "2027-05-07",
+          "instructors": [
+            {
+              "id": "818bea3d601f40bdb75d3c47",
+              "name": "Ansel Larkmoor"
+            }
+          ],
+          "meetings": [
+            {
+              "campus": "Discovery Park",
+              "day": 1,
+              "end": 770,
+              "ends": "2027-05-07",
+              "room": "NTDP F218",
+              "start": 660,
+              "starts": "2027-01-11"
+            }
+          ],
+          "mode": "Unconfirmed",
+          "number": "301",
+          "seats": 5,
+          "starts": "2027-01-11",
+          "status": "Open",
+          "timing": "scheduled"
+        },
+        {
+          "capacity": 30,
+          "classNumber": "90122",
+          "component": "Section",
+          "ends": "2027-05-07",
+          "instructors": [
+            {
+              "id": "141bf4c087324070a24e6aea",
+              "name": "Ansel Larkmoor"
+            }
+          ],
+          "meetings": [
+            {
+              "campus": "Discovery Park",
+              "day": 5,
+              "end": 890,
+              "ends": "2027-05-07",
+              "room": "NTDP F218",
+              "start": 780,
+              "starts": "2027-01-11"
+            }
+          ],
+          "mode": "Unconfirmed",
+          "number": "302",
+          "seats": 9,
+          "starts": "2027-01-11",
+          "status": "Open",
+          "timing": "scheduled"
+        },
+        {
+          "capacity": 30,
+          "classNumber": "90123",
+          "component": "Section",
+          "ends": "2027-05-07",
+          "instructors": [
+            {
+              "id": "3ac88c1ab570416abb1d354d",
+              "name": "Maren Dunhollow"
+            }
+          ],
+          "meetings": [
+            {
+              "campus": "Discovery Park",
+              "day": 5,
+              "end": 710,
+              "ends": "2027-05-07",
+              "room": "NTDP F204",
+              "start": 600,
+              "starts": "2027-01-11"
+            }
+          ],
+          "mode": "Unconfirmed",
+          "number": "303",
+          "seats": 3,
+          "starts": "2027-01-11",
+          "status": "Open",
+          "timing": "scheduled"
+        },
+        {
+          "capacity": 30,
+          "classNumber": "90124",
+          "component": "Section",
+          "ends": "2027-05-07",
+          "instructors": [
+            {
+              "id": "554462c60def44c299bc08c0",
+              "name": "Maren Dunhollow"
+            }
+          ],
+          "meetings": [
+            {
+              "campus": "Discovery Park",
+              "day": 4,
+              "end": 980,
+              "ends": "2027-05-07",
+              "room": "NTDP F204",
+              "start": 870,
+              "starts": "2027-01-11"
+            }
+          ],
+          "mode": "Unconfirmed",
+          "number": "304",
+          "seats": 11,
+          "starts": "2027-01-11",
+          "status": "Open",
+          "timing": "scheduled"
+        }
+      ],
+      "title": "COMPUTER SCIENCE I"
+    },
+    "term": "2027 Spring",
+    "version": 1
+  },
+  "listing:public-2027-Spring:HIST 2610": {
+    "collected": "2026-12-22T18:18:42.174Z",
+    "course": {
+      "code": "HIST 2610",
+      "corequisites": "",
+      "credits": 3,
+      "creditsMax": null,
+      "description": "2610. United States History to 1865. 3 hours. From the first peoples to the Civil War.",
+      "matches": [],
+      "options": [["90417"], ["90420"]],
+      "prerequisites": "",
+      "sections": [
+        {
+          "capacity": 120,
+          "classNumber": "90417",
+          "component": "Section",
+          "ends": "2027-05-07",
+          "instructors": [
+            {
+              "id": "3f9b5de7770e4593926d159c",
+              "name": "Amos Wetherlane"
+            }
+          ],
+          "meetings": [
+            {
+              "campus": "Denton",
+              "day": 2,
+              "end": 830,
+              "ends": "2027-05-07",
+              "room": "WH 121",
+              "start": 750,
+              "starts": "2027-01-11"
+            },
+            {
+              "campus": "Denton",
+              "day": 4,
+              "end": 830,
+              "ends": "2027-05-07",
+              "room": "WH 121",
+              "start": 750,
+              "starts": "2027-01-11"
+            }
+          ],
+          "mode": "Unconfirmed",
+          "number": "002",
+          "seats": 31,
+          "starts": "2027-01-11",
+          "status": "Open",
+          "timing": "scheduled"
+        },
+        {
+          "capacity": 60,
+          "classNumber": "90420",
+          "component": "Section",
+          "ends": "2027-05-07",
+          "instructors": [
+            {
+              "id": "d71fb985a710436ead8a3986",
+              "name": "Nadia Quillfeather"
+            }
+          ],
+          "meetings": [
+            {
+              "campus": "Denton",
+              "day": 1,
+              "end": 1010,
+              "ends": "2027-05-07",
+              "room": "WH 122",
+              "start": 930,
+              "starts": "2027-01-11"
+            },
+            {
+              "campus": "Denton",
+              "day": 3,
+              "end": 1010,
+              "ends": "2027-05-07",
+              "room": "WH 122",
+              "start": 930,
+              "starts": "2027-01-11"
+            }
+          ],
+          "mode": "Unconfirmed",
+          "number": "005",
+          "seats": 12,
+          "starts": "2027-01-11",
+          "status": "Open",
+          "timing": "scheduled"
+        }
+      ],
+      "title": "UNITED STATES HISTORY TO 1865"
+    },
+    "term": "2027 Spring",
+    "version": 1
+  },
+  "listing:public-2027-Summer:MATH 1710": {
+    "collected": "2026-12-22T18:18:43.458Z",
+    "course": {
+      "code": "MATH 1710",
+      "corequisites": "",
+      "credits": 4,
+      "creditsMax": null,
+      "description": "1710. Calculus I. 4 hours. Limits, derivatives, integrals and their uses in one variable.",
+      "matches": [],
+      "options": [
+        ["90236", "90241"],
+        ["90237", "90242"]
+      ],
+      "prerequisites": "",
+      "sections": [
+        {
+          "capacity": 75,
+          "classNumber": "90236",
+          "component": "Section",
+          "ends": "2027-08-06",
+          "instructors": [
+            {
+              "id": "3af43424d70344ffb18f9944",
+              "name": "Petra Willowmere"
+            }
+          ],
+          "meetings": [
+            {
+              "campus": "Denton",
+              "day": 1,
+              "end": 650,
+              "ends": "2027-08-06",
+              "room": "GAB 105",
+              "start": 600,
+              "starts": "2027-06-07"
+            },
+            {
+              "campus": "Denton",
+              "day": 3,
+              "end": 650,
+              "ends": "2027-08-06",
+              "room": "GAB 105",
+              "start": 600,
+              "starts": "2027-06-07"
+            },
+            {
+              "campus": "Denton",
+              "day": 5,
+              "end": 650,
+              "ends": "2027-08-06",
+              "room": "GAB 105",
+              "start": 600,
+              "starts": "2027-06-07"
+            }
+          ],
+          "mode": "Unconfirmed",
+          "number": "110",
+          "seats": 18,
+          "starts": "2027-06-07",
+          "status": "Open",
+          "timing": "scheduled"
+        },
+        {
+          "capacity": 75,
+          "classNumber": "90237",
+          "component": "Section",
+          "ends": "2027-08-06",
+          "instructors": [
+            {
+              "id": "7a49335d14a1414daadb63a0",
+              "name": "Odell Brackwater"
+            }
+          ],
+          "meetings": [
+            {
+              "campus": "Denton",
+              "day": 1,
+              "end": 620,
+              "ends": "2027-08-06",
+              "room": "GAB 105",
+              "start": 540,
+              "starts": "2027-06-07"
+            },
+            {
+              "campus": "Denton",
+              "day": 3,
+              "end": 620,
+              "ends": "2027-08-06",
+              "room": "GAB 105",
+              "start": 540,
+              "starts": "2027-06-07"
+            }
+          ],
+          "mode": "Unconfirmed",
+          "number": "120",
+          "seats": 7,
+          "starts": "2027-06-07",
+          "status": "Open",
+          "timing": "scheduled"
+        },
+        {
+          "capacity": 25,
+          "classNumber": "90241",
+          "component": "Section",
+          "ends": "2027-08-06",
+          "instructors": [
+            {
+              "id": "3a1c53e564ba4026a7d19468",
+              "name": "Iris Thornquist"
+            }
+          ],
+          "meetings": [
+            {
+              "campus": "Denton",
+              "day": 2,
+              "end": 890,
+              "ends": "2027-08-06",
+              "room": "GAB 317",
+              "start": 840,
+              "starts": "2027-06-07"
+            }
+          ],
+          "mode": "Unconfirmed",
+          "number": "201",
+          "seats": 6,
+          "starts": "2027-06-07",
+          "status": "Open",
+          "timing": "scheduled"
+        },
+        {
+          "capacity": 25,
+          "classNumber": "90242",
+          "component": "Section",
+          "ends": "2027-08-06",
+          "instructors": [
+            {
+              "id": "e17e2e768218471096c4c01d",
+              "name": "Iris Thornquist"
+            }
+          ],
+          "meetings": [
+            {
+              "campus": "Denton",
+              "day": 4,
+              "end": 740,
+              "ends": "2027-08-06",
+              "room": "GAB 317",
+              "start": 690,
+              "starts": "2027-06-07"
+            }
+          ],
+          "mode": "Unconfirmed",
+          "number": "202",
+          "seats": 8,
+          "starts": "2027-06-07",
+          "status": "Open",
+          "timing": "scheduled"
+        }
+      ],
+      "title": "CALCULUS I"
+    },
+    "term": "2027 Summer",
+    "version": 1
+  },
+  "planner:term": {
+    "at": "2026-12-22T18:18:46.931Z",
+    "term": "spring-2027"
+  },
+  "planner:v1:demo": {
+    "codes": ["ART 1300"],
+    "colors": {
+      "ART 1300": 0
+    },
+    "option": 0,
+    "optional": [],
+    "prefs": {
+      "blocked": [],
+      "earliest": 540,
+      "excluded": [],
+      "fewerDays": false,
+      "fewerTransfers": true,
+      "latest": 1020,
+      "minimizeGaps": true,
+      "openOnly": true,
+      "pinned": [],
+      "preferredInstructors": [],
+      "shorterDays": true,
+      "travelMinutes": 20
+    },
+    "sample": false
+  },
+  "planner:v1:public-2027-Spring": {
+    "codes": ["CSCE 1030", "HIST 2610"],
+    "colors": {
+      "CSCE 1030": 0,
+      "HIST 2610": 1
+    },
+    "option": 1,
+    "optional": ["HIST 2610"],
+    "prefs": {
+      "blocked": [
+        {
+          "day": 5,
+          "end": 1020,
+          "start": 900
+        }
+      ],
+      "earliest": 510,
+      "excluded": ["90124"],
+      "fewerDays": false,
+      "fewerTransfers": true,
+      "latest": 1080,
+      "minimizeGaps": true,
+      "openOnly": true,
+      "pinned": ["90115"],
+      "preferredInstructors": ["d71fb985a710436ead8a3986", "e0826fe13d104570b5b8f19d"],
+      "shorterDays": true,
+      "travelMinutes": 20
+    },
+    "sample": false
+  },
+  "planner:v1:public-2027-Summer": {
+    "codes": ["MATH 1710"],
+    "colors": {
+      "MATH 1710": 0
+    },
+    "option": 0,
+    "optional": [],
+    "prefs": {
+      "blocked": [],
+      "earliest": 540,
+      "excluded": [],
+      "fewerDays": false,
+      "fewerTransfers": true,
+      "latest": 1020,
+      "minimizeGaps": true,
+      "openOnly": true,
+      "pinned": ["90237"],
+      "preferredInstructors": [],
+      "shorterDays": true,
+      "travelMinutes": 20
+    },
+    "sample": false
+  },
+  "planner:v1:spring-2027": {
+    "codes": ["BIOL 1710"],
+    "colors": {
+      "BIOL 1710": 0
+    },
+    "option": 0,
+    "optional": [],
+    "prefs": {
+      "blocked": [],
+      "earliest": 540,
+      "excluded": [],
+      "fewerDays": false,
+      "fewerTransfers": true,
+      "latest": 1020,
+      "minimizeGaps": true,
+      "openOnly": true,
+      "pinned": [],
+      "preferredInstructors": [],
+      "shorterDays": true,
+      "travelMinutes": 20
+    },
+    "sample": false
+  }
+}
