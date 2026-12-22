@@ -302,14 +302,14 @@ test('follows options saved and removed one by one and keeps the chosen schedule
   const next = page.getByRole('button', { name: 'Next schedule' })
   await next.click()
   await next.click()
-  await expect(chosen()).toHaveText('Option 3 of 4')
+  await expect(chosen()).toHaveText('Schedule 3 of 4')
   await expect(event('CSCE 1030').first()).toHaveAccessibleName(/Lecture 002 · Tuesday/)
   await expect(event('MATH 1710').first()).toHaveAccessibleName(/Lecture 001 · /)
 
   // Without the other lecture, the chosen schedule is the first of the two that are left. The date
   // of the listing stays, so only its content tells the change.
   await store(stored(keeping(programming, 1)))
-  await expect(chosen()).toHaveText('Option 1 of 2')
+  await expect(chosen()).toHaveText('Schedule 1 of 2')
   await expect(card('CSCE 1030')).toContainText('1 saved option ')
   await expect(card('CSCE 1030')).not.toContainText('Morgan Ellery Vance')
   await expect(event('CSCE 1030').first()).toHaveAccessibleName(/Lecture 002 · Tuesday/)
@@ -325,7 +325,7 @@ test('follows options saved and removed one by one and keeps the chosen schedule
   await expect(dialog.locator('.drawer-title')).toContainText('2 saved options')
   await dialog.getByRole('button', { name: 'Pin section 001' }).click()
   await page.keyboard.press('Escape')
-  await expect(chosen()).toHaveText('Option 1 of 2')
+  await expect(chosen()).toHaveText('Schedule 1 of 2')
   await expect.poll(plan).toMatchObject({ prefs: { pinned: ['90001'] } })
   await store(stored(keeping(programming, 1)))
   await expect(event('CSCE 1030').first()).toHaveAccessibleName(/Lecture 002 · Tuesday/)

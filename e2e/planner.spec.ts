@@ -41,11 +41,11 @@ test('search, inspect, pin, save, compare and persist a new plan', async ({ page
   await page.getByRole('button', { name: 'Compare schedules' }).click()
   // The comparison names campus changes as the summary bar and penalties do.
   await expect(dialog.getByRole('columnheader', { name: 'Campus changes' })).toBeVisible()
-  await dialog.getByRole('button', { name: 'Option 2', exact: true }).click()
-  await dialog.getByRole('button', { name: 'Use option 2' }).click()
-  await expect(page.locator('.arrows')).toContainText('Option 2')
+  await dialog.getByRole('button', { name: 'Schedule 2', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Use schedule 2' }).click()
+  await expect(page.locator('.arrows')).toContainText('Schedule 2')
   await page.reload()
-  await expect(page.locator('.arrows')).toContainText('Option 2')
+  await expect(page.locator('.arrows')).toContainText('Schedule 2')
   await page.getByRole('button', { name: 'Registration list' }).click()
   await expect(dialog.getByText('#11001')).toBeVisible()
   const sample = 'This sample schedule uses fictional classes and class numbers.'
@@ -918,7 +918,7 @@ test('a failed schedule update keeps the last schedules on screen', async ({ pag
   // Kept schedules fade back in from the updating state and must stay legible.
   await expect(view).toHaveCSS('opacity', '1')
   await expect(page.locator('.event')).toHaveCount(11)
-  await expect(page.getByText('Option 1 of 5')).toBeVisible()
+  await expect(page.getByText('Schedule 1 of 5')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Clear my courses' })).toHaveCount(0)
   await audit(page)
   // The kept schedules leave out the pin that failed, so they are compared with a warning and
@@ -1040,13 +1040,13 @@ test('an update in another tab invalidates open registration and comparison dial
   await expect(page.locator('#schedule-title')).toBeFocused()
 
   await page.getByRole('button', { name: 'Compare schedules' }).click()
-  await dialog.getByRole('button', { name: 'Option 5', exact: true }).click()
-  await expect(dialog.getByRole('button', { name: 'Use option 5' })).toBeEnabled()
+  await dialog.getByRole('button', { name: 'Schedule 5', exact: true }).click()
+  await expect(dialog.getByRole('button', { name: 'Use schedule 5' })).toBeEnabled()
   // A new pin leaves fewer options than the selected row in the open comparison.
   await other.getByRole('dialog').getByRole('button', { name: 'Pin section 002' }).click()
   await expect(dialog).toHaveCount(0)
   await expect(register).toBeEnabled()
-  await expect(board.locator('.arrows')).toContainText('Option 1 of 2')
+  await expect(board.locator('.arrows')).toContainText('Schedule 1 of 2')
   await register.click()
   await expect(dialog).toContainText('#14002')
   expect(errors).toEqual([])
@@ -1185,10 +1185,10 @@ test('the chosen comparison option is the schedule shown', async ({ page }) => {
   const dialog = page.getByRole('dialog')
   const sections = () => dialog.locator('.compare-line').allInnerTexts()
   await page.getByRole('button', { name: 'Compare schedules' }).click()
-  await expect(dialog.getByRole('heading', { name: 'Option 1 · Section numbers' })).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: 'Schedule 1 · Section numbers' })).toBeVisible()
   const first = await sections()
-  await dialog.getByRole('button', { name: 'Option 2', exact: true }).click()
-  await expect(dialog.getByRole('heading', { name: 'Option 2 · Section numbers' })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Schedule 2', exact: true }).click()
+  await expect(dialog.getByRole('heading', { name: 'Schedule 2 · Section numbers' })).toBeVisible()
   const second = await sections()
   expect(second).not.toEqual(first)
   const row = dialog.locator('tr.chosen td')
@@ -1198,7 +1198,7 @@ test('the chosen comparison option is the schedule shown', async ({ page }) => {
     row.nth(5).innerText(),
   ])
   await expect(dialog.locator('.ranking')).toContainText(penalty + ' penalty points')
-  await dialog.getByRole('button', { name: 'Use option 2' }).click()
+  await dialog.getByRole('button', { name: 'Use schedule 2' }).click()
   const summary = page.locator('.summary')
   await expect(summary).toContainText(gaps + ' in gaps')
   await expect(summary).toContainText(transfers + ' campus')
@@ -1220,7 +1220,7 @@ test('the chosen comparison option is the schedule shown', async ({ page }) => {
     .sort()
   expect((await agenda()).sort()).toEqual(expected)
   await page.reload()
-  await expect(page.locator('.arrows')).toContainText('Option 2')
+  await expect(page.locator('.arrows')).toContainText('Schedule 2')
   expect((await agenda()).sort()).toEqual(expected)
   await page.getByRole('button', { name: 'Compare schedules' }).click()
   expect(await sections()).toEqual(second)
@@ -2646,7 +2646,7 @@ test('a first-half session still conflicts with a weekly class and explains aver
 
   // Section 001 meets all term, so the plan's figures are weekly.
   await pin('PSYC 1630', 'General Psychology', '001')
-  await expect(page.locator('.arrows')).toContainText('Option 1')
+  await expect(page.locator('.arrows')).toContainText('Schedule 1')
   await expect(summary).toContainText('in gaps')
   await expect(summary).not.toContainText('averaged')
   await page.getByRole('button', { name: 'Compare schedules' }).click()

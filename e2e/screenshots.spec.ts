@@ -64,7 +64,7 @@ async function size(path: string) {
 
 /** Waits until the planner shows its first schedule and nothing on it changes any more. */
 async function settled(page: Page) {
-  await expect(page.locator('.option-bar b')).toHaveText(/^Option 1 of \d+$/)
+  await expect(page.locator('.option-bar b')).toHaveText(/^Schedule 1 of \d+$/)
   await expect(page.locator('.option-bar')).toHaveAttribute('aria-busy', 'false')
   await expect(page.locator('.plan-view')).toHaveAttribute('aria-busy', 'false')
   await expect(page.locator('.event').first()).toBeVisible()
@@ -170,7 +170,7 @@ test('the extension from a class page to a registration list', async () => {
 
   const dialog = page.getByRole('dialog')
   await page.getByRole('button', { name: 'Compare schedules' }).click()
-  await dialog.getByRole('button', { name: 'Option 2', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Schedule 2', exact: true }).click()
   await whole(dialog.locator('.ranking'))
   await capture(page, 'store/4-compare.png')
   await page.keyboard.press('Escape')

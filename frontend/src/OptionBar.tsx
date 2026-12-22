@@ -69,7 +69,7 @@ export function OptionBar({
           <ChevronLeft />
         </button>
         <b aria-live="polite">
-          Option {index + 1} <span>of {count}</span>
+          Schedule {index + 1} <span>of {count}</span>
         </b>
         <button
           className="icon"

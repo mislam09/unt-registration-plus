@@ -62,9 +62,9 @@ export function Compare({
           </p>
         )}
         <p className="muted">
-          Select an option to inspect its sections. Lower penalties fit your preferences better.
+          Select a schedule to inspect its sections. Lower penalties fit your preferences better.
           {omitting &&
-            ' Options that leave out fewer optional courses come first, whatever their penalty.'}
+            ' Schedules that leave out fewer optional courses come first, whatever their penalty.'}
           {average &&
             ' Instructor average is the mean of the average GPAs that the instructors of a schedule have in its courses.'}
         </p>
@@ -87,7 +87,10 @@ export function Compare({
                 <tr key={i} className={option === i ? 'chosen' : ''} onClick={() => setOption(i)}>
                   <td>
                     <button aria-pressed={option === i} onClick={() => setOption(i)}>
-                      Option {i + 1}
+                      <span>
+                        <span>Schedule </span>
+                        {i + 1}
+                      </span>
                       {option === i && <Check />}
                     </button>
                   </td>
@@ -111,7 +114,7 @@ export function Compare({
             </tbody>
           </table>
         </div>
-        <h3>Option {option + 1} · Section numbers</h3>
+        <h3>Schedule {option + 1} · Section numbers</h3>
         {courses.map((c) => {
           const sections = c.sections.filter((s) => plan.classes[c.code]?.includes(s.classNumber))
           return (
@@ -153,7 +156,7 @@ export function Compare({
             close()
           }}
         >
-          Use option {option + 1}
+          Use schedule {option + 1}
         </button>
       </div>
     </Modal>

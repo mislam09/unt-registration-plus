@@ -406,7 +406,7 @@ test('preserves public options offline and opens the right term with a real solv
   const planner = await opened
   await expect(planner.getByLabel('Academic term')).toHaveValue('public-2027-Spring')
   // The online lecture listed as "None" is asynchronous, so all three options can be scheduled.
-  await expect(planner.locator('.option-bar b')).toHaveText('Option 1 of 3')
+  await expect(planner.locator('.option-bar b')).toHaveText('Schedule 1 of 3')
   await expect(planner.locator('.event')).toHaveCount(1)
   await expect(planner.locator('.async')).toContainText('CSCE 1030 · 400')
   await planner.getByRole('button', { name: 'Registration list' }).click()
@@ -460,7 +460,7 @@ test('a saved instructor preference stays with the same section and name on refr
     if (!(await list.evaluate((summary) => (summary.parentElement as HTMLDetailsElement).open)))
       await list.click()
   }
-  await expect(planner.locator('.option-bar b')).toHaveText('Option 1 of 3')
+  await expect(planner.locator('.option-bar b')).toHaveText('Schedule 1 of 3')
   await openList(0)
   await chosen.check()
   await expect(check('Instructor Sample · CSCE 1030 302 (#90003)')).not.toBeChecked()
@@ -587,7 +587,7 @@ test('reads multi-line fields and seat states in Chromium and discloses unread r
   const planner = await opened
   await expect(planner.getByLabel('Academic term')).toHaveValue('public-2027-Spring')
   // Only the open section with confirmed times can be scheduled while open seats are required.
-  await expect(planner.locator('.option-bar b')).toHaveText('Option 1 of 1')
+  await expect(planner.locator('.option-bar b')).toHaveText('Schedule 1 of 1')
   await expect(planner.locator('.event')).toHaveCount(3)
 })
 
@@ -739,7 +739,7 @@ test('schedules first- and second-half sections at the same time through preview
     /^CSCE 1040 · Section 082 · Tuesday · 10:00–11:50 AM · Mar 8 – May 7 /,
   ])
     await expect(planner.getByRole('button', { name })).toBeVisible()
-  await expect(planner.locator('.option-bar b')).toHaveText('Option 1 of 1')
+  await expect(planner.locator('.option-bar b')).toHaveText('Schedule 1 of 1')
   await expect(planner.locator('.option-bar .summary')).toContainText('(averaged over the term’s weeks)')
   const body = previews.at(-1)!
   expect(body).not.toMatch(/2027|CSCE|9200|9300/)
@@ -777,7 +777,7 @@ test('schedules first- and second-half sections at the same time through preview
   await scheduled.click()
   await planner.getByRole('checkbox', { name: 'Optional CSCE 1040' }).check()
   await expect(planner.locator('.omitted')).toHaveText('Optional course not scheduled: CSCE 1040')
-  await expect(planner.locator('.option-bar b')).toHaveText('Option 1 of 1')
+  await expect(planner.locator('.option-bar b')).toHaveText('Schedule 1 of 1')
   await expect(planner.locator('.event', { hasText: 'CSCE 1040' })).toHaveCount(0)
   await expect(planner.locator('.event', { hasText: 'CSCE 1030' }).first()).toBeVisible()
   const marked = JSON.parse(previews.at(-1)!)

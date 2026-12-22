@@ -1875,6 +1875,14 @@ dialog .ranking {
   .comparison :is(td small span:first-child, button svg) {
     display: none;
   }
+  /* The head of the column names its rows. The word stays in the names of their buttons. */
+  .comparison button > span > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
   .duration {
     display: block;
     width: min-content;
