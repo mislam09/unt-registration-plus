@@ -18,13 +18,19 @@ type CourseProps = {
 }
 
 function Course({ name, code, options, onOpen, onRemove }: CourseProps) {
+  const [sure, ask] = useState(false)
   useFocusNext()
   return (
     <div className="course">
       {onOpen ? <button onClick={onOpen}>{name}</button> : <span>{name}</span>}
       {options && <small>{counted(options, 'option')}</small>}
-      <button aria-label={'Remove ' + code} onClick={onRemove}>
-        Remove
+      <button
+        className={sure ? 'remove sure' : 'remove'}
+        aria-label={(sure ? 'Confirm removing ' : 'Remove ') + code}
+        onClick={(e) => (sure ? e.detail < 2 && onRemove() : ask(true))}
+        onBlur={() => ask(false)}
+      >
+        {sure ? 'Confirm' : 'Remove'}
       </button>
     </div>
   )
