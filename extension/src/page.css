@@ -379,7 +379,6 @@ tr.opens:hover {
 }
 /* The colors are the information, so a high contrast theme keeps them. */
 .bar,
-.bar > i,
 .key i {
   forced-color-adjust: none;
 }
@@ -409,6 +408,7 @@ tr.opens:hover {
 }
 .legend > .key {
   grid-area: 1 / 1;
+  align-content: start;
 }
 .legend > .key:not(:last-child) {
   visibility: hidden;

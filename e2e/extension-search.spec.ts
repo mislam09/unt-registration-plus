@@ -205,6 +205,18 @@ for (const width of [1366, 390])
       'UNT Registration Plus Grades did not load. Try again',
     ])
     expect(await ui.count('Try again')).toBe(1)
+    // The button stands on the line of the words before it.
+    const bottoms = await ui.each<number>(
+      `function () {
+        return [...this.querySelectorAll('.legend [role=alert], .legend button')].map((e) => {
+          const range = document.createRange()
+          range.selectNodeContents(e)
+          return range.getBoundingClientRect().bottom
+        })
+      }`,
+    )
+    expect(bottoms).toHaveLength(2)
+    expect(Math.abs(bottoms[0] - bottoms[1])).toBeLessThan(2)
     const before = await places()
     // The service still fails, and the line above the list says so again.
     await ui.click('Try again')
