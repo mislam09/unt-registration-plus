@@ -70,8 +70,10 @@ java -jar target/planner-*.jar
 can run beside the packaged app. The jar uses the same port as the app, so stop the app before you
 start the jar, or choose another port with `PORT=8081`.
 
-The jar applies migrations to `planner` when it starts and serves the API. `GET /api/v1/health`
-shows whether it can read the catalog and the grade records. The planner and the website are bundled
+The jar applies migrations to the database `planner` when it starts and serves the API. To use another
+database, name it in `JDBC_URL`, as in `JDBC_URL=jdbc:postgresql://127.0.0.1:5437/NAME`. The jar does
+not read the importer's `DB_NAME`. `GET /api/v1/health` shows whether it can read the catalog and the
+grade records. The planner and the website are bundled
 only into the Docker image, so use the development server below with the jar.
 
 ## Importer
