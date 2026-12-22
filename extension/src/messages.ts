@@ -11,6 +11,7 @@ import {
   totalOf,
 } from '../../shared/grades'
 import type { Share } from '../../shared/grades'
+import type { CourseRecords } from '../../shared/instructors'
 import type { Grades as GradeHistory } from '../../shared/model'
 
 export type Command =
@@ -18,6 +19,26 @@ export type Command =
   | { type: 'saved'; term: string; code: string }
   | { type: 'save'; capture: Capture }
   | { type: 'open'; term?: string; code?: string }
+
+/**
+ * What the class options page asks for. An option is the class numbers of one row, taken together. A
+ * capture sent here holds only the options it is about and their sections. The answer to every
+ * command but `records` has the options saved after it, so that a page shows what storage holds.
+ */
+export type OptionCommand =
+  /** The grade records of a course and of the instructors named in its options. */
+  | { type: 'records'; code: string; names: string[] }
+  /** The options of a course that are saved. */
+  | { type: 'chosen'; term: string; code: string }
+  /** Saves these options beside the ones saved before. */
+  | { type: 'choose'; capture: Capture }
+  /** Updates those of these options that are still saved, and adds none. */
+  | { type: 'refresh'; capture: Capture }
+  /** Removes these options, or all of the course's without `options`. */
+  | { type: 'drop'; term: string; code: string; options?: string[][] }
+
+/** Saved options by class numbers. No section among them was read before `collected`. */
+export type Chosen = { options: string[][]; collected: string }
 
 /** `consent` asks whether the student agreed to the data notice. The answer is a `Consent`. */
 export type Message = { type: 'consent' } | Command
@@ -37,7 +58,14 @@ export type Grades = {
 
 /** `update` marks a failure that ends with an update of the extension. */
 export type Reply =
-  | { ok: true; grades?: Grades | null; saved?: string | null }
+  | {
+      ok: true
+      grades?: Grades | null
+      saved?: string | null
+      records?: CourseRecords
+      /** Null when no option of the course is saved. */
+      chosen?: Chosen | null
+    }
   | { ok: false; error: string; update?: boolean }
 
 // A 150-section listing whose sections meet five days a week with dates, in two rooms, with three
