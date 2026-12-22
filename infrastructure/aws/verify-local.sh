@@ -311,6 +311,10 @@ succeeds env PLANNER_REVISION="$second" ./release.sh
 check "a release backs up the database before it migrates"
 grep -qE 'stored backups/[0-9TZ]+-schema-[0-9]+-before-migration.tar' "$work/last.log" || failed "no backup"
 ok
+check "its log names no setting as missing"
+grep -q 'Started PlannerApplication' "$work/last.log" || failed "the log lacks the migration"
+if grep 'is not set' "$work/last.log" >&2; then failed "a container lacks a setting"; fi
+ok
 
 echo "Exposure"
 check "only port 80 of the instance answers from outside"

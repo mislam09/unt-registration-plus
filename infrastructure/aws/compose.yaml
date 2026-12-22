@@ -57,6 +57,8 @@ services:
       JDBC_URL: *jdbc-url
       DB_USER: planner_owner
       POSTGRES_PASSWORD: ${MIGRATION_DB_PASSWORD:?run this through deploy.sh}
+      # Serves nothing, but would report the missing address in the log of every release.
+      PLANNER_SITE_URL: ${PLANNER_SITE_URL:?set PLANNER_SITE_URL in .env}
       JAVA_TOOL_OPTIONS: -Xmx160m
     networks: [data]
     healthcheck:
