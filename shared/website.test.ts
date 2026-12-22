@@ -11,7 +11,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 const read = (path: string) => readFileSync(path, 'utf8')
 const files = readdirSync('site/pages')
-const release = repository + '/releases/latest'
+const download = repository + '/releases/latest/download/unt-registration-plus.zip'
 const guide = repository + '/blob/main/docs/user-guide.md#update-or-remove-the-extension'
 const html = (name: string) => read('site/pages/' + name + '.html')
 const parse = (name: string) => new DOMParser().parseFromString(html(name), 'text/html')
@@ -101,18 +101,16 @@ it('says in the privacy policy what the planner on this website sends', async ()
   )
 })
 
-it('says on the home page what the extension and the planner send', () => {
+it('says on the home page when the extension sends anything and where to read what', () => {
   const data = answer('index', 'Your data')
   // The website's planner sends from the start, so the promise to wait names the extension.
-  expect(data).toContain('The extension reads and sends nothing until you agree to its data notice')
-  // Building a schedule sends less from the extension than from the website's planner.
   expect(data).toContain(
-    'In the extension, looking up grades sends course codes and instructor names to the server, and ' +
-      'building a schedule sends meeting times and your preferences.',
+    'The extension reads and sends nothing until you agree to its data notice, and it saves your ' +
+      'courses and plans in your browser.',
   )
   expect(data).toContain(
-    'The planner on this website sends your searches and the courses, classes, instructors and ' +
-      'preferences you choose.',
+    'The privacy policy says what the extension and the planner on this website send to look up ' +
+      'grades and build schedules.',
   )
 })
 
@@ -123,22 +121,28 @@ it('offers the extension first, then the planner', () => {
   expect(extension.getAttribute('href')).toMatch(
     /^(#install|https:\/\/chromewebstore\.google\.com\/detail\/.+)$/,
   )
-  expect(page.getElementById('install')!.querySelector('a')!.href).toBe(release)
+  expect(page.getElementById('install')!.querySelector('a')!.href).toBe(download)
   expect(planner.getAttribute('href')).toBe('/planner')
 })
 
-it('installs in the steps that the user guide lists', () => {
-  const written = read('docs/user-guide.md').replace(/\s+/g, ' ')
+it('installs in the steps that the user guide and the README list', () => {
   const steps = [...parse('index').querySelectorAll('#install li b, #install li code')].map(plain)
   expect(steps).toEqual([
-    'Assets',
-    'unt-registration-plus',
+    'unt-registration-plus.zip',
     'chrome://extensions',
     'Developer mode',
     'Load unpacked',
     'Agree and turn on',
   ])
-  for (const step of steps) expect(written).toContain(step)
+  for (const file of ['docs/user-guide.md', 'README.md']) {
+    const written = read(file).replace(/\s+/g, ' ')
+    expect(written).toContain('](' + download + ')')
+    let place = 0
+    for (const step of steps) {
+      place = written.indexOf(step, place)
+      expect(place, step + ' in its place in ' + file).toBeGreaterThan(0)
+    }
+  }
   expect(steps.at(-1)).toBe(notice.agree)
 })
 
@@ -190,7 +194,7 @@ it('gives the same semesters on the support page as in the credits', () => {
   const covered = [...parse('legal').querySelectorAll('dt')].flatMap((dt) => plain(dt).split(/, | and /))
   expect(covered).toEqual(['Spring 2023 to Fall 2025', 'Fall 2017', 'Spring 2018', 'Fall 2018'])
   expect(history.match(/(Spring|Fall) \d{4}( to (Spring|Fall) \d{4})?/g)!.sort()).toEqual(covered.sort())
-  expect(history).toContain('five or more students')
+  expect(history).toContain('fewer than five students')
 })
 
 it('says how each copy is updated, first one from GitHub', () => {
@@ -198,8 +202,11 @@ it('says how each copy is updated, first one from GitHub', () => {
   const [path, id] = pages.update.split('#')
   expect(path).toBe('/support')
   const steps = parse('support').getElementById(id)!.nextElementSibling!
-  expect([...steps.querySelectorAll('a')].map((a) => a.href)).toEqual([release, guide])
-  expect(plain(steps)).toContain('replace the contents of the extension’s folder')
+  expect([...steps.querySelectorAll('a')].map((a) => a.href)).toEqual([download, guide])
+  // Chrome tells unpacked extensions apart by the path of their folder.
+  expect(plain(steps)).toContain('A copy from GitHub does not update by itself.')
+  expect(plain(steps)).toContain('replace the contents of the extension’s folder with the new files')
+  expect(plain(steps)).toContain('Keep the folder’s name and place')
   expect(plain(steps)).toContain('select the reload arrow on its card at chrome://extensions')
   const store = plain(steps.nextElementSibling)
   expect(store).toContain('Chrome updates a copy from there by itself.')
@@ -249,19 +256,22 @@ it.each(files)('%s has the shared frame and loads nothing but this website’s f
       repository,
       issues,
       repository + '/blob/main/LICENSE',
-      release,
+      download,
       guide,
       'mailto:' + contact,
     ]).toContain(href)
 })
 
-it('gives each image its real size, so the page does not move while it loads', () => {
+it('gives each image its real shape, so the page does not move while it loads', () => {
   const images = [...parse('index').querySelectorAll('figure img')]
   expect(images).toHaveLength(2)
   for (const image of images) {
     const png = readFileSync('docs' + image.getAttribute('src'))
-    expect(image.getAttribute('width')).toBe(String(png.readUInt32BE(16)))
-    expect(image.getAttribute('height')).toBe(String(png.readUInt32BE(20)))
+    const [width, height] = [png.readUInt32BE(16), png.readUInt32BE(20)]
+    const shown = ['width', 'height'].map((side) => Number(image.getAttribute(side)))
+    expect(shown[0] / shown[1]).toBe(width / height)
+    // A file can have more pixels than the page gives it, for sharp screens, and never fewer.
+    expect(width).toBeGreaterThanOrEqual(shown[0])
     expect(image.getAttribute('alt')).not.toBe('')
   }
 })
