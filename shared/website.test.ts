@@ -28,7 +28,7 @@ it('says on the home page what the extension and the demo send', () => {
   // The demo sends from the start, so the promise to wait for an agreement names the extension.
   expect(data).toContain('The extension reads and sends nothing until you agree to its data notice.')
   expect(data).toContain(
-    'Looking up grades sends the codes of the courses you view, and the names of instructors who are new to a course.',
+    'Looking up grades sends the codes of the courses you search, open or save, and the names of instructors without recent grades in a course.',
   )
   expect(data).toContain('Building a schedule sends meeting times and your preferences to the server.')
   expect(data).toContain(

@@ -50,13 +50,13 @@ Select **Grades** for the whole list: every instructor, with their grades by sem
 
 ## Compare instructors
 
-Select a course's title to open its class options. The panel above them lists everyone who teaches
-the course that term, the highest average first: average GPA, grades, students, and when they last
-taught it with the average of that semester. The last row is the whole course.
+Select a course's title to open its class options. The panel above them lists the instructors of
+these options, the highest average first: average GPA, grades, students, and when they last taught
+the course with the average of that semester. The last row is the whole course.
 
 - Select an instructor to see each semester.
-- Someone who has not taught the course before shows their average in other courses. Select them to
-  see which.
+- An instructor without recent grades in the course shows their average in other courses. Select them
+  to see which.
 - **Reviews** searches Rate My Professors for the name.
 
 Each option in the list below also shows:
@@ -89,14 +89,16 @@ Select **Open planner** and add your saved courses to the schedule. The planner 
 schedules, best first, and updates them as you change something.
 
 - **Look through them** with the arrows above the calendar, or select **Compare schedules** to see
-  days, gaps, the longest day and campus changes side by side.
-- **Require or rule out a section.** Open a course, then select **Pin** or **Exclude** beside the
-  section.
+  instructors, days, gaps, the longest day and campus changes side by side.
+- **See who teaches.** Courses and classes name their instructors with their average GPA. The
+  **Instructor average** of a schedule is the mean of these averages.
+- **Require or rule out a section.** Open a course, which shows the grades beside each section's
+  instructor, then select **Pin** or **Exclude** beside the section.
 - **Make a course optional** under **My courses** when you would take it only if it fits. The
   planner names the optional courses it left out.
 - **Set your preferences.** Choose the hours you like, add times you are unavailable, set the
-  travel time between campuses, or ask for fewer gaps, more free days, shorter days or certain
-  instructors.
+  travel time between campuses, or ask for fewer gaps, more free days, shorter days or the
+  instructors you prefer, who are listed with their averages.
 
 A lecture stays with its lab or recitation, as myUNT pairs them. Eight-week sessions can share a
 time when they meet in different halves of the term. Travel time applies between rooms at two

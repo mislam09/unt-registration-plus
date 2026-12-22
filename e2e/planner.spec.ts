@@ -586,7 +586,7 @@ test('the about dialog says what the planner does and links to its public pages'
   const dialog = page.getByRole('dialog', { name: 'About UNT Registration Plus' })
   await expect(dialog.getByRole('heading', { name: 'About UNT Registration Plus' })).toBeVisible()
   await expect(dialog.locator('.dialog-body > p')).toHaveText([
-    'UNT Registration Plus shows past grades for myUNT classes, saves the options you choose and builds schedules that fit together.',
+    'UNT Registration Plus shows past grades by instructor in myUNT class search, saves the sections you choose and builds schedules that fit together.',
     'Version ' + packageJson.version,
     'The open term is a sample with fictional classes.',
   ])

@@ -21,8 +21,8 @@ export function AboutDialog({ term, local, close }: { term: Term; local: boolean
     <Modal title="About UNT Registration Plus" close={close}>
       <div className="dialog-body">
         <p>
-          UNT Registration Plus shows past grades for myUNT classes, saves the options you choose and
-          builds schedules that fit together.
+          UNT Registration Plus shows past grades by instructor in myUNT class search, saves the sections
+          you choose and builds schedules that fit together.
         </p>
         <ul className="links">
           {links.map(([href, label]) => (
