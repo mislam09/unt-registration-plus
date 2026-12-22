@@ -375,6 +375,107 @@ test('prefers a person in all of their sections, also with a choice saved for on
   await expect.poll(plan).toMatchObject({ prefs: { preferredInstructors: [] } })
 })
 
+test('says of how many schedules it lists the best and how to see a preferred instructor', async () => {
+  // Classes on Tuesday and Thursday only, but for one section that would add two days.
+  const others: Offered[] = [660, 750, 840, 930].map((start, i) => [
+    '00' + (i + 1),
+    'Ravi Castellan',
+    [2, 4],
+    start,
+  ])
+  const lindqvist = 'Bernadette Okonkwo-Lindqvist'
+  await store({
+    ...stored(offering(calculus, [...others, ['005', lindqvist, [1, 3], 720]])),
+    ...stored(
+      offering(programming, [
+        ['001', 'Morgan Ellery Vance', [2, 4], 840],
+        ['002', 'Morgan Ellery Vance', [2, 4], 930],
+      ]),
+    ),
+  })
+  await openWithPlan(6)
+  const place = page.locator('.arrows')
+  await expect(place).toHaveText(/^Schedule 1 of 5best of at least \d+$/)
+  await page.getByRole('button', { name: 'Preferences' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('checkbox', { name: 'Reduce gaps between classes' }).uncheck()
+  await dialog.getByRole('checkbox', { name: 'Keep more days free' }).check()
+  await dialog.getByRole('checkbox', { name: new RegExp(lindqvist) }).check()
+  await dialog.getByRole('button', { name: 'Apply preferences' }).click()
+  const line = page.locator('.unmet')
+  await expect(line).toHaveText(
+    `None of these has ${lindqvist} (MATH 1710). Pin section 005 to see one that does.`,
+  )
+  await expect(page.getByRole('status').filter({ has: line })).toHaveCount(1)
+  await audit()
+
+  // The number takes no room from the bar: no more height than its arrows, and nothing wraps.
+  for (const [width, rows] of [
+    [1366, 1],
+    [390, 2],
+    [320, 2],
+  ]) {
+    await page.setViewportSize({ width, height: 768 })
+    const bar = await page.locator('.option-bar').evaluate((bar) => {
+      const tops = [...bar.children].map((part) => {
+        const { top, bottom } = part.getBoundingClientRect()
+        return Math.round((top + bottom) / 2)
+      })
+      const [arrow, text] = ['.icon', '.arrows > div'].map((s) => bar.querySelector(s)!)
+      return {
+        rows: new Set(tops).size,
+        fits: text.getBoundingClientRect().height <= arrow.getBoundingClientRect().height,
+        within: bar.scrollWidth <= bar.clientWidth,
+      }
+    })
+    expect(bar, width + ' px').toEqual({ rows, fits: true, within: true })
+  }
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await page.getByRole('button', { name: 'Compare schedules' }).click()
+  await expect(dialog.locator('.muted').first()).toHaveText(
+    /^These are the 5 best of at least \d+\. Pin a section to see the best schedules with it\. /,
+  )
+  await page.keyboard.press('Escape')
+
+  // The line leads to the section, and goes once a schedule has the instructor.
+  await line.getByRole('button', { name: 'MATH 1710' }).click()
+  await dialog.getByRole('button', { name: 'Pin section 005' }).click()
+  await page.keyboard.press('Escape')
+  await expect(place).toHaveText('Schedule 1 of 2')
+  await expect(line).toHaveCount(0)
+  await expect(event('MATH 1710').first()).toHaveAccessibleName(/Section 005 .* Okonkwo-Lindqvist/)
+  // The focus was on the button that went.
+  await expect(page.locator('#schedule-title')).toBeFocused()
+})
+
+test('says that no schedule fits a preferred instructor and shows why once pinned', async () => {
+  // Two of the calculus sections meet with the only history class.
+  await store(
+    stored(
+      offering(calculus, [
+        ['001', 'Ravi Castellan', [1, 3], 720],
+        ['002', 'Bernadette Okonkwo-Lindqvist', [2, 4], 570],
+      ]),
+    ),
+  )
+  await openWithPlan()
+  await page.getByRole('button', { name: 'Preferences' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('checkbox', { name: /Okonkwo-Lindqvist/ }).check()
+  await dialog.getByRole('button', { name: 'Apply preferences' }).click()
+  const line = page.locator('.unmet')
+  await expect(line).toHaveText(
+    'No schedule that fits has Bernadette Okonkwo-Lindqvist (MATH 1710). Pin section 002 to see why.',
+  )
+  await expect(page.locator('.arrows')).toHaveText('Schedule 1 of 2')
+  await line.getByRole('button', { name: 'MATH 1710' }).click()
+  await dialog.getByRole('button', { name: 'Pin section 002' }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('heading', { name: 'No compatible schedule' })).toBeVisible()
+  await expect(page.getByText('HIST 2610 and MATH 1710 overlap in every combination')).toBeVisible()
+  await expect(page.locator('#schedule-title')).toBeFocused()
+})
+
 test('shortens names in the week to last names, never to what follows them', async () => {
   await store({
     ...stored(offering(history, [['001', 'Theo J Halloway Jr; Owen Lee Marchetti II', [2, 4], 570]])),
