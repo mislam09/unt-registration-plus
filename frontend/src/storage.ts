@@ -51,6 +51,8 @@ export const webStore: Store = {
  * demo is now only on the website, so its plan goes, as does the old form of the last chosen term.
  */
 async function adoptOldPlans(kept: Record<string, unknown>) {
+  // The extension's worker has none. It leaves the plans there to the next page that opens.
+  if (typeof localStorage === 'undefined') return
   const old: Record<string, unknown> = {}
   for (const key of Object.keys(localStorage)) {
     if (key === 'planner:term' || key.startsWith('planner:v1:demo')) localStorage.removeItem(key)
