@@ -45,7 +45,7 @@ it('sends only ordinal references, meeting constraints and preferences', async (
   prefs.pinned = ['90004']
   const fetch = vi.fn().mockResolvedValue(
     Response.json({
-      reasons: ['C0 has no eligible section'],
+      reasons: ['C0 cannot be scheduled because of your pinned sections. Unpin a section.'],
       plans: [plan({ C0: ['4', '5'] })],
       truncated: false,
     }),
@@ -80,7 +80,7 @@ it('marks optional groups and maps the courses a plan leaves out back to their c
     [{ 'ZZ 2': ['002'] }, ['ZZ 1']],
   ])
   expect(result.unavailable).toEqual({})
-  // Reasons for optional courses without an eligible option are keyed and worded by course code.
+  // Reasons for optional courses that cannot be scheduled are keyed and worded by course code.
   fetch.mockImplementation(
     respond([plan({ C0: ['1'] }, ['C1'])], {
       C1: 'C1 cannot be scheduled because of sections that are not open. Turn off “Only use open sections” in Preferences.',
