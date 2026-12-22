@@ -86,6 +86,20 @@ it.each([
   expect(panels()).toBe(1)
 })
 
+it('adds its pieces as soon as the whole page has been read', async () => {
+  answer = agreed
+  const state = vi.spyOn(document, 'readyState', 'get').mockReturnValue('loading')
+  await import('./content')
+  await settled()
+  expect(sendMessage).toHaveBeenCalledOnce()
+  expect(panels()).toBe(0)
+  state.mockReturnValue('interactive')
+  document.dispatchEvent(new Event('DOMContentLoaded'))
+  await Promise.resolve()
+  await Promise.resolve()
+  expect(panels()).toBe(1)
+})
+
 it('does not ask while the page is hidden', async () => {
   answer = refused
   await import('./content')

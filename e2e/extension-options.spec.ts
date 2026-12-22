@@ -539,3 +539,55 @@ for (const width of [1366, 1024, 390])
     )
     expect(Math.max(...wide)).toBe(0)
   })
+
+/**
+ * How far myUNT's own page moved without the student's input, as the browser measures it. It names no
+ * element for what moves inside a piece, such as the instructors once their averages order them.
+ */
+const watchShifts = `<script>
+  window.moved = 0
+  new PerformanceObserver((list) => {
+    for (const entry of list.getEntries())
+      if (entry.sources.some((source) => source.node)) window.moved += entry.value
+  }).observe({ type: 'layout-shift', buffered: true })
+</script>`
+const moved = () =>
+  page.evaluate(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    return (window as unknown as { moved: number }).moved
+  })
+
+for (const width of [1366, 1024, 390])
+  test(`has its place from the first paint on at ${width} px`, async () => {
+    await page.setViewportSize({ width, height: 768 })
+    const body = optionsPage().replace('</head>', watchShifts + '</head>')
+    await serve(page, detail, body)
+    await expect.poll(async () => (await table()).join()).toContain('3.44 across 3 other courses')
+    expect(await moved()).toBe(0)
+
+    // Signed out, myUNT loads the grid after its page and shows it with the change of a style, right
+    // after other changes.
+    await serve(
+      page,
+      detail,
+      body.replace(
+        '</body>',
+        `<script>
+          const box = document.querySelector('.ps_detail-group')
+          const grid = document.getElementById('win4divSSR_CLS_DTLS_VW$0')
+          grid.remove()
+          addEventListener('load', async () => {
+            const wait = (time) => new Promise((resolve) => setTimeout(resolve, time))
+            await wait(500)
+            window.moved = 0
+            grid.style.display = 'none'
+            box.append(grid)
+            await wait(40)
+            grid.style.display = ''
+          })
+        </script></body>`,
+      ),
+    )
+    await expect.poll(async () => (await table()).join()).toContain('3.44 across 3 other courses')
+    expect(await moved()).toBe(0)
+  })

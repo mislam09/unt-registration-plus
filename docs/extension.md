@@ -73,9 +73,12 @@ more options than one listing holds is compared in parts.
 **One tree, many places** (`content.tsx`, `place.tsx`). React draws all pieces from one tree into
 hosts of their own. myUNT redraws parts of the page and can take a host along; the next reading puts
 it back with its state, so opened rows stay open while the student expands Course Information or
-opens a class detail. The script reads the page at its first change, before the browser paints it,
-and then at most every 100 milliseconds. The pieces have their final size before any answer
-arrives, so nothing on the page moves when the grades do.
+opens a class detail. Chrome starts the script before it reads the page, so that the worker's answer
+about the data notice is there when the page is. The script adds its pieces once the page has been
+read, which is before the browser paints it. Afterwards it reads changes at most every 100
+milliseconds, except that a new list or grid gets its pieces in the frame that first shows it. The
+pieces have their final size before any answer arrives, so nothing on the page moves when the grades
+do.
 
 ## Requests for grades
 

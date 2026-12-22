@@ -102,12 +102,17 @@ function clear() {
   arrangePage(false)
 }
 
+/** The first row of myUNT's list or grid when the pieces were last drawn. */
+let drawnRow: Element | null = null
+const firstRow = () => document.querySelector('li[id^="PTS_RSLTS_LIST$"], tr[id^="SSR_CLS_DTLS_VW$"]')
+
 function refresh() {
   if (on === 'starting') on = true
   else current = new Date().toISOString()
   if (!supported(location.href)) return clear()
   const results = searchRows(document)
   shown = readListing()
+  drawnRow = results.length || shown?.rows.length ? firstRow() : null
   if (tree || results.length || shown) {
     arrangePage(results.length > 0 || shown !== null)
     draw(
@@ -136,25 +141,35 @@ function latest() {
 // Until the student agrees to the data notice, nothing here observes, reads or changes the page.
 let on: boolean | 'starting' = false
 let timer = 0
+let frame = 0
 let last = 0
 
 /** The shortest time in milliseconds between two readings of the page. */
 const pace = 100
 
+function unscheduled() {
+  clearTimeout(timer)
+  cancelAnimationFrame(frame)
+  timer = frame = 0
+}
+
 /**
  * Reads the page at its first change, before it is painted, and again after more of them. myUNT often
- * makes many changes in a row.
+ * makes many changes in a row. A list or grid that is new on the page does not wait for its turn: it gets
+ * its pieces in the frame in which it is first painted, so that nothing moves afterwards.
  */
 function changed() {
-  if (!on || timer) return
+  if (!on) return
   const run = () => {
-    timer = 0
+    unscheduled()
     refresh()
     last = performance.now()
   }
   const wait = last + pace - performance.now()
-  if (wait <= 0) run()
-  else timer = window.setTimeout(run, wait)
+  if (wait <= 0) return run()
+  timer ||= window.setTimeout(run, wait)
+  const row = frame ? null : firstRow()
+  if (row && row !== drawnRow) frame = requestAnimationFrame(run)
 }
 
 function frameLoaded({ target }: Event) {
@@ -173,13 +188,22 @@ function pause() {
   observer.disconnect()
   detailObserver.disconnect()
   document.removeEventListener('load', frameLoaded, true)
-  clearTimeout(timer)
-  timer = 0
+  unscheduled()
 }
+
+/**
+ * Chrome runs this script before it reads the page, so that the answer about the data notice is there by
+ * the time the page is. Nothing is added until all of the page has been read.
+ */
+const parsed = new Promise<unknown>((resolve) => {
+  if (document.readyState !== 'loading') resolve(true)
+  else document.addEventListener('DOMContentLoaded', resolve, { once: true })
+})
 
 /** Asks the worker, because this script cannot read the student's answer from storage itself. */
 async function check() {
   const agreed = await consented()
+  await parsed
   if (agreed && !on) start()
   if (agreed !== false) return
   pause()
