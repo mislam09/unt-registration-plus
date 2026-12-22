@@ -4,13 +4,13 @@ import {
   cellOf,
   readOptions,
   searchRows,
-  meetings,
   noFacts,
   readFacts,
   withFacts,
   units,
   classDetail,
 } from './parser'
+import { meetings } from './meetings'
 import { unverifiedCampus, validCapture } from '../../shared/public'
 import grid from '../fixtures/class-options.html?raw'
 import states from '../fixtures/class-states.html?raw'
@@ -102,6 +102,16 @@ describe('public PeopleSoft pages', () => {
     // A shared component read differently in two rows makes the listing inconsistent.
     document.body.innerHTML = grid.replace('>UNT Internet Course<', '>NTDP F218<')
     expect(readOptions(document).capture).toBeNull()
+  })
+  it('lists an instructor of two meeting times once', () => {
+    document.body.innerHTML = grid
+    document.getElementById('SSR_CLSRCH_F_WK_SSR_INSTR_LONG_2$161$$0')!.innerHTML =
+      'Sample,Avery J.<br><br>Sample,Avery J.<br><br>Example,Robin'
+    const section = readOptions(document).capture!.course.sections.find((s) => s.classNumber === '90002')
+    expect(section!.instructors).toEqual([
+      { id: '90002-0', name: 'Avery J. Sample' },
+      { id: '90002-1', name: 'Robin Example' },
+    ])
   })
   it('reads how many options a long list has and the button that shows them', () => {
     const rest = (count: string, button = 'Display 35 More') => {
@@ -505,7 +515,7 @@ describe('public PeopleSoft pages', () => {
     expect(meetings('Monday 10:00AM to 12:50PM and by appointment', '')).toEqual([])
     expect(meetings('Friday 15:00AM to 3:00PM', '')).toEqual([])
   })
-  it('merges a repeated pattern on one campus, keeping each room, and rejects true overlaps', () => {
+  it('merges a repeated pattern on one campus, keeping each room, and rejects two campuses at once', () => {
     const repeated = 'Monday 10:00AM to 10:50AM\nMonday 10:00AM to 10:50AM'
     expect(meetings(repeated, 'GAB 105\nGAB 110')).toEqual([
       { day: 1, start: 600, end: 650, room: 'GAB 105 / GAB 110', campus: 'Denton', ...undated },
@@ -526,7 +536,11 @@ describe('public PeopleSoft pages', () => {
     const long = 'GAB ' + 'x'.repeat(60)
     expect(meetings(repeated, long + '\n' + long.replace('GAB', 'GAB 2'))).toEqual([])
     expect(meetings(repeated, 'GAB 105\nNTDP F218')).toEqual([])
-    expect(meetings('Monday 10:00AM to 10:50AM\nMonday 10:30AM to 11:20AM', 'GAB 105')).toEqual([])
+    const partly = 'Monday 10:00AM to 10:50AM\nMonday 10:30AM to 11:20AM'
+    expect(meetings(partly, 'GAB 105\nNTDP F218')).toEqual([])
+    expect(meetings(partly, 'GAB 105')).toEqual([
+      { day: 1, start: 600, end: 680, room: 'GAB 105', campus: 'Denton', ...undated },
+    ])
   })
   it('marks rooms outside the verified building list as an unverified campus', () => {
     const campus = (room: string) => meetings('Monday 10:00AM to 10:50AM', room)[0].campus

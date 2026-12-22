@@ -82,11 +82,16 @@ function isoDate(value: unknown): value is string {
   return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value
 }
 
+type Dates = Pick<Meeting, 'starts' | 'ends'>
+
+/** Whether these are two dates in order, or none. Listings saved before there were any lack the fields. */
+export const validRange = ({ starts, ends }: Dates) =>
+  starts == null && ends == null ? true : isoDate(starts) && isoDate(ends) && starts <= ends
+
 /** Whether a meeting spans the whole term, or has ordered dates that include one of its weekdays. */
-export function validDates({ day, starts, ends }: Pick<Meeting, 'day' | 'starts' | 'ends'>) {
-  // Listings saved before meetings had dates lack both fields.
-  if (starts == null && ends == null) return true
-  if (!isoDate(starts) || !isoDate(ends)) return false
+export function validDates({ day, starts, ends }: Dates & Pick<Meeting, 'day'>) {
+  if (!validRange({ starts, ends })) return false
+  if (!starts || !ends) return true
   const first = Date.parse(starts)
   return first + ((day - new Date(first).getUTCDay() + 7) % 7) * 86400000 <= Date.parse(ends)
 }

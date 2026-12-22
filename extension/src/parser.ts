@@ -1,10 +1,9 @@
-import { unverifiedCampus, validDates } from '../../shared/public'
+import { distinctNames } from '../../shared/instructors'
+import type { Section } from '../../shared/model'
 import type { Capture } from '../../shared/public'
-import type { Meeting, Section } from '../../shared/model'
-import { campusOf } from './buildings'
+import { meetings } from './meetings'
 
 const codePattern = /^[A-Z]{2,8} \d{1,6}[A-Z]?$/
-const dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const prefix = 'SSR_CLSRCH_F_WK_SSR_'
 
 function visible(node: Element) {
@@ -44,70 +43,6 @@ export function searchRows(doc: Document) {
   })
 }
 
-// Rooms in buildings outside the building directory get a label and no travel buffer.
-function campusFor(room: string) {
-  const campus = campusOf(room)
-  if (campus) return campus
-  return !room || /Internet Course|^(TBA|To be announced)$/i.test(room) ? null : unverifiedCampus
-}
-
-function minutes(clock: string) {
-  const match = /^(1[0-2]|[1-9]):([0-5]\d)(AM|PM)$/.exec(clock)
-  if (!match) return -1
-  return (+match[1] % 12) * 60 + +match[2] + (match[3] === 'PM' ? 720 : 0)
-}
-
-// "01/11/2027 - 05/07/2027" as inclusive ISO dates, or null when unreadable or without that weekday.
-function period(text: string, day: number): Pick<Meeting, 'starts' | 'ends'> {
-  const d = /^(\d\d)\/(\d\d)\/(\d{4}) - (\d\d)\/(\d\d)\/(\d{4})$/.exec(text.replace(/\s+/g, ' ').trim())
-  const dates = d ? { starts: `${d[3]}-${d[1]}-${d[2]}`, ends: `${d[6]}-${d[4]}-${d[5]}` } : null
-  return dates && validDates({ day, ...dates }) ? dates : { starts: null, ends: null }
-}
-
-/** `dates` holds one range for every pattern, or one range per pattern line. */
-export function meetings(raw: string, location: string, dates = ''): Meeting[] {
-  const entries = raw.replace(/\s+/g, ' ').trim()
-  const pattern = /([A-Za-z ]+?)\s*(\d{1,2}:\d{2}[AP]M) to (\d{1,2}:\d{2}[AP]M)/g
-  const result: Meeting[] = []
-  const rooms = location.split(/\n+/).map((v) => v.trim())
-  const ranges = dates.split(/\n+/)
-  const matches = [...entries.matchAll(pattern)]
-  if (entries.replace(pattern, '').trim() || (rooms.length > 1 && rooms.length !== matches.length))
-    return []
-  for (const [i, match] of matches.entries()) {
-    const start = minutes(match[2]),
-      end = minutes(match[3])
-    if (start < 0 || end <= start) return []
-    const room = rooms[i] ?? rooms[0]
-    const campus = campusFor(room)
-    const range = ranges.length === 1 ? ranges[0] : ranges.length === matches.length ? ranges[i] : ''
-    for (const word of match[1].trim().split(' ')) {
-      const day = dayNames.indexOf(word) + 1
-      if (!day) return []
-      const { starts, ends } = period(range, day)
-      // A pattern repeated for another room or date range on the same campus is one meeting
-      // that lists every room and spans every range.
-      const same = result.find(
-        (m) => m.day === day && m.start === start && m.end === end && m.campus === campus,
-      )
-      if (same) {
-        if (room && !same.room?.split(' / ').includes(room)) {
-          same.room = same.room ? same.room + ' / ' + room : room
-          if (same.room.length > 120) return []
-        }
-        if (same.starts && same.ends && starts && ends) {
-          if (starts < same.starts) same.starts = starts
-          if (ends > same.ends) same.ends = ends
-        } else same.starts = same.ends = null
-        continue
-      }
-      if (result.some((m) => m.day === day && m.start < end && start < m.end)) return []
-      result.push({ day, start, end, room: room || null, campus, starts, ends })
-    }
-  }
-  return result
-}
-
 /** A component as one row shows it. `borrowed` marks dates taken from the row's date field. */
 type Reading = { section: Section; borrowed: boolean }
 
@@ -140,7 +75,12 @@ function parseSection(row: Element, link: HTMLAnchorElement): Reading | null {
   const availability = field('DESCR50').join(' ')
   const seats = /^Open Seats (\d+) of (\d+)$/.exec(availability)
   const status = classStatus(row)
-  const names = field('INSTR_LONG').filter((n) => !/^(none|staff|to be announced|tba)$/i.test(n))
+  // Someone who teaches at two of the times is there once for each.
+  const names = distinctNames(
+    field('INSTR_LONG')
+      .filter((n) => !/^(none|staff|to be announced|tba)$/i.test(n))
+      .map((n) => n.replace(/^([^,]+),\s*([^,]+)$/, '$2 $1')),
+  )
   const parsed: Section = {
     classNumber,
     number,
@@ -165,10 +105,7 @@ function parseSection(row: Element, link: HTMLAnchorElement): Reading | null {
         ? 'async'
         : 'unknown',
     meetings: blocks,
-    instructors: names.map((name, i) => ({
-      id: classNumber + '-' + i,
-      name: name.replace(/^([^,]+),\s*([^,]+)$/, '$2 $1'),
-    })),
+    instructors: names.map((name, i) => ({ id: classNumber + '-' + i, name })),
   }
   return { section: parsed, borrowed: !own }
 }

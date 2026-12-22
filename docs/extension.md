@@ -120,11 +120,15 @@ fields and editable text, and never drives a myUNT control.
   student opens. The dialog must be a visible same-origin `ptModFrame_N` frame on
   `SSR_STUDENT_FL.SSR_CRSE_INFO_FL.GBL`, and its course code, class number and section number must
   match a listed section. No other frame is read.
-- **Times.** "None" in the UNT Internet Course room means an asynchronous class. TBA, and "None"
-  in any other room, mean an unknown time.
+- **Times.** Each line of days belongs to the line with a time below it. A pattern without a time is
+  left out, and the others keep their rooms. Patterns of one class that overlap become one meeting from
+  the earlier start to the later end. "None" in the UNT Internet Course room means an asynchronous
+  class. TBA, and "None" in any other room, mean an unknown time.
+- **Rooms.** "No Facility Assigned", "None" and TBA mean that a class has no room yet.
 - **Dates.** A meeting keeps the date range the grid shows. A component without dates borrows the
   row's when all of the row's date fields agree. An unreadable range, or one without the meeting's
   weekday, leaves the meeting undated, and it then counts as meeting all term.
+- **Instructors.** Someone listed for several meeting patterns of a class counts once.
 - **Repeated sections.** One section can appear in several rows. Differences in its number, times,
   rooms or own dates stop the save. Differences in seats, instructors, status or mode leave that
   field unknown.

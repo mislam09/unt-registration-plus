@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
 import { buildingCampus, campusBuildings } from './buildings'
-import { meetings } from './parser'
+import { meetings } from './meetings'
 import { campusNames, unverifiedCampus } from '../../shared/public'
 
 const campus = (room: string) => meetings('Monday 10:00AM to 10:50AM', room)[0].campus
