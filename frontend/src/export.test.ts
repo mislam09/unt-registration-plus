@@ -131,9 +131,9 @@ it('dates each saved course by the day the student saved it', async () => {
   expect(classList(items, spring, saved).split('\n')).toEqual([
     'Spring 2027 · myUNT · Saved myUNT listings',
     'Register in myUNT with these class numbers.',
-    'ZZ 1010 · 3 credits · Lecture · 001 · #90001 · Asynchronous · Saved October 1, 2026',
-    'ZZ 1010 · Lab · 002 · #90002 · Asynchronous',
-    'ZZ 1020 · 3 credits · Lecture · 001 · #90101 · Asynchronous · Saved December 21, 2026',
+    'ZZ 1010 · 3 credits · Lecture 001 · #90001 · Asynchronous · Saved October 1, 2026',
+    'ZZ 1010 · Lab 002 · #90002 · Asynchronous',
+    'ZZ 1020 · 3 credits · Lecture 001 · #90101 · Asynchronous · Saved December 21, 2026',
   ])
 })
 

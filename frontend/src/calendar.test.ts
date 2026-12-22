@@ -146,15 +146,15 @@ describe('part-of-term meetings', () => {
     expect(classList([eight, full], term).split('\n')).toEqual([
       'Spring 2027 · Test catalog',
       'Register in myUNT with these class numbers. Class details last updated December 19, 2026.',
-      'ZZ 1010 · Lecture · 081 · #081 · Tue / Thu · 10:00–11:50 AM · Jan 11 – Mar 5',
-      'ZZ 1030 · Lecture · 001 · #001 · Fri · 9:00–9:50 AM',
+      'ZZ 1010 · Lecture 081 · #081 · Tue / Thu · 10:00–11:50 AM · Jan 11 – Mar 5',
+      'ZZ 1030 · Lecture 001 · #001 · Fri · 9:00–9:50 AM',
     ])
   })
   it('labels the course list of the demo catalog as fictional', () => {
     expect(classList([full], { ...term, kind: 'synthetic' }).split('\n')).toEqual([
       'Spring 2027 · Test catalog',
       'This sample schedule uses fictional classes and class numbers.',
-      'ZZ 1030 · Lecture · 001 · #001 · Fri · 9:00–9:50 AM',
+      'ZZ 1030 · Lecture 001 · #001 · Fri · 9:00–9:50 AM',
     ])
   })
   it("offers a calendar file when every chosen meeting has dates, its own or the term's", () => {

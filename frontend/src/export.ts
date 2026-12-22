@@ -131,7 +131,7 @@ export function classList(items: Choice[], term: Term, saved?: Record<string, st
     term.label + ' · ' + term.source,
     registrationNote(term),
     ...items.map(({ course: c, section: s }, i) =>
-      [c.code, credits[i], s.component, s.number, '#' + s.classNumber, times(s, term), dates[i]]
+      [c.code, credits[i], s.component + ' ' + s.number, '#' + s.classNumber, times(s, term), dates[i]]
         .filter(Boolean)
         .join(' · '),
     ),
