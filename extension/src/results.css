@@ -1,6 +1,7 @@
 /*
  * The grades of a course in the search results: beside its title in a wide list, where they take no
- * height of their own, else below it. A click between its parts reaches the row, which opens the course.
+ * height of their own, else below it. A click between its parts reaches the row, which opens the course,
+ * and so does one on the bar, which says its shares when pointed at.
  */
 :host {
   margin: -6px 0 2px;
@@ -28,6 +29,8 @@
 .line .bar {
   grid-area: 2 / 1 / auto / -1;
   height: 8px;
+  cursor: pointer;
+  pointer-events: auto;
 }
 .line button {
   grid-area: 1 / 2;
@@ -61,7 +64,11 @@
   color: var(--text);
   font-weight: 600;
 }
+.lately .taught {
+  flex: none;
+}
 .lately .person + .person::before,
+.lately .taught + .person::before,
 .lately .more::before {
   content: '·';
 }

@@ -17,6 +17,14 @@ const ordinal = (period: string) => +period.slice(0, 4) * 4 + seasons.indexOf(pe
 /** Sorts grade periods such as "2025 Fall" newest first, with Fall before Summer and Spring. */
 export const newestFirst = (a: string, b: string) => ordinal(b) - ordinal(a)
 
+const lastMonth: Record<string, number> = { Winter: 1, Spring: 5, Summer: 8, Fall: 12 }
+
+/** Whether a semester ended within the last two years. Older ones are named when a page counts on them. */
+export function isLately(period: string, now = new Date()) {
+  const end = +period.slice(0, 4) * 12 + lastMonth[period.slice(5)]
+  return now.getFullYear() * 12 + now.getMonth() + 1 - end <= 24
+}
+
 /**
  * The codes UNT's grading system lists, and WF, which UNT discontinued in Fall 2018. The release
  * also uses other codes, which the planner groups as other codes.

@@ -294,9 +294,20 @@ export const sampleCourses = Array.from({ length: 50 }, (_, i): [string, string]
   titles[i % titles.length],
 ])
 
-/** Their grades in short. Every seventh course has none, and the fourth only a few. */
+const lastFall = new Date().getFullYear() - 1 + ' Fall'
+
+/**
+ * Their grades in short. Every seventh course has none, and the fourth only a few. The fifth was last
+ * taught years ago, and the sixth has no letter grades.
+ */
 export const sampleSummaries: CourseGrades[] = sampleCourses.flatMap(([code], i) => {
   if (i % 7 === 6) return []
+  const latest = i === 4 ? '2018 Fall' : lastFall
+  if (i === 5) {
+    const own = { counts: { P: 434, NP: 4, W: 6 }, sample: 444 }
+    const instructors = [{ name: people[5], latest, semesters: 6, ...own }]
+    return [{ code, latest, semesters: 6, ...own, ...release, instructorCount: 1, instructors }]
+  }
   const { counts, sample } =
     i === 3
       ? record('', '', 2, 1, 1)
@@ -308,7 +319,7 @@ export const sampleSummaries: CourseGrades[] = sampleCourses.flatMap(([code], i)
         : record('', '', 20 + ((i * 7 + k * 5) % 30), 14, 9 + k * 3, 3, 4 + k)
     return {
       name: people[(i + k) % people.length],
-      latest: '2025 Fall',
+      latest,
       semesters: 1 + k,
       counts: own.counts,
       sample: own.sample,
@@ -317,7 +328,7 @@ export const sampleSummaries: CourseGrades[] = sampleCourses.flatMap(([code], i)
   return [
     {
       code,
-      latest: '2025 Fall',
+      latest,
       semesters: 6,
       counts,
       sample,

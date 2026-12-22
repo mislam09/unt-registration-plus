@@ -29,8 +29,11 @@ function createHost(beside: boolean) {
   // A closed root keeps the text and controls out of the DOM that page scripts read.
   const root = host.attachShadow({ mode: 'closed' })
   root.adoptedStyleSheets = beside ? [...sheets.shared, sheets.listed] : sheets.shared
+  // Beside a course's title only the button has an action of its own. A click on the bar, which is there
+  // to be pointed at, is one on the row and opens the course.
+  const own = ({ target }: Event) => !beside || !!(target as Element).closest('button')
   for (const type of contained)
-    root.addEventListener(type, (e) => e.stopPropagation(), { passive: true })
+    root.addEventListener(type, (e) => own(e) && e.stopPropagation(), { passive: true })
   return { host, root }
 }
 

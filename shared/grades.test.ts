@@ -3,6 +3,7 @@ import {
   byGrade,
   codeMeaning,
   coverageNote,
+  isLately,
   listedCodes,
   newestFirst,
   sharesOf,
@@ -111,4 +112,14 @@ it('adds up counts and gives each grade its share of all of them', () => {
     ['Other', 20],
   ])
   expect(sharesOf({})).toEqual([])
+})
+
+it('calls a semester recent for two years after its end', () => {
+  const now = new Date(2026, 11, 21)
+  expect(isLately('2025 Fall', now)).toBe(true)
+  expect(isLately('2024 Fall', now)).toBe(true)
+  expect(isLately('2024 Summer', now)).toBe(false)
+  expect(isLately('2018 Fall', now)).toBe(false)
+  expect(isLately('2025 Fall', new Date(2027, 11, 31))).toBe(true)
+  expect(isLately('2025 Fall', new Date(2028, 0, 1))).toBe(false)
 })

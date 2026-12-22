@@ -177,6 +177,7 @@ describe('the grades of listed courses', () => {
     )
     const line = {
       gpa: 3.6,
+      latest: short.latest,
       students: 5,
       shares: [
         ['A', 60],

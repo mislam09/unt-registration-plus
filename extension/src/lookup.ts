@@ -80,6 +80,7 @@ export function remembered<T>(load: (keys: string[]) => Promise<T[]>) {
 function lineOf({ instructors, instructorCount, ...course }: CourseGrades): CourseLine {
   return {
     ...totals([course]),
+    latest: course.latest,
     recent: instructors.map(({ name, counts }) => ({ name, gpa: averageGpa(counts) })),
     others: Math.max(0, instructorCount - instructors.length),
   }

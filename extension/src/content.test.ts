@@ -15,6 +15,7 @@ const sendMessage = vi.fn((message: Message): Promise<object> => {
 })
 const agreed = async () => ({ agreed: true })
 const refused = async () => ({ agreed: false })
+/** The pieces on the page. The list of results has one for its only course and one above it. */
 const panels = () =>
   [...document.querySelectorAll('*')].filter((e) => e.localName.startsWith('unt-planner-')).length
 const settled = () => new Promise((resolve) => setTimeout(resolve, 150))
@@ -83,7 +84,7 @@ it.each([
   answer = agreed
   act()
   await settled()
-  expect(panels()).toBe(1)
+  expect(panels()).toBe(2)
 })
 
 it('adds its pieces as soon as the whole page has been read', async () => {
@@ -97,7 +98,7 @@ it('adds its pieces as soon as the whole page has been read', async () => {
   document.dispatchEvent(new Event('DOMContentLoaded'))
   await Promise.resolve()
   await Promise.resolve()
-  expect(panels()).toBe(1)
+  expect(panels()).toBe(2)
 })
 
 it('does not ask while the page is hidden', async () => {
@@ -113,12 +114,12 @@ it('takes its controls away when the agreement no longer holds', async () => {
   answer = agreed
   await import('./content')
   await settled()
-  expect(panels()).toBe(1)
+  expect(panels()).toBe(2)
   // An updated extension no longer answers this page. Its controls stay and say so when used.
   answer = () => Promise.reject(new Error('Extension context invalidated.'))
   document.dispatchEvent(new Event('visibilitychange'))
   await settled()
-  expect(panels()).toBe(1)
+  expect(panels()).toBe(2)
   answer = refused
   document.dispatchEvent(new Event('visibilitychange'))
   await settled()
@@ -138,7 +139,7 @@ it('asks for the listed courses once, however often myUNT draws the list again',
     document.body.innerHTML = results
     await settled()
   }
-  expect(panels()).toBe(1)
+  expect(panels()).toBe(2)
   expect(asked('summaries')).toBe(1)
 })
 

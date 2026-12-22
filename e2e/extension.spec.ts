@@ -321,8 +321,9 @@ test('keeps the closed roots from a page that defines the host elements first', 
   await fixture(search, 'search', (body) => probe + body)
   await ui.click(grades)
   await expect.poll(async () => (await ui.state(grades))?.expanded).toBe(true)
-  await expect.poll(async () => (await roots()).length).toBe(2)
-  expect(await roots()).toEqual([false, false])
+  // The key above the list, the line of the course and its table.
+  await expect.poll(async () => (await roots()).length).toBe(3)
+  expect(await roots()).toEqual([false, false, false])
 })
 
 test('keeps every piece the same size whether or not an option is saved or fits', async () => {

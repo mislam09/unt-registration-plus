@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { counted } from '../../shared/grades'
-import { gpaText, shortNames } from '../../shared/instructors'
+import { counted, isLately, periodLabel } from '../../shared/grades'
+import { gpaText, mainShare, shortNames } from '../../shared/instructors'
 import { send } from './messages'
 import type { CourseLine } from './messages'
 import { Place } from './place'
-import { Bar, InstructorTable, trusted, useOpen, useRecords } from './records'
+import { Bar, BarKey, InstructorTable, trusted, useOpen, useRecords } from './records'
 
 /** A course in the search results: its code and its row of the list. */
 export type Result = { code: string; row: HTMLElement }
@@ -45,11 +45,16 @@ function useSummaries(codes: string[]) {
 /** The number of names in a wide list and in a narrow one. */
 const shownNames = [3, 2]
 
-/** Who taught a course last, such as "Lately: Foxgrove 3.00 · Merrowby 2.98 · 1 more". */
-function Lately({ recent, others }: CourseLine) {
-  if (!recent.length) return null
+/**
+ * Who taught a course last, such as "Lately: Foxgrove 3.00 · Merrowby 2.98 · 1 more". A course that
+ * was last taught years ago names the semester.
+ */
+function Lately({ latest, recent, others }: CourseLine) {
+  const lately = isLately(latest)
+  if (lately && !recent.length) return null
   const short = shortNames(recent.map(({ name }) => name))
-  const [wide, narrow] = shownNames
+  // The semester takes the space of a name.
+  const [wide, narrow] = shownNames.map((count) => (lately ? count : count - 1))
   const people = recent.slice(0, wide).map(({ name, gpa }, i) => (
     <span key={name} className={i < narrow ? 'person' : 'person third'}>
       <span>{short[i]}</span>
@@ -59,9 +64,9 @@ function Lately({ recent, others }: CourseLine) {
   const more = (count: number) => Math.max(0, recent.length - count) + others
   return (
     <>
-      <span>Lately:</span>
+      {lately ? <span>Lately:</span> : <span className="taught">Last taught {periodLabel(latest)}</span>}
       {people}
-      {shownNames.map(
+      {[wide, narrow].map(
         (count, i) =>
           more(count) > 0 && (
             <span key={count} className={i ? 'more narrow' : 'more wide'}>
@@ -79,12 +84,18 @@ function Figures({ answer }: { answer?: Answer }) {
   if (answer === 'failed') return <p className="figures none">Grades did not load</p>
   if (!answer || answer === 'unknown') return <p className="figures" />
   const { gpa, students, shares } = answer
+  const share = mainShare(answer)
   return (
     <>
       <p className="figures">
         {gpa !== null && (
           <>
             <b>{gpaText(gpa)}</b> average GPA ·{' '}
+          </>
+        )}
+        {share && (
+          <>
+            <b>{share}</b> ·{' '}
           </>
         )}
         {counted(students, 'student')}
@@ -115,7 +126,7 @@ export function SearchResults({ results }: { results: Result[] }) {
     toggle(code)
     if (answers[code] === 'failed') retry()
   }
-  return results.map(({ code, row }) => {
+  const rows = results.map(({ code, row }) => {
     const answer = answers[code]
     const expanded = open.includes(code)
     return [
@@ -137,4 +148,16 @@ export function SearchResults({ results }: { results: Result[] }) {
       expanded && <Details key={code + row.id + ' details'} code={code} row={row} />,
     ]
   })
+  return (
+    <>
+      <Place at={results[0].row.parentElement!} before>
+        <div className="piece legend" aria-hidden="true">
+          <div className="key">
+            Grades <BarKey />
+          </div>
+        </div>
+      </Place>
+      {rows}
+    </>
+  )
 }

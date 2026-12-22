@@ -39,8 +39,11 @@ goes deeper.
 
 **Search results** (`search-results.tsx`). Each course shows its average GPA, its number of
 students, a bar with the share of each grade and up to three instructors of its latest semesters
-with their averages. **Grades** opens the same table as on the class options page, for everyone who
-taught the course alone. Courses that the grade records do not list say so.
+with their averages. "Lately" stands before them if the newest semester ended within two years, and
+otherwise its name, as in "Last taught Fall 2018". A key above the list explains the colours of the
+bars, and a bar says its shares when pointed at. **Grades** opens the same table as on the class
+options page, for everyone who taught the course alone. Courses that the grade records do not list
+say so.
 
 **Class options** (`class-options.tsx`). A panel above the grid has one row for each instructor on
 the page, the highest average first, and one for the whole course. A row gives the average GPA, the

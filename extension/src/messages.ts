@@ -37,6 +37,8 @@ export type Chosen = { options: string[][]; collected: string }
 
 /** A course's grades in the newest release and the instructors who taught it last. */
 export type CourseLine = Totals & {
+  /** The newest semester, such as "2025 Fall". */
+  latest: string
   recent: { name: string; gpa: number | null }[]
   /** Instructors in the release who are not among them. */
   others: number

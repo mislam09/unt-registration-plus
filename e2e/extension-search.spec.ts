@@ -47,16 +47,20 @@ test('shows the grades and latest instructors of every listed course without a c
   expect(listed()).toEqual(sampleCourses.map(([code]) => code))
   expect([...new Set(requests[0].searchParams.keys())]).toEqual(['code'])
   const figures = await texts('.figures')
-  expect(figures.slice(0, 4)).toEqual([
+  expect(figures.slice(0, 6)).toEqual([
     '2.81 average GPA · 124 students',
     '2.87 average GPA · 142 students',
     '2.91 average GPA · 160 students',
     '4 students',
+    '2.97 average GPA · 196 students',
+    '98% P · 444 students',
   ])
   expect(figures.filter((text) => text === 'No grades yet')).toHaveLength(7)
   expect((await texts('.lately'))[2]).toBe(
     'Lately: Merrowby 3.11 Willowmere 3.08 Featherstonehaugh-Winterbourne 3.06 2 more',
   )
+  // A course that was last taught years ago says when.
+  expect((await texts('.lately'))[4]).toMatch(/^Last taught Fall 2018 /)
   expect((await ui.roles('image'))[0].name).toBe('A 32.3%, B 28.2%, C 17.7%, D 4.8%, F 7.3%, W 9.7%')
   expect(await ui.count(/^Grades for /)).toBe(50)
 
@@ -97,6 +101,25 @@ test('opens the grades by instructor under a course without opening the course',
   expect(await opened()).toEqual([])
   await page.getByText('Computing Tools and Techniques Laboratory').first().click()
   expect(await opened()).toEqual(['CSCE 1025'])
+})
+
+test('explains the bars where they stand', async () => {
+  await open()
+  await expect.poll(async () => (await texts('.figures')).filter(Boolean).length).toBe(50)
+  expect(await texts('.key')).toEqual(['Grades A B C D F W Other'])
+  // The bar takes the pointer, so that the browser shows its title, and passes a click on to the row.
+  const [bar] = await ui.each<number[]>(
+    `function () {
+      return [...this.querySelectorAll('.bar.full')].map((bar) => {
+        const { left, top, width, height } = bar.getBoundingClientRect()
+        const [x, y] = [left + width / 2, top + height / 2]
+        return [x, y, this.elementFromPoint(x, y)?.closest('.bar')?.title.startsWith('A 32.3%') ? 1 : 0]
+      })
+    }`,
+  )
+  expect(bar[2]).toBe(1)
+  await page.mouse.click(bar[0], bar[1])
+  expect(await opened()).toEqual(['CSCE 1010'])
 })
 
 test('leaves the figures out with a service that does not know them', async () => {
