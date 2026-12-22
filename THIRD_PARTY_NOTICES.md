@@ -16,6 +16,14 @@ from two published copies:
 
 [Course and grade data](docs/data.md#grade-records) describes how the importer reads them.
 
+## Class catalog
+
+The classes in the planner on the website come from
+[UNT class search](https://my.unt.edu/psc/ps/EMPLOYEE/SA/c/NUI_FRAMEWORK.PT_LANDINGPAGE.GBL), which is
+public. They are outside the MIT License.
+
+[Course and grade data](docs/data.md#catalog-snapshots) describes how the importer reads them.
+
 ## Building directory
 
 Data from the University of North Texas was used in the preparation of this product.
