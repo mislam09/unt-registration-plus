@@ -317,6 +317,31 @@ def test_classes_may_lie_a_few_weeks_outside_the_term():
     assert (second.starts, second.ends) == (date(3000, 11, 1), date(3000, 12, 15))
 
 
+def test_a_class_whose_meetings_are_all_outside_the_term_gets_their_dates():
+    data = demo().model_dump()
+    section = data["courses"][0]["sections"][0]
+    first, second = section["meetings"]
+    held = {}
+    for name, values in {
+        "before": [("3000-05-23", "3000-06-13"), ("3000-05-30", "3000-06-20")],
+        "after": [("3000-11-03", "3000-11-14"), ("3000-11-03", "3000-11-21")],
+        "both": [("3000-05-23", "3000-06-13"), ("3000-11-03", "3000-11-21")],
+        "within": [("3000-05-23", "3000-06-13"), ("3000-07-14", "3000-07-28")],
+        "undated": [("3000-05-23", "3000-06-13"), (None, None)],
+    }.items():
+        part(data, *values[0], record=first)
+        part(data, *values[1], record=second)
+        parsed = Catalog.model_validate(data).courses[0].sections[0]
+        held[name] = parsed.starts and (str(parsed.starts), str(parsed.ends))
+    assert held == {
+        "before": ("3000-05-23", "3000-06-20"),
+        "after": ("3000-11-03", "3000-11-21"),
+        "both": None,
+        "within": None,
+        "undated": None,
+    }
+
+
 def test_meetings_without_dates_run_on_those_of_their_section():
     data = demo().model_dump()
     dates(data, "3000-07-14", "3000-07-28")

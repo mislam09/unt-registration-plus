@@ -35,7 +35,8 @@ options. The website's planner shows the term whose kind is `synthetic` only whe
   `arranged` when its times are up to the instructor, or `unknown`.
 - **Part-of-term sections** give inclusive `starts` and `ends` dates, both or neither. Meetings can
   have dates of their own within those of their section, which must include the meeting's weekday.
-  Otherwise they have the section's. No dates, or the term's own, mean the whole term.
+  Otherwise they have the section's. No dates, or the term's own, mean the whole term. A section
+  without dates whose meetings are all before the term, or all after it, takes its dates from them.
 - **Dates outside the term** can be up to 45 days before its first or after its last day, because
   UNT lists its winter session, from 14 December to 8 January, under the spring term.
 - **Variable credits**, such as a 1–6 unit research course, give the lowest count in `credits` and
