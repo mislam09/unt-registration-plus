@@ -8,9 +8,10 @@ section relationships. Names, class numbers and seat counts are synthetic. The �
 Internet Course” room label and the “None” schedule text are kept verbatim from the public
 page. `class-states.html` repeats that row markup for closed, wait-listed and TBA sections,
 with `<br />` line breaks where a field lists several instructors, rooms or meeting
-patterns. Its rooms and meeting times are synthetic as well. `class-sessions.html` repeats
-the single-component row for a full-term section and two eight-week sections, with
-synthetic dates in the row's date field.
+patterns. As on the public page, each instructor but the last ends with a comma. Its rooms
+and meeting times are synthetic as well. `class-sessions.html` repeats the single-component
+row for a full-term section and two eight-week sections, with synthetic dates in the row's
+date field.
 
 Each row has the ten cells of myUNT's grid: option, status, session, class, meeting dates, days and
 times, room, instructor, seats and an empty one for the arrow. `e2e/extension-pages.ts` builds larger

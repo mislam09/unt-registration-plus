@@ -10,7 +10,7 @@ type Part = {
   classNumber: number
   times: string
   room: string
-  /** As myUNT writes them, one line each. */
+  /** One line each. On the page all but the last end with a comma. */
   instructors: string[]
   seats: string
 }
@@ -146,7 +146,7 @@ function optionRow({ status = 'Open', parts }: Option, index: number) {
     ) +
     cell(
       'INSTRUCTOR',
-      lines('INSTR_LONG', (one) => one.instructors.join('\n')),
+      lines('INSTR_LONG', (one) => one.instructors.join(',\n')),
     ) +
     cell(
       'SEATS',

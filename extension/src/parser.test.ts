@@ -166,8 +166,8 @@ describe('public PeopleSoft pages', () => {
       timing: 'scheduled',
     })
     expect(sections['91001'].instructors.map((i) => i.name)).toEqual([
-      'Instructor Sample',
-      'Teacher Example',
+      'Instructor J Sample Jr',
+      'Teacher Alan Example II',
     ])
     expect(sections['91001'].meetings).toEqual([
       { day: 2, start: 570, end: 650, room: 'NTDP B185', campus: 'Discovery Park', ...spring },
@@ -196,6 +196,53 @@ describe('public PeopleSoft pages', () => {
     expect(section.instructors.map((i) => i.name)).toEqual(['Instructor Sample', 'Teacher Example'])
     expect(section.meetings.map((m) => [m.room, m.campus])).toEqual([['NTDP F218', 'Discovery Park']])
     expect(validCapture(capture)).toBe(true)
+  })
+  it('reads each instructor of a team, whose names end with a comma but for the last', () => {
+    document.body.innerHTML = grid
+    const cell = document.getElementById('SSR_CLSRCH_F_WK_SSR_INSTR_LONG_2$161$$0')!
+    const names = (html: string) => {
+      cell.innerHTML = html
+      return readOptions(document)
+        .capture!.course.sections.find((s) => s.classNumber === '90002')!
+        .instructors.map((i) => i.name)
+    }
+    expect(names('Sample Jr,Avery J,<br>Example II,Robin Alan')).toEqual([
+      'Avery J Sample Jr',
+      'Robin Alan Example II',
+    ])
+    expect(names('Sample,Avery,<br>Example-Test,Robin Lee,<br>de la Muestra,Kim')).toEqual([
+      'Avery Sample',
+      'Robin Lee Example-Test',
+      'Kim de la Muestra',
+    ])
+    expect(names('Staff,<br>Example,Robin')).toEqual(['Robin Example'])
+    expect(names('Sample,Avery,<br>To be Announced')).toEqual(['Avery Sample'])
+  })
+  it('reads the other fields of a class without padding or the commas of a list', () => {
+    document.body.innerHTML = grid
+    const field = (name: string, html: string) =>
+      (document.getElementById('SSR_CLSRCH_F_WK_SSR_' + name)!.innerHTML = html)
+    const read = (classNumber: string) =>
+      readOptions(document).capture!.course.sections.find((s) => s.classNumber === classNumber)!
+    // The page pads the building code to five characters and ends "None" with a line break.
+    field('MTG_LOC_LONG_2$0', 'Env&nbsp;&nbsp; 110')
+    expect(read('90002').meetings.map((m) => [m.room, m.campus])).toEqual([['Env 110', 'Denton']])
+    for (const row of [0, 1]) field('MTG_SCHED_L_1$134$$' + row, 'None<br>')
+    expect(read('90001')).toMatchObject({ timing: 'async', mode: 'Online' })
+    // A class with two patterns has a line for each of them.
+    field('MTG_SCHED_L_2$135$$0', 'Monday<br>9:00AM to 9:50AM,<br>Friday<br>1:00PM to 1:50PM')
+    field('MTG_LOC_LONG_2$0', 'Env&nbsp;&nbsp; 110,<br>NTDP F218')
+    field('MTG_DT_LONG_1$88$$0', '01/11/2027&nbsp;- 03/05/2027,<br>03/08/2027&nbsp;- 05/07/2027')
+    expect(read('90002').meetings).toEqual([
+      {
+        ...{ day: 1, start: 540, end: 590, room: 'Env 110', campus: 'Denton' },
+        ...{ starts: '2027-01-11', ends: '2027-03-05' },
+      },
+      {
+        ...{ day: 5, start: 780, end: 830, room: 'NTDP F218', campus: 'Discovery Park' },
+        ...{ starts: '2027-03-08', ends: '2027-05-07' },
+      },
+    ])
   })
   it('takes no placeholder for an instructor', () => {
     document.body.innerHTML = grid

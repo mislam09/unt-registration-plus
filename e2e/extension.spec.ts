@@ -559,8 +559,8 @@ test('reads multi-line fields and seat states in Chromium and discloses unread r
     ]),
   )
   expect(sections['91001'].instructors.map((i) => i.name)).toEqual([
-    'Instructor Sample',
-    'Teacher Example',
+    'Instructor J Sample Jr',
+    'Teacher Alan Example II',
   ])
   expect(sections['91001'].meetings.map((m) => [m.day, m.room, m.campus])).toEqual([
     [2, 'NTDP B185', 'Discovery Park'],
