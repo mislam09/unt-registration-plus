@@ -12,7 +12,8 @@ export type Workspace = {
   colors: Record<string, number>
   prefs: Preferences
   option: number
-  sample: boolean
+  /** Whether this is the term's example schedule, which the student has not changed yet. */
+  example: boolean
 }
 
 /** Keeps the colors that these courses have, and gives each other course the first free one. */
@@ -30,14 +31,15 @@ function colored(codes: string[], kept: Record<string, number>) {
   return colors
 }
 
-export function initial(term: Term, example = true): Workspace {
-  const sample = example && term.kind === 'synthetic'
-  const codes = sample ? ['CSCE 1030', 'MATH 1710', 'ENGL 1310', 'HIST 2610'] : []
+/** The workspace a term starts with: its example schedule, or an empty one without it. */
+export function initial(term: Term, withExample = true): Workspace {
+  const example = withExample ? term.example : undefined
+  const codes = example?.codes ?? []
   return {
     codes,
     optional: [],
     colors: colored(codes, {}),
-    sample,
+    example: !!example,
     option: 0,
     prefs: {
       travelMinutes: 20,
@@ -49,11 +51,20 @@ export function initial(term: Term, example = true): Workspace {
       fewerTransfers: true,
       shorterDays: true,
       preferredInstructors: [],
-      pinned: sample ? ['11002', '13002'] : [],
+      pinned: example?.pinned ?? [],
       excluded: [],
       blocked: [],
     },
   }
+}
+
+/**
+ * The terms that the website plans, the latest first. One that is made up for development and tests
+ * takes part only when the service has no other.
+ */
+export function websiteTerms(terms: Term[]) {
+  const real = terms.filter((term) => term.kind !== 'synthetic')
+  return (real.length ? real : terms).toSorted((a, b) => b.starts.localeCompare(a.starts))
 }
 
 export const storageKey = (term: Term) => 'planner:v1:' + term.id
@@ -72,7 +83,7 @@ const blocks = (value: unknown): value is Block[] =>
  */
 export function parseWorkspace(term: Term, stored: unknown): Workspace | undefined {
   const value = stored as Partial<Workspace> | null | undefined
-  const { codes, optional = [], colors, option, prefs, sample } = value ?? {}
+  const { codes, optional = [], colors, option, prefs, example } = value ?? {}
   if (
     !texts(codes) ||
     codes.length > courseLimit ||
@@ -93,7 +104,7 @@ export function parseWorkspace(term: Term, stored: unknown): Workspace | undefin
     optional: codes.filter((code) => optional.includes(code)),
     colors: colored(codes, colors ?? {}),
     option: option!,
-    sample: sample === true,
+    example: example === true,
     prefs: { ...defaults, ...Object.fromEntries(known) },
   }
 }
@@ -120,7 +131,7 @@ export function toggleCourse(ws: Workspace, c: Course): Workspace {
     colors: colored(codes, ws.colors),
     option: 0,
     prefs,
-    sample: false,
+    example: false,
   }
 }
 
@@ -151,14 +162,14 @@ export function undoRemoval(ws: Workspace, { code, before, after }: Removal): Wo
     colors: colored(codes, { ...ws.colors, [code]: before.colors[code] }),
     prefs: { ...ws.prefs, pinned: restored('pinned'), excluded: restored('excluded') },
     option: 0,
-    sample: false,
+    example: false,
   }
 }
 
 /** Marks a course optional, so schedules may leave it out, or required again. */
 export function toggleOptional(ws: Workspace, code: string): Workspace {
   if (!ws.codes.includes(code)) return ws
-  return { ...ws, optional: toggle(ws.optional, code), option: 0, sample: false }
+  return { ...ws, optional: toggle(ws.optional, code), option: 0, example: false }
 }
 
 export function changeSection(
@@ -188,7 +199,7 @@ export function changeSection(
     colors: colored(codes, ws.colors),
     prefs,
     option: 0,
-    sample: false,
+    example: false,
   }
 }
 
@@ -251,7 +262,7 @@ export function placeOf({ classes }: Pick<Plan, 'classes'>, plans: Pick<Plan, 'c
 export function addCourses(ws: Workspace, added: string[]): Workspace {
   const codes = [...new Set([...ws.codes, ...added])].slice(0, courseLimit)
   if (codes.length === ws.codes.length) return ws
-  return { ...ws, codes, colors: colored(codes, ws.colors), option: 0, sample: false }
+  return { ...ws, codes, colors: colored(codes, ws.colors), option: 0, example: false }
 }
 
 export type Reconciled = { ws: Workspace; missing: string[]; stale: number }

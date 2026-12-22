@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { initial, storageKey } from './state'
 import type { Workspace } from './state'
 import type { Store } from './storage'
@@ -38,4 +38,32 @@ test('takes over a plan from another tab only when it says something else', asyn
   await act(async () => tell(storageKey(term), other({ day: 3, end: 540, start: 480 })))
   expect(seen.at(-1)!.prefs.blocked).toEqual([{ ...block, day: 3 }])
   await act(async () => root.unmount())
+})
+
+test('opens the present example of a term unless the student changed the one before', async () => {
+  const before = { codes: ['MATH 1710', 'HIST 2610'], pinned: ['1'] }
+  const term = { id: 'spring-2027', kind: 'official', label: 'Spring 2027' } as Term
+  const now: Term = { ...term, example: { codes: ['CSCE 1030'], pinned: ['7'] } }
+  const example = { ...initial({ ...term, example: before }), option: 2 }
+  // The catalog itself is of no interest here, so its answers never arrive.
+  vi.stubGlobal('fetch', () => new Promise(() => {}))
+  const opened = async (kept: Workspace | undefined, term: Term) => {
+    let ws: Workspace | undefined
+    const store: Store = { read: () => kept, write: async () => true, subscribe: () => () => {} }
+    function Probe() {
+      ws = usePlannerWorkspace(term, store).ws
+      return null
+    }
+    const root = createRoot(document.createElement('div'))
+    await act(async () => root.render(<Probe />))
+    await act(async () => root.unmount())
+    return ws
+  }
+  expect(await opened(undefined, now)).toEqual(initial(now))
+  expect(await opened(example, { ...term, example: before })).toEqual(example)
+  expect(await opened(example, now)).toEqual(initial(now))
+  expect(await opened(example, term)).toEqual(initial(term))
+  const own = { ...example, example: false }
+  expect(await opened(own, now)).toEqual(own)
+  vi.unstubAllGlobals()
 })

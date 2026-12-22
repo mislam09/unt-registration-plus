@@ -1,4 +1,5 @@
 import { StrictMode, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import {
   CalendarDays,
@@ -21,7 +22,15 @@ import type { Listings } from './listings'
 import { removeListing } from './removal'
 import { openExtensionStore, webStore } from './storage'
 import type { Store } from './storage'
-import { addCourses, courseLimit, initial, toggleCourse, toggleOptional, undoRemoval } from './state'
+import {
+  addCourses,
+  courseLimit,
+  initial,
+  toggleCourse,
+  toggleOptional,
+  undoRemoval,
+  websiteTerms,
+} from './state'
 import type { Removal } from './state'
 import { usePlannerWorkspace } from './workspace'
 import { Discovery } from './Discovery'
@@ -218,9 +227,12 @@ function Planner({
     update(addCourses(ws, unplanned))
     focusFirstShown('#schedule-title', savedTab)
   }
+  // The button that leads to the search can go with what it replaces, so the search takes the focus.
   function explore() {
-    setSelected(false)
-    browse(true)
+    flushSync(() => {
+      setSelected(false)
+      browse(true)
+    })
     document.querySelector<HTMLInputElement>('.search input')?.focus()
   }
   // A retry takes away the notice or result that offered it, so the focus moves to the heading.
@@ -233,9 +245,8 @@ function Planner({
   function reset() {
     setRemoved(undefined)
     update(initial(term, false))
-    setSelected(false)
-    browse(true)
     close()
+    explore()
   }
   return (
     <div className="app">
@@ -335,13 +346,13 @@ function Planner({
           toggle={toggleSaved}
           unplanned={unplanned}
           addUnplanned={addUnplanned}
-          reset={() => (ws.sample ? reset() : setDialog('reset'))}
+          reset={() => (ws.example ? reset() : setDialog('reset'))}
         />
         <section className="schedule" aria-label="Schedule planner">
           <div className="schedule-head">
             <div>
               <h1 id="schedule-title" tabIndex={-1}>
-                Weekly schedule
+                {ws.example ? 'Example schedule' : 'Weekly schedule'}
               </h1>
               <p>
                 {omitted.length > 0 && count - omitted.length + ' of '}
@@ -350,6 +361,11 @@ function Planner({
                 {plan && ' · ' + days + ' class ' + (days === 1 ? 'day' : 'days')}
               </p>
             </div>
+            {ws.example && (
+              <button className="secondary own" onClick={reset}>
+                Start my own
+              </button>
+            )}
             <div className="segment" role="group" aria-label="Schedule view">
               <button aria-pressed={view === 'week'} onClick={() => setView('week')}>
                 <CalendarDays />
@@ -454,9 +470,9 @@ function Planner({
                     </button>
                   </>
                 )}
-                {term.kind === 'synthetic' && (
+                {term.example && (
                   <button className="text" onClick={() => update(initial(term))}>
-                    Load sample schedule
+                    Load example schedule
                   </button>
                 )}
               </div>
@@ -573,7 +589,7 @@ function Planner({
           prefs={prefs}
           courses={courses}
           close={close}
-          apply={(prefs) => update({ ...ws, prefs, option: 0, sample: false })}
+          apply={(prefs) => update({ ...ws, prefs, option: 0, example: false })}
         />
       )}
       {dialog === 'compare' && canCompare && (
@@ -611,12 +627,10 @@ function Planner({
   )
 }
 
-/** The website's planner. It opens the demo as soon as the service names its term. */
+/** The website's planner, for the terms of the service's catalogs. */
 function Website() {
   const source = useResource('terms', (signal) => api.terms(signal))
-  const demo = source.data?.filter((t) => t.kind === 'synthetic')
-  // A service without a demo, as when developing against an imported catalog, offers what it has.
-  const terms = demo?.length ? demo : (source.data ?? [])
+  const terms = websiteTerms(source.data ?? [])
   const [chosen, choose] = useState<string>()
   const term = terms.find((t) => t.id === chosen) ?? terms[0]
   return (
@@ -628,10 +642,10 @@ function Website() {
         <main className="startup">
           <Brand />
           {source.loading ? (
-            <p role="status">Loading the demo…</p>
+            <p role="status">Loading the Schedule Planner…</p>
           ) : (
             <Failure
-              message={source.error || 'The demo has no classes at the moment.'}
+              message={source.error || 'The Schedule Planner has no classes at the moment.'}
               retry={source.retry}
             />
           )}

@@ -580,6 +580,10 @@ footer,
   font-size: 13px;
   margin-top: 2px;
 }
+.schedule-head .own {
+  margin: 0 auto 0 22px;
+  font-size: 13px;
+}
 .segment {
   gap: 2px;
   background: #ebedf0;
@@ -1832,6 +1836,13 @@ dialog .ranking {
   }
   .schedule-head {
     padding: 0 4px 14px;
+    flex-wrap: wrap;
+    row-gap: 12px;
+  }
+  .schedule-head .own {
+    order: 1;
+    width: 100%;
+    margin: 0;
   }
   .schedule-head h1 {
     font-size: 18px;

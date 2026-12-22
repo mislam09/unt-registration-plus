@@ -11,6 +11,7 @@ import {
   toggleCourse,
   toggleOptional,
   undoRemoval,
+  websiteTerms,
 } from './state'
 import type { Term, Course } from '../../shared/model'
 
@@ -32,15 +33,31 @@ it('keeps pins only for compatible sections of a course', () => {
   expect(changeSection(replaced, course, '3', 'excluded').prefs.pinned).toEqual(['1'])
   expect(toggleCourse(replaced, course).prefs.pinned).toEqual([])
 })
-it('starts the demo with a sample and every other term empty', () => {
-  const demo = { kind: 'synthetic', id: 'demo-2030' } as Term
-  expect(initial(demo)).toMatchObject({
-    sample: true,
-    codes: { length: 4 },
-    prefs: { pinned: { length: 2 } },
+it('starts a term with its example, and one without an example empty', () => {
+  const example = { codes: ['MATH 1', 'HIST 2'], pinned: ['1'] }
+  const shown = initial({ ...term, example })
+  expect(shown).toMatchObject({
+    example: true,
+    codes: ['MATH 1', 'HIST 2'],
+    colors: { 'MATH 1': 0, 'HIST 2': 1 },
+    prefs: { pinned: ['1'], excluded: [] },
   })
-  expect(initial(demo, false)).toEqual(initial(term))
-  expect(initial(term)).toMatchObject({ sample: false, codes: [], prefs: { pinned: [] } })
+  expect(initial({ ...term, example }, false)).toEqual(initial(term))
+  expect(initial(term)).toMatchObject({ example: false, codes: [], prefs: { pinned: [] } })
+  // A service from before the examples leaves the field out, and a term without one has null.
+  expect(initial({ ...term, example: null })).toEqual(initial(term))
+  // Its first change makes it the student's own.
+  expect(toggleCourse(shown, course).example).toBe(false)
+  expect(changeSection(shown, course, '2', 'pinned').example).toBe(false)
+  expect(parseWorkspace(term, structuredClone(shown))?.example).toBe(true)
+})
+it('plans the real terms on the website, the latest first, and a made-up one only without them', () => {
+  const made = { id: 'demo', kind: 'synthetic', starts: '2029-01-16' } as Term
+  const spring = { id: 'spring-2027', kind: 'official', starts: '2027-01-11' } as Term
+  const fall = { id: 'fall-2027', kind: 'official', starts: '2027-08-23' } as Term
+  expect(websiteTerms([made, spring, fall])).toEqual([fall, spring])
+  expect(websiteTerms([made])).toEqual([made])
+  expect(websiteTerms([])).toEqual([])
 })
 it('keeps a plan for each term', () => {
   expect(storageKey(term)).not.toBe(storageKey({ ...term, id: 'b' }))
@@ -71,8 +88,8 @@ const other = { ...course, code: 'HIST 2', sections: [{ classNumber: '9' }], opt
 it('marks courses optional and reads the marks back', () => {
   const ws = toggleCourse(toggleCourse(initial(term), course), other)
   expect(toggleOptional(ws, 'ART 9')).toBe(ws)
-  const marked = toggleOptional({ ...ws, option: 2, sample: true }, 'HIST 2')
-  expect(marked).toMatchObject({ optional: ['HIST 2'], option: 0, sample: false })
+  const marked = toggleOptional({ ...ws, option: 2, example: true }, 'HIST 2')
+  expect(marked).toMatchObject({ optional: ['HIST 2'], option: 0, example: false })
   expect(parseWorkspace(term, structuredClone(marked))).toEqual(marked)
   expect(toggleOptional(marked, 'HIST 2').optional).toEqual([])
   // Pins keep the mark, and removing or dropping the course clears it.
@@ -270,7 +287,7 @@ it('undoing a removal restores the course with its place, mark, pins and exclusi
     optional: ['MATH 1', 'ART 3'],
     prefs: { pinned: ['1'], excluded: ['9', '2'] },
     option: 0,
-    sample: false,
+    example: false,
   })
   // A course saved again since, or a full list, is left alone.
   const again = toggleCourse(later, course)
