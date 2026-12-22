@@ -40,8 +40,9 @@ goes deeper.
 **Search results** (`search-results.tsx`). Each course shows its average GPA, its number of
 students, a bar with the share of each grade and up to three instructors of its latest semesters
 with their averages. "Lately" stands before them if the newest semester ended within two years, and
-otherwise its name, as in "Last taught Fall 2018". A key above the list explains the colors of the
-bars, and a bar says its shares when pointed at. **Grades** opens the same table as on the class
+names only people who taught the course in that time. Otherwise the row gives the semester, as in
+"Last taught Fall 2018", and names who taught it then. A key above the list explains the colors of
+the bars, and a bar says its shares when pointed at. **Grades** opens the same table as on the class
 options page, for everyone who taught the course alone. Courses that the grade records do not list
 say so.
 
@@ -51,8 +52,9 @@ bar, the number of students, the latest semester with its average, the options t
 teaches, and a link to reviews. The option numbers bring the first of them into view. Selecting the
 row opens the semesters. An instructor without grades in the course shows their record in other
 courses, and the row opens the list of those. Above the table, the panel says how many options are
-saved and has **Save all**, **Remove all** and **Open planner**. A course graded in another way than
-A to F shows the main grade's share, such as "98% P", in place of an average.
+saved and has **Save all**, **Remove all** and **Open planner**. It also shows the course's credits
+once they have been read or saved, and until then how to add them. A course graded in another way
+than A to F shows the main grade's share, such as "98% P", in place of an average.
 
 Of a long list, myUNT shows the first 50 options and a button for the others. The panel then counts
 out of all of them, as in "50 of 85 options saved", names that button, and says that its instructors

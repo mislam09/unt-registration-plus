@@ -101,11 +101,13 @@ Select **Open planner** and add your saved courses to the schedule. The planner 
 schedules, best first, and updates them as you change something.
 
 - **Look through them** with the arrows above the calendar, or select **Compare schedules** to see
-  instructors, days, gaps, the longest day and campus changes side by side.
+  instructors, days, gaps, the longest day and campus changes side by side. When more than five fit, the
+  line below the number says so, as in "best of at least 16".
 - **See who teaches.** Courses and classes name their instructors with their average GPA. The
   **Instructor average** of a schedule is the mean of these averages.
 - **See what is left out.** A course says how many of its saved options have a class that is not open.
-  To use them too, select **Open-sections setting**.
+  To use them too, select **Open-sections setting**. When an instructor you prefer is in none of the
+  schedules, a line above the calendar names the section to pin.
 - **Require or rule out a section.** Open a course, which shows the grades beside each section's
   instructor, then select **Pin** or **Exclude** beside the section.
 - **Make a course optional** under **My courses** when you would take it only if it fits. The
