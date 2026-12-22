@@ -132,6 +132,14 @@ jobs:
           python -m pip install -r ingestion/requirements-runtime.txt
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
+      # The extension uses the computer's own font, and Ubuntu's is far wider than those of Windows,
+      # macOS and ChromeOS.
+      - name: Use the font of ChromeOS
+        run: |
+          sudo apt-get install -y fonts-roboto-unhinted
+          mkdir -p ~/.config/fontconfig
+          cp .github/fonts.conf ~/.config/fontconfig/fonts.conf
+          fc-match system-ui family | grep Roboto
       - name: Build the planner and extension
         run: npm run build
       - name: Build the API

@@ -14,6 +14,8 @@ export default defineConfig({
     viewport: { width: 1366, height: 844 },
     // Without the fades, the accessibility checks cannot measure a color halfway through one.
     reducedMotion: 'reduce',
+    // Without it, Chrome on Linux rounds the width of each letter to whole pixels.
+    launchOptions: { args: ['--font-render-hinting=none'] },
     screenshot: 'only-on-failure',
   },
   webServer: port ? undefined : { command: 'npm run dev', url: baseURL, reuseExistingServer: true },
