@@ -35,18 +35,15 @@ const sectionsText = ({ sections }: Teacher) =>
 /** The instructors a schedule can prefer, each with their sections and what the grades say. */
 function PreferredInstructors({
   courses,
-  graded,
   chosen,
   choose,
 }: {
   courses: Course[]
-  /** Whether the instructors are real, so that grade records can name them. */
-  graded: boolean
   chosen: string[]
   choose: (ids: string[]) => void
 }) {
   const note = useId()
-  const grades = useRecords(courses, graded)
+  const grades = useRecords(courses)
   const rows = people(courses).map((taught) => {
     const ids = [...new Set(taught.flatMap((t) => t.ids))]
     return { taught, ids, checked: ids.some((id) => chosen.includes(id)) }
@@ -54,7 +51,7 @@ function PreferredInstructors({
   if (!rows.length) return null
   return (
     // The grades are there to choose by, so their list opens with the dialog.
-    <details open={graded}>
+    <details open>
       <summary>Preferred instructors ({rows.filter((row) => row.checked).length})</summary>
       <div role="status">
         {grades.error ? (
@@ -65,7 +62,7 @@ function PreferredInstructors({
             </TryAgain>
           </p>
         ) : (
-          graded && grades.loading && <p>Loading grades…</p>
+          grades.loading && <p>Loading grades…</p>
         )}
       </div>
       {rows.map(({ taught, ids, checked }, n) => (
@@ -103,14 +100,12 @@ function PreferredInstructors({
 export function PreferencesDialog({
   prefs,
   courses,
-  graded,
   first,
   close,
   apply,
 }: {
   prefs: Preferences
   courses: Course[]
-  graded: boolean
   /** The check that the student came for, which takes the focus when the dialog opens. */
   first?: keyof typeof checks
   close: () => void
@@ -248,7 +243,6 @@ export function PreferencesDialog({
           )}
           <PreferredInstructors
             courses={courses}
-            graded={graded}
             chosen={draft.preferredInstructors}
             choose={(preferredInstructors) => set({ ...draft, preferredInstructors })}
           />

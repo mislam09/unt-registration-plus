@@ -1,7 +1,7 @@
 import type { Term } from '../../shared/model'
 import { contact, issues, pages, repository } from '../../shared/site'
 import { version } from '../../shared/version'
-import { longDate, savedTimes, updatedDate } from './export'
+import { longDate, savedTimes, seatsAsOf } from './export'
 import { Modal, useResource } from './ui'
 
 const links = [
@@ -16,7 +16,7 @@ const links = [
 export function AboutDialog({ term, local, close }: { term: Term; local: boolean; close: () => void }) {
   const saved = useResource(term.id, () => savedTimes(term)).data
   const [newest] = Object.values(saved ?? {})
-  const age = local ? newest && 'saved ' + longDate(newest) : 'updated ' + updatedDate(term)
+  const age = local ? newest && 'Class details last saved ' + longDate(newest) : seatsAsOf(term)
   return (
     <Modal title="About UNT Registration Plus" close={close}>
       <div className="dialog-body">
@@ -34,11 +34,7 @@ export function AboutDialog({ term, local, close }: { term: Term; local: boolean
           ))}
         </ul>
         <p className="muted">Version {version}</p>
-        <p className="muted">
-          {term.kind === 'synthetic'
-            ? 'The open term is a sample with fictional classes.'
-            : [term.label, age && 'Class details last ' + age].filter(Boolean).join(' · ')}
-        </p>
+        <p className="muted">{[term.label, age].filter(Boolean).join(' · ')}</p>
       </div>
     </Modal>
   )

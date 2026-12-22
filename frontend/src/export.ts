@@ -77,7 +77,6 @@ export function calendarFile(items: Choice[], term: Term) {
       const first = start + ((m.day - new Date(start).getUTCDay() + 7) % 7) * 86400000
       const count = Math.floor((Date.parse(m.ends || term.ends) - first) / 604800000) + 1
       if (count < 1) continue
-      const prefix = term.kind === 'synthetic' ? '[Demo] ' : ''
       lines.push(
         'BEGIN:VEVENT',
         'UID:' +
@@ -93,7 +92,7 @@ export function calendarFile(items: Choice[], term: Term) {
         'DTSTART;TZID=America/Chicago:' + localDate(first + m.start * 60000),
         'DTEND;TZID=America/Chicago:' + localDate(first + m.end * 60000),
         'RRULE:FREQ=WEEKLY;COUNT=' + count + ';BYDAY=' + days[m.day - 1].slice(0, 2).toUpperCase(),
-        'SUMMARY:' + escapeText(prefix + course.code + ' · ' + section.component + ' ' + section.number),
+        'SUMMARY:' + escapeText(course.code + ' · ' + section.component + ' ' + section.number),
         'LOCATION:' + escapeText([m.room, m.campus].filter(Boolean).join(', ')),
         'END:VEVENT',
       )
@@ -106,8 +105,8 @@ export function calendarFile(items: Choice[], term: Term) {
 export const longDate = (time: string, timeZone?: string) =>
   new Date(time).toLocaleDateString('en-US', { dateStyle: 'long', timeZone })
 
-/** The day a catalog term's class details were last updated, the same day in every time zone. */
-export const updatedDate = (term: Term) => longDate(term.collected, 'UTC')
+/** The day that the seats of a catalog term are of, which is the same in every time zone. */
+export const seatsAsOf = (term: Term) => 'Seats as of ' + longDate(term.collected, 'UTC')
 
 /** When each course of a term was saved from myUNT, by course code, newest first. A catalog has none. */
 export async function savedTimes(term: Term): Promise<Record<string, string>> {
@@ -129,9 +128,8 @@ export function listedDates(items: Choice[], saved: Record<string, string> = {})
  * Courses saved from myUNT have a date each instead of the catalog's one.
  */
 export function registrationNote(term: Term) {
-  if (term.kind === 'synthetic') return 'This sample schedule uses fictional classes and class numbers.'
   const note = 'Register in myUNT with these class numbers.'
-  return term.kind === 'public' ? note : `${note} Class details last updated ${updatedDate(term)}.`
+  return term.kind === 'public' ? note : `${note} ${seatsAsOf(term)}.`
 }
 
 export function classList(items: Choice[], term: Term, saved?: Record<string, string>) {

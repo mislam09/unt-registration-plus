@@ -490,7 +490,7 @@ button.course-link:hover:not(:disabled) {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.sample-note {
+.list-note {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -499,8 +499,15 @@ button.course-link:hover:not(:disabled) {
   padding: 14px 18px 15px 22px;
   background: #fcfcfc;
 }
-.sample-note small {
-  display: block;
+.seats-date {
+  color: var(--muted);
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+.list-note small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
   margin-top: 2px;
 }
 .pager {
@@ -1176,6 +1183,11 @@ footer {
   min-height: 38px;
   font-size: 11.5px;
   color: var(--muted);
+}
+footer > :first-child {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
 }
 footer button {
   padding: 5px 0;
@@ -1958,7 +1970,7 @@ dialog .ranking {
     width: min-content;
     margin-left: auto;
   }
-  .sample-note {
+  .list-note {
     padding: 13px 18px;
   }
   footer {

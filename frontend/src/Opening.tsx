@@ -145,16 +145,6 @@ export function FirstRun() {
   )
 }
 
-/** Names the website's planner a demo in every view, and leads to the page about the extension. */
-export function DemoBanner() {
-  return (
-    <aside className="demo-banner" aria-label="Demo">
-      <b>Demo with fictional classes</b>
-      <a href={pages.home}>See the extension</a>
-    </aside>
-  )
-}
-
 /** A sentence above the planner, with any actions of its own beside the one that dismisses it. */
 export function Message({
   text,

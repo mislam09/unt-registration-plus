@@ -141,17 +141,13 @@ export type AverageOf = (code: string, name: string) => number | null | undefine
 
 /**
  * The grades of these courses and their instructors, which the service is asked for unless another
- * view already did. Nothing is sent while disabled.
+ * view already did.
  */
-export function useRecords(courses: Pick<Course, 'code' | 'sections'>[], enabled = true) {
+export function useRecords(courses: Pick<Course, 'code' | 'sections'>[]) {
   const version = useSyncExternalStore(store.subscribe, store.version)
-  const key = JSON.stringify(
-    enabled ? courses.map((c): Asked => ({ code: c.code, names: instructorsOf(c) })) : [],
-  )
+  const key = JSON.stringify(courses.map((c): Asked => ({ code: c.code, names: instructorsOf(c) })))
   const ask = useEffectEvent(() => store.ask(JSON.parse(key)))
-  useEffect(() => {
-    if (enabled) ask()
-  }, [key, enabled])
+  useEffect(() => ask(), [key])
   return useMemo(() => {
     const listed: Asked[] = JSON.parse(key)
     const answers = listed.map(({ code }) => store.answer(code))

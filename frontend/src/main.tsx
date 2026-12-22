@@ -32,12 +32,12 @@ import { PreferencesDialog } from './PreferencesDialog'
 import { Compare, Registration } from './PlanDialogs'
 import { OptionBar, UnmetInstructors } from './OptionBar'
 import { bestOf, unmet } from './ranking'
+import { seatsAsOf } from './export'
 import { AboutDialog } from './AboutDialog'
 import { CourseDrawer } from './CourseDrawer'
 import { ErrorBoundary } from './ErrorBoundary'
 import {
   Brand,
-  DemoBanner,
   FirstRun,
   Message,
   NoticeGate,
@@ -129,10 +129,7 @@ function Planner({
   const unavailable = omitted.flatMap((code) => shown?.unavailable?.[code] ?? [])
   // The last schedules can still have a course that was removed since, which keeps its color there.
   const items = choices(scheduled, plan, { ...shown?.colors, ...ws.colors })
-  // The instructors of a demo are invented, so no grades belong to them.
-  const graded = term.kind !== 'synthetic'
-  const records = useRecords(scheduled, graded)
-  const average = graded ? records.average : undefined
+  const { average } = useRecords(scheduled)
   const days = classDays(items)
   const credits = creditTotal(summary.filter((c) => !omitted.includes(c.code)))
   const pending = (saved.loading || result.loading) && !shown
@@ -333,7 +330,6 @@ function Planner({
           editOpenOnly={() => setDialog('open-only')}
           optional={optional}
           toggleOptional={(code) => update(toggleOptional(ws, code))}
-          sample={ws.sample}
           selected={selected}
           setSelected={setSelected}
           toggle={toggleSaved}
@@ -537,7 +533,10 @@ function Planner({
             )}
           </div>
           <footer>
-            <span>Times shown in Central Time</span>
+            <span>
+              <span>Times shown in Central Time</span>
+              {!local && <span>{seatsAsOf(term)}</span>}
+            </span>
             <span className="footer-links">
               <button onClick={() => setDialog('about')}>About</button>
               <a href={pages.privacy} target="_blank" rel="noreferrer">
@@ -571,7 +570,6 @@ function Planner({
       {(dialog === 'settings' || dialog === 'open-only') && (
         <PreferencesDialog
           first={dialog === 'open-only' ? 'openOnly' : undefined}
-          graded={graded}
           prefs={prefs}
           courses={courses}
           close={close}
@@ -623,7 +621,6 @@ function Website() {
   const term = terms.find((t) => t.id === chosen) ?? terms[0]
   return (
     <div className="page">
-      {(!term || term.kind === 'synthetic') && <DemoBanner />}
       <ServiceMessages />
       {term ? (
         <Planner key={term.id} term={term} terms={terms} store={webStore} selectTerm={choose} />

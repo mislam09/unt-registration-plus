@@ -14,7 +14,8 @@ import { campusNames, filterLocal } from '../../shared/public'
 import type { Course, Filters, Term } from '../../shared/model'
 import { days, timeValue, toMinutes } from './calendar'
 import { creditText } from '../../shared/credits'
-import { classSearch } from '../../shared/site'
+import { classSearch, pages } from '../../shared/site'
+import { seatsAsOf } from './export'
 import { leftOut, optionCount, savedDate } from './listings'
 import type { Listings } from './listings'
 import { instructorsOf, recordOf, shortAverage, useRecords } from './records'
@@ -41,7 +42,6 @@ type PanelProps = {
   openOnly: boolean
   editOpenOnly: () => void
   reset: () => void
-  sample: boolean
   selected: boolean
   setSelected: (show: boolean) => void
 }
@@ -206,7 +206,6 @@ export function Discovery({
   openOnly,
   editOpenOnly,
   reset,
-  sample,
   selected,
   setSelected,
 }: PanelProps) {
@@ -224,8 +223,8 @@ export function Discovery({
   )
   const count = Object.entries(filters).filter(([key, v]) => key !== 'q' && v).length
   const courses = selected ? saved : query.data?.items || []
-  // The service's own catalogs list every section, so only the courses of the plan name instructors.
-  const staffed = term.kind === 'synthetic' ? [] : courses.filter((c) => local || codes.includes(c.code))
+  // A catalog lists every section, so only the courses of the plan name their instructors.
+  const staffed = courses.filter((c) => local || codes.includes(c.code))
   const records = useRecords(staffed)
   function change(next: Filters) {
     setFilters(next)
@@ -322,7 +321,8 @@ export function Discovery({
             <strong>{selected ? 'No courses added' : 'No courses found'}</strong>
             <p>
               {!selected
-                ? 'Try a different course code or clear your filters.'
+                ? (term.scope ? 'The planner covers ' + term.scope + '. ' : '') +
+                  'Try a different course code or clear your filters.'
                 : local
                   ? 'Add a course you saved from myUNT to your schedule.'
                   : 'Explore the catalog and add a course to your schedule.'}
@@ -336,6 +336,11 @@ export function Discovery({
             >
               {selected ? 'Explore courses' : 'Reset search'}
             </button>
+            {!selected && !local && (
+              <p>
+                The <a href={pages.home}>Chrome extension</a> plans any other UNT class.
+              </p>
+            )}
           </div>
         )}
         {records.error && (
@@ -437,7 +442,7 @@ export function Discovery({
       </div>
       {room <= 0 && <p className="hint">Ten courses chosen. Remove one to add another.</p>}
       {local && (
-        <div className="sample-note">
+        <div className="list-note">
           <span>
             <b>Saved from myUNT</b>
             <small>Open a course there to save more options and update its seats.</small>
@@ -447,17 +452,17 @@ export function Discovery({
           </a>
         </div>
       )}
-      {term.kind === 'synthetic' && (
-        <div className="sample-note">
+      {!local && (
+        <div className="list-note">
           <span>
-            <b>Demo catalog</b>
-            <small>Fictional classes and seats</small>
+            <b>{term.scope ?? term.source}</b>
+            <small>
+              {seatsAsOf(term)}{' '}
+              <a href={classSearch} target="_blank" rel="noreferrer">
+                Check myUNT
+              </a>
+            </small>
           </span>
-          {sample && (
-            <button className="text" onClick={reset}>
-              Start empty
-            </button>
-          )}
         </div>
       )}
       {filtering && <FilterDialog filters={filters} close={() => setFiltering(false)} apply={change} />}
