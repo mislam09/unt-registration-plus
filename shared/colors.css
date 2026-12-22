@@ -1,7 +1,9 @@
 /*
  * Colours shared by the planner, the website, the popup and the panel on myUNT. The accent is an
- * indigo, so that nothing here looks like a university product. shared/colors.test.ts holds the pairs
- * used for text to WCAG AA contrast.
+ * indigo. shared/colors.test.ts holds the pairs used for text to WCAG AA contrast.
+ *
+ * The last block colours the parts of a grade bar: indigo above and orange below a neutral C, then a
+ * grey withdrawal. Each step differs in lightness from the one beside it.
  */
 :root,
 :host {
@@ -19,4 +21,12 @@
   --hover: #f1f3f8;
   /* Text field and select borders, at least 3:1 against white and the page background. */
   --field: #878a96;
+
+  --grade-a: #2c3893;
+  --grade-b: #7a87da;
+  --grade-c: #c9cedb;
+  --grade-d: #e9a566;
+  --grade-f: #a8481a;
+  --grade-w: repeating-linear-gradient(-45deg, #c9ccd4, #c9ccd4 2px, #f1f2f5 2px, #f1f2f5 4px);
+  --grade-other: #8b8f9b;
 }

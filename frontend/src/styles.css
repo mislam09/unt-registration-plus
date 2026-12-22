@@ -1311,8 +1311,7 @@ dialog.drawer {
 .whole-course p {
   margin: 0;
 }
-/* Indigo above and orange below a neutral C, then a grey withdrawal. Each step differs in lightness
-   from the one beside it, and the white between them keeps them apart. */
+/* The white between the parts keeps them apart. */
 .spread {
   display: flex;
   gap: 2px;
@@ -1324,34 +1323,34 @@ dialog.drawer {
   line-height: 14px;
   font-weight: 600;
   text-align: center;
-  color: #23262e;
+  color: var(--text);
 }
 .spread > span {
   flex: 1 1 0;
   min-width: 1px;
 }
 .grade-a {
-  background: #2c3893;
+  background: var(--grade-a);
   color: white;
 }
 .grade-b {
-  background: #8490de;
+  background: var(--grade-b);
 }
 .grade-c {
-  background: #c9cedb;
+  background: var(--grade-c);
 }
 .grade-d {
-  background: #e9a566;
+  background: var(--grade-d);
 }
 .grade-f {
-  background: #a8481a;
+  background: var(--grade-f);
   color: white;
 }
 .grade-w {
-  background: repeating-linear-gradient(-45deg, #dfe1e6, #dfe1e6 3px, #f1f2f5 3px, #f1f2f5 6px);
+  background: var(--grade-w);
 }
 .grade-other {
-  background: #8b8f9b;
+  background: var(--grade-other);
 }
 .instructor-links {
   display: flex;

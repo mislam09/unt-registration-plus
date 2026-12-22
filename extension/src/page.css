@@ -298,8 +298,7 @@ tr.opens:hover {
   font-size: inherit;
 }
 
-/* Indigo above and orange below a neutral C, then a grey withdrawal. Each step differs in lightness
-   from the one beside it, and the white between them keeps them apart. */
+/* The white between the parts keeps them apart. */
 .bar {
   display: flex;
   gap: 1px;
@@ -335,25 +334,25 @@ tr.opens:hover {
   margin-left: auto;
 }
 .grade-A {
-  background: #2c3893;
+  background: var(--grade-a);
 }
 .grade-B {
-  background: #6f7dd4;
+  background: var(--grade-b);
 }
 .grade-C {
-  background: #c9cedb;
+  background: var(--grade-c);
 }
 .grade-D {
-  background: #e9a566;
+  background: var(--grade-d);
 }
 .grade-F {
-  background: #a8481a;
+  background: var(--grade-f);
 }
 .grade-W {
-  background: repeating-linear-gradient(-45deg, #c3c6cf, #c3c6cf 2px, #f1f2f5 2px, #f1f2f5 4px);
+  background: var(--grade-w);
 }
 .grade-Other {
-  background: #8b8f9b;
+  background: var(--grade-other);
 }
 
 @container (max-width: 580px) {

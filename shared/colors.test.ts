@@ -33,6 +33,13 @@ it('keeps text at least 4.5:1 against every surface it is set on', () => {
       expect(contrast(ink, surface), ink + ' on ' + surface).toBeGreaterThanOrEqual(4.5)
 })
 
+it('keeps the letters in a grade bar at least 4.5:1 against its parts', () => {
+  for (const grade of ['a', 'f'])
+    expect(contrast(white, values['grade-' + grade])).toBeGreaterThanOrEqual(4.5)
+  for (const grade of ['b', 'c', 'd'])
+    expect(contrast(values.text, values['grade-' + grade])).toBeGreaterThanOrEqual(4.5)
+})
+
 it('keeps field borders at least 3:1 against panels and the page', () => {
   for (const surface of [white, values.soft])
     expect(contrast(values.field, surface)).toBeGreaterThanOrEqual(3)
