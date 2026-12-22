@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import type { Course, Preferences } from '../../shared/model'
 import { instructorText } from '../../shared/instructors'
@@ -96,6 +96,7 @@ export function PreferencesDialog({
   courses,
   local,
   graded,
+  first,
   close,
   apply,
 }: {
@@ -103,6 +104,8 @@ export function PreferencesDialog({
   courses: Course[]
   local: boolean
   graded: boolean
+  /** The check that the student came for, which takes the focus when the dialog opens. */
+  first?: keyof typeof checks
   close: () => void
   apply: (p: Preferences) => void
 }) {
@@ -110,6 +113,8 @@ export function PreferencesDialog({
   const [block, setBlock] = useState({ day: 1, start: 720, end: 780 })
   const hours = draft.earliest < draft.latest
   const { travelMinutes: travel } = draft
+  const sought = useRef<HTMLInputElement>(null)
+  useEffect(() => sought.current?.focus(), [])
   const reachable = Number.isInteger(travel) && travel >= 0 && travel <= 180
   return (
     <Modal title="Schedule preferences" close={close}>
@@ -171,6 +176,7 @@ export function PreferencesDialog({
           {(Object.keys(checks) as (keyof typeof checks)[]).map((k) => (
             <label key={k} className="check">
               <input
+                ref={k === first ? sought : undefined}
                 type="checkbox"
                 checked={draft[k]}
                 onChange={(e) => set({ ...draft, [k]: e.target.checked })}

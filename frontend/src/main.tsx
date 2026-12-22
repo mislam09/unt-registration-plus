@@ -47,7 +47,7 @@ import {
 import './styles.css'
 import './opening.css'
 
-type Dialog = 'settings' | 'compare' | 'registration' | 'reset' | 'about' | null
+type Dialog = 'settings' | 'open-only' | 'compare' | 'registration' | 'reset' | 'about' | null
 
 const savedTab = '.discovery .tabs button:last-child'
 
@@ -149,6 +149,13 @@ function Planner({
       focusFirstShown('#schedule-title', savedTab)
     }
   }, [dialog, canRegister, canCompare])
+  const editedOpenOnly = useRef(false)
+  useEffect(() => {
+    // The line that led to this setting goes once the setting is changed, and the focus with it.
+    if (editedOpenOnly.current && document.activeElement === document.body)
+      focusFirstShown(savedTab, '#schedule-title')
+    editedOpenOnly.current = dialog === 'open-only'
+  }, [dialog])
   function setIndex(option: number) {
     update({ ...ws, option })
   }
@@ -315,6 +322,8 @@ function Planner({
             retry: saved.retry,
           }}
           open={setOpened}
+          openOnly={prefs.openOnly}
+          editOpenOnly={() => setDialog('open-only')}
           optional={optional}
           toggleOptional={(code) => update(toggleOptional(ws, code))}
           sample={ws.sample}
@@ -542,8 +551,9 @@ function Planner({
           }
         />
       )}
-      {dialog === 'settings' && (
+      {(dialog === 'settings' || dialog === 'open-only') && (
         <PreferencesDialog
+          first={dialog === 'open-only' ? 'openOnly' : undefined}
           local={!!local}
           graded={graded}
           prefs={prefs}

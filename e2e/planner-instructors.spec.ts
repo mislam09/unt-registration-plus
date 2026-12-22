@@ -334,6 +334,67 @@ test('follows options saved and removed one by one and keeps the chosen schedule
   expect(new Set(asked).size).toBe(asked.length)
 })
 
+test('names a fourth instructor and counts the others from two', async () => {
+  const taught = (...names: string[]) => ({
+    ...calculus,
+    course: {
+      ...calculus.course,
+      sections: calculus.course.sections.map((s, n) => ({
+        ...s,
+        instructors: names.filter((_, i) => i % 2 === n).map((name, i) => ({ id: n + '-' + i, name })),
+      })),
+    },
+  })
+  const names = card('MATH 1710').locator('.staff > span:not(.visually-hidden)')
+  await store(stored(taught('Ravi Castellan', 'Isla Moreau', 'Jonas Whitlock', 'Celia Brandt')))
+  await open()
+  await expect(names).toHaveText([/^Ravi Castellan 3\.17 GPA/, /Brandt/, /Moreau/, /Whitlock/])
+  await store(
+    stored(taught('Ravi Castellan', 'Isla Moreau', 'Jonas Whitlock', 'Celia Brandt', 'Ada Finch')),
+  )
+  await expect(names).toHaveText([/^Ravi Castellan 3\.17 GPA/, /./, /./, '2 more'])
+})
+
+test('says which saved options are left out because they are not open', async () => {
+  const full = {
+    ...programming,
+    course: {
+      ...programming.course,
+      sections: programming.course.sections.map((s) =>
+        s.number === '002' ? { ...s, status: 'Closed' as const, seats: 0 } : s,
+      ),
+    },
+  }
+  await store(stored(full))
+  await open()
+  // Only a course of the schedule can have options left out of it.
+  const reason = card('CSCE 1030').locator('.left-out')
+  await expect(card('CSCE 1030')).toContainText('2 saved options')
+  await expect(reason).toHaveCount(0)
+  await page.getByRole('button', { name: 'Add 3 saved courses' }).click()
+  await expect(chosen()).toHaveText('Schedule 1 of 2')
+  await expect(reason).toContainText('1 saved option is not open, so schedules leave it out.')
+  await expect(page.locator('.left-out')).toHaveCount(1)
+  await audit()
+  for (const width of [1024, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    if (width < 900) await page.getByRole('button', { name: 'Courses (3)' }).click()
+    const list = page.locator('.course-list')
+    expect(await list.evaluate((e) => e.scrollWidth <= e.clientWidth), width + ' px').toBe(true)
+  }
+  await page.setViewportSize({ width: 1366, height: 844 })
+
+  // Its button leads to the setting, and back once the setting is changed.
+  await reason.getByRole('button', { name: 'Open-sections setting' }).click()
+  const setting = page.getByRole('dialog').getByRole('checkbox', { name: 'Only use open sections' })
+  await expect(setting).toBeFocused()
+  await setting.uncheck()
+  await page.getByRole('button', { name: 'Apply preferences' }).click()
+  await expect(chosen()).toHaveText('Schedule 1 of 4')
+  await expect(reason).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^My courses/ })).toBeFocused()
+})
+
 test('says when saved options leave no schedule and where to add more', async () => {
   await store({
     ...stored(keeping(calculus, 0)),

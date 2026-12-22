@@ -15,7 +15,7 @@ import type { Course, Filters, Term } from '../../shared/model'
 import { days, timeValue, toMinutes } from './calendar'
 import { creditText } from '../../shared/credits'
 import { classSearch } from '../../shared/site'
-import { optionCount, savedDate } from './listings'
+import { leftOut, optionCount, savedDate } from './listings'
 import type { Listings } from './listings'
 import { instructorsOf, recordOf, shortAverage, useRecords } from './records'
 import type { CourseRecords } from '../../shared/instructors'
@@ -37,6 +37,9 @@ type PanelProps = {
   unplanned: string[]
   addUnplanned: () => void
   open: (c: Course) => void
+  /** Whether schedules use only open sections, and the way to that preference. */
+  openOnly: boolean
+  editOpenOnly: () => void
   reset: () => void
   sample: boolean
   selected: boolean
@@ -156,7 +159,10 @@ function FilterDialog({
   )
 }
 
-/** The most instructors that a course names in the list. Its details name the others. */
+/**
+ * How many instructors a course names in the list before the line that counts the others, which its
+ * details name. A single other takes that line itself.
+ */
 const namedInstructors = 3
 
 /**
@@ -166,11 +172,11 @@ const namedInstructors = 3
 function Instructors({ course, records }: { course: Course; records?: CourseRecords }) {
   const names = records?.instructors.map((record) => record.name) ?? instructorsOf(course)
   if (!names.length) return null
-  const more = names.length - namedInstructors
+  const named = names.length === namedInstructors + 1 ? names.length : namedInstructors
   return (
     <small className="staff">
       <span className="visually-hidden">Instructors: </span>
-      {names.slice(0, namedInstructors).map((name) => {
+      {names.slice(0, named).map((name) => {
         const record = recordOf(records, name)
         return (
           <span key={name}>
@@ -178,7 +184,7 @@ function Instructors({ course, records }: { course: Course; records?: CourseReco
           </span>
         )
       })}
-      {more > 0 && <span>{more} more</span>}
+      {names.length > named && <span>{names.length - named} more</span>}
     </small>
   )
 }
@@ -197,6 +203,8 @@ export function Discovery({
   unplanned,
   addUnplanned,
   open,
+  openOnly,
+  editOpenOnly,
   reset,
   sample,
   selected,
@@ -345,6 +353,7 @@ export function Discovery({
             : c.sections
           const openCount = matching.filter((s) => s.status === 'Open').length
           const age = local && savedDate(local.savedAt[c.code])
+          const missing = local && added && openOnly && leftOut(c)
           return (
             <div
               className={'course-row' + (added ? ' c' + colors[c.code] : '')}
@@ -389,6 +398,14 @@ export function Discovery({
               >
                 {added ? <Check /> : <Plus />}
               </button>
+              {missing && (
+                <p className="left-out">
+                  {missing}{' '}
+                  <button className="text" onClick={editOpenOnly}>
+                    Open-sections setting
+                  </button>
+                </p>
+              )}
             </div>
           )
         })}

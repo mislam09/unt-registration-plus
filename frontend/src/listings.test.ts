@@ -1,6 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Course, Term } from '../../shared/model'
-import { byTerm, choice, newest, openingTerm, optionCount, savedDate, savedTerm } from './listings'
+import {
+  byTerm,
+  choice,
+  leftOut,
+  newest,
+  openingTerm,
+  optionCount,
+  savedDate,
+  savedTerm,
+} from './listings'
 
 const course = (code: string) => ({ code, sections: [], options: [] }) as unknown as Course
 const capture = (term: string, code: string, collected: string) => ({
@@ -48,6 +57,21 @@ it('counts the options, which only a listing from myUNT has the student choose',
   expect(optionCount(options(1), { kind: 'public' } as Term)).toBe('1 saved option')
   expect(optionCount(options(2), { kind: 'public' } as Term)).toBe('2 saved options')
   expect(optionCount(options(2), { kind: 'synthetic' } as Term)).toBe('2 options')
+})
+
+it('counts the saved options that have a class which is not open', () => {
+  const sections = ['Open', 'Closed', 'Waitlist', 'Unknown'].map((status, i) => ({
+    classNumber: String(i + 1),
+    status,
+  }))
+  const course = (...options: string[][]) => ({ sections, options }) as Course
+  expect(leftOut(course(['1']))).toBe('')
+  expect(leftOut(course(['1'], ['1', '2']))).toBe(
+    '1 saved option is not open, so schedules leave it out.',
+  )
+  expect(leftOut(course(['1'], ['2'], ['3', '2'], ['4']))).toBe(
+    '3 saved options are not open, so schedules leave them out.',
+  )
 })
 
 it('names the courses of each term whose listings cannot be read', () => {

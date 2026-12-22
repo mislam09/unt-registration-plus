@@ -59,6 +59,15 @@ export async function readListings() {
 export const optionCount = ({ options }: Course, { kind }: Term) =>
   counted(options.length, kind === 'public' ? 'saved option' : 'option')
 
+/** Says how many saved options have a class that is not open, or '' when every class is open. */
+export function leftOut({ sections, options }: Course) {
+  const shut = new Set(sections.filter((s) => s.status !== 'Open').map((s) => s.classNumber))
+  const count = options.filter((option) => option.some((n) => shut.has(n))).length
+  if (!count) return ''
+  const [are, them] = count === 1 ? ['is', 'it'] : ['are', 'them']
+  return counted(count, 'saved option') + ' ' + are + ' not open, so schedules leave ' + them + ' out.'
+}
+
 /** The course of a term that was saved last, and when. */
 export function newest({ courses: [{ code }], savedAt }: Listings) {
   return { code, at: savedAt[code] }

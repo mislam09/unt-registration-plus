@@ -357,6 +357,7 @@ button.brand:hover:not(:disabled) {
 }
 .course-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   border-bottom: 1px solid #e8eaed;
   padding-right: 20px;
@@ -365,6 +366,7 @@ button.brand:hover:not(:disabled) {
   background: #f8f9fc;
 }
 .course-link {
+  min-width: 0;
   white-space: normal;
   text-align: left;
   padding: 15px 12px 15px 22px;
@@ -421,13 +423,20 @@ button.course-link:hover:not(:disabled) {
   margin-left: 3px;
   white-space: nowrap;
 }
+.left-out {
+  width: 100%;
+  margin: -5px 0 13px;
+  padding-left: 22px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
 .discovery .grades-failed {
   text-align: left;
   padding: 11px 22px;
   font-size: 13px;
   border-bottom: 1px solid var(--line);
 }
-.grades-failed button {
+:is(.grades-failed, .left-out) button {
   padding: 0;
   font-size: inherit;
 }
