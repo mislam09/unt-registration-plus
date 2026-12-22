@@ -35,11 +35,11 @@ It does not read form fields, the student's name or ID, carts or academic record
 
 ## What stays in the browser
 
-| Data                  | Kept in                                                                    | Removed by                                                                                                 |
-| --------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Saved listings        | `chrome.storage.local`                                                     | **Remove** in the popup, **Saved** and **Remove all** on the class options page, or removing the extension |
-| Answer to the notice  | `chrome.storage.local`                                                     | Removing the extension                                                                                     |
-| Plans and preferences | The extension's own storage, or `localStorage` for the demo on the website | Removing the extension, or clearing the website's data                                                     |
+| Data                  | Kept in                                                                       | Removed by                                                                                                 |
+| --------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Saved listings        | `chrome.storage.local`                                                        | **Remove** in the popup, **Saved** and **Remove all** on the class options page, or removing the extension |
+| Answer to the notice  | `chrome.storage.local`                                                        | Removing the extension                                                                                     |
+| Plans and preferences | The extension's own storage, or `localStorage` for the planner on the website | Removing the extension, or clearing the website's data                                                     |
 
 **Remove** in the popup deletes the listing and takes the course out of the term's plan, with its
 pinned and excluded class numbers and its preferred instructors. On the class options page, **Saved**
@@ -51,7 +51,7 @@ keeps its course. If two cannot be read, removing one leaves its class numbers i
 other can be. The code is in [`removal.ts`](../frontend/src/removal.ts).
 
 The API marks its answers to the extension `no-store`, so a looked-up course does not stay in the
-browser's cache. The website's browser may [keep terms and grades](api.md#caching) for a while.
+browser's cache. On the website, the browser may [keep terms and grades](api.md#caching) for a while.
 
 The extension's worker keeps grades in memory while it runs, and writes none of them to storage.
 
@@ -64,15 +64,27 @@ recent grades in the course, as listed below.
 
 Requests carry no cookies (`credentials: 'omit'`).
 
-| When                                                                            | Request                               | Contents                                                                                                                                                |
-| ------------------------------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The planner opens                                                               | `GET /terms`, `GET /meta`             | Nothing about the student or their courses                                                                                                              |
-| Search results are shown                                                        | `GET /grades/summary`                 | The codes of the listed courses                                                                                                                         |
-| **Grades** is selected in the results, or a course's class options are opened   | `GET /grades`                         | The course code                                                                                                                                         |
-| Class options list instructors without recent grades of their own in the course | `GET /instructors`                    | Their names                                                                                                                                             |
-| The planner shows the student's courses                                         | `GET /grades`, `GET /instructors`     | The course codes, and the names of such instructors                                                                                                     |
-| Schedules are built from saved listings                                         | `POST /schedules/preview`             | Numbered groups and sections, as described below                                                                                                        |
-| The open term is the API's own, such as the demo                                | The catalog and `/schedules/generate` | Search text, filters, course codes, which courses are optional, pinned and excluded class numbers, preferred instructors and other schedule preferences |
+The extension plans only the courses that the student saved from myUNT:
+
+| When                                                                            | Request                           | Contents                                            |
+| ------------------------------------------------------------------------------- | --------------------------------- | --------------------------------------------------- |
+| Search results are shown                                                        | `GET /grades/summary`             | The codes of the listed courses                     |
+| **Grades** is selected in the results, or a course's class options are opened   | `GET /grades`                     | The course code                                     |
+| Class options list instructors without recent grades of their own in the course | `GET /instructors`                | Their names                                         |
+| The planner opens                                                               | `GET /meta`                       | Nothing about the student or their courses          |
+| The planner shows the saved courses                                             | `GET /grades`, `GET /instructors` | The course codes, and the names of such instructors |
+| Schedules are built                                                             | `POST /schedules/preview`         | Numbered groups and sections, as described below    |
+
+The planner on the website plans with the API's own terms. Version 1.0.0 of the extension also requests
+these terms and lists them beside the saved ones. A plan in one of them sends the same:
+
+| When                             | Request                                                  | Contents                                                                                                                              |
+| -------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| The planner opens                | `GET /terms`, `GET /meta`                                | Nothing about the visitor or their courses                                                                                            |
+| Courses are searched or filtered | `GET /courses`                                           | The search text and filters                                                                                                           |
+| Chosen courses are shown         | `GET /courses/batch`                                     | Their course codes                                                                                                                    |
+| Grades are shown                 | `GET /grades/summary`, `GET /grades`, `GET /instructors` | Course codes, and the names of instructors without recent grades in a course                                                          |
+| Schedules are built              | `POST /schedules/generate`                               | Course codes, which courses are optional, pinned and excluded class numbers, preferred instructors and the other schedule preferences |
 
 Recent grades are those of the newest release. An instructor whose grades in the course are all from
 an older one, or from a section taught by several people, counts as one without. A name with a middle
@@ -95,8 +107,9 @@ names, calendar dates or terms. The browser maps the answer back to its own reco
 [shared/public.test.ts](../shared/public.test.ts) check this:
 `sends only ordinal references, meeting constraints and preferences` and
 `sends meeting dates only as day offsets from the Monday on or before the earliest one`. The tests in
-[shared/consent.test.ts](../shared/consent.test.ts) compare every field of both schedule requests
-with the data notice.
+[shared/consent.test.ts](../shared/consent.test.ts) compare every field of such a request with the
+data notice, and those in [shared/website.test.ts](../shared/website.test.ts) every field that the
+website's planner sends with the privacy policy.
 
 Links to other sites open only when selected. An instructor link searches Rate My Professors for
 the name and "University of North Texas". Links use `rel="noreferrer"`, so the other site does not

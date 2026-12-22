@@ -3,10 +3,14 @@
 This guide follows one semester's planning from start to finish: turn the extension on, save
 courses from myUNT, build a schedule and register.
 
+To look around first, open the [planner on the website](https://d5xzg1k689gdh.cloudfront.net/planner).
+It has UNT's most-taken undergraduate courses for Spring 2027 with their past grades, opens with an
+example schedule and needs no installation.
+[Build a schedule](#build-a-schedule) and [Register](#register) apply to it as well.
+
 ## Install and turn on
 
-The extension needs Chrome 120 or later on a computer. The [README](../README.md#install) says where
-to get it. To add a copy from a GitHub release yourself:
+The extension needs Chrome 120 or later on a computer. To add it from GitHub:
 
 1. Open the [latest release](https://github.com/mislam09/unt-registration-plus/releases/latest).
    Under **Assets**, download the extension's zip file, not the ones named "Source code".
@@ -97,8 +101,9 @@ Repeat for each course. You can plan up to ten at a time.
 
 ## Build a schedule
 
-Select **Open planner** and add your saved courses to the schedule. The planner shows up to five
-schedules, best first, and updates them as you change something.
+Select **Open planner** and add your saved courses to the schedule. In the website's planner, search
+for a course and add it from the list. The planner shows up to five schedules, best first, and updates
+them as you change something.
 
 - **Look through them** with the arrows above the calendar, or select **Compare schedules** to see
   instructors, days, gaps, the longest day and campus changes side by side. When more than five fit, the
@@ -139,16 +144,16 @@ sections. Remove a pin, allow closed sections or make a course optional to conti
 ## Update or remove saved courses
 
 Each saved course shows the date of its seats and times. Open the course in myUNT to bring the
-saved options on the page up to date. Select **Saved** beside an option to remove it, or **Remove**
-in the popup to delete the course. Removing its last option deletes it too. A deleted course leaves
-your schedule.
+saved options on the page up to date. The website's planner shows one date for all of its classes,
+the day they were read from UNT class search. Select **Check myUNT** beside this date to look up the
+current seats and times.
+
+Select **Saved** beside an option to remove it, or **Remove** in the popup to delete the course.
+Removing its last option deletes it too. A deleted course leaves your schedule.
 
 ## Update or remove the extension
 
-Chrome updates a copy from the Chrome Web Store by itself. To update at once, open
-`chrome://extensions`, turn on **Developer mode** and select **Update**.
-
-To update a copy you added yourself:
+To update a copy you added from GitHub:
 
 1. Download the extension's zip file of the
    [latest release](https://github.com/mislam09/unt-registration-plus/releases/latest).
@@ -156,8 +161,11 @@ To update a copy you added yourself:
    courses.
 3. Select the reload arrow on the extension's card in `chrome://extensions`.
 
-After an update, refresh any open myUNT and planner tabs. **Remove** on the same card deletes the
-extension with everything it saved.
+Once the extension is in the Chrome Web Store, Chrome updates a copy from there by itself. To update
+it at once, open `chrome://extensions`, turn on **Developer mode** and select **Update**.
+
+After an update, refresh any open myUNT and planner tabs. **Remove** on the extension's card deletes
+it with everything it saved.
 
 ## Get help
 

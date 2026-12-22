@@ -19,12 +19,23 @@ html {
     sans-serif;
   -webkit-text-size-adjust: 100%;
 }
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+/* The footer stays at the bottom of the window on a short page. */
 body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
   margin: 0;
 }
 header,
 footer,
 main {
+  width: 100%;
   max-width: 1120px;
   margin: 0 auto;
   padding: 0 24px;
@@ -47,6 +58,10 @@ h3 {
   letter-spacing: -0.02em;
   text-wrap: balance;
 }
+p,
+li {
+  text-wrap: pretty;
+}
 h1 {
   font-size: clamp(1.9rem, 1.3rem + 2.8vw, 3rem);
   font-weight: 700;
@@ -64,6 +79,7 @@ b {
   font-weight: 650;
 }
 a {
+  border-radius: 3px;
   color: var(--brand);
   text-underline-offset: 3px;
 }
@@ -73,11 +89,12 @@ a:hover {
 a:focus-visible {
   outline: 3px solid #287bba;
   outline-offset: 3px;
-  border-radius: 3px;
 }
 code {
   font:
-    0.92em ui-monospace,
+    0.9em ui-monospace,
+    Menlo,
+    Consolas,
     monospace;
   background: var(--hover);
   border-radius: 4px;
@@ -103,15 +120,22 @@ footer {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 4px 24px;
-  padding-block: 14px;
+  gap: 0 24px;
+  padding-block: 12px;
   font-size: 0.94rem;
+}
+/* A white bar like the planner's, as wide as the window, with its links above the content. */
+header {
+  max-width: none;
+  padding-inline: max(24px, 50% - 536px);
+  border-bottom: 1px solid var(--line);
+  background: white;
 }
 /* The line above the footer is as wide as the content, so the side space is outside it. */
 footer {
   width: calc(100% - 48px);
   max-width: 1072px;
-  margin-top: 72px;
+  margin-top: auto;
   padding-inline: 0;
   border-top: 1px solid var(--line);
   color: var(--muted);
@@ -129,7 +153,7 @@ footer {
 }
 nav {
   display: flex;
-  gap: 20px;
+  gap: 24px;
 }
 nav a {
   padding: 9px 0;
@@ -141,14 +165,29 @@ nav a[aria-current] {
   text-decoration: underline 2px;
 }
 
-section {
-  margin-top: 72px;
+main {
+  padding-bottom: 88px;
 }
-section > h2 + * {
-  margin-top: 20px;
+section {
+  margin-top: 88px;
+  scroll-margin-top: 32px;
 }
 .hero {
-  margin-top: 48px;
+  margin-top: 56px;
+}
+@media (max-width: 600px) {
+  main {
+    padding-bottom: 64px;
+  }
+  section {
+    margin-top: 64px;
+  }
+  .hero {
+    margin-top: 40px;
+  }
+}
+.hero h1 {
+  max-width: 17em;
 }
 .lead {
   color: var(--muted);
@@ -161,96 +200,216 @@ section > h2 + * {
 .actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 20px;
+  gap: 12px;
   margin-top: 26px;
+}
+@media (max-width: 480px) {
+  .actions .button {
+    width: 100%;
+  }
+}
+.note {
+  max-width: 40em;
+  margin-top: 16px;
   color: var(--muted);
+  font-size: 0.94rem;
 }
 .button {
+  display: inline-block;
+  padding: 11px 20px;
+  border: 1px solid var(--brand);
+  border-radius: 8px;
   background: var(--brand);
   color: white;
-  border-radius: 8px;
-  padding: 11px 20px;
   font-weight: 600;
+  text-align: center;
   text-decoration: none;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
 }
 .button:hover {
+  border-color: var(--brand-dark);
   background: var(--brand-dark);
   color: white;
 }
-section > p:not([class]) {
-  max-width: 44em;
+.button.quiet {
+  border-color: var(--brand-line);
+  background: white;
+  color: var(--brand);
 }
-section > p + p {
-  margin-top: 12px;
+.button.quiet:hover {
+  border-color: var(--brand);
+  background: var(--brand-tint);
+  color: var(--brand-dark);
+}
+section > h2 + p {
+  max-width: 44em;
+  margin-top: 14px;
+  color: var(--muted);
+}
+
+/* A heading with its sentence, and a button at the end of the line where there is room. */
+.intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 18px 32px;
+}
+.intro > div {
+  flex: 1 1 400px;
+}
+.intro p {
+  max-width: 40em;
+  margin-top: 8px;
+  color: var(--muted);
 }
 
 figure {
-  margin-top: 40px;
+  margin-top: 32px;
 }
 figure a {
   display: block;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  box-shadow: 0 10px 30px rgb(35 38 46 / 8%);
+  transition: border-color 0.15s;
+}
+figure a:hover {
+  border-color: var(--brand-line);
 }
 figure img {
   display: block;
   width: 100%;
   height: auto;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: 0 10px 30px rgb(35 38 46 / 8%);
 }
 figcaption {
   margin-top: 12px;
   color: var(--muted);
   font-size: 0.88rem;
 }
+/* A phone shows half the width of a picture, so that its text can be read. The link opens all of it. */
+@media (max-width: 600px) {
+  figure a {
+    aspect-ratio: 1;
+  }
+  figure img {
+    width: 190%;
+  }
+  .panel img {
+    margin-top: -23.5%;
+  }
+  .week img {
+    margin: -19% 0 0 -52%;
+  }
+}
 
-.cards,
-.steps {
+.steps,
+.install ol {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
   gap: 16px;
   padding: 0;
   list-style: none;
-}
-.cards li,
-.steps li {
-  background: white;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 22px;
-}
-.cards p,
-.steps p {
-  margin-top: 8px;
-  color: var(--muted);
-  font-size: 0.96rem;
-}
-.steps {
   counter-reset: step;
 }
-.steps li::before {
+.steps {
+  margin-top: 24px;
+}
+.steps li,
+.install li {
+  position: relative;
+}
+.steps li::before,
+.install li::before {
   counter-increment: step;
   content: counter(step);
+  position: absolute;
+  top: 0;
+  left: 0;
   display: grid;
   place-items: center;
   width: 32px;
   height: 32px;
-  margin-bottom: 14px;
   border-radius: 50%;
   background: var(--brand-tint);
   color: var(--brand);
   font-weight: 650;
 }
+.steps li {
+  padding: 20px 20px 20px 66px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+}
+.steps li::before {
+  top: 16px;
+  left: 18px;
+}
+.steps p {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 0.96rem;
+}
+@media (min-width: 620px) {
+  .steps {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+/* With all four in one line, each number stands above its text. */
+@media (min-width: 1000px) {
+  .steps {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .steps li {
+    padding: 66px 22px 22px;
+  }
+  .steps li::before {
+    top: 20px;
+    left: 22px;
+  }
+}
+
+.install {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px 56px;
+  padding: 28px 24px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+}
+@media (min-width: 860px) {
+  .install {
+    grid-template-columns: 5fr 7fr;
+    padding: 40px;
+  }
+}
+.install p {
+  margin-top: 12px;
+  color: var(--muted);
+}
+.install .button {
+  margin-top: 22px;
+}
+.install li {
+  padding: 2px 0 0 48px;
+  overflow-wrap: anywhere;
+}
 
 /* Pages of running text. */
 .text {
-  max-width: 760px;
-  margin-top: 40px;
-  min-height: 50vh;
+  max-width: 768px;
+  margin-top: 48px;
+}
+.text h1 {
+  font-size: clamp(1.8rem, 1.5rem + 1.3vw, 2.4rem);
 }
 .text h2 {
   margin-top: 40px;
+  scroll-margin-top: 24px;
   font-size: 1.28rem;
 }
 .text p,

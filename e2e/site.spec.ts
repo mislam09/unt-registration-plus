@@ -95,8 +95,42 @@ test('the keyboard reaches the content first and shows where it is', async ({ pa
   await expect(skip).toBeInViewport()
   await page.keyboard.press('Enter')
   await page.keyboard.press('Tab')
-  const demo = page.getByRole('link', { name: 'Try the demo' })
-  await expect(demo).toBeFocused()
-  await expect(demo).toHaveCSS('outline-style', 'solid')
-  await expect(demo).toHaveAttribute('href', '/demo')
+  const get = page.getByRole('link', { name: 'Get the extension' })
+  await expect(get).toBeFocused()
+  await expect(get).toHaveCSS('outline-style', 'solid')
+  await page.keyboard.press('Tab')
+  const planner = page.getByRole('link', { name: 'Explore the Planner' })
+  await expect(planner).toBeFocused()
+  await expect(planner).toHaveAttribute('href', '/planner')
+})
+
+test('the support page leads to the steps that install the extension', async ({ page }) => {
+  await page.goto('/support')
+  await page.getByRole('link', { name: 'the steps' }).click()
+  await expect(page.getByRole('heading', { name: 'Install the extension' })).toBeInViewport()
+  await expect(page.locator('#install').getByRole('listitem')).toHaveCount(5)
+})
+
+test('a link to a part of a page leaves space above it', async ({ page }) => {
+  // Short enough that every one of these parts can reach the top of the window.
+  await page.setViewportSize({ width: 1280, height: 400 })
+  for (const link of ['/#install', '/legal#grade-data', '/support#update']) {
+    await page.goto(link)
+    const part = page.locator(link.slice(link.indexOf('#')))
+    const top = () => part.evaluate((e) => e.getBoundingClientRect().top)
+    await expect.poll(top, link).toBeGreaterThan(20)
+    expect(await top(), link).toBeLessThan(40)
+  }
+})
+
+test('a short page keeps its footer at the bottom of the window', async ({ page }) => {
+  for (const [width, height] of [
+    [390, 844],
+    [1440, 900],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await page.goto('/missing')
+    const bottom = await page.locator('footer').evaluate((e) => e.getBoundingClientRect().bottom)
+    expect(bottom).toBe(height)
+  }
 })
