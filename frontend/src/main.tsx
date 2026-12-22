@@ -625,10 +625,13 @@ function Extension() {
   }
   const [dismissed, dismiss] = useState('')
   useEffect(() => {
-    // A course saved or removed on another page appears here without a reload.
+    // A course saved, changed or removed on another page appears here without a reload. Options are
+    // saved one by one, so a reading that a later one overtook is left out.
+    let latest = 0
     const changed = (changes: object) => {
-      if (Object.keys(changes).some((key) => key.startsWith(listingPrefix)))
-        void readListings().then(setRefreshed)
+      if (!Object.keys(changes).some((key) => key.startsWith(listingPrefix))) return
+      const reading = ++latest
+      void readListings().then((read) => reading === latest && setRefreshed(read))
     }
     chrome.storage.local.onChanged.addListener(changed)
     return () => chrome.storage.local.onChanged.removeListener(changed)

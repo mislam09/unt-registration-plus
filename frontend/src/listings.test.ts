@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Course } from '../../shared/model'
-import { byTerm, choice, newest, openingTerm, savedDate, savedTerm } from './listings'
+import type { Course, Term } from '../../shared/model'
+import { byTerm, choice, newest, openingTerm, optionCount, savedDate, savedTerm } from './listings'
 
 const course = (code: string) => ({ code, sections: [], options: [] }) as unknown as Course
 const capture = (term: string, code: string, collected: string) => ({
@@ -26,6 +26,28 @@ it('groups listings by term, the newest saved first, with the time each was save
     'MATH 1710': '2026-12-01T10:00:00.000Z',
   })
   expect(byTerm([])).toEqual([])
+})
+
+it('tells apart what a listing holds, whatever its date and seats', () => {
+  const contents = (changes: object) => {
+    const saved = capture('2027 Spring', 'CSCE 1030', '2026-12-20T10:00:00.000Z')
+    const [group] = byTerm([{ ...saved, course: { ...saved.course, ...changes } }])
+    return group.contents['CSCE 1030']
+  }
+  const section = { classNumber: '1', status: 'Open', seats: 5, capacity: 30, meetings: [] }
+  const one = { sections: [section], options: [['1']] }
+  const two = { sections: [section, { ...section, classNumber: '2' }], options: [['1'], ['2']] }
+  expect(contents(two)).not.toBe(contents(one))
+  expect(contents(one)).toBe(contents(one))
+  expect(contents({ ...one, sections: [{ ...section, seats: 4, capacity: 31 }] })).toBe(contents(one))
+  expect(contents({ ...one, sections: [{ ...section, status: 'Closed' }] })).not.toBe(contents(one))
+})
+
+it('counts the options, which only a listing from myUNT has the student choose', () => {
+  const options = (n: number) => ({ options: Array(n).fill(['1']) }) as Course
+  expect(optionCount(options(1), { kind: 'public' } as Term)).toBe('1 saved option')
+  expect(optionCount(options(2), { kind: 'public' } as Term)).toBe('2 saved options')
+  expect(optionCount(options(2), { kind: 'synthetic' } as Term)).toBe('2 options')
 })
 
 it('names the courses of each term whose listings cannot be read', () => {

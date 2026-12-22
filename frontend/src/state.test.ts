@@ -5,6 +5,7 @@ import {
   initial,
   keepListed,
   parseWorkspace,
+  placeOf,
   reconcile,
   storageKey,
   toggleCourse,
@@ -181,6 +182,14 @@ it('drops a course with its pins, marks and instructors once its listing is gone
     option: 3,
     prefs: { pinned: [], excluded: ['9'] },
   })
+})
+it('finds a schedule again among others, or starts from the first', () => {
+  const plan = (math: string[], history = ['9']) => ({ classes: { 'MATH 1': math, 'HIST 2': history } })
+  const plans = [plan(['1', '3']), plan(['1', '2']), { classes: { 'MATH 1': ['1', '2'] } }]
+  expect(placeOf({ classes: { 'HIST 2': ['9'], 'MATH 1': ['2', '1'] } }, plans)).toBe(1)
+  expect(placeOf({ classes: { 'MATH 1': ['1', '2'] } }, plans)).toBe(2)
+  expect(placeOf(plan(['4']), plans)).toBe(0)
+  expect(placeOf(plan(['1']), [])).toBe(0)
 })
 it('keeps a course whose listing is saved but cannot be read, with its pins', () => {
   const both = [listed('MATH 1', '1', 'x'), listed('HIST 2', '9', 'y')]

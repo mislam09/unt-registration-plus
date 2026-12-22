@@ -1,9 +1,9 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { api } from '../../shared/api'
 import { preview } from '../../shared/public'
 import type { Block, Course, Results, Term } from '../../shared/model'
 import type { Listings } from './listings'
-import { addCourses, initial, keepListed, parseWorkspace, reconcile, storageKey } from './state'
+import { addCourses, initial, keepListed, parseWorkspace, placeOf, reconcile, storageKey } from './state'
 import type { Workspace } from './state'
 import type { Store } from './storage'
 import { useResource } from './ui'
@@ -20,6 +20,14 @@ function startingWorkspace(term: Term, store: Store, local?: Listings): Workspac
   return addCourses(keepListed(prior, local.courses, local.unread), listed ? [add!] : [])
 }
 
+type Schedules = Results & {
+  courses: Course[]
+  blocked: Block[]
+  colors: Workspace['colors']
+  /** The content of each course's listing, as `Listings` numbers it. */
+  contents: (number | undefined)[]
+}
+
 /**
  * The planner's workspace for one term: read from and saved to this browser, kept in step with
  * other planner tabs, with the saved courses and the schedules generated for them. Saved courses
@@ -34,8 +42,9 @@ export function usePlannerWorkspace(term: Term, store: Store, local?: Listings) 
   const update = (next: Workspace) => setWs(local ? keepListed(next, local.courses, local.unread) : next)
   const { codes, prefs } = local ? keepListed(ws, local.courses) : ws
   const optional = codes.filter((code) => ws.optional.includes(code))
-  // A listing saved again keeps its code, so the time it was saved tells the versions apart.
-  const key = JSON.stringify([term.id, codes, codes.map((code) => local?.savedAt[code])])
+  // A listing keeps its code while its options and classes change, so its content is in the key.
+  const contents = codes.map((code) => local?.contents[code])
+  const key = JSON.stringify([term.id, codes, contents])
   const selectedLocal = codes.flatMap((code) => local?.courses.filter((c) => c.code === code) ?? [])
   const saved = useResource(key, (signal) =>
     local
@@ -49,9 +58,7 @@ export function usePlannerWorkspace(term: Term, store: Store, local?: Listings) 
   // Solve only once the saved courses are known to exist with their pinned sections.
   const consistent = !!local || (!!saved.data && reconcile(ws, saved.data).ws === ws)
   // A previous schedule must use the same course sections, blocked times and colors it was solved with.
-  const result = useResource<
-    Results & { courses: Course[]; blocked: Block[]; colors: Workspace['colors'] }
-  >(
+  const result = useResource<Schedules>(
     JSON.stringify([key, optional, prefs]),
     async (signal) => {
       const schedules = !codes.length
@@ -64,6 +71,7 @@ export function usePlannerWorkspace(term: Term, store: Store, local?: Listings) 
         courses: local ? selectedLocal : courses,
         blocked: prefs.blocked,
         colors: ws.colors,
+        contents,
       }
     },
     80,
@@ -90,6 +98,22 @@ export function usePlannerWorkspace(term: Term, store: Store, local?: Listings) 
   useEffect(() => {
     if (local) dropUnlisted()
   }, [local])
+  // Options saved or removed on another page rank the schedules anew. The one chosen stays on screen
+  // while it is still among them.
+  const ranked = useRef<Schedules>(undefined)
+  const follow = useEffectEvent((next: Schedules) => {
+    const before = ranked.current
+    ranked.current = next
+    const chosen = before?.plans[ws.option]
+    if (!ws.option || !chosen) return
+    const same = (of: (schedules: Schedules) => unknown) =>
+      JSON.stringify(of(before)) === JSON.stringify(of(next))
+    if (!same((s) => s.courses.map((c) => c.code)) || same((s) => s.contents)) return
+    update({ ...ws, option: placeOf(chosen, next.plans) })
+  })
+  useLayoutEffect(() => {
+    if (result.data) follow(result.data)
+  }, [result.data])
   // Keep planner tabs for the same term in step instead of letting the last write win. `stored` is
   // the workspace last written here or in another tab, which is not written back over what that tab
   // may do next. An undo can bring back an earlier one, which is written again.
@@ -98,6 +122,8 @@ export function usePlannerWorkspace(term: Term, store: Store, local?: Listings) 
     const next = key === storageKey(term) && parseWorkspace(term, value)
     if (!next || JSON.stringify(next) === JSON.stringify(ws)) return
     stored.current = next
+    // The option of the other tab counts its own schedules, not the ones ranked here.
+    ranked.current = undefined
     setWs(next)
   })
   useEffect(() => store.subscribe((key, value) => adopt(key, value)), [store])

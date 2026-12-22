@@ -178,7 +178,7 @@ export function Discovery({
   const [filtering, setFiltering] = useState(false)
   const list = useRef<HTMLDivElement>(null)
   const query = useResource(
-    JSON.stringify([term.id, local?.savedAt, filters, offset]),
+    JSON.stringify([term.id, local?.contents, filters, offset]),
     (signal) =>
       local
         ? Promise.resolve(filterLocal(local.courses, filters, offset))

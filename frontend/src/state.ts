@@ -1,4 +1,4 @@
-import type { Block, Course, Preferences, Term } from '../../shared/model'
+import type { Block, Course, Plan, Preferences, Term } from '../../shared/model'
 
 /** The most courses the scheduler takes in one request. */
 export const courseLimit = 10
@@ -213,6 +213,20 @@ export function keepListed(ws: Workspace, listed: Course[], unread: string[] = [
   const next = { ...ws, codes, optional, colors: colored(codes, ws.colors), prefs }
   if (JSON.stringify(next) === JSON.stringify(ws)) return ws
   return { ...next, option: codes.length === ws.codes.length ? ws.option : 0 }
+}
+
+/** The place of the schedule with the same classes as this one, or of the first without such a one. */
+export function placeOf({ classes }: Pick<Plan, 'classes'>, plans: Pick<Plan, 'classes'>[]) {
+  const text = (chosen: Plan['classes']) =>
+    JSON.stringify(
+      Object.keys(chosen)
+        .sort()
+        .map((code) => [code, chosen[code].toSorted()]),
+    )
+  return Math.max(
+    0,
+    plans.findIndex((plan) => text(plan.classes) === text(classes)),
+  )
 }
 
 /** Adds courses to the plan in the given order, up to the ten a schedule may hold. */
