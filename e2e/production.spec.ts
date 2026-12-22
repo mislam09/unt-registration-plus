@@ -583,6 +583,10 @@ test.describe('extension', () => {
       await expect.poll(async () => (await stored())[noticeKey]).toEqual({ version: noticeVersion })
 
       await page.goto(search)
+      // The listed courses show their grades without a click.
+      const { courses } = await (await answered('/grades/summary')).json()
+      expect(courses.map((course: { code: string }) => course.code)).toEqual(['CSCE 1030'])
+      await expect.poll(ui.text).toMatch(/\b\d\.\d\d\W+average GPA/)
       await ui.click(/grades?( history)?\b.*CSCE 1030/i)
       const { records } = await (await answered('/grades')).json()
       await expect.poll(ui.text).toContain(periodLabel(records[0].period))
@@ -590,10 +594,15 @@ test.describe('extension', () => {
       await page.screenshot({ path: info.outputPath('extension-grades.png') })
 
       await page.goto(detail)
-      await ui.click(/^Save 3 options$/)
-      // Only once the panel says so does it name the course to the planner it opens.
-      await expect.poll(async () => (await ui.buttons(/^Saved\b/)).length).toBe(1)
-      expect(Object.keys(await stored())).toContain('listing:public-2027-Spring:CSCE 1030')
+      // The instructors of the page are invented, so the service knows none of them.
+      await answered('/instructors')
+      await expect.poll(ui.text).toContain('No grades in this course yet')
+      await page.screenshot({ path: info.outputPath('extension-class-options.png') })
+      await ui.click(/^Save all$/)
+      await expect.poll(ui.text).toContain('3 of 3 options saved')
+      await expect
+        .poll(async () => Object.keys(await stored()))
+        .toContain('listing:public-2027-Spring:CSCE 1030')
       const opened = context.waitForEvent('page')
       await ui.click(/^Open planner\b/)
       const planner = await opened
