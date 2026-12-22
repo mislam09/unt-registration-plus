@@ -1158,12 +1158,12 @@ button.event:hover:not(:disabled) {
   flex: 1;
   font-size: 13px;
 }
-.agenda-row span:first-child {
+.agenda-row > span:first-child {
   border-left: 3px solid var(--accent);
   padding-left: 12px;
   max-width: 205px;
 }
-.agenda-row span:nth-child(2) {
+.agenda-row > span:nth-child(2) {
   flex: 1.7;
 }
 .agenda-row small {
@@ -1867,7 +1867,7 @@ dialog .ranking {
     gap: 5px;
     padding: 14px 4px;
   }
-  .agenda-row span:first-child {
+  .agenda-row > span:first-child {
     max-width: none;
     display: flex;
     gap: 6px;
@@ -1875,13 +1875,13 @@ dialog .ranking {
     justify-content: space-between;
     padding-left: 9px;
   }
-  .agenda-row span:first-child small {
+  .agenda-row > span:first-child small {
     margin: 0;
   }
-  .agenda-row span:not(:first-child) {
+  .agenda-row > span:not(:first-child) {
     padding-left: 12px;
   }
-  .agenda-row span:last-child {
+  .agenda-row > span:last-child {
     font-size: 12px;
     color: var(--muted);
   }

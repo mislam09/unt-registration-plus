@@ -1862,6 +1862,32 @@ test('meetings for part of the term show their dates side by side in each view',
   await expect(row('MATH 1100')).toContainText('Jan 11 – Mar 5')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
+test('a status in the list stands beside the course code', async ({ page }) => {
+  const whole: [null, null] = [null, null]
+  await testCatalog(page, [
+    course('ENGL 1310', '001', [meeting(1, 540, 590, whole)], { status: 'Waitlist' }),
+    course('HIST 2610', '001', [meeting(2, 540, 590, whole)], { status: 'Closed' }),
+  ])
+  await page.getByRole('button', { name: 'List', exact: true }).click()
+  const flags = page.locator('.agenda-row .flag')
+  for (const width of [1366, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(flags).toHaveText(['Waitlist', 'Closed'])
+    // The colored bar belongs to the course, not to its status as well.
+    for (const flag of await flags.all()) await expect(flag).toHaveCSS('border-left-width', '0px')
+    await expect(flags.first()).toHaveCSS('color', 'rgb(112, 70, 20)')
+    await expect(flags.last()).toHaveCSS('color', 'rgb(138, 44, 34)')
+    const apart = await flags.evaluateAll((all) =>
+      all.map((flag) => {
+        const code = document.createRange()
+        code.selectNode(flag.parentElement!.firstChild!)
+        const [text, box] = [code.getBoundingClientRect(), flag.getBoundingClientRect()]
+        return Math.abs(text.top + text.bottom - box.top - box.bottom) / 2
+      }),
+    )
+    for (const distance of apart) expect(distance, width + ' px').toBeLessThan(4)
+  }
+})
 test('a location too long for one line wraps beside its pin', async ({ page }) => {
   const whole: [null, null] = [null, null]
   const rooms = { room: 'NTDP B185 · Discovery Park, GAB 105 · Denton, SAGE 116', campus: 'Denton' }
