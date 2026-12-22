@@ -1,6 +1,8 @@
 package dev.untplanner;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
@@ -9,12 +11,10 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.net.URI;
-
-/** Opens the website's pages. The demo page is the planner that the web build produces. */
+/** Opens the website's pages. The planner is the page that the web build produces. */
 @Controller
 class SiteController {
-    private static final String PAGE = "/{page:demo|privacy|legal|support}";
+    private static final String PAGE = "/{page:planner|privacy|legal|support}";
     private final SitePages pages;
 
     SiteController(SitePages pages) {
@@ -35,7 +35,20 @@ class SiteController {
 
     /** The planner loads its files relative to its own address, so it opens only without the slash. */
     @GetMapping(PAGE + "/")
-    ResponseEntity<Void> withoutSlash(@PathVariable String page) {
-        return ResponseEntity.status(HttpStatus.PERMANENT_REDIRECT).location(URI.create("/" + page)).build();
+    ResponseEntity<Void> withoutSlash(@PathVariable String page, HttpServletRequest request) {
+        return moved("/" + page, request);
+    }
+
+    /** The planner's earlier address. */
+    @GetMapping({"/demo", "/demo/"})
+    ResponseEntity<Void> earlierPlanner(HttpServletRequest request) {
+        return moved("/planner", request);
+    }
+
+    /** Sets the header as text, since a query may hold characters that a URI does not accept. */
+    private static ResponseEntity<Void> moved(String path, HttpServletRequest request) {
+        String query = request.getQueryString();
+        return ResponseEntity.status(HttpStatus.PERMANENT_REDIRECT)
+                .header(HttpHeaders.LOCATION, query == null ? path : path + "?" + query).build();
     }
 }

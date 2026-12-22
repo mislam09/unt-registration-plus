@@ -41,9 +41,11 @@ class BrowserHeaders implements WebServerFactoryCustomizer<TomcatServletWebServe
         public void invoke(Request request, Response response) throws IOException, ServletException {
             HEADERS.forEach(response::setHeader);
             boolean api = api(request);
-            if (api) response.setHeader("Cache-Control", "no-store");
-            // Search engines see this only where robots.txt lets them fetch the path.
-            if (api || "/demo".equals(request.getDecodedRequestURI())) response.setHeader("X-Robots-Tag", "noindex");
+            if (api) {
+                response.setHeader("Cache-Control", "no-store");
+                // Search engines see this only where robots.txt lets them fetch the path.
+                response.setHeader("X-Robots-Tag", "noindex");
+            }
             getNext().invoke(request, response);
         }
     }
