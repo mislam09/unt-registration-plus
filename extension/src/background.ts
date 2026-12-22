@@ -6,6 +6,7 @@ import { accepts, validMessage } from './messages'
 import type { Command, Consent, Message, Notification, Reply } from './messages'
 import { choose, chosen, creditsOf, detailed, drop, othersOf, Refusal } from './saving'
 import { welcomeOnInstall } from './setup'
+import { keepTitles } from './titles'
 
 void chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
 welcomeOnInstall()
@@ -46,6 +47,7 @@ const failed = (error: string): Reply => ({ ok: false, error })
 async function handle(message: Command): Promise<Reply> {
   switch (message.type) {
     case 'summaries':
+      void keepTitles(message.titles)
       return grades.summaries(message.codes, message.again)
     case 'records':
       return grades.records(message.code, message.names, message.others, message.again)

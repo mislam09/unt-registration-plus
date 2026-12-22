@@ -535,7 +535,7 @@ test('reuses the planner tab and drops pins for a removed listing', async () => 
   const opened = context.waitForEvent('page')
   await ui.click('Open planner')
   const planner = await opened
-  await planner.getByRole('button', { name: /^CSCE 1030 COMPUTER SCIENCE I / }).click()
+  await planner.getByRole('button', { name: /^CSCE 1030 Computer Science I / }).click()
   await planner.getByRole('dialog').getByRole('button', { name: 'Pin section 002' }).click()
   await planner.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
   await expect(planner.locator('.event')).toHaveCount(3)
@@ -649,7 +649,7 @@ test('keeps eight-week dates from the listing in the planner and its calendar ex
   const opened = context.waitForEvent('page')
   await ui.click('Open planner')
   const planner = await opened
-  const course = planner.getByRole('button', { name: /^CSCE 1030 COMPUTER SCIENCE I / })
+  const course = planner.getByRole('button', { name: /^CSCE 1030 Computer Science I / })
   await expect(course).toBeVisible()
   // Extension pages default to a smaller system font, which the planner overrides.
   expect(
@@ -714,7 +714,7 @@ test('takes classes without set times into schedules with their dates', async ()
   const planner = await opened
   const dialog = planner.getByRole('dialog')
   const section = (number: string) => dialog.locator('.section-row', { hasText: 'Section ' + number })
-  const course = planner.getByRole('button', { name: /^CSCE 1030 COMPUTER SCIENCE I / })
+  const course = planner.getByRole('button', { name: /^CSCE 1030 Computer Science I / })
   await course.click()
   await expect(section('081')).toContainText('No set times · Mar 15 – May 7')
   await expect(section('081')).toContainText('No set room')
@@ -788,7 +788,7 @@ test('brings the exact dates of a class from its details to the planner and its 
   await ui.click('Open planner')
   const planner = await opened
   const dialog = planner.getByRole('dialog')
-  const course = planner.getByRole('button', { name: /^CSCE 1030 COMPUTER SCIENCE I / })
+  const course = planner.getByRole('button', { name: /^CSCE 1030 Computer Science I / })
   await course.click()
   const row = dialog.locator('.section-row', { hasText: '#90002' })
   await expect(row).toContainText('Sat / Sun · 8:00–11:20 AM · Dates in class details')
@@ -871,7 +871,7 @@ test('offers a calendar export for each schedule whose meetings all have dates',
   )
   await dialog.getByRole('button', { name: 'Done' }).click()
 
-  await planner.getByRole('button', { name: /^CSCE 1040 COMPUTER SCIENCE I / }).click()
+  await planner.getByRole('button', { name: /^CSCE 1040 Computer Science I / }).click()
   await dialog.getByRole('button', { name: 'Add to schedule' }).click()
   await dialog.getByRole('button', { name: 'Close' }).click()
   await expect(planner.getByRole('button', { name: 'Remove CSCE 1040' })).toBeVisible()
@@ -927,7 +927,7 @@ test('schedules first- and second-half sections at the same time through preview
   await expect(planner.getByRole('button', { name: 'Remove CSCE 1040' })).toBeVisible()
   const dialog = planner.getByRole('dialog')
   const pin = async (code: string, number: string) => {
-    await planner.getByRole('button', { name: new RegExp('^' + code + ' COMPUTER SCIENCE I ') }).click()
+    await planner.getByRole('button', { name: new RegExp('^' + code + ' Computer Science I ') }).click()
     await dialog.getByRole('button', { name: 'Pin section ' + number }).click()
     await dialog.getByRole('button', { name: 'Close' }).click()
   }

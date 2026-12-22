@@ -21,14 +21,6 @@ export function instructorId(name) {
   return [slug.slice(0, 50), digits.slice(0, 6)].filter(Boolean).join('-')
 }
 
-/** A room such as "Gab 105 / Frisco Landing 150", with the codes of buildings in capitals as on signs. */
-const roomName = (room) =>
-  room &&
-  room
-    .split(' / ')
-    .map((one) => one.replace(/^\S+(?= \S+$)/, (building) => building.toUpperCase()))
-    .join(' / ')
-
 /** Dates of its own, or none for the whole term. */
 const span = ({ starts, ends }, term) =>
   starts && !(starts === term.starts && ends === term.ends) ? { starts, ends } : {}
@@ -80,7 +72,7 @@ function convertedSection(section, { modes, filtered = {} }, term) {
       start: m.start,
       end: m.end,
       campus: m.campus,
-      room: roomName(m.room),
+      room: m.room,
       ...span(m, term),
     })),
     instructors: section.instructors.map(({ name }) => ({ id: instructorId(name), name })),

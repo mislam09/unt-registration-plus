@@ -41,12 +41,14 @@ function shared(row: number, fields: Record<string, string>) {
 }
 
 beforeAll(() => {
-  // jsdom has no innerText. Chromium returns line breaks for <br> and collapses other whitespace.
+  // jsdom has no innerText. Chromium returns line breaks for <br> and around <p>, and collapses other
+  // whitespace.
   Object.defineProperty(HTMLElement.prototype, 'innerText', {
     configurable: true,
     get(this: HTMLElement) {
       const copy = this.cloneNode(true) as HTMLElement
       for (const br of copy.querySelectorAll('br')) br.replaceWith('\u0001')
+      for (const p of copy.querySelectorAll('p')) p.prepend('\u0001\u0001')
       return copy
         .textContent!.replace(/\s+/g, ' ')
         .replace(/ ?\u0001 ?/g, '\n')
@@ -63,6 +65,20 @@ describe('public PeopleSoft pages', () => {
     expect(searchRows(document)).toEqual([])
     document.body.innerHTML = results.replace('CSCE 1030', 'Student Homepage')
     expect(searchRows(document)).toEqual([])
+  })
+  it('reads the full title of a result, and none where the page shows none', () => {
+    const title = (text: string) => {
+      document.body.innerHTML = results.replace('Example course', text)
+      return searchRows(document).map((r) => r.title)
+    }
+    expect(title('Mass Communication\u0007 and&nbsp; Society.')).toEqual([
+      'Mass Communication and Society.',
+    ])
+    expect(title('')).toEqual([''])
+    expect(title('x'.repeat(161))).toEqual([''])
+    expect(title('<input value="Typed" />')).toEqual([''])
+    document.querySelector('[id*="PTS_LIST_SUMMARY"]')!.remove()
+    expect(searchRows(document)).toMatchObject([{ code: 'CSCE 1030', title: '' }])
   })
   it('preserves linked options and deduplicates shared components', () => {
     document.body.innerHTML = grid
@@ -298,7 +314,7 @@ describe('public PeopleSoft pages', () => {
       readOptions(document).capture!.course.sections.find((s) => s.classNumber === classNumber)!
     // The page pads the building code to five characters and ends "None" with a line break.
     field('MTG_LOC_LONG_2$0', 'Env&nbsp;&nbsp; 110')
-    expect(read('90002').meetings.map((m) => [m.room, m.campus])).toEqual([['Env 110', 'Denton']])
+    expect(read('90002').meetings.map((m) => [m.room, m.campus])).toEqual([['ENV 110', 'Denton']])
     for (const row of [0, 1]) field('MTG_SCHED_L_1$134$$' + row, 'None<br>')
     expect(read('90001')).toMatchObject({ timing: 'async', mode: 'Online' })
     // A class with two patterns has a line for each of them.
@@ -307,7 +323,7 @@ describe('public PeopleSoft pages', () => {
     field('MTG_DT_LONG_1$88$$0', '01/11/2027&nbsp;- 03/05/2027,<br>03/08/2027&nbsp;- 05/07/2027')
     expect(read('90002').meetings).toEqual([
       {
-        ...{ day: 1, start: 540, end: 590, room: 'Env 110', campus: 'Denton' },
+        ...{ day: 1, start: 540, end: 590, room: 'ENV 110', campus: 'Denton' },
         ...{ starts: '2027-01-11', ends: '2027-03-05' },
       },
       {

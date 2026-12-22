@@ -961,7 +961,7 @@ footer,
   opacity: 0.62;
   transition: opacity 0.1s 0.2s;
 }
-/* Schedules kept after a failed update lose their colours but keep the contrast of their text. */
+/* Schedules kept after a failed update lose their colors but keep the contrast of their text. */
 .plan-view.stale {
   filter: grayscale(1);
 }

@@ -19,7 +19,7 @@ const meeting = (day: number, dates = whole): Meeting => ({
   day,
   start: 600,
   end: 680,
-  room: 'Gab 105',
+  room: 'GAB 105',
   campus: 'Denton',
   ...dates,
 })

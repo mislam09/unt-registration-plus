@@ -1,7 +1,7 @@
 import { equal } from '../../shared/equal'
 import type { Meeting } from '../../shared/model'
 import { meetingLimit, unverifiedCampus, validDates, validRange } from '../../shared/public'
-import { campusOf } from './buildings'
+import { campusOf, roomName } from './buildings'
 
 const dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
@@ -16,7 +16,7 @@ const undated: Dates = { starts: null, ends: null }
 function placeOf(room: string): Place {
   if (!room || nothing.test(room)) return { room: null, campus: null }
   if (/Internet Course/i.test(room)) return { room, campus: null }
-  return { room, campus: campusOf(room) ?? unverifiedCampus }
+  return { room: roomName(room), campus: campusOf(room) ?? unverifiedCampus }
 }
 
 function minutes(clock: string) {

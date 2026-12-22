@@ -8,6 +8,7 @@ import grid from '../fixtures/class-options.html?raw'
 const page = 'https://my.unt.edu/psc/ps/EMPLOYEE/SA/c/SSR_STUDENT_FL.SSR_MD_SP_FL.GBL'
 const key = 'listing:public-2027-Spring:CSCE 1030'
 let data: Record<string, unknown> = {}
+let session: Record<string, unknown> = {}
 let receive: (message: unknown, sender: object, reply: (value: unknown) => void) => boolean
 let storageChanged: (changes: Record<string, object>) => void
 const tell = vi.fn(async (_tab: number, _message: unknown, _options: object) => {})
@@ -27,7 +28,7 @@ const one = partOf(capture, [first])
 const course = { term: '2027 Spring', code: 'CSCE 1030' }
 const commands = [
   { type: 'records', code: 'CSCE 1030', names: ['Avery Sample'] },
-  { type: 'summaries', codes: ['CSCE 1030'] },
+  { type: 'summaries', codes: ['CSCE 1030'], titles: { 'CSCE 1030': 'Full Sample Title' } },
   { type: 'chosen', ...course },
   { type: 'choose', capture: one },
   { type: 'refresh', capture: one, changed: first },
@@ -57,6 +58,10 @@ beforeAll(async () => {
       onInstalled: { addListener: () => {} },
     },
     storage: {
+      session: {
+        get: async (name: string) => (name in session ? { [name]: session[name] } : {}),
+        set: async (values: object) => void Object.assign(session, values),
+      },
       local: {
         setAccessLevel: async () => {},
         get: async (name: string | null) =>
@@ -74,6 +79,7 @@ beforeAll(async () => {
 })
 beforeEach(() => {
   data = {}
+  session = {}
   vi.clearAllMocks()
 })
 
@@ -85,6 +91,7 @@ it('refuses every command until the student agrees to the data notice', async ()
       error: 'To turn on UNT Registration Plus, select its icon in the Chrome toolbar.',
     })
   expect(data).toEqual({})
+  expect(session).toEqual({})
   expect(fetch).not.toHaveBeenCalled()
   expect(create).not.toHaveBeenCalled()
 })
@@ -125,6 +132,25 @@ it('answers each command once the student agrees', async () => {
   })
   expect(await ask(drop)).toEqual({ ok: true, chosen: null })
   expect(data[key]).toBeUndefined()
+})
+
+it('keeps the titles of listed courses out of requests and saves a course with its own', async () => {
+  data[noticeKey] = { version: noticeVersion }
+  const title = 'Sample Title of MATH 1720'
+  const listed = { type: 'summaries', codes: ['MATH 1720'], titles: { 'MATH 1720': title } }
+  expect(await ask(listed)).toEqual({ ok: true, summaries: { 'MATH 1720': null } })
+  expect(fetch).toHaveBeenCalledOnce()
+  expect(JSON.stringify(fetch.mock.calls)).toMatch(/MATH(\+|%20)1720/)
+  expect(JSON.stringify(fetch.mock.calls)).not.toContain('Title')
+  expect(session).toEqual({ 'title:MATH 1720': title })
+  expect(Object.keys(data)).toEqual([noticeKey])
+  await ask({ type: 'choose', capture: { ...one, course: { ...one.course, code: 'MATH 1720' } } })
+  await ask({ type: 'choose', capture: one })
+  expect(data[key.replace('CSCE 1030', 'MATH 1720')]).toMatchObject({ course: { title } })
+  expect(data[key]).toMatchObject({ course: { title: 'Computer Science I' } })
+  // A message that is refused leaves nothing behind.
+  await ask({ ...listed, titles: { 'MATH 1720': 'Another', 'MATH 1710': 'Not listed' } })
+  expect(session).toEqual({ 'title:MATH 1720': title })
 })
 
 it('compares the exact dates that are saved of a class until it moves', async () => {

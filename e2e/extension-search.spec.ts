@@ -1,7 +1,13 @@
 import { expect, test } from '@playwright/test'
 import type { BrowserContext, Page, Route } from '@playwright/test'
-import { resultsPage, sampleCourses, sampleRecords, sampleSummaries } from './extension-pages'
-import { injected, launch, search, serve } from './extension-tools'
+import {
+  optionsPage,
+  resultsPage,
+  sampleCourses,
+  sampleRecords,
+  sampleSummaries,
+} from './extension-pages'
+import { detail, injected, launch, search, serve, stored, workerOf } from './extension-tools'
 
 // The search results of myUNT with fifty courses, and invented instructors and grades.
 let context: BrowserContext
@@ -323,3 +329,35 @@ for (const width of [1366, 1024, 390])
     )
     expect(Math.max(...wide)).toBe(0)
   })
+
+test('saves a course with the full title that its search results show', async () => {
+  const key = 'listing:public-2027-Spring:CSCE 1030'
+  const title = async () => (await stored(context))[key]?.course.title
+  const sent: string[] = []
+  context.on('request', (request) => sent.push(request.url() + (request.postData() ?? '')))
+  // The class page alone has only a short title in capitals.
+  await serve(page, detail, optionsPage())
+  await ui.click('Save option 2, sections 400 and 302')
+  await expect.poll(title).toBe('Computer Science I')
+
+  // The next visit from the results gives the saved course its full title, without a click.
+  const full = 'Computer Science I: Problems and Programs'
+  await open([['CSCE 1030', full]])
+  await expect.poll(async () => (await texts('.figures')).filter(Boolean).length).toBe(1)
+  await serve(page, detail, optionsPage())
+  await expect.poll(title).toBe(full)
+
+  // It stays with the course after Chrome was closed, which forgets the titles of the results.
+  const worker = await workerOf(context)
+  expect(await worker.evaluate(() => chrome.storage.session.get(null))).toEqual({
+    'title:CSCE 1030': full,
+  })
+  await worker.evaluate(() => chrome.storage.session.clear())
+  await serve(page, detail, optionsPage())
+  await ui.click('Save option 1, sections 400 and 301')
+  await expect.poll(async () => (await stored(context))[key].course.options.length).toBe(2)
+  expect(await title()).toBe(full)
+  await page.goto(new URL('index.html', worker.url()).href)
+  await expect(page.getByRole('button', { name: `CSCE 1030 ${full}` })).toBeVisible()
+  expect(sent.filter((request) => /Problems/.test(decodeURIComponent(request)))).toEqual([])
+})

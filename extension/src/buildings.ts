@@ -103,6 +103,16 @@ export const namedBuildings: Readonly<Record<string, (typeof campusNames)[number
   'FRISCO INSPIRE PARK': 'Inspire Park',
 }
 
+/**
+ * A room such as "GAB 105 / Frisco Landing 150", with the codes of buildings in capitals as on signs. The
+ * grid has some of them as "Gab 105", at times beside "GAB 105".
+ */
+export const roomName = (room: string) =>
+  room
+    .split(' / ')
+    .map((one) => one.replace(/^\S+(?= \S+$)/, (building) => building.toUpperCase()))
+    .join(' / ')
+
 /** The campus of a room such as "GAB 105" or "Frisco Landing 150", if its building tells it. */
 export function campusOf(room: string) {
   const text = room.toUpperCase()

@@ -21,6 +21,8 @@ const filed = (value: unknown): unknown =>
       : value
 
 let data: Record<string, unknown> = {}
+/** Full titles that the worker keeps from the search results. */
+let titles: Record<string, string> = {}
 const set = vi.fn(async (values: object) => void Object.assign(data, filed(structuredClone(values))))
 
 /** One queue for each name, as the browser keeps for all pages of the extension. */
@@ -62,6 +64,7 @@ const sectionOf = (capture: Capture | undefined, classNumber: string) =>
 
 beforeEach(() => {
   data = {}
+  titles = {}
   set.mockClear()
   vi.stubGlobal('navigator', { locks: locks() })
   vi.stubGlobal(
@@ -72,6 +75,7 @@ beforeEach(() => {
   )
   vi.stubGlobal('chrome', {
     storage: {
+      session: { get: async (name: string) => (name in titles ? { [name]: titles[name] } : {}) },
       local: {
         get: async (name: string | string[] | null) =>
           structuredClone(
@@ -201,6 +205,38 @@ describe('updating the options that the page shows', () => {
   })
 })
 
+describe('the title of a course', () => {
+  const [first, second] = options
+  const title = () => saved()!.course.title
+  const full = 'Computer Science I: An Introduction'
+  const shortened = { ...page, course: { ...course, title: 'COMP SCI I' } }
+
+  it('is readable without the search results', async () => {
+    await choose(partOf(shortened, [first]))
+    expect(title()).toBe('Comp Sci I')
+    // One that was saved in capitals changes with the next reading.
+    data[key] = at(18, partOf(shortened, [first]))
+    await choose(at(20, partOf(shortened, [first])), first)
+    expect(title()).toBe('Comp Sci I')
+  })
+
+  it('is the full one after them, and stays when Chrome has forgotten it', async () => {
+    await choose(partOf(shortened, [first]))
+    titles['title:' + code] = full
+    // The saved course takes it over although its classes read as before.
+    await choose(partOf(shortened, [first]), [])
+    expect(title()).toBe(full)
+    titles = {}
+    await choose(at(20, partOf(shortened, [first])), first)
+    await choose(partOf(shortened, [second]))
+    expect(title()).toBe(full)
+    // Removed and saved again without them, it is a new course.
+    await drop(term, code)
+    await choose(partOf(shortened, [first]))
+    expect(title()).toBe('Comp Sci I')
+  })
+})
+
 describe('what only class details show', () => {
   const [first] = options
   const [lecture, lab] = first
@@ -217,6 +253,18 @@ describe('what only class details show', () => {
     expect((await choose(partOf(at(20), [first]), first))!.collected).toBe(at(20).collected)
     expect(modes()).toEqual(['Mostly online', 'In person'])
     expect(sectionOf(saved(), lab)!.requirements).toBe('Majors only')
+  })
+
+  it('stays with a class whose room was saved as the page writes it', async () => {
+    const [meeting] = sectionOf(page, lab)!.meetings
+    const placed = (room: string, patch: object = {}) =>
+      partOf(edited(lab, { meetings: [{ ...meeting, room }], ...patch }), [first])
+    data[key] = at(18, placed('Gab 105', { mode: 'In person' }))
+    await choose(at(20, placed('GAB 105')), first)
+    expect(sectionOf(saved(), lab)).toMatchObject({
+      mode: 'In person',
+      meetings: [{ ...meeting, room: 'GAB 105' }],
+    })
   })
 
   it('takes the place of what was saved once a detail shows something else', async () => {

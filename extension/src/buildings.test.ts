@@ -4,7 +4,8 @@ import { buildingCampus, campusBuildings } from './buildings'
 import { meetings } from './meetings'
 import { campusNames, unverifiedCampus } from '../../shared/public'
 
-const campus = (room: string) => meetings('Monday 10:00AM to 10:50AM', room)[0].campus
+const placed = (room: string) => meetings('Monday 10:00AM to 10:50AM', room)[0]
+const campus = (room: string) => placed(room).campus
 
 describe('building directory', () => {
   it.each([
@@ -40,6 +41,22 @@ describe('building directory', () => {
     ]
     for (const room of rooms) expect(campus(room)).toBe(unverifiedCampus)
     expect(campus('UNT Internet Course')).toBeNull()
+  })
+
+  it('writes the codes of buildings in capitals, and nothing else', () => {
+    for (const [room, expected] of [
+      ['Wh 317', 'WH 317'],
+      ['Musa 113A', 'MUSA 113A'],
+      ['NTDP B185', 'NTDP B185'],
+      ['Frisco Landing 150', 'Frisco Landing 150'],
+      ['UNT Internet Course', 'UNT Internet Course'],
+    ])
+      expect(placed(room).room).toBe(expected)
+    // Patterns at one time are one meeting, which names a room once however the page writes it.
+    const twice = 'Monday 10:00AM to 10:50AM\nMonday 10:00AM to 10:50AM'
+    expect(meetings(twice, 'Art 318\nART 318').map((m) => m.room)).toEqual(['ART 318'])
+    expect(meetings(twice, 'Gab 105\nFrisco Landing 150')).toEqual([])
+    expect(meetings(twice, 'Gab 105\nWh 317').map((m) => m.room)).toEqual(['GAB 105 / WH 317'])
   })
 
   it('suggests every campus it assigns', () => {

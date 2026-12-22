@@ -273,7 +273,7 @@ export const resultsPage = (courses: [code: string, title: string][]) =>
        <div id="win2divPTS_GROUPBOX1_L$${i}" class="pts_pos-topleft"></div>
        <div id="win2divPTS_RSLT_LIST_PTS_GROUPBOX3$${i}" class="ps_box-group psc_display-inlineblock">
        <div class="pts_srchrsltlink"><a id="PTS_LIST_TITLE$${i}" class="ps-link">${code.replace(/^\S+/, '<b>$&</b>')}</a></div>
-       <div class="pts_srchrsltsummary">${title}<p>${(i % 9) + 1} Class Options Available</p><br></div></div></li>`,
+       <div id="win2divPTS_LIST_SUMMARY$${i}" class="pts_srchrsltsummary">${title}<p>${(i % 9) + 1} Class Options Available</p><br></div></div></li>`,
        )
        .join('')}</ul>`,
     listStyles,
