@@ -395,13 +395,13 @@ describe('the records of a course', () => {
     expect(text('Mina Chen')).toBe('92% P · 13 students')
     expect(text('Sam Ortiz')).toBe('Last taught Fall 2017')
     expect(text('Robin Vale', found)).toBe('No grades in this course yet')
-    expect(text('Robin Vale')).toBe('No grades in this course yet · 3.70 across 2 other courses')
+    expect(text('Robin Vale')).toBe('No grades in this course yet · 3.70 GPA across 2 other courses')
     const one = (counts: Record<string, number>) => [
       { name: 'Noa Park', courses: [taught('ART 1300', '2025 Fall', counts)] },
     ]
     const line = (counts: Record<string, number>) =>
       text('Noa Park', courseRecords('CSCE 1030', names, records, one(counts)))
-    expect(line({ A: 5 })).toBe('Last taught Summer 2025 · 4.00 in 1 other course')
+    expect(line({ A: 5 })).toBe('Last taught Summer 2025 · 4.00 GPA in 1 other course')
     expect(line({ P: 5 })).toBe('Last taught Summer 2025 · Grades in 1 other course')
   })
   it('name the students and the newest semester', () => {

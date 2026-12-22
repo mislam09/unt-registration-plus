@@ -179,7 +179,7 @@ test('names the instructors of saved courses with their averages, without a clic
   await expect(card('CSCE 1030').locator('.staff > span:not(.visually-hidden)')).toHaveText([
     'Morgan Ellery Vance 2.69 GPA',
     'Tomas Quill 1.93 GPA',
-    'Priya Sandoval 3.60 in other courses',
+    'Priya Sandoval 3.60 GPA in other courses',
   ])
   await expect(card('MATH 1710').locator('.staff > span:not(.visually-hidden)')).toHaveText([
     'Ravi Castellan 3.17 GPA',
@@ -376,7 +376,7 @@ test('sums up each instructor beside the sections and opens their semesters', as
   )
   // An instructor without grades here has those of other courses, one by one on request.
   const lab = row('90003')
-  const others = lab.getByText('No grades in this course yet · 3.60 across 2 other courses')
+  const others = lab.getByText('No grades in this course yet · 3.60 GPA across 2 other courses')
   await expect(others).toBeVisible()
   await expect(lab.getByRole('img')).toHaveCount(0)
   await expect(lab.getByRole('listitem')).toHaveCount(0)
@@ -406,7 +406,7 @@ test('lists the instructors to prefer with their grades and keeps the choice', a
   const quill = dialog.getByRole('checkbox', { name: 'Tomas Quill · CSCE 1030', exact: true })
   await expect(quill).toHaveAccessibleDescription('1.93 GPA · 90 students · Section 002')
   await expect(dialog.getByRole('checkbox', { name: /^Priya Sandoval/ })).toHaveAccessibleDescription(
-    'No grades in this course yet · 3.60 across 2 other courses · Section 301',
+    'No grades in this course yet · 3.60 GPA across 2 other courses · Section 301',
   )
   await audit()
   await quill.check()
@@ -664,7 +664,7 @@ test('leaves out a mode that a listing does not have and says how to add credits
   await event('HIST 2610').first().click()
   await expect(dialog.locator('.fact').first()).toHaveText('BLB 180 · Denton · In person')
   await expect(dialog.locator('.drawer-title p')).toHaveText(
-    'Credits unconfirmed · 1 saved option Expand Course Information in myUNT to add credits.',
+    'Credits unknown · 1 saved option To add them, open Course Information on this course’s myUNT page.',
     { useInnerText: true },
   )
   await audit()

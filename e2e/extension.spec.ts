@@ -7,6 +7,7 @@ import {
   askForCredits,
   detail,
   directory,
+  howToSave,
   injected,
   search,
   stored,
@@ -214,13 +215,17 @@ test('is usable by keyboard and keeps its text away from page scripts', async ()
   await page.keyboard.press('Enter')
   await expect.poll(ui.spoken).toContain('3 of 3 options saved')
   expect(await ui.state('Save all')).toMatchObject({ focused: true, disabled: true })
-  await page.keyboard.press('Tab')
+  // Removing all takes a second press. The button leaves with the last saved option, and the focus
+  // stays in the panel.
+  await page.keyboard.press('Shift+Tab')
   await expect.poll(async () => (await ui.state('Remove all'))?.focused).toBe(true)
-  // The button leaves with the last saved option, and the focus stays in the panel.
+  await page.keyboard.press('Enter')
+  await expect.poll(async () => (await ui.state('Confirm'))?.focused).toBe(true)
+  expect(await ui.spoken()).toContain('3 of 3 options saved')
   await page.keyboard.press('Enter')
   await expect.poll(ui.spoken).toContain('0 of 3 options saved')
   expect(await ui.state('Save all')).toMatchObject({ focused: true, disabled: false })
-  expect(await ui.count('Remove all')).toBe(0)
+  expect(await ui.count(/^(Remove all|Confirm)$/)).toBe(0)
   await page.keyboard.press('Tab')
   await expect.poll(async () => (await ui.state('Open planner'))?.focused).toBe(true)
   const option = 'Save option 1, sections 400 and 301'
@@ -228,7 +233,7 @@ test('is usable by keyboard and keeps its text away from page scripts', async ()
   expect(await ui.state(option)).toMatchObject({ focused: true, pressed: false })
   await page.keyboard.press('Space')
   await expect.poll(async () => (await ui.state(option))?.pressed).toBe(true)
-  const date = 'Saved seats from ' + (await today(page))
+  const date = 'Seats as of ' + (await today(page))
   const note = askForCredits + ' ' + date
   await expect.poll(ui.spoken).toEqual(expect.arrayContaining(['1 of 3 options saved', note, 'Saved']))
   await ui.click('Save option 2, sections 400 and 302')
@@ -325,7 +330,7 @@ test('keeps the closed roots from a page that defines the host elements first', 
     last.remove()
   })
   await expect.poll(() => ui.count(/^Save option /)).toBe(2)
-  await expect.poll(ui.spoken).toContain('2 of 2 options saved, 1 more hidden')
+  await expect.poll(ui.spoken).toContain('2 of 2 options saved, plus 1 not listed')
   expect(new Set(await roots())).toEqual(new Set([false]))
 
   await fixture(search, 'search', (body) => probe + body)
@@ -380,8 +385,9 @@ test('keeps every piece the same size whether or not an option is saved or fits'
     await (
       await workerOf(context)
     ).evaluate((entry) => chrome.storage.local.set(entry), { [listing]: known })
-    expect(await settled('3 credits Saved seats from ' + (await today(page)))).toEqual(before)
+    expect(await settled('3 credits Seats as of ' + (await today(page)))).toEqual(before)
     await injected(page).click('Remove all')
+    await injected(page).click('Confirm')
     expect(await settled('0 of 3 options saved')).toEqual(before)
     await (
       await workerOf(context)
@@ -402,8 +408,9 @@ test('keeps every piece the same size whether or not an option is saved or fits'
     await (
       await workerOf(context)
     ).evaluate((entry) => chrome.storage.local.set(entry), { [listing]: entry })
-    expect(await settled(askForCredits + ' Saved seats from ۱۴۰۴/۱۰/۱۰')).toEqual(persian)
+    expect(await settled(askForCredits + ' Seats as of ۱۴۰۴/۱۰/۱۰')).toEqual(persian)
     await injected(page).click('Remove all')
+    await injected(page).click('Confirm')
     await settled('0 of 3 options saved')
   }
 })
@@ -446,6 +453,7 @@ test('preserves public options offline and opens the right term with a real solv
   await expect(fresh.getByRole('heading', { name: 'Build your week' })).toBeVisible()
   const manage = await popup()
   await manage.getByRole('button', { name: 'Remove CSCE 1030' }).click()
+  await manage.getByRole('button', { name: 'Confirm removing CSCE 1030' }).click()
   await expect(manage.getByText(/Open a course/)).toBeVisible()
 })
 
@@ -527,6 +535,7 @@ test('reuses the planner tab and drops pins for a removed listing', async () => 
 
   const view = await popup()
   await view.getByRole('button', { name: 'Remove CSCE 1030' }).click()
+  await view.getByRole('button', { name: 'Confirm removing CSCE 1030' }).click()
   await expect(view.getByRole('button', { name: 'CSCE 1040 · Spring 2027', exact: true })).toBeVisible()
   await planner.reload()
   await expect(planner.locator('.event')).toHaveCount(1)
@@ -563,7 +572,7 @@ test('reads multi-line fields and seat states in Chromium and discloses unread r
   expect(await stored(context)).toEqual({})
   expect(context.pages()).toHaveLength(tabs)
   await saveAll(5)
-  await expect.poll(ui.spoken).toContain(askForCredits + ' Saved seats from ' + (await today(page)))
+  await expect.poll(ui.spoken).toContain(askForCredits + ' Seats as of ' + (await today(page)))
 
   const view = await popup()
   const sections = Object.fromEntries(
@@ -1002,25 +1011,25 @@ test('saves expanded course facts and visited section tabs only on request', asy
   await fixture(detail, 'class-options')
   const ui = injected(page)
   const hint = async () => (await ui.read('.hint'))[0]?.text
-  await expect.poll(ui.spoken).toContain(askForCredits)
+  await expect.poll(ui.spoken).toContain(howToSave)
   await page.locator('[aria-expanded]').evaluate((e) => e.setAttribute('aria-expanded', 'true'))
   await expect.poll(hint).toContain('3 credits')
-  expect((await ui.spoken()).join()).not.toContain('Expand')
   await page.evaluate((url) => {
     const frame = document.createElement('iframe')
     frame.name = 'ptModFrame_0'
     frame.src = url
     document.body.append(frame)
   }, classInfo)
-  await expect.poll(hint).toContain('Requirements for 1 section')
+  // The script reads a change at once, and again at most a tenth of a second later.
   const frame = page.frameLocator('iframe')
+  await frame.getByText('Synthetic requirement').waitFor()
+  await page.waitForTimeout(300)
   await frame.locator('body').evaluate(
     (node, html) => {
       node.innerHTML = html
     },
     await factFixture('details'),
   )
-  // The script reads a change at once, and again at most a tenth of a second later.
   await page.waitForTimeout(300)
   await page.locator('iframe').evaluate((e) => e.remove())
   await page.locator('table').evaluate((e) => e.replaceWith(e.cloneNode(true)))
@@ -1028,6 +1037,8 @@ test('saves expanded course facts and visited section tabs only on request', asy
   await expect.poll(() => ui.count(/^Save option /)).toBe(3)
   expect(await stored(context)).toEqual({})
   await saveAll()
+  // The page showed the credits, so the panel does not ask for them.
+  await expect.poll(ui.spoken).toContain('Seats as of ' + (await today(page)))
   const entry = (await stored(context))['listing:public-2027-Spring:CSCE 1030']
   expect(Date.parse(entry.collected)).toBeGreaterThanOrEqual(earliest)
   expect(entry.course).toMatchObject({
@@ -1093,9 +1104,9 @@ test('adds what a student opens later to the saved options and keeps it from the
   expect(now.course).toMatchObject({ credits: 3, description: expect.stringContaining('Synthetic') })
   // The panel shows the saved credits and does not ask for them again.
   const { spoken } = injected(page)
-  const note = 'Saved seats from ' + (await today(page))
+  const note = 'Seats as of ' + (await today(page))
   await expect.poll(spoken).toContain('3 credits ' + note)
-  expect((await spoken()).join()).not.toContain('Expand')
+  expect((await spoken()).join()).not.toContain(askForCredits)
 
   // Opening again what is saved already stores nothing.
   const worker = await workerOf(context)
@@ -1105,7 +1116,7 @@ test('adds what a student opens later to the saved options and keeps it from the
     chrome.storage.local.onChanged.addListener((all) => void changes.push(...Object.keys(all)))
   })
   await visit('enrollment')
-  await expect.poll(spoken).toContain('Requirements for 1 section')
+  await page.frameLocator('iframe').getByText('Synthetic requirement').waitFor()
   await page.waitForTimeout(500)
   expect(await worker.evaluate(() => (self as unknown as { changes: string[] }).changes)).toEqual([])
   expect(await saved()).toEqual(now)
@@ -1138,8 +1149,9 @@ test('ignores hidden and unrelated frames and forgets course facts when the term
     document.querySelector('[aria-expanded]')!.setAttribute('aria-expanded', 'false')
     document.getElementById('TERM_VAL_TBL_DESCR')!.textContent = '2027 Summer'
   })
-  await expect.poll(ui.spoken).toContain(askForCredits)
+  await expect.poll(hint).toBe('')
   await saveAll(3, 'listing:public-2027-Summer:CSCE 1030')
+  await expect.poll(async () => (await ui.spoken()).join()).toContain(askForCredits)
   const { course } = (await stored(context))['listing:public-2027-Summer:CSCE 1030']
   expect(course).toMatchObject({ credits: null, description: '' })
   expect(course.sections.some((s) => s.requirements)).toBe(false)
@@ -1204,10 +1216,10 @@ test('signed-out public myUNT class search', async () => {
   await requirementRows.first().waitFor()
   const requirementLines = (await requirementRows.allInnerTexts()).map(words).filter(Boolean)
   const requirementText = requirementLines.join(' ')
-  await expect.poll(hint, wait).toContain('Requirements for 1 section')
+  // The script reads a change at once, and again at most a tenth of a second later.
+  await page.waitForTimeout(300)
   await modal.locator('a[id="#ICCancel"]').click()
   await expect(page.locator('iframe[name^=ptModFrame]:visible')).toHaveCount(0, wait)
-  await expect.poll(hint, wait).toContain('Requirements for 1 section')
 
   // The grid as shown, read before saving.
   const shown = await page.evaluate(() => {

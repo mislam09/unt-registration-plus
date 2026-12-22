@@ -146,7 +146,7 @@ describe('what the planner says about instructors', () => {
     expect(shortAverage(person({ here: summary }))).toBe('2.50 GPA')
     expect(shortAverage(person({ here: { ...summary, gpa: null } }))).toBe('')
     const elsewhere = { ...totals, gpa: 3.86, latest: '2025 Fall', courses: [] }
-    expect(shortAverage(person({ elsewhere }))).toBe('3.86 in other courses')
+    expect(shortAverage(person({ elsewhere }))).toBe('3.86 GPA in other courses')
     expect(shortAverage(person({ earlier: '2018 Fall' }))).toBe('')
   })
 

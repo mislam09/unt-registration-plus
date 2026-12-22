@@ -60,6 +60,12 @@ const listed = (codes: string[]) =>
 /** The most characters that surely fit on the two lines of a grid cell. */
 const cellLength = 56
 
+/** Why an option was not saved or removed, in the place of its fit. */
+export const failureText = (error: string, removing: boolean) =>
+  error.length <= cellLength
+    ? error
+    : `Not ${removing ? 'removed' : 'saved'}. Reload this page and try again.`
+
 /**
  * A fit in a few words for a grid cell, and all of it for a tooltip. It is a `clash` when every saved
  * option of a course overlaps.

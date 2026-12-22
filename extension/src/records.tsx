@@ -25,10 +25,11 @@ import { ranges } from './ranges'
  */
 export const trusted = ({ nativeEvent }: SyntheticEvent) => nativeEvent.isTrusted
 
+/** A link that opens a tab. On the link itself the title would be read out once more after the label. */
 export function Link({ href, label, children }: { href: string; label?: string; children: string }) {
   return (
     <a href={href} target="_blank" rel="noreferrer" aria-label={label}>
-      {children}
+      <span title={label}>{children}</span>
     </a>
   )
 }
@@ -69,9 +70,8 @@ export type Records = ReturnType<typeof useRecords>
 /** The shares of the grades as a bar, with the same in words. */
 export function Bar({ shares }: { shares?: Share[] }) {
   if (!shares?.length) return <span className="bar" />
-  const words = sharesText(shares)
   return (
-    <span className="bar full" role="img" aria-label={words} title={words}>
+    <span className="bar full" role="img" title={sharesText(shares)}>
       {barShares(shares).map(
         ([grade, percent]) =>
           percent > 0 && <i key={grade} className={'grade-' + grade} style={{ flexGrow: percent }} />,
@@ -80,11 +80,16 @@ export function Bar({ shares }: { shares?: Share[] }) {
   )
 }
 
-/** What the colours of the bars stand for, whose own labels say it in words. */
+const keyTitles: Record<string, string> = {
+  W: 'W: withdrew',
+  Other: 'Other: grades such as P, NP or I',
+}
+
+/** What the colors of the bars stand for, whose own labels say it in words. */
 export const BarKey = () => (
   <span className="parts" aria-hidden="true">
     {barParts.map((grade) => (
-      <span key={grade}>
+      <span key={grade} title={keyTitles[grade]}>
         <i className={'grade-' + grade} />
         {grade}
       </span>
@@ -220,8 +225,12 @@ function Row(props: RowProps) {
             <td className="options" onClick={stop}>
               {taught && (
                 <button
-                  aria-label={`Options ${numbers} with ${name}`}
-                  title={taught.numbers.length > 1 ? `Options ${numbers}. Show the first` : 'Show it'}
+                  aria-label={`Option${taught.numbers.length > 1 ? 's' : ''} ${numbers} with ${name}`}
+                  title={
+                    taught.numbers.length > 1
+                      ? `Options ${numbers}. Show the first`
+                      : `Show option ${numbers}`
+                  }
                   onClick={(e) => trusted(e) && taught.show()}
                 >
                   <span className="unit">{taught.numbers.length > 1 ? 'Options ' : 'Option '}</span>

@@ -61,7 +61,7 @@ test('says who teaches a course and how they graded, without a click', async () 
       'Ansel Reed Larkmoor 2.56 481 Fall 2025 · 2.61 1, 2 Reviews',
       'Tobin Merrowby 2.20 79 Fall 2025 · 2.20 4 Reviews',
       'Maren Dunhollow 4 Fall 2025 2, 3 Reviews',
-      'Odell Brackwater No grades in this course yet · 3.44 across 3 other courses 4, 5 Reviews',
+      'Odell Brackwater No grades in this course yet · 3.44 GPA across 3 other courses 4, 5 Reviews',
       'Whole course 2.64 857 Fall 2025 · 2.61',
     ])
   // The service learns the course and the only listed instructor without grades in it.
@@ -85,6 +85,28 @@ test('says who teaches a course and how they graded, without a click', async () 
     text: 'Source: UNT public records',
     href: expect.stringMatching(/\/legal#grade-data$/),
   })
+  expect((await ui.buttons(/^Options? \d/)).map(({ name }) => name).slice(0, 4)).toEqual([
+    'Option 4 with Petra Anneliese Willowmere',
+    'Option 3 with Linnea Foxgrove',
+    'Option 5 with Maximiliana Theodora Featherstonehaugh-Winterbourne',
+    'Options 1, 2 with Ansel Reed Larkmoor',
+  ])
+  // The browser shows a title when the pointer rests on one of these.
+  const titled = `function () {
+    return [...this.querySelectorAll('.options button, .links span, .parts span')].map((e) => e.title)
+  }`
+  expect(await ui.each<string>(titled)).toEqual(
+    expect.arrayContaining([
+      'Show option 3',
+      'Options 1, 2. Show the first',
+      'Reviews of Linnea Foxgrove on Rate My Professors',
+      'W: withdrew',
+      'Other: grades such as P, NP or I',
+    ]),
+  )
+  // A title that says the same as the name is not read out after it.
+  for (const role of ['link', 'image'])
+    expect((await ui.roles(role)).map(({ description }) => description).join('')).toBe('')
   // Each option names the averages of its own instructors, in the order in which they are listed. The
   // column is too narrow for the number of students beside a name.
   expect((await ui.read('.people')).map(({ text }) => text.replace(/\s+/g, ' '))).toEqual([
@@ -106,7 +128,7 @@ test('says who teaches a course and how they graded, without a click', async () 
 test('says that a long list has more options than the page shows', async () => {
   const long = (shown: number) => optionsPage(sampleOptions.slice(0, shown), undefined, undefined, 5)
   const caption = async () => (await ui.read('.caption b')).map(({ text }) => text)
-  const note = 'Display 2 More to see the rest'
+  const note = 'Select “Display 2 More” under the list to see the rest'
   await serve(page, detail, long(3))
   await expect.poll(ui.spoken).toContain('0 of 5 options saved')
   expect(await ui.spoken()).toContain(note)
@@ -154,8 +176,16 @@ test('leads from an instructor to the options with their classes', async () => {
   await expect(row).not.toBeInViewport()
   await ui.click('Options 27, 28 with Tobin Merrowby')
   await expect(row).toBeInViewport({ ratio: 1 })
-  // The keyboard goes on from there.
+  // The keyboard goes on from there, and a ring tells the option from the ones around it.
   expect((await ui.state('Save option 27, sections 126 and 226'))?.focused).toBe(true)
+  const ringed = `function () {
+    return [...this.querySelectorAll('.save')]
+      .filter((e) => getComputedStyle(e).outlineStyle === 'solid')
+      .map((e) => e.getAttribute('aria-label'))
+  }`
+  await expect.poll(() => ui.each(ringed)).toEqual(['Save option 27, sections 126 and 226'])
+  await row.locator('td').nth(1).click()
+  await expect.poll(() => ui.each(ringed)).toEqual([])
   expect(await table()).toHaveLength(4)
 })
 
@@ -227,6 +257,8 @@ test('saves and removes single options at once', async () => {
     false,
     false,
   ])
+  const titles = 'function () { return [...this.querySelectorAll(".save")].map((e) => e.title) }'
+  expect(await ui.each(titles)).toEqual(['Select to remove', '', 'Select to remove', '', ''])
   const { course } = (await stored(context))[listing]
   expect(course.sections.map((s) => s.number)).toEqual(['001', '301', '303', '400'])
 
@@ -269,8 +301,30 @@ test('takes a double click for one and keeps the last of quick clicks', async ()
   await page.waitForTimeout(700)
   await ui.click('Save all')
   await ui.click('Remove all')
+  await ui.click('Confirm')
   await expect.poll(options).toBeUndefined()
   await expect.poll(ui.spoken).toContain('0 of 5 options saved')
+})
+
+test('removes all options of a course only with a second click', async () => {
+  await open()
+  await ui.click('Save all')
+  await expect.poll(async () => (await options())?.length).toBe(5)
+  await ui.click('Remove all', { clickCount: 2 })
+  await expect.poll(() => ui.count('Confirm')).toBe(1)
+  // Going on to something else takes the question back.
+  await page.getByText('Class Selection').click()
+  await expect.poll(() => ui.count('Remove all')).toBe(1)
+  await ui.click('Remove all')
+  await page.keyboard.press('Tab')
+  await expect.poll(() => ui.count('Remove all')).toBe(1)
+  expect(await ui.count('Confirm')).toBe(0)
+  await page.waitForTimeout(300)
+  expect(await options()).toHaveLength(5)
+  expect(await ui.spoken()).toContain('5 of 5 options saved')
+  await ui.click('Remove all')
+  await ui.click('Confirm')
+  await expect.poll(options).toBeUndefined()
 })
 
 test('keeps two tabs of one course in step', async () => {
@@ -288,6 +342,7 @@ test('keeps two tabs of one course in step', async () => {
   await other.bringToFront()
   await expect.poll(there.spoken).toContain('2 of 5 options saved')
   await there.click('Remove all')
+  await there.click('Confirm')
   await page.bringToFront()
   await expect.poll(ui.spoken).toContain('0 of 5 options saved')
   expect(await options()).toBeUndefined()
@@ -343,7 +398,7 @@ test('compares and explains more options than one listing can hold', async () =>
     )
   const overlaps = async () => (await drawn()).filter((text) => text === 'Overlaps MATH 1710').length
   await expect.poll(overlaps).toBe(139)
-  expect(await drawn()).toContain('0 of 139 options saved, 1 more hidden')
+  expect(await drawn()).toContain('0 of 139 options saved, plus 1 not listed')
   const limit = 'A course can have up to 120 saved options.'
   await ui.click('Save all')
   await expect.poll(drawn).toContain(limit)
@@ -360,9 +415,9 @@ test('leaves saved options alone that a filter of myUNT hides', async () => {
   await ui.click(third)
   await expect.poll(async () => (await options())?.length).toBe(2)
   await open(sampleOptions.slice(2))
-  await expect.poll(ui.spoken).toContain('1 of 3 options saved, 1 more hidden')
+  await expect.poll(ui.spoken).toContain('1 of 3 options saved, plus 1 not listed')
   await ui.click('Save option 2, sections 002 and 304')
-  await expect.poll(ui.spoken).toContain('2 of 3 options saved, 1 more hidden')
+  await expect.poll(ui.spoken).toContain('2 of 3 options saved, plus 1 not listed')
   await expect
     .poll(async () => (await options())?.sort())
     .toEqual(['90001 90011', '90002 90013', '90003 90014'])
@@ -381,9 +436,23 @@ test('says so when Chrome cannot save, and keeps what was saved', async () => {
   await expect.poll(ui.spoken).toContain('Chrome could not save this. Try again.')
   await expect.poll(ui.spoken).toContain('1 of 5 options saved')
   expect(await options()).toEqual(['90001 90011'])
+  // The message has the place of the note, which is as faint as the text that only keeps a size.
+  const color = `function () {
+    return [...this.querySelectorAll('.notes > .hint')].map((e) => getComputedStyle(e).color)
+  }`
+  expect(await ui.each(color)).toEqual(['rgba(0, 0, 0, 0.004)'])
+  // The panel can be far above, so the option says it too, until the next click.
+  const beside = () =>
+    ui.each('function () { return [...this.querySelectorAll(".fits span")].map((e) => e.dataset.text) }')
+  const reason = expect.stringMatching(/could not save this/i)
+  expect(await beside()).toEqual(['', '', reason, '', ''])
+  expect((await ui.state(third))?.description).toEqual(reason)
+  await ui.click(fourth)
+  await expect.poll(beside).toEqual(['', '', '', reason, ''])
   await (await workerOf(context)).evaluate(() => chrome.storage.local.remove('filler'))
   await ui.click(third)
   await expect.poll(async () => (await options())?.length).toBe(2)
+  expect(await beside()).toEqual(['', '', '', '', ''])
   await expect.poll(ui.spoken).not.toContain('Chrome could not save this. Try again.')
 })
 
@@ -404,7 +473,7 @@ test('updates the seats of saved options by itself, with an honest date', async 
   await open(sampleOptions.slice(2))
   await expect.poll(seats).toEqual({ '001': 12, '303': 5, '301': 1, '400': 1 })
   expect((await stored(context))[listing].collected).toBe(old.collected)
-  await expect.poll(ui.spoken).toContain(askForCredits + ' Saved seats from 11/02/2026')
+  await expect.poll(ui.spoken).toContain(askForCredits + ' Seats as of 11/02/2026')
 
   const before = Date.now()
   await open()
@@ -462,8 +531,10 @@ test('says how each option fits the other saved courses', async () => {
   // It follows a change that the student makes elsewhere, such as in the popup.
   const popup = await context.newPage()
   await popup.goto(new URL('popup.html', (await workerOf(context)).url()).href)
-  for (const code of ['MATH 1710', 'PHYS 1710'])
+  for (const code of ['MATH 1710', 'PHYS 1710']) {
     await popup.getByRole('button', { name: 'Remove ' + code }).click()
+    await popup.getByRole('button', { name: 'Confirm removing ' + code }).click()
+  }
   await expect.poll(said).toEqual([])
   expect(requests.join()).not.toMatch(/MATH|PHYS/)
 })
@@ -543,6 +614,70 @@ test('leaves the other courses out with a service that does not know them', asyn
   expect((await table()).at(-1)).toBe('Whole course No grades yet')
 })
 
+test('shows averages and the first Save button as a course opens', async () => {
+  // A course with eleven instructors, as many large ones have.
+  const names = Array.from({ length: 11 }, (_, i) => 'Petra Willowmere ' + 'ABCDEFGHIJK'[i])
+  answers['/grades'] = (route) =>
+    route.fulfill({
+      json: {
+        records: names.map((name, i) => record('2025 Fall', name, 20 + i, 10, 5)),
+        coverage: [],
+      },
+    })
+  const [{ parts }] = sampleOptions
+  const course = names.map((name, i) => ({
+    parts: [
+      {
+        ...parts[1],
+        classNumber: 91000 + i,
+        number: String(301 + i),
+        instructors: [name.replace(/(.*) (.*)/, '$2,$1')],
+      },
+    ],
+  }))
+  /** The averages in view above the row of the whole course, and whether the first Save button is. */
+  const look = async () => {
+    const [averages] = await ui.each<number>(`function () {
+      const whole = this.querySelector('.whole td')
+      if (!whole) return []
+      const end = whole.getBoundingClientRect().top
+      const averages = [...this.querySelectorAll('tbody:not(.whole) td.gpa')]
+      const middles = averages.map((e) => e.getBoundingClientRect()).map((r) => (r.top + r.bottom) / 2)
+      return [middles.filter((middle) => middle < end).length]
+    }`)
+    const [save] = await ui.each<boolean>(`function () {
+      const end = document.querySelector('.main').getBoundingClientRect().bottom
+      return [...this.querySelectorAll('.save')].map((e) => e.getBoundingClientRect().bottom <= end)
+    }`)
+    return { averages, save }
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  // A list that goes on has one more note above it.
+  for (const total of [46, 11]) {
+    await serve(page, detail, optionsPage(course, undefined, undefined, total))
+    await expect.poll(ui.status).toBe('Grades from Fall 2025')
+    // myUNT's column names are this high at every width.
+    await page.addStyleTag({ content: 'th { height: 51px; padding-block: 0; white-space: nowrap }' })
+    expect(await look(), total + ' options').toEqual({ averages: 2, save: true })
+  }
+  // In a wide window myUNT has 58 pixels more above the first option and keeps 20 free below its page.
+  await page.addStyleTag({ content: '.body { height: calc(100vh - 174px); margin-top: 58px }' })
+  for (const [width, height, averages] of [
+    [1366, 768, 4],
+    [1280, 800, 5],
+    [1024, 768, 4],
+  ]) {
+    await page.setViewportSize({ width, height })
+    expect(await look(), width + ' px').toEqual({ averages, save: true })
+  }
+  // An opened row has more room, and so has a high window.
+  await ui.click('Petra Willowmere A')
+  await expect.poll(async () => (await look()).averages).toBeGreaterThan(10)
+  await ui.click('Petra Willowmere A')
+  await page.setViewportSize({ width: 1280, height: 1000 })
+  expect((await look()).averages).toBeGreaterThan(9)
+})
+
 for (const width of [1366, 1024, 390])
   test(`lines up with myUNT’s grid and moves nothing at ${width} px`, async () => {
     await page.setViewportSize({ width, height: 900 })
@@ -566,7 +701,7 @@ for (const width of [1366, 1024, 390])
     await expect.poll(() => ui.count(/^Save option /)).toBe(5)
     const before = await places()
     release()
-    await expect.poll(async () => (await table()).join()).toContain('3.44 across 3 other courses')
+    await expect.poll(async () => (await table()).join()).toContain('3.44 GPA across 3 other courses')
     expect(await places()).toEqual(before)
 
     // A lecture and its lab stand on the same lines in every cell of their row.
@@ -651,7 +786,7 @@ for (const width of [1366, 1024, 390])
     await page.setViewportSize({ width, height: 768 })
     const body = optionsPage().replace('</head>', watchShifts + '</head>')
     await serve(page, detail, body)
-    await expect.poll(async () => (await table()).join()).toContain('3.44 across 3 other courses')
+    await expect.poll(async () => (await table()).join()).toContain('3.44 GPA across 3 other courses')
     // A slow computer paints the page before all of it has been read, which the extension waits for. All
     // of its pieces then come together, and neither the grades nor anything else moves the page again.
     expect((await moves()).length).toBeLessThanOrEqual(1)
@@ -679,6 +814,6 @@ for (const width of [1366, 1024, 390])
         </script></body>`,
       ),
     )
-    await expect.poll(async () => (await table()).join()).toContain('3.44 across 3 other courses')
+    await expect.poll(async () => (await table()).join()).toContain('3.44 GPA across 3 other courses')
     expect(await moves()).toEqual([])
   })

@@ -412,7 +412,7 @@ export function CourseDrawer({
           {c.credits == null && term.kind === 'public' && (
             <>
               <br />
-              Expand Course Information in myUNT to add credits.
+              To add them, open Course Information on this course’s myUNT page.
             </>
           )}
         </p>

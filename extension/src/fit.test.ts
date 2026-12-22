@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { Meeting, Section } from '../../shared/model'
 import type { Capture } from '../../shared/public'
-import { fitsOf, fitText } from './fit'
+import { failureText, fitsOf, fitText } from './fit'
 
 type Times = Partial<Meeting>[] | 'async' | 'arranged' | 'unknown'
 
@@ -143,4 +143,12 @@ it('names all courses where they fit on two lines of a cell, and counts them whe
   expect(fit([], [], ['MATH 1710', 'ENGL 1310', 'HIST 2610', 'PHYS 1710', 'CSCE 1030'])).toBe(
     'May overlap 5 courses',
   )
+})
+
+it('says why an option was not saved in the space of its fit', () => {
+  const full = 'A course can have up to 120 saved options.'
+  expect(failureText(full, false)).toBe(full)
+  const updated = 'UNT Registration Plus was updated. Reload this page to keep using it.'
+  expect(failureText(updated, false)).toBe('Not saved. Reload this page and try again.')
+  expect(failureText(updated, true)).toBe('Not removed. Reload this page and try again.')
 })

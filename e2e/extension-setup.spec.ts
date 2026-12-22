@@ -211,10 +211,12 @@ test('the popup goes from the notice to the steps to saved courses', async () =>
   await expect(steps(view)).toHaveCount(0)
   // Each removed row takes its button along, so the heading of what is left gets the focus.
   await view.getByRole('button', { name: 'Remove SAMP 1000' }).click()
+  await view.getByRole('button', { name: 'Confirm removing SAMP 1000' }).click()
   await expect(course('SAMP 1000')).toHaveCount(0)
   await expect(course('SAMP 2000')).toBeVisible()
   await expect(view.getByRole('heading', { name: 'Saved from myUNT' })).toBeFocused()
   await view.getByRole('button', { name: 'Remove SAMP 2000' }).click()
+  await view.getByRole('button', { name: 'Confirm removing SAMP 2000' }).click()
   await expect(steps(view)).toHaveCount(3)
   await expect(view.getByRole('heading', { name: 'Find a course' })).toBeFocused()
   expect(await stored(view)).toEqual({ 'data-notice': { version: 1 } })
@@ -243,6 +245,7 @@ test('the popup names saved options that it cannot read and can remove them', as
   await expect(message).toBeVisible()
   await expect(view.getByRole('button', { name: 'SAMP 1000 · Spring 2027' })).toBeVisible()
   await view.getByRole('button', { name: 'Remove SAMP 3000 (Spring 2027)' }).click()
+  await view.getByRole('button', { name: 'Confirm removing SAMP 3000 (Spring 2027)' }).click()
   await expect(message).toHaveCount(0)
   await expect(view.getByRole('heading', { name: 'Saved from myUNT' })).toBeFocused()
   expect(Object.keys(await stored(view)).sort()).toEqual(['data-notice', keyOf('SAMP 1000')])
@@ -287,11 +290,9 @@ test('Remove in the popup also takes the course out of the plan of its term', as
   })
   await view.reload()
   const remove = async (code: string, row = code + ' · Spring 2027') => {
-    await view
-      .locator('.course')
-      .filter({ hasText: row })
-      .getByRole('button', { name: 'Remove' })
-      .click()
+    const course = view.locator('.course').filter({ hasText: row })
+    await course.getByRole('button', { name: 'Remove' }).click()
+    await course.getByRole('button', { name: 'Confirm' }).click()
     await expect(view.locator('.course').filter({ hasText: row })).toHaveCount(0)
     return stored(view)
   }
@@ -321,6 +322,7 @@ test('the popup says when Chrome does not open or remove what is saved', async (
     chrome.storage.local.remove = () => Promise.reject(new Error('Synthetic failure'))
   })
   await view.getByRole('button', { name: 'Remove SAMP 1000' }).click()
+  await view.getByRole('button', { name: 'Confirm removing SAMP 1000' }).click()
   await expect(view.getByRole('alert')).toHaveText('Could not remove this course.')
   await expect(view.locator('.course')).toHaveCount(1)
   // The answer to the data notice is read by its name, and saved courses with everything else.
@@ -333,6 +335,32 @@ test('the popup says when Chrome does not open or remove what is saved', async (
   })
   await view.reload()
   await expect(view.getByRole('alert')).toHaveText('Could not read your saved courses.')
+})
+
+test('the popup removes a course only with a second click', async () => {
+  const view = await popup()
+  await agree(view).click()
+  await expect(steps(view)).toHaveCount(3)
+  await store(view, { ...saved('SAMP 1000', '90001'), ...saved('SAMP 2000', '90002') })
+  await view.reload()
+  const button = (name: string) => view.getByRole('button', { name, exact: true })
+  const before = await stored(view)
+  // The second click of a double click does not count.
+  await button('Remove SAMP 1000').dblclick()
+  await expect(button('Confirm removing SAMP 1000')).toHaveText('Confirm')
+  await expect(button('Remove SAMP 2000')).toHaveText('Remove')
+  await expectAccessible(view)
+  // Going on to something else takes the question back.
+  await button('Remove SAMP 2000').click()
+  await expect(button('Remove SAMP 1000')).toHaveText('Remove')
+  await view.getByRole('heading', { name: 'Saved from myUNT' }).click()
+  await expect(button('Remove SAMP 2000')).toHaveText('Remove')
+  await view.waitForTimeout(300)
+  expect(await stored(view)).toEqual(before)
+  await button('Remove SAMP 1000').press('Enter')
+  await button('Confirm removing SAMP 1000').press('Enter')
+  await expect(view.locator('.course')).toHaveCount(1)
+  expect(Object.keys(await stored(view)).sort()).toEqual(['data-notice', keyOf('SAMP 2000')])
 })
 
 test('the popup names each saved course and its options on one line', async () => {
@@ -365,9 +393,11 @@ test('courses removed in quick succession all leave the plan', async () => {
   await store(view, { [planKey]: planOf(codes, numbers) })
   await view.reload()
   await expect(view.locator('.course')).toHaveCount(4)
-  await view.evaluate(() => {
-    for (const button of [...document.querySelectorAll<HTMLElement>('[aria-label^=Remove]')].slice(1))
-      button.click()
+  await view.evaluate(async () => {
+    const labelled = (name: string) => document.querySelectorAll<HTMLElement>(`[aria-label^=${name}]`)
+    for (const button of [...labelled('Remove')].slice(1)) button.click()
+    while (labelled('Confirm').length < 3) await new Promise((resolve) => setTimeout(resolve))
+    for (const button of labelled('Confirm')) button.click()
   })
   await expect(view.locator('.course')).toHaveCount(1)
   const kept: Record<string, unknown> = await stored(view)
@@ -391,10 +421,12 @@ test('an open planner follows a removal in the popup and does not bring the cour
   await expect.poll(plan).toMatchObject({ codes: ['SAMP 1000', 'SAMP 2000'] })
 
   await view.getByRole('button', { name: 'Remove SAMP 1000' }).click()
+  await view.getByRole('button', { name: 'Confirm removing SAMP 1000' }).click()
   await expect(planner.getByRole('button', { name: 'My courses 1' })).toBeVisible()
   await expect(planner.locator('.course-row')).toHaveCount(1)
   expect(await plan()).toMatchObject({ codes: ['SAMP 2000'] })
   await view.getByRole('button', { name: 'Remove SAMP 2000' }).click()
+  await view.getByRole('button', { name: 'Confirm removing SAMP 2000' }).click()
   await expect(planner.getByRole('heading', { name: 'Save your first course' })).toBeVisible()
   await expect(steps(view)).toHaveCount(3)
   expect(await stored(view)).toEqual({ 'data-notice': { version: 1 } })
