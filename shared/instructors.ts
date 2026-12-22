@@ -291,7 +291,7 @@ export function averageText(totals: Totals) {
 export function instructorText({ here, earlier, elsewhere }: InstructorRecord) {
   if (here) return averageText(here)
   const none = earlier
-    ? 'Last taught ' + periodLabel(earlier) + ', no recent grades of their own'
+    ? 'Last taught ' + periodLabel(earlier) + ', no recent average'
     : 'No grades in this course yet'
   if (!elsewhere) return none
   const { gpa, courses } = elsewhere

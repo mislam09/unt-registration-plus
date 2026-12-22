@@ -393,7 +393,7 @@ describe('the records of a course', () => {
     const text = (name: string, from = all) => instructorText(of(name, from))
     expect(text('Avery Reed')).toBe('3.29 GPA · 20 students')
     expect(text('Mina Chen')).toBe('92% P · 13 students')
-    expect(text('Sam Ortiz')).toBe('Last taught Fall 2017, no recent grades of their own')
+    expect(text('Sam Ortiz')).toBe('Last taught Fall 2017, no recent average')
     expect(text('Robin Vale', found)).toBe('No grades in this course yet')
     expect(text('Robin Vale')).toBe('No grades in this course yet · 3.70 GPA across 2 other courses')
     const one = (counts: Record<string, number>) => [
@@ -402,11 +402,9 @@ describe('the records of a course', () => {
     const line = (counts: Record<string, number>) =>
       text('Noa Park', courseRecords('CSCE 1030', names, records, one(counts)))
     expect(line({ A: 5 })).toBe(
-      'Last taught Summer 2025, no recent grades of their own · 4.00 GPA in 1 other course',
+      'Last taught Summer 2025, no recent average · 4.00 GPA in 1 other course',
     )
-    expect(line({ P: 5 })).toBe(
-      'Last taught Summer 2025, no recent grades of their own · Grades in 1 other course',
-    )
+    expect(line({ P: 5 })).toBe('Last taught Summer 2025, no recent average · Grades in 1 other course')
   })
   it('name the average and the students', () => {
     expect(averageText(summaryOf({ A: 1200, F: 35 }))).toBe('3.89 GPA · 1,235 students')
