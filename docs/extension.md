@@ -98,6 +98,11 @@ fields and editable text, and never drives a myUNT control.
   The parser keeps that membership and never infers a component, credit hours or an instruction
   mode from a section number. If any part of a row is hidden or unreadable, the whole option is
   skipped, and the panel counts the options it could not read.
+- **Titles.** The class page shortens titles, as in "U S FM 1865". Search results have the full ones,
+  such as "United States History Since 1865", so the worker keeps those of listed courses in
+  `chrome.storage.session` until Chrome closes. A saved course takes its title from there when it is
+  saved or refreshed. Without one it keeps the title it has, and a new one in capitals changes to the
+  case of a heading, as in "Calculus I".
 - **Course details.** Units and the description come from the expanded Course Information group. A
   lab with zero units does not change the course's total.
 - **Section details.** Instruction mode, exact dates and requirements come from a class detail dialog

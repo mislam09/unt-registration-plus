@@ -45,9 +45,14 @@ describe('commands', () => {
   const course = { term: '2027 Spring', code: 'CSCE 1030' }
   const names = (count: number) => Array.from({ length: count }, (_, i) => 'Avery Sample ' + i)
   const codes = (count: number) => Array.from({ length: count }, (_, i) => 'SAMP ' + (1000 + i))
+  const titled = (titles: unknown) => ({ type: 'summaries', codes: codes(2), titles })
   it.each([
     ['the question whether the student agreed', { type: 'consent' }],
     ['the grades of listed courses', { type: 'summaries', codes: codes(codeLimit) }],
+    [
+      'their titles in the list',
+      { type: 'summaries', codes: codes(2), titles: { 'SAMP 1001': 'Sample Title: Part I' } },
+    ],
     ['a second attempt at them', { type: 'summaries', codes: codes(1), again: true }],
     ['the records of a course', { type: 'records', code: 'CSCE 1030' }],
     [
@@ -69,6 +74,15 @@ describe('commands', () => {
     ['one course in place of a list', { type: 'summaries', codes: 'CSCE 1030' }],
     ['an address among the courses', { type: 'summaries', codes: ['https://example.org'] }],
     ['too many courses', { type: 'summaries', codes: codes(codeLimit + 1) }],
+    ['the title of a course that is not listed', titled({ 'SAMP 2000': 'Sample Title' })],
+    ['a title under another name', titled({ listing: 'Sample Title' })],
+    ['titles in a list', titled(['Sample Title'])],
+    ['a title in place of titles', titled('Sample Title')],
+    ['no titles', titled(null)],
+    ['an empty title', titled({ 'SAMP 1000': '' })],
+    ['a title that is too long', titled({ 'SAMP 1000': 'x'.repeat(161) })],
+    ['a title with a line break', titled({ 'SAMP 1000': 'Sample\nTitle' })],
+    ['a title that is no text', titled({ 'SAMP 1000': ['Sample Title'] })],
     ['a second attempt that is no flag', { type: 'summaries', codes: codes(1), again: 'yes' }],
     ['an address in place of a course', { type: 'records', code: 'https://example.org' }],
     ['an empty name', { type: 'records', code: 'CSCE 1030', names: [' '] }],

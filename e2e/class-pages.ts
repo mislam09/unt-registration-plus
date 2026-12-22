@@ -341,7 +341,7 @@ export const searchPage = `<!doctype html>
         ([code, title, options], i) => `<li id="PTS_RSLTS_LIST$0_row_${i}">
       <div id="win2divPTS_RSLT_LIST_PTS_GROUPBOX3$${i}">
         <a id="PTS_LIST_TITLE$${i}">${code}</a>
-        <div>${title}<br />${options} Class Options Available</div>
+        <div id="win2divPTS_LIST_SUMMARY$${i}">${title}<br />${options} Class Options Available</div>
       </div></li>`,
       )
       .join('')}</ul>

@@ -1,6 +1,7 @@
 import { equal } from '../../shared/equal'
 import { distinctNames } from '../../shared/instructors'
 import type { Meeting, Section, Timing } from '../../shared/model'
+import { courseTitle } from '../../shared/public'
 import type { Capture } from '../../shared/public'
 import { datedMeetings, meetings, ordered, repeats, sameWeek, spanOf } from './meetings'
 
@@ -36,11 +37,18 @@ const entries = (node: Element) =>
     .map((line) => line.replace(/\s+/g, ' ').replace(/^ |[ ,]+$/g, ''))
     .filter(Boolean)
 
-/** The courses in the search results with their rows of the list. */
+/**
+ * The courses in the search results with their rows of the list. The title is the first line under the
+ * code, above the number of options. It is the full one, which the class page shortens, or '' without one.
+ */
 export function searchRows(doc: Document) {
   return [...doc.querySelectorAll<HTMLElement>('li[id^="PTS_RSLTS_LIST$"]')].flatMap((row) => {
     const code = normalized(row.querySelector('a[id^="PTS_LIST_TITLE$"]'))
-    return visible(row) && codePattern.test(code) ? [{ code, row }] : []
+    if (!visible(row) || !codePattern.test(code)) return []
+    const summary = row.querySelector('[id*="divPTS_LIST_SUMMARY$"]')
+    const [line = ''] = summary ? entries(summary) : []
+    const title = courseTitle(line) && !/^\d+ Class Options? Available$/i.test(line) ? line : ''
+    return [{ code, title, row }]
   })
 }
 

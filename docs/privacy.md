@@ -21,7 +21,7 @@ The content script runs in the top frame of two class search pages on `my.unt.ed
 them by address and then by the course list or class options grid they show, so it reads the same
 fields whether or not the student has signed in:
 
-- on search results, the course code of each result;
+- on search results, the course code and title of each result;
 - on class options, the term, course code and title, and for each option its class and section
   numbers, times, dates, rooms, instructors, seats and status;
 - the course description, units, instruction mode, exact meeting dates and requirements, once the
@@ -53,7 +53,9 @@ other can be. The code is in [`removal.ts`](../frontend/src/removal.ts).
 The API marks its answers to the extension `no-store`, so a looked-up course does not stay in the
 browser's cache. On the website, the browser may [keep terms and grades](api.md#caching) for a while.
 
-The extension's worker keeps grades in memory while it runs, and writes none of them to storage.
+The extension's worker keeps grades in memory while it runs, and writes none of them to storage. The
+course titles in search results go into `chrome.storage.session`, which Chrome keeps in memory and
+empties when it closes. A course that the student saves gets its title from there.
 
 Calendar files and course lists are built in the browser and saved as downloads. The browser also
 compares the options on a class page with the student's other saved courses and sends nothing about

@@ -41,6 +41,8 @@ const match = (pattern: RegExp, value: unknown) => typeof value === 'string' && 
 // (U+0000 to U+001F and U+007F to U+009F) are refused.
 const text = (value: unknown, max: number) =>
   typeof value === 'string' && value.length <= max && !/\p{Cc}/u.test(value)
+/** The title of a course, as the page or its search results show it. */
+export const courseTitle = (value: unknown) => !!value && text(value, 160)
 const whole = (value: unknown) => Number.isInteger(value) && (value as number) >= 0
 
 // A listing holds only these fields, so nothing else a sender adds is stored or read back.
@@ -157,8 +159,7 @@ export function validCapture(value: unknown): value is Capture {
     !match(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/, capture.collected) ||
     Number.isNaN(Date.parse(capture.collected)) ||
     !match(coursePattern, c.code) ||
-    !c.title ||
-    !text(c.title, 160) ||
+    !courseTitle(c.title) ||
     ![c.description, c.prerequisites, c.corequisites].every((v) => text(v, 4000)) ||
     !(c.credits === null || (typeof c.credits === 'number' && c.credits >= 0 && c.credits <= 20)) ||
     !(

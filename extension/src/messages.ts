@@ -1,4 +1,4 @@
-import { coursePattern, termPattern, validCapture } from '../../shared/public'
+import { coursePattern, courseTitle, termPattern, validCapture } from '../../shared/public'
 import type { Capture } from '../../shared/public'
 import type { Credits } from '../../shared/credits'
 import type { CourseRecords, Totals } from '../../shared/instructors'
@@ -10,8 +10,11 @@ import type { CourseRecords, Totals } from '../../shared/instructors'
  * holds.
  */
 export type Command =
-  /** The grades of the listed courses in short. `again` is as in the command below. */
-  | { type: 'summaries'; codes: string[]; again?: boolean }
+  /**
+   * The grades of the listed courses in short. `titles` has the titles that the list gives to some of
+   * them, by code. They stay in the browser. `again` is as in the command below.
+   */
+  | { type: 'summaries'; codes: string[]; titles?: Record<string, string>; again?: boolean }
   /**
    * The grade records of a course and of these instructors, or without names of everyone who taught
    * it. `others` adds the other courses of those without grades here. `again` asks the service once
@@ -139,6 +142,11 @@ const upTo = (limit: number, value: unknown, check: (item: unknown) => boolean) 
   Array.isArray(value) && value.length <= limit && value.every(check)
 const instructor = (name: unknown) => typeof name === 'string' && !!name.trim() && name.length <= 120
 const classNumber = (value: unknown) => typeof value === 'string' && /^\d{1,8}$/.test(value)
+const titled = (codes: string[], value: unknown) =>
+  value === undefined ||
+  (!!value &&
+    typeof value === 'object' &&
+    Object.entries(value).every(([code, title]) => codes.includes(code) && courseTitle(title)))
 const flag = (value: unknown) => value === undefined || typeof value === 'boolean'
 
 export function validMessage(value: unknown): value is Message {
@@ -148,7 +156,7 @@ export function validMessage(value: unknown): value is Message {
     case 'consent':
       return true
     case 'summaries':
-      return upTo(codeLimit, m.codes, course) && flag(m.again)
+      return upTo(codeLimit, m.codes, course) && titled(m.codes, m.titles) && flag(m.again)
     case 'records':
       return (
         course(m.code) &&

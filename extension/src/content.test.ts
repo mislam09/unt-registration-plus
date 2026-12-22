@@ -143,6 +143,27 @@ it('asks for the listed courses once, however often myUNT draws the list again',
   expect(asked('summaries')).toBe(1)
 })
 
+it('tells the worker the titles in the list, but none of a course that has two', async () => {
+  answer = agreed
+  const row = (code: string, title: string) =>
+    results.replace('CSCE 1030', code).replace('Example course', title)
+  document.body.innerHTML =
+    row('CSCE 1030', 'Computer Science I') +
+    row('ART 4900', 'Special Problems') +
+    row('ART 4900', 'Drawing') +
+    row('MATH 1710', '')
+  await import('./content')
+  await settled()
+  expect(sendMessage.mock.calls.map(([m]) => m).filter((m) => m.type === 'summaries')).toEqual([
+    {
+      type: 'summaries',
+      codes: ['CSCE 1030', 'ART 4900', 'MATH 1710'],
+      titles: { 'CSCE 1030': 'Computer Science I' },
+      again: false,
+    },
+  ])
+})
+
 it('puts a piece into each option and asks what is saved whenever a listing changed', async () => {
   answer = agreed
   document.body.innerHTML = grid

@@ -8,6 +8,7 @@ import { roomName } from './buildings'
 import { sameWeek } from './meetings'
 import { listingLimit, optionKey, optionLimit, partOf, tooMany } from './messages'
 import type { Chosen } from './messages'
+import { keptTitle, readable } from './titles'
 
 /** Why these options cannot be saved. */
 export class Refusal extends Error {}
@@ -162,6 +163,16 @@ export async function creditsOf(term: string, code: string): Promise<Credits | n
 }
 
 /**
+ * The page with the full title of its course from the search results. Without it, the saved title stays,
+ * which may be a full one.
+ */
+async function titled(capture: Capture, saved: Capture | undefined): Promise<Capture> {
+  const { course } = capture
+  const title = (await keptTitle(course.code)) ?? saved?.course.title ?? course.title
+  return { ...capture, course: { ...course, title: readable(title) } }
+}
+
+/**
  * Adds these options to the saved ones. With `changed`, the classes that were read anew, it only updates
  * those already among them.
  */
@@ -172,7 +183,8 @@ export const choose = (capture: Capture, changed?: string[]) =>
     const given = capture.course.options.filter((option) => !changed || before.has(optionKey(option)))
     if (!given.length) return chosenOf(saved)
     for (const option of given) before.set(optionKey(option), option)
-    const listing = combined([...before.values()], partOf(capture, given), saved, changed)
+    const read = await titled(partOf(capture, given), saved)
+    const listing = combined([...before.values()], read, saved, changed)
     if (!equal(listing, saved)) await store(listing)
     return chosenOf(listing)
   })

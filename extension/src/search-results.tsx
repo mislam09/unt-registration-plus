@@ -6,17 +6,29 @@ import type { CourseLine } from './messages'
 import { Place } from './place'
 import { Bar, BarKey, InstructorTable, trusted, useOpen, useRecords } from './records'
 
-/** A course in the search results: its code and its row of the list. */
-export type Result = { code: string; row: HTMLElement }
+/** A course in the search results: its code, its title if there is one, and its row of the list. */
+export type Result = { code: string; title: string; row: HTMLElement }
 
 /** A course's grades in short, null without any, or why they are missing. */
 type Answer = CourseLine | null | 'failed' | 'unknown'
 
+/** The titles of these courses, but not of one that is listed twice with different titles. */
+function titlesOf(results: Result[], codes: string[]) {
+  const titles: Record<string, string> = {}
+  for (const code of codes) {
+    const [title, ...others] = new Set(results.filter((r) => r.code === code).map((r) => r.title))
+    if (title && !others.length) titles[code] = title
+  }
+  return titles
+}
+
 /**
  * The grades of all listed courses, by code. Courses that join the list are asked for together, and
- * each only once, unless the student asks for those that did not load.
+ * each only once, unless the student asks for those that did not load. Their titles go along, for the
+ * worker to keep.
  */
-function useSummaries(codes: string[]) {
+function useSummaries(results: Result[]) {
+  const codes = results.map(({ code }) => code)
   const [answers, setAnswers] = useState<Record<string, Answer>>({})
   const [attempt, setAttempt] = useState(0)
   const asked = useRef(new Set<string>())
@@ -26,7 +38,8 @@ function useSummaries(codes: string[]) {
     const fresh = [...new Set(codes)].filter((code) => !asked.current.has(code))
     if (!fresh.length) return
     for (const code of fresh) asked.current.add(code)
-    const question = { type: 'summaries', codes: fresh, again: again.current } as const
+    const titles = titlesOf(results, fresh)
+    const question = { type: 'summaries', codes: fresh, titles, again: again.current } as const
     again.current = false
     void send(question).then((reply) => {
       const answer = (code: string): Answer => {
@@ -126,7 +139,7 @@ function Figures({ answer }: { answer?: Answer }) {
  * The grades of one course by instructor, in a panel of their own under its row. A second attempt here
  * is one for the rows of the list as well.
  */
-function Details({ code, row, onRetry }: Result & { onRetry: () => void }) {
+function Details({ code, row, onRetry }: Omit<Result, 'title'> & { onRetry: () => void }) {
   const records = useRecords(code)
   const [open, toggle] = useOpen()
   const answer = {
@@ -147,7 +160,7 @@ function Details({ code, row, onRetry }: Result & { onRetry: () => void }) {
 
 /** What the extension adds to the search results. */
 export function SearchResults({ results }: { results: Result[] }) {
-  const [answers, retry] = useSummaries(results.map(({ code }) => code))
+  const [answers, retry] = useSummaries(results)
   const [open, toggle] = useOpen()
   function show(code: string) {
     toggle(code)

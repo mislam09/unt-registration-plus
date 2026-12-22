@@ -41,12 +41,14 @@ function shared(row: number, fields: Record<string, string>) {
 }
 
 beforeAll(() => {
-  // jsdom has no innerText. Chromium returns line breaks for <br> and collapses other whitespace.
+  // jsdom has no innerText. Chromium returns line breaks for <br> and around <p>, and collapses other
+  // whitespace.
   Object.defineProperty(HTMLElement.prototype, 'innerText', {
     configurable: true,
     get(this: HTMLElement) {
       const copy = this.cloneNode(true) as HTMLElement
       for (const br of copy.querySelectorAll('br')) br.replaceWith('\u0001')
+      for (const p of copy.querySelectorAll('p')) p.prepend('\u0001\u0001')
       return copy
         .textContent!.replace(/\s+/g, ' ')
         .replace(/ ?\u0001 ?/g, '\n')
@@ -63,6 +65,20 @@ describe('public PeopleSoft pages', () => {
     expect(searchRows(document)).toEqual([])
     document.body.innerHTML = results.replace('CSCE 1030', 'Student Homepage')
     expect(searchRows(document)).toEqual([])
+  })
+  it('reads the full title of a result, and none where the page shows none', () => {
+    const title = (text: string) => {
+      document.body.innerHTML = results.replace('Example course', text)
+      return searchRows(document).map((r) => r.title)
+    }
+    expect(title('Mass Communication\u0007 and&nbsp; Society.')).toEqual([
+      'Mass Communication and Society.',
+    ])
+    expect(title('')).toEqual([''])
+    expect(title('x'.repeat(161))).toEqual([''])
+    expect(title('<input value="Typed" />')).toEqual([''])
+    document.querySelector('[id*="PTS_LIST_SUMMARY"]')!.remove()
+    expect(searchRows(document)).toMatchObject([{ code: 'CSCE 1030', title: '' }])
   })
   it('preserves linked options and deduplicates shared components', () => {
     document.body.innerHTML = grid
