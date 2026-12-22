@@ -37,7 +37,8 @@ export const listedCodes = new Set([
   'Z',
 ])
 
-const letters = ['A', 'B', 'C', 'D', 'F']
+/** The letters that count toward an average, from four points down to none. */
+export const letters = ['A', 'B', 'C', 'D', 'F']
 const rank = (code: string) =>
   letters.includes(code) ? letters.indexOf(code) : letters.length + (listedCodes.has(code) ? 0 : 1)
 
@@ -50,6 +51,32 @@ const meanings: Record<string, string> = { WA: 'administrative withdrawal', AU: 
 /** What UNT says a code outside its grading list means, without guessing for the others. */
 export const codeMeaning = (code: string) => meanings[code] ?? "not defined in UNT's catalog"
 
+/** Grade counts added up by code. Codes outside UNT's grading list share the Other entry. */
+export function tally(records: Pick<History, 'counts'>[]) {
+  const total: Record<string, number> = {}
+  for (const { counts } of records)
+    for (const [code, n] of Object.entries(counts)) {
+      const grade = listedCodes.has(code) ? code : 'Other'
+      total[grade] = (total[grade] ?? 0) + n
+    }
+  return total
+}
+
+/** A grade and the percentage of all grades that it makes up. */
+export type Share = [grade: string, percent: number]
+
+/** The percentage of each grade in these counts, in the order of every list of grades. */
+export function sharesOf(counts: Record<string, number>): Share[] {
+  const students = totalOf(counts)
+  return Object.keys(counts)
+    .filter((grade) => counts[grade] > 0)
+    .sort(byGrade)
+    .map((grade) => [grade, (100 * counts[grade]) / students])
+}
+
+export const totalOf = (counts: Record<string, number>) =>
+  Object.values(counts).reduce((total, n) => total + n, 0)
+
 const phrases: Record<ExclusionReason, string> = {
   no_grades: 'no grades listed',
   missing_instructor: 'no instructor named',
@@ -61,7 +88,8 @@ const phrases: Record<ExclusionReason, string> = {
 }
 const order = Object.keys(phrases)
 
-const counted = (n: number, noun: string) =>
+/** A number and its noun, such as "1 section" or "1,310 students". */
+export const counted = (n: number, noun: string) =>
   n.toLocaleString('en-US') + ' ' + noun + (n === 1 ? '' : 's')
 
 /**
