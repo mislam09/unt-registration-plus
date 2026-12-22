@@ -67,11 +67,10 @@ export function Compare({
         <p className="muted">
           {best &&
             `These are the ${plans.length} ${best}. Pin a section to see the best schedules with it. `}
-          Select a schedule to inspect its sections. Lower penalties fit your preferences better.
+          Select a schedule to see its sections. Lower penalties fit your preferences better.
           {omitting &&
             ' Schedules that leave out fewer optional courses come first, whatever their penalty.'}
-          {average &&
-            ' Instructor average is the mean of the average GPAs that the instructors of a schedule have in its courses.'}
+          {average && ' Instructor average is the mean GPA of its instructors.'}
         </p>
         <div className="table-scroll">
           <table className="comparison">
