@@ -701,6 +701,7 @@ test.describe('on the website', () => {
       await expect(heading(page, 'Build your week')).toBeVisible()
       await audit(page)
       await page.getByRole('button', { name: 'Load example schedule' }).click()
+      await expect(heading(page, 'Example schedule')).toBeFocused()
     }
     // Looking through its schedules keeps it an example, and the first change makes it the student's.
     await page.setViewportSize({ width: 1366, height: 844 })

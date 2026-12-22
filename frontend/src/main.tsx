@@ -236,6 +236,11 @@ function Planner({
     })
     document.querySelector<HTMLInputElement>('.search input')?.focus()
   }
+  // The button goes with the empty schedule, so the focus moves to the heading that names the example.
+  function loadExample() {
+    flushSync(() => update(initial(term)))
+    focusFirstShown('#schedule-title')
+  }
   // A retry takes away the notice or result that offered it, so the focus moves to the heading.
   function retry(resource: { retry: () => void }) {
     retrying(() => {
@@ -478,7 +483,7 @@ function Planner({
                   </>
                 )}
                 {term.example && (
-                  <button className="text" onClick={() => update(initial(term))}>
+                  <button className="text" onClick={loadExample}>
                     Load example schedule
                   </button>
                 )}
