@@ -40,7 +40,7 @@ goes deeper.
 **Search results** (`search-results.tsx`). Each course shows its average GPA, its number of
 students, a bar with the share of each grade and up to three instructors of its latest semesters
 with their averages. "Lately" stands before them if the newest semester ended within two years, and
-otherwise its name, as in "Last taught Fall 2018". A key above the list explains the colours of the
+otherwise its name, as in "Last taught Fall 2018". A key above the list explains the colors of the
 bars, and a bar says its shares when pointed at. **Grades** opens the same table as on the class
 options page, for everyone who taught the course alone. Courses that the grade records do not list
 say so.
@@ -188,8 +188,8 @@ show in any of that:
 - Each of those texts takes the space of the longest one that can stand there, so no size changes
   with it. The browser also reports the size of the largest text it painted. The longest text is
   therefore painted too, under the one that shows and too faint to see.
-- The pieces inherit no font, colour or other style from the page. No style that depends on what is
-  saved could load an image that the page puts into one of the extension's colour variables.
+- The pieces inherit no font, color or other style from the page. No style that depends on what is
+  saved could load an image that the page puts into one of the extension's color variables.
 
 `e2e/extension.spec.ts` compares the hosts and their sizes on a page before and after saving, and
 `e2e/extension-secrecy.spec.ts` tries what a page script could load or measure.
