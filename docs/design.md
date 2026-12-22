@@ -36,7 +36,9 @@ grade files ───────┴─▶ planner_etl ─▶ PostgreSQL
 **Read the page the student has open.** UNT publishes current classes through myUNT's search
 pages. The extension reads the options a student is already looking at and saves those the student
 chooses, so it needs no account, no crawler and no copy of the schedule on a server. The cost is
-that a saved listing is as current as its saved date, which the planner shows.
+that a saved listing is as current as its saved date, which the planner shows. The website's planner
+has no page to read, so it uses a dated [snapshot](data.md#catalog-snapshots) of the courses that most
+students take.
 
 **Show grades where classes are chosen.** Search results, class options and the planner show the
 averages of a course and its instructors as soon as they open. One request adds up the grades of
@@ -87,21 +89,22 @@ Flyway migrations in
 [backend/src/main/resources/db/migration](../backend/src/main/resources/db/migration) define the
 schema. `planner_etl` writes the rows and the API reads them.
 
-| Table                | Primary key                                               | Contents                                                                                                        |
-| -------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `source`             | `id`                                                      | Label, kind and optional URL of a data source.                                                                  |
-| `import_batch`       | generated `id`                                            | One import: SHA-256 checksum, collection date, import time and record count. A source cannot repeat a checksum. |
-| `term`               | `id`                                                      | Label, start and end dates, and the batch that imported it.                                                     |
-| `course`             | `code`                                                    | Subject and number. Terms and grade history share these rows.                                                   |
-| `offering`           | `term_id`, `course_code`                                  | A course in one term: title, credits or credit range, description and requisites.                               |
-| `section`            | `term_id`, `class_number`                                 | Section number, component, mode, status, seats, capacity and timing (`scheduled`, `async` or `unknown`).        |
-| `meeting`            | `term_id`, `class_number`, `day`, `start_min`             | ISO weekday, start and end in minutes from midnight, campus, room and optional dates.                           |
-| `instructor`         | `id`                                                      | Name.                                                                                                           |
-| `section_instructor` | `term_id`, `class_number`, `instructor_id`                | The instructors of each section.                                                                                |
-| `option_member`      | `term_id`, `course_code`, `option_number`, `class_number` | The class numbers that make up each option of a course.                                                         |
-| `distribution`       | generated `id`                                            | One section's grade record: semester, course, section, session, instructor label and grading convention.        |
-| `grade_count`        | `distribution_id`, `grade`                                | A positive count for one grade code, stored as released.                                                        |
-| `grade_coverage`     | `batch_id`, `period`, `course_code`, `status`             | For one course and semester, the sections shown or left out for one reason.                                     |
+| Table                | Key                                                       | Contents                                                                                                             |
+| -------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `source`             | `id`                                                      | Label, kind and optional URL of a data source.                                                                       |
+| `import_batch`       | generated `id`                                            | One import: SHA-256 checksum, collection date, import time and record count. A source cannot repeat a checksum.      |
+| `term`               | `id`                                                      | Label, start and end dates, the batch that imported it, and optionally its scope and example schedule.               |
+| `course`             | `code`                                                    | Subject and number. Terms and grade history share these rows.                                                        |
+| `offering`           | `term_id`, `course_code`                                  | A course in one term: title, credits or credit range, description and requisites.                                    |
+| `section`            | `term_id`, `class_number`                                 | Section number, component, mode, status, seats, capacity and timing (`scheduled`, `async`, `arranged` or `unknown`). |
+| `section_dates`      | `term_id`, `class_number`                                 | The first and last day of a section held during part of the term.                                                    |
+| `meeting`            | `term_id`, `class_number`, `day`, `start_min`, `starts`   | ISO weekday, start and end in minutes from midnight, campus, room and optional dates.                                |
+| `instructor`         | `id`                                                      | Name.                                                                                                                |
+| `section_instructor` | `term_id`, `class_number`, `instructor_id`                | The instructors of each section.                                                                                     |
+| `option_member`      | `term_id`, `course_code`, `option_number`, `class_number` | The class numbers that make up each option of a course.                                                              |
+| `distribution`       | generated `id`                                            | One section's grade record: semester, course, section, session, instructor label and grading convention.             |
+| `grade_count`        | `distribution_id`, `grade`                                | A positive count for one grade code, stored as released.                                                             |
+| `grade_coverage`     | `batch_id`, `period`, `course_code`, `status`             | For one course and semester, the sections shown or left out for one reason.                                          |
 
 Options are stored as given because one lecture can pair with several labs, and section numbers do
 not show which pairs are valid. `option_member` references a section through its course as well,
@@ -136,9 +139,9 @@ campuses also need the travel buffer between them.
    as a later course has nothing left.
 5. **Bounds.** Each branch has a lower bound on the penalty of any plan it can still produce.
    Class days, campus changes and long-day minutes only grow as meetings are added, so their
-   running totals are bounds. Gap minutes can shrink when another class fills a gap, so they never
-   count toward a bound. A branch is skipped when its bound cannot beat the plans already kept,
-   which never discards one of the best plans.
+   running totals are bounds. Another class can fill a gap, so gap minutes count only as far as the
+   courses still to come cannot fill them. A branch is skipped when its bound cannot beat the plans
+   already kept, which never discards one of the best plans.
 6. **Budget.** A search tries at most 1,000,000 options and completes at most 200,000 plans,
    within one second by default. A search that reaches a limit returns the best plans found so far
    and sets `truncated`.
