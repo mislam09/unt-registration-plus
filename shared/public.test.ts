@@ -558,6 +558,31 @@ it.each<[string, string[]]>([
 ])('the search %o finds its words in any order and place, like the API', (q, classes) => {
   expect(filterLocal(titled, { q }, 0).items.flatMap((c) => c.matches)).toEqual(classes)
 })
+const subjects = [
+  { ...course('ENGL 1310', [named('210')]), title: 'FIRST-YEAR WRITING I' },
+  { ...course('ENGL 1320', [named('211')]), title: 'FIRST-YEAR WRITING II' },
+  { ...course('MATH 1680', [named('212')]), title: 'ELEM PROB & STAT' },
+  { ...course('HIST 2610', [named('213', 'Avery Reed')]), title: 'U S TO 1865' },
+  { ...course('MUMH 2040', [named('214')]), title: 'Music Appreciation' },
+  { ...course('ZZ 1', [named('215')]), title: 'United States Business Statistics' },
+]
+it.each<[string, string[]]>([
+  ['english', ['210', '211']],
+  ['English 1310', ['210']],
+  ['english 2', ['211']],
+  ['math', ['212']],
+  ['stats', ['212', '215']],
+  ['math stats', ['212']],
+  ['history', ['213', '214']],
+  ['us history', ['213']],
+  ['history reed', ['213']],
+  ['music history', ['214']],
+  ['us stats', ['215']],
+  ['nglish', []],
+  ['english history', []],
+])('the search %o finds courses by the name of their subject, like the API', (q, classes) => {
+  expect(filterLocal(subjects, { q }, 0).items.flatMap((c) => c.matches)).toEqual(classes)
+})
 const credited = [
   { ...course('ZZ 1', [section('200', 'Web', [])]), credits: 3 },
   { ...course('ZZ 2', [section('202', 'Web', [])]), credits: 1, creditsMax: 6 },

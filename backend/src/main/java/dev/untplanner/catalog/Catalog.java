@@ -16,22 +16,21 @@ import static dev.untplanner.catalog.Course.*;
 @Repository
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class Catalog {
-    /** One of several words: a part of the title, the code or an instructor's name. */
+    /** One word: the start of a subject's name, or a part of the title, the code or an instructor's name. */
     private static final String WORD = """
             (s.course_code in (
                     select course_code from offering where term_id=:term
-                      and (strpos(lower(title),:%1$s) > 0
+                      and (split_part(course_code,' ',1) = any(:%1$ss)
+                           or strpos(lower(title),:%1$s) > 0
                            or strpos(lower(replace(course_code,' ','')),:%1$s) > 0))
                  or s.class_number in (
                     select si.class_number from section_instructor si
                     join instructor i on i.id = si.instructor_id
                     where si.term_id=:term and strpos(lower(i.name),:%1$s) > 0))
             """;
-    /** The number of a course in a sequence, which titles write in Roman numerals. */
-    private static final String NUMBER =
+    /** A word that titles also write in other forms, such as the number of a course in a sequence. */
+    private static final String TITLE_WORD =
             "s.course_code in (select course_code from offering where term_id=:term and lower(title) ~ :%s)";
-    private static final Map<String, String> NUMBERS =
-            Map.of("1", "\\m(1|i)\\M", "2", "\\m(2|ii)\\M", "3", "\\m(3|iii)\\M");
     private final JdbcClient db;
 
     Catalog(JdbcClient db) {
@@ -61,16 +60,14 @@ public class Catalog {
                             where si.term_id=:term and strpos(lower(i.name),lower(:q)) > 0)
                     """);
             params.put("q", filters.q());
-            var words = filters.words();
-            if (words.size() > 1) {
-                var each = new ArrayList<String>();
-                for (String word : words) {
-                    String name = "w" + each.size(), number = NUMBERS.get(word);
-                    each.add((number == null ? WORD : NUMBER).formatted(name));
-                    params.put(name, number == null ? word : number);
-                }
-                where.append(" or ").append(String.join(" and ", each));
+            var each = new ArrayList<String>();
+            for (String word : filters.words()) {
+                String name = "w" + each.size(), title = SearchWords.title(word);
+                each.add((title == null ? WORD : TITLE_WORD).formatted(name));
+                params.put(name, title == null ? word : title);
+                if (title == null) params.put(name + "s", SearchWords.subjects(word));
             }
+            if (!each.isEmpty()) where.append(" or ").append(String.join(" and ", each));
             where.append(")");
         }
         if (filters.subject() != null) {

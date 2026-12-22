@@ -79,6 +79,11 @@ ignored.
 | `day`                       | Sections that meet on that day                                                                                                                                   |
 | `from`, `to`                | Sections whose every meeting starts at or after `from` and ends at or before `to`                                                                                |
 
+`q` also finds the courses of a subject by its name: `psychology`, `psych` and `english 1310` work, because
+a word of the search can start a word of the name. In a title, `us` finds United States and `stats` finds
+Statistics. The names and these words are in
+[search-words.json](../backend/src/main/resources/search-words.json).
+
 Sections without meetings never match `day`, `from`, `to` or `campus`. Filters ignore meeting
 dates.
 

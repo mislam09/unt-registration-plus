@@ -8,6 +8,8 @@ COPY frontend frontend
 COPY shared shared
 COPY extension extension
 COPY e2e e2e
+# The planner searches saved courses with the words of the API.
+COPY backend/src/main/resources/search-words.json backend/src/main/resources/
 RUN npm run build
 
 FROM eclipse-temurin:21-jdk-jammy@sha256:22f88be5b263ffcbe2e2d70eeea13478a6010736146194f0bfb7f68d91d5bbf1 AS backend
