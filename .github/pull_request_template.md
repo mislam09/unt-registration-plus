@@ -8,7 +8,7 @@
 
 ## Screenshots
 
-<!-- For visible changes, from the demo or a test page. -->
+<!-- For visible changes, from the planner or a test page. -->
 
 ## License
 

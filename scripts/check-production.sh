@@ -1,6 +1,6 @@
 #!/bin/sh
 # Checks a deployed planner from outside, as a student's browser reaches it: HTTPS, the public
-# pages, the API, the demo and the extension with its myUNT test fixtures. Run it after each
+# pages, the planner, the API and the extension with its myUNT test fixtures. Run it after each
 # deployment from a checkout with "npm ci" and "npx playwright install chromium" done.
 #
 #   scripts/check-production.sh https://HOST [EXTENSION]
