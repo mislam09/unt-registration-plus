@@ -72,6 +72,29 @@ class PartTermTest {
     }
 
     @Test
+    void classesOutsideTheTermLeaveItsTimesAndScoresAlone() {
+        var ends = MONDAY.plusDays(111);
+        var winter = course("A", section("1", dated(1, 480, 720, -28, -3), dated(2, 480, 720, -28, -3)));
+        var term = course("B", section("2", weekly(1, 600, 660), weekly(2, 600, 660)));
+        var half = course("C", section("3", dated(1, 480, 540, 56, 111)));
+        var alone = Scheduler.solve(List.of(term, half), MONDAY, ends, defaults(), 5).plans();
+        var plans = Scheduler.solve(List.of(winter, term, half), MONDAY, ends, defaults(), 5).plans();
+        assertThat(plans).extracting(p -> p.classes().toString()).containsExactly("{A=[1], B=[2], C=[3]}");
+        assertThat(plans.getFirst().weighted()).isEqualTo(alone.getFirst().weighted());
+        assertThat(plans.getFirst().breakdown()).isEqualTo(alone.getFirst().breakdown());
+        assertThat(plans).isEqualTo(Scheduler.baseline(List.of(winter, term, half), MONDAY, ends, defaults(), 5,
+                Scheduler.Limits.NONE).plans());
+
+        // One that lasts into the term meets its classes there, and two outside it can meet each other.
+        for (var late : List.of(dated(2, 480, 720, -28, 8), dated(1, 480, 720, 105, 130))) {
+            assertThat(Scheduler.solve(List.of(course("A", section("1", late)), term), MONDAY, ends, defaults(), 5)
+                    .plans()).isEmpty();
+        }
+        var other = course("D", section("4", dated(1, 700, 760, -14, -14)));
+        assertThat(Scheduler.solve(List.of(winter, other), MONDAY, ends, defaults(), 5).plans()).isEmpty();
+    }
+
+    @Test
     void mergingKeepsSectionsWithDifferentDatesApart() {
         var a = course("A", section("1", dated(1, 600, 660, 0, 55)), section("2", dated(1, 600, 660, 56, 111)));
         var b = course("B", section("3", dated(1, 600, 660, 0, 55)));

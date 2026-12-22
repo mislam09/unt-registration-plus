@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.util.*;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 import static dev.untplanner.schedule.Ranking.*;
@@ -211,8 +212,13 @@ public final class Scheduler {
     }
 
     private void prepare(List<Course> courses, LocalDate starts, LocalDate ends) {
-        segments = Segments.of(starts, ends, courses.stream().flatMap(c -> c.sections().stream())
-                .flatMap(s -> s.meetings().stream()).toList());
+        var listed = courses.stream().flatMap(c -> c.sections().stream()).flatMap(s -> s.meetings().stream()).toList();
+        // Meetings without dates run through the span, which one held before or after it does not touch.
+        boolean beyond = starts != null && listed.stream().anyMatch(m -> m.starts() != null
+                && (m.starts().isBefore(starts) || m.ends().isAfter(ends)));
+        UnaryOperator<Meeting> dated = m -> !beyond || m.starts() != null ? m
+                : new Meeting(m.day(), m.start(), m.end(), m.campus(), m.room(), starts, ends);
+        segments = Segments.of(starts, ends, listed.stream().map(dated).toList());
         int count = 0;
         Set<String> available = new HashSet<>();
         for (Course c : courses) {
@@ -226,7 +232,7 @@ public final class Scheduler {
             var rejected = EnumSet.noneOf(Rejection.class);
             for (List<String> numbers : c.options()) {
                 List<Section> bundle = numbers.stream().map(sections::get).toList();
-                var meetings = bundle.stream().flatMap(s -> s.meetings().stream()).toList();
+                var meetings = bundle.stream().flatMap(s -> s.meetings().stream()).map(dated).toList();
                 Rejection rejection = rejection(numbers, pins, bundle, meetings);
                 if (rejection == null) {
                     bundles.add(bundle);
