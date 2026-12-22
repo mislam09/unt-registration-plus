@@ -34,6 +34,9 @@ Prices for us-east-2 (Ohio), before tax, read on 21 December 2026, for a month o
 | Alarms, metrics, Systems Manager, email, budget | $0 within the free allowances                                                 |
 | **Total**                                       | **about $5.30, or $17.56 without the trial**                                  |
 
+CloudFront charges by where the viewer is, and the table has its prices for North America. In
+Europe 10,000 requests cost $0.012, or $0.009 for plain HTTP.
+
 AWS offers every account 750 free `t4g.small` hours a month until 31 December 2027, but its
 pages disagree on whether the Free plan includes them. Check the first days in Billing.
 The instance cannot buy extra CPU credits, so only CloudFront traffic can raise the bill. Two
@@ -141,9 +144,10 @@ On the instance, `deploy.sh`
 3. applies pending migrations as the schema owner in a one-shot container, and stops if one
    fails, with the previous planner still running,
 4. replaces the planner and the proxy, which interrupts service for some seconds, and waits
-   until the planner is healthy, which includes reading every column that a course search uses. If
-   the new planner does not become healthy within six minutes, the release prints the end of its
-   log, and **the service stays down until you run `./release.sh --rollback`**.
+   until the planner is healthy, which includes reading every column that the term list, the course
+   search and the grades use. If the new planner does not become healthy within six minutes, the
+   release prints the end of its log, and **the service stays down until you run
+   `./release.sh --rollback`**.
 
 `./release.sh --rollback` returns to the last healthy revision after a release that failed on the
 instance, and otherwise to the one before the current. A release that failed on your own
@@ -159,8 +163,8 @@ the address.
 ### Going back across a migration
 
 Migrations only move forward, so after a rollback the older planner runs on the newer schema. If it
-cannot search that schema, the rollback fails after about six minutes, and its output contains
-lines such as
+cannot read that schema, the rollback fails after about six minutes, and its output contains lines
+such as
 
 ```text
 Schema "public" has a version (7) that is newer than the latest available migration (6) !
@@ -178,6 +182,8 @@ newer schema.
 aws s3 ls "s3://$(./provision.sh show bucket)/backups/" --region us-east-2 | grep schema-6- | tail -n 1
 ./remote.sh ./restore.sh 20261221T083000Z-schema-6-before-migration.tar 1a2b3c4
 ```
+
+If the instance no longer has the images of that revision, `restore.sh` takes them from the bucket.
 
 ### Updating Caddy and PostgreSQL
 
@@ -234,10 +240,10 @@ journal to 200 MB or 14 days. No access log is kept, and errors are logged witho
 ### Floods
 
 CloudFront charges for every request past the monthly allowance, also for the plain `http://` ones
-that it answers itself with a redirect. A thousand of those a second cost about $65 a day and use up
-$100 of credit in less than two days, which closes a Free plan account together with the public
-address. So when an alarm reports a flood, look at the distribution's requests under Monitoring in
-the CloudFront console, and switch the address off unless they are falling again:
+that it answers itself with a redirect. A thousand of those a second cost about $65 a day, or $78 in
+Europe, and use up $100 of credit in less than two days, which closes a Free plan account together
+with the public address. So when an alarm reports a flood, look at the distribution's requests under
+Monitoring in the CloudFront console, and switch the address off unless they are falling again:
 
 ```sh
 ./provision.sh edge off     # stops the public address and keeps its name
@@ -248,12 +254,13 @@ the CloudFront console, and switch the address off unless they are falling again
   for the hour that ended ten minutes before, because the newest counts are still incomplete. More
   than 50,000 raise the alarm, which a thousand students sending fifty requests each would only just
   reach. It reports a thousand requests a second after about a quarter of an hour, when they
-  have cost less than $1. It also sends a message when the count stops arriving. The metrics unit's
-  journal then says why.
+  have cost about $1 at most. Because the count covers a whole hour, the alarm can stay on for about
+  70 minutes after `./provision.sh edge off`. It also sends a message when the instance is off or
+  cannot read the count. In the second case the metrics unit's journal says why.
 - The **traffic** alarm sees only HTTPS requests, by what the instance sends, and needs about 14 a
   second for two hours. It does not depend on CloudFront's count.
 
-A flood that stays just below 50,000 an hour, or 14 a second, costs up to $27 a month. The budget's
+A flood that stays just below 50,000 an hour, or 14 a second, costs up to $32 a month. The budget's
 emails report that, up to a day late.
 
 ### Backups

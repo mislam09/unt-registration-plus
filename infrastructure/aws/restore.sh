@@ -4,17 +4,17 @@
 #   ./restore.sh latest              the newest backup that holds imported data
 #   ./restore.sh NAME.tar            a backup that "aws s3 ls s3://BUCKET/backups/" lists
 #   ./restore.sh NAME.tar SHORT_SHA  deploy this revision instead, to go back to an older one
-#                                    that cannot read the current schema
+#                                    that cannot read the current schema, from this host or,
+#                                    when it lacks the images, from the bucket
 # The backup is restored beside the running database and compared with its manifest first, so
-# one that does not restore changes nothing. A database that holds data is backed up before
-# it is replaced.
+# one that does not restore changes nothing, and neither does a revision without images. A
+# database that holds data is backed up before it is replaced.
 set -eu
 cd "$(dirname "$0")"
 . ./lib.sh
 [ "$#" -eq 1 ] || [ "$#" -eq 2 ] || fail "expected latest or the name of a backup, and at most a revision"
 revision=${2:-$(cat "$state/deployed" 2>/dev/null || true)}
 [ -n "$revision" ] || fail "deploy a revision first"
-docker image inspect "unt-planner-app:$revision" >/dev/null 2>&1 || fail "this host has no image of revision $revision"
 lock
 key=$1
 if [ "$key" = latest ]; then
@@ -24,6 +24,7 @@ fi
 work=$(mktemp -d "$state/restore.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 aws s3 cp --only-show-errors "s3://$bucket/backups/$key" "$work/backup.tar"
+fetch_images "$revision" "$work"
 restore_copy "$work/backup.tar" planner_restored "$work"
 manifest planner >"$work/current"
 [ "$(imported_rows "$work/current")" -eq 0 ] || ./backup.sh before-restore
