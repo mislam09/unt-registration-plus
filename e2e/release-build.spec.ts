@@ -171,7 +171,7 @@ test('the package holds the license terms and asks only for storage and class se
   // The website's address, which the service fills in, has no place in the extension's page.
   const page = await readFile(join(extension, 'index.html'), 'utf8')
   expect(page).toContain('<title>Schedule Planner · UNT Registration Plus</title>')
-  expect(page).not.toMatch(/\{\{|canonical|og:url/)
+  expect(page).not.toMatch(/\{\{|canonical|og:|twitter:|apple-touch-icon/)
   const manifest = JSON.parse(await readFile(join(extension, 'manifest.json'), 'utf8'))
   expect(manifest).toMatchObject({ version: packageJson.version, permissions: ['storage'] })
   expect(Object.keys(manifest).filter((key) => /permissions/.test(key))).toEqual(['permissions'])
