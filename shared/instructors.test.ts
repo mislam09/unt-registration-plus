@@ -11,6 +11,7 @@ import {
   labelsFor,
   mainShare,
   namesWithoutGrades,
+  recordedAs,
   reviewsUrl,
   sharesText,
   shortNames,
@@ -45,6 +46,38 @@ it('returns every spelling of a name that grade files record differently', () =>
     { period: '2017 Fall', instructor: 'Mina McDonaldson' },
   ] as History[]
   expect(labelsFor('Mina McDonald', spelled)).toEqual(['Mina McDonald', 'Mina Mcdonald'])
+})
+
+it('finds the only label that differs from a name by a middle name', () => {
+  const labels = (...instructors: string[]) =>
+    instructors.map((instructor) => ({ instructor })) as History[]
+  // myUNT writes a middle name or a second last name that the records do not have, or leaves one out.
+  expect(recordedAs('Marco Iven Tessaro', labels('Marco Tessaro', 'Kai Nguyen'))).toEqual([
+    'Marco Tessaro',
+  ])
+  expect(recordedAs('Marco Tessaro', labels('Marco I. Tessaro'))).toEqual(['Marco I. Tessaro'])
+  expect(recordedAs('Ada Quillon Marsh', labels('ada marsh', 'Ada Marsh'))).toEqual([
+    'ada marsh',
+    'Ada Marsh',
+  ])
+  // The same spelling always comes first.
+  expect(recordedAs('Marco Tessaro', labels('Marco Tessaro', 'Marco Iven Tessaro'))).toEqual([
+    'Marco Tessaro',
+  ])
+  const nobody: [string, string[], string[]?][] = [
+    // Another first name, last name or middle name, or a son of the same name.
+    ['Yunli Hanover', ['Yun Hanover', 'Yunli Quinn Hanovers']],
+    ['Marco Iven Tessaro', ['Marco Alan Tessaro', 'M Tessaro', 'Marco Iven']],
+    ['Marco Iven Tessaro', ['Marco Tessaro Jr']],
+    // Two people whom only their middle names tell apart.
+    ['Marco Tessaro', ['Marco Iven Tessaro', 'Marco Alan Tessaro']],
+    ['Marco Iven Tessaro', ['Marco Tessaro'], ['Marco Alan Tessaro']],
+    ['Marco Iven Tessaro', ['Marco Tessaro'], ['Marco Tessaro']],
+    ['Tessaro', ['Marco Tessaro']],
+    ['', ['Marco Tessaro']],
+  ]
+  for (const [name, among, others] of nobody)
+    expect(recordedAs(name, labels(...among), others && [name, ...others]), name).toEqual([])
 })
 
 it('keeps one of the names spelled alike', () => {
@@ -213,6 +246,21 @@ describe('the records of a course', () => {
     const [old] = courseRecords('CSCE 1030', ['Avery Reed'], records.slice(0, 1)).instructors
     expect(old.here).toMatchObject({ gpa: 4, students: 90, latest: '2018 Fall' })
   })
+  it('find an instructor whose middle name the records leave out', () => {
+    const near = courseRecords(
+      'CSCE 1030',
+      ['Kai Tran Nguyen', 'Sam Otis Ortiz', 'Noa Lynn Park', 'Mina Rae Chen', 'Mina Jo Chen'],
+      records,
+    )
+    expect(of('Kai Tran Nguyen', near)).toMatchObject({ here: { gpa: 4, students: 10 } })
+    // Also in an older release or on a team, and never for two people at once.
+    expect(near.instructors.slice(1).map((i) => [i.name, i.here, i.earlier])).toEqual([
+      ['Mina Jo Chen', null, null],
+      ['Mina Rae Chen', null, null],
+      ['Noa Lynn Park', null, '2025 Summer'],
+      ['Sam Otis Ortiz', null, '2017 Fall'],
+    ])
+  })
   it('are empty without grades', () => {
     for (const none of [[], [record('2025 Fall', 'Robin Vale', {})]])
       expect(courseRecords('CSCE 1030', ['Kai Nguyen'], none)).toEqual({
@@ -236,6 +284,22 @@ describe('the records of a course', () => {
   ]
   const all = courseRecords('CSCE 1030', names, records, known)
 
+  it('look for an instructor in other courses without the middle name too', () => {
+    const list = ['Robin Lee Vale', 'Ada Vale']
+    const asked = namesWithoutGrades(courseRecords('CSCE 1030', list, records))
+    expect(asked).toEqual(['Ada Vale', 'Robin Lee Vale', 'Robin Vale'])
+    const elsewhere = (code: string, names = list, answers = known) =>
+      of('Robin Lee Vale', courseRecords(code, names, records, answers)).elsewhere?.courses.map(
+        (course) => course.code,
+      )
+    expect(elsewhere('CSCE 1030')).toEqual(['CSCE 2100', 'MATH 1710'])
+    // Someone of that name in other subjects can be anybody, and one listed beside is someone else.
+    expect(elsewhere('HIST 2610')).toBeUndefined()
+    expect(elsewhere('CSCE 1030', [...list, 'Robin Vale'])).toBeUndefined()
+    // Grades under the whole name leave no question.
+    const own = { name: 'Robin Lee Vale', courses: [taught('ART 1300', '2025 Fall', { A: 9 })] }
+    expect(elsewhere('CSCE 1030', list, [...known, own])).toEqual(['ART 1300'])
+  })
   it('show the other courses of an instructor without grades here, newest first', () => {
     expect(of('Robin Vale', all)).toEqual({
       name: 'Robin Vale',

@@ -19,7 +19,7 @@ import {
   barShares,
   gpaText,
   instructorText,
-  labelsFor,
+  recordedAs,
   reviewsUrl,
   sharesText,
 } from '../../shared/instructors'
@@ -27,7 +27,7 @@ import type { InstructorRecord } from '../../shared/instructors'
 import type { Share } from '../../shared/grades'
 import { instructorLabel, listed, semesterRange } from './grades'
 import { optionCount } from './listings'
-import { recordOf, summaryText, taughtBy, useRecords } from './records'
+import { instructorsOf, recordOf, summaryText, taughtBy, useRecords } from './records'
 import { Failure, Modal, TryAgain, beside } from './ui'
 import { times, knownMode, locations, seatSummary } from './Week'
 
@@ -584,7 +584,7 @@ export function CourseDrawer({
                             name={name}
                             record={recordOf(known, name)}
                             loading={records.loading}
-                            matches={history ? labelsFor(name, history.records) : []}
+                            matches={history ? recordedAs(name, history.records, instructorsOf(c)) : []}
                             showGrades={(labels) => {
                               setFocus(labels)
                               setGrades(true)

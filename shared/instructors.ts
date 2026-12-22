@@ -9,7 +9,7 @@ import {
   totalOf,
 } from './grades'
 import type { Share } from './grades'
-import type { History, InstructorGrades } from './model'
+import type { History, InstructorGrades, TaughtCourse } from './model'
 
 /** Two spellings of one name: letter case, spacing and Unicode compatibility forms make no difference. */
 const normalized = (name: string) => name.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase()
@@ -29,6 +29,62 @@ export const distinctNames = (names: string[]) =>
 export function labelsFor(name: string, records: Pick<History, 'instructor'>[]) {
   if (!normalized(name)) return []
   return [...new Set(records.map((r) => r.instructor))].filter((label) => sameName(label, name))
+}
+
+/** Words that belong to the last name after them, as in "de la Cruz" or "van der Berg". */
+const particles = /^(al|bin|da|de|del|dela|della|den|der|dos|el|la|st\.?|van|von)$/i
+const suffixes = /^(jr|sr|ii|iii|iv)\.?$/i
+
+/** The parts of a name written "First Middle Last Jr". */
+function partsOf(name: string) {
+  const words = name.trim().split(/\s+/)
+  let end = words.length
+  while (end > 1 && suffixes.test(words[end - 1])) end--
+  let start = end - 1
+  // myUNT writes the second part of some last names in lower case, as in "Reed marlowe".
+  if (start > 1 && /^\p{Ll}/u.test(words[start]) && !particles.test(words[start])) start--
+  while (start > 1 && particles.test(words[start - 1])) start--
+  return {
+    first: start ? words[0] : '',
+    middle: words.slice(1, start).join(' '),
+    last: words.slice(start, end).join(' ').replace(/,$/, ''),
+    suffix: words.slice(end).join(' ').replaceAll('.', ''),
+  }
+}
+const lastName = (name: string) => partsOf(name).last
+
+/**
+ * Whether two names differ only by a middle name that one of them leaves out. myUNT gives some
+ * instructors a middle name or a second last name that the grade records do not have.
+ */
+function nearName(a: string, b: string) {
+  const [one, other] = [partsOf(a), partsOf(b)]
+  return (
+    !one.middle !== !other.middle &&
+    !!one.first &&
+    (['first', 'last', 'suffix'] as const).every((part) => sameName(one[part], other[part]))
+  )
+}
+
+/**
+ * The labels under which the grades have an instructor: every one spelled like the name, or else the
+ * only one that differs by a middle name. That one must not fit any other of the course's instructors.
+ */
+export function recordedAs(name: string, records: Pick<History, 'instructor'>[], others: string[] = []) {
+  const exact = labelsFor(name, records)
+  if (exact.length) return exact
+  const near = [...new Set(records.map((r) => r.instructor))].filter(
+    (label) =>
+      nearName(label, name) &&
+      !others.some((n) => !sameName(n, name) && (sameName(n, label) || nearName(n, label))),
+  )
+  return distinctNames(near).length === 1 ? near : []
+}
+
+/** A name without its middle name, as grade records may have it, or null for one without. */
+function withoutMiddle(name: string) {
+  const { first, middle, last, suffix } = partsOf(name)
+  return middle ? [first, last, suffix].filter(Boolean).join(' ') : null
 }
 
 /** The search for an instructor's reviews on Rate My Professors. */
@@ -112,8 +168,22 @@ export type InstructorRecord = {
 /** What the grade records say about a course and the instructors of its sections. */
 export type CourseRecords = { course: CourseSummary | null; instructors: InstructorRecord[] }
 
-function otherCourses(name: string, code: string, known: InstructorGrades[]): OtherCourses | null {
-  const taught = known.find((entry) => sameName(entry.name, name))?.courses ?? []
+const subjectOf = (code: string) => code.split(' ')[0]
+
+/**
+ * The courses under this name in the service's answer. Without any, those under the name without its
+ * middle name count when they are in the subject of this course.
+ */
+function taughtBy(name: string, code: string, names: string[], known: InstructorGrades[]) {
+  const under = (label: string) => known.find((entry) => sameName(entry.name, label))?.courses ?? []
+  const own = under(name)
+  const short = own.length ? null : withoutMiddle(name)
+  if (!short || names.some((n) => sameName(n, short))) return own
+  const near = under(short)
+  return near.some((course) => subjectOf(course.code) === subjectOf(code)) ? near : own
+}
+
+function otherCourses(code: string, taught: TaughtCourse[]): OtherCourses | null {
   const courses = newestRelease(
     taught.filter((course) => course.code !== code),
     (course) => course.latest,
@@ -130,21 +200,6 @@ function otherCourses(name: string, code: string, known: InstructorGrades[]): Ot
       ...totals([course]),
     })),
   }
-}
-
-/** Words that belong to the last name after them, as in "de la Cruz" or "van der Berg". */
-const particles = /^(al|bin|da|de|del|dela|della|den|der|dos|el|la|st\.?|van|von)$/i
-const suffix = /^(jr|sr|ii|iii|iv)\.?$/i
-
-/** The last name of a name written "First Middle Last". */
-function lastName(name: string) {
-  const words = name.trim().split(/\s+/)
-  while (words.length > 1 && suffix.test(words.at(-1)!)) words.pop()
-  let start = words.length - 1
-  // myUNT writes the second part of some last names in lower case, as in "Reed marlowe".
-  if (start > 1 && /^\p{Ll}/u.test(words[start]) && !particles.test(words[start])) start--
-  while (start > 1 && particles.test(words[start - 1])) start--
-  return words.slice(start).join(' ').replace(/,$/, '')
 }
 
 /**
@@ -174,12 +229,16 @@ export function courseRecords(
   known: InstructorGrades[] = [],
 ): CourseRecords {
   const newest = newestRelease(records, (r) => r.period)
+  // The names on a team count one by one.
+  const people = records.flatMap((r) => r.instructor.split('; ').map((instructor) => ({ instructor })))
   const instructors = distinctNames(names).map((name): InstructorRecord => {
-    const here = summarize(newest.filter((r) => sameName(r.instructor, name)))
+    const labels = recordedAs(name, people, names)
+    const here = summarize(newest.filter((r) => labels.includes(r.instructor)))
     if (here) return { name, here, earlier: null, elsewhere: null }
-    const named = records.filter((r) => r.instructor.split('; ').some((n) => sameName(n, name)))
+    const named = records.filter((r) => r.instructor.split('; ').some((n) => labels.includes(n)))
     const [earlier = null] = named.map((r) => r.period).sort(newestFirst)
-    return { name, here, earlier, elsewhere: otherCourses(name, code, known) }
+    const taught = taughtBy(name, code, names, known)
+    return { name, here, earlier, elsewhere: otherCourses(code, taught) }
   })
   return {
     course: summarize(newest),
@@ -187,9 +246,14 @@ export function courseRecords(
   }
 }
 
-/** The instructors to ask the service about: those without grades here. */
+/**
+ * The names to ask the service about: those of the instructors without grades here, and each without its
+ * middle name as well.
+ */
 export const namesWithoutGrades = ({ instructors }: CourseRecords) =>
-  instructors.filter((i) => !i.here).map((i) => i.name)
+  distinctNames(
+    instructors.filter((i) => !i.here).flatMap(({ name }) => [name, withoutMiddle(name) ?? '']),
+  )
 
 /** An average as every page writes it, such as "2.50". */
 export const gpaText = (gpa: number) => gpa.toFixed(2)

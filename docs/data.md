@@ -119,9 +119,14 @@ Team-taught sections repeat the full grade listing under each instructor. When e
 the section is kept once under a combined label such as `Avery Reed; Jordan Lee`, apart from each
 instructor's own sections.
 
-The planner links a section's instructor to grades recorded under the same name, ignoring letter
-case and spacing. A combined label or a different spelling does not match. Grades are filed under
-the course code used at the time, so a renumbered course starts a new history.
+A section's instructor is linked to grades recorded under the same name, ignoring letter case and
+spacing. myUNT often has a middle name or a second last name that the records leave out, or the
+other way around. Without grades under the same name, the first and last name decide when one of the
+two has no middle name and nobody else fits: no other label in the course and no other instructor
+listed for it. For grades in other courses, a name without its middle name counts only when one of
+these courses is in the same subject. A combined label, another middle name or a different spelling
+does not match. Grades are filed under the course code used at the time, so a renumbered course
+starts a new history.
 
 ### Which sections are counted
 

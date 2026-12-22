@@ -138,6 +138,26 @@ describe('the records of a course', () => {
     expect(asked.slice(1)).toEqual(['/instructors?name=New+Example'])
   })
 
+  it('ask about a name without its middle name too', async () => {
+    const asked = service(
+      () => Response.json(answer),
+      () =>
+        Response.json({
+          instructors: [
+            { name: 'New Middle Example', courses: [] },
+            { name: 'New Example', courses: [{ ...other, code: 'CSCE 2100' }] },
+          ],
+        }),
+    )
+    const reply = await settled(lookups().records('CSCE 1030', ['New Middle Example'], true))
+    expect(reply).toMatchObject({
+      records: {
+        instructors: [{ name: 'New Middle Example', elsewhere: { courses: [{ code: 'CSCE 2100' }] } }],
+      },
+    })
+    expect(asked.slice(1)).toEqual(['/instructors?name=New+Middle+Example&name=New+Example'])
+  })
+
   it.each([
     ['an older service without them', [refusal(404)]],
     ['a service that fails', [refusal(500)]],

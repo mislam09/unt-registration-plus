@@ -74,8 +74,9 @@ Requests carry no cookies (`credentials: 'omit'`).
 | The open term is the API's own, such as the demo                                | The catalog and `/schedules/generate` | Search text, filters, course codes, which courses are optional, pinned and excluded class numbers, preferred instructors and other schedule preferences |
 
 Recent grades are those of the newest release. An instructor whose grades in the course are all from
-an older one, or from a section taught by several people, counts as one without. Course codes and
-instructor names come from the public class listing.
+an older one, or from a section taught by several people, counts as one without. A name with a middle
+name is sent without it as well, because the records can leave it out. Course codes and instructor
+names come from the public class listing.
 
 A preview request replaces each course with an unnamed group and each section with a number that
 exists only in that request. A section carries its meeting days and times, whether it is open,
