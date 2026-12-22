@@ -3047,15 +3047,21 @@ test('saved listings with unconfirmed instruction modes never show the raw value
     matches: [],
   })
   const courses = [
-    course('CSCE 1030', [
-      section('7001', 'Unconfirmed', 'scheduled', [{ day: 1, start: 540, end: 640 }]),
-      section('7002', 'Unconfirmed', 'async'),
-      section('7003', 'Online', 'async'),
-    ]),
+    {
+      ...course('CSCE 1030', [
+        section('7001', 'Unconfirmed', 'scheduled', [{ day: 1, start: 540, end: 640 }]),
+        section('7002', 'Unconfirmed', 'async'),
+        section('7003', 'Online', 'async'),
+      ]),
+      options: [
+        ['7001', '7002'],
+        ['7001', '7003'],
+      ],
+    },
     course('ENGL 1310', [section('7010', 'Unconfirmed', 'async')]),
   ]
   const plan = {
-    classes: { 'CSCE 1030': ['7001'], 'ENGL 1310': ['7010'] },
+    classes: { 'CSCE 1030': ['7001', '7002'], 'ENGL 1310': ['7010'] },
     penalty: 0,
     breakdown: { outsideHours: 0, gaps: 0, instructors: 0, days: 0, transfers: 0, longDays: 0 },
     days: 1,
@@ -3104,23 +3110,24 @@ test('saved listings with unconfirmed instruction modes never show the raw value
 
   await page.getByRole('button', { name: 'List', exact: true }).click()
   const row = (code: string) => page.locator('.agenda-row', { hasText: code })
-  await expect(row('CSCE 1030')).toContainText('Mon · 9:00–10:40 AM')
-  await expect(row('CSCE 1030')).toContainText('Location to be announced')
+  const lecture = row('CSCE 1030').first()
+  await expect(lecture).toContainText('Mon · 9:00–10:40 AM')
+  await expect(lecture).toContainText('Location to be announced')
   await expect(row('ENGL 1310')).toContainText('Asynchronous')
   await expect(row('ENGL 1310')).toContainText('Instruction mode unconfirmed')
   await expect(page.locator('.agenda')).not.toContainText('Unconfirmed')
 
-  await row('CSCE 1030').click()
+  await lecture.click()
   const dialog = page.getByRole('dialog')
-  const fact = (id: string) =>
-    dialog
-      .locator('.section-row', { hasText: '#' + id })
-      .locator('.fact')
-      .first()
+  const details = (id: string) => dialog.locator('.section-row', { hasText: '#' + id })
+  const fact = (id: string) => details(id).locator('.fact').first()
   await expect(fact('7001')).toHaveText('Location to be announced')
   await expect(fact('7002')).toHaveText('Instruction mode unconfirmed')
   await expect(fact('7003')).toHaveText('Online')
   await expect(dialog.locator('.dialog-body')).not.toContainText('Unconfirmed')
+  // Sections without a name of their kind are named together.
+  await expect(details('7001')).toContainText('Goes with sections 002 and 003')
+  await expect(details('7002')).toContainText('Goes with section 001')
   await audit(page)
 })
 test('offers grade history recorded under an identical instructor name', async ({ page }) => {
