@@ -42,12 +42,11 @@ function PreferredInstructors({
       }
     }
   }
-  // Grades are there to choose by, so a list of a manageable length opens with the dialog.
-  const [open] = useState(graded && instructors.size <= 12)
   if (!instructors.size) return null
   const selected = chosen.filter((id) => instructors.has(id))
   return (
-    <details open={open}>
+    // The grades are there to choose by, so their list opens with the dialog.
+    <details open={graded}>
       <summary>Preferred instructors ({selected.length})</summary>
       <div role="status">
         {grades.error ? (
