@@ -136,40 +136,41 @@ function DetailsButton({ code, open }: { code: string; open: (code: string) => v
   )
 }
 
-/** The most instructors that are named, so that the line stays short. */
+/** The most instructors that a sentence names, so that the line stays short. */
 const namesShown = 3
 
 /** Says which preferred instructors none of the schedules has and how to see one that does. */
-export function UnmetInstructors({
-  unmet: { teachers, pins, blocked },
-  open,
-}: {
-  unmet: Unmet
-  open: (code: string) => void
-}) {
-  if (!teachers.length) return null
-  const named = teachers.slice(0, namesShown)
-  const others = teachers.length - named.length
+export function UnmetInstructors({ unmet, open }: { unmet: Unmet[]; open: (code: string) => void }) {
+  if (!unmet.length) return null
   return (
     <p className="unmet">
-      {blocked ? 'No schedule that fits has ' : 'None of these has '}
-      {named.map(({ code, name, ids }, i) => (
-        <Fragment key={code + ids[0]}>
-          {i > 0 && (i === named.length - 1 && !others ? ' or ' : ', ')}
-          <b>{name}</b>{' '}
-          <span>
-            (
-            <DetailsButton code={code} open={open} />)
-          </span>
-        </Fragment>
-      ))}
-      {others > 0 && ` or ${others} more of your preferred instructors`}
-      {'. '}
-      {!pins.length
-        ? 'Schedules leave out sections without confirmed times.'
-        : (teachers.length === 1 && pins.length <= 3
-            ? 'Pin section ' + pins.join(' or ')
-            : 'Pin one of their sections') + (blocked ? ' to see why.' : ' to see one that does.')}
+      {unmet.map(({ teachers, pins, blocked }, i) => {
+        const named = teachers.slice(0, namesShown)
+        const others = teachers.length - named.length
+        return (
+          <Fragment key={teachers[0].code + teachers[0].ids[0]}>
+            {i > 0 && ' '}
+            {blocked ? 'No schedule that fits has ' : 'None of these has '}
+            {named.map(({ code, name, ids }, i) => (
+              <Fragment key={code + ids[0]}>
+                {i > 0 && (i === named.length - 1 && !others ? ' or ' : ', ')}
+                <b>{name}</b>{' '}
+                <span>
+                  (
+                  <DetailsButton code={code} open={open} />)
+                </span>
+              </Fragment>
+            ))}
+            {others > 0 && ` or ${others} more of your preferred instructors`}
+            {'. '}
+            {!pins.length
+              ? 'Schedules leave out sections without confirmed times.'
+              : (teachers.length === 1 && pins.length <= 3
+                  ? 'Pin section ' + pins.join(' or ')
+                  : 'Pin one of their sections') + (blocked ? ' to see why.' : ' to see one that does.')}
+          </Fragment>
+        )
+      })}
     </p>
   )
 }

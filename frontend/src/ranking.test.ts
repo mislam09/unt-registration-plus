@@ -28,16 +28,16 @@ const section = (number: string, name: string, more: Partial<Section> = {}) =>
     ...more,
   }) as Section
 const { prefs } = initial({ kind: 'public', id: 'a' } as Term)
-/** What to say of schedules with section 001, for a student who prefers these instructors. */
+/** What to say of schedules with section 001, for a student who prefers these instructors, in groups. */
 const asked = (sections: Section[], chosen: string[], count = 5, more: Partial<typeof prefs> = {}) => {
   const course = { code: 'MATH 1', sections } as Course
-  const found = unmet({
+  const groups = unmet({
     plans: plans(count, '9001'),
     courses: [course],
     prefs: { ...prefs, preferredInstructors: chosen, ...more },
     truncated: false,
   })
-  return { ...found, teachers: found.teachers.map((t) => t.name) }
+  return groups.map((group) => ({ ...group, teachers: group.teachers.map((t) => t.name) }))
 }
 
 it('names a preferred instructor whom no schedule has, with the sections to pin', () => {
@@ -46,17 +46,37 @@ it('names a preferred instructor whom no schedule has, with the sections to pin'
     section('002', 'Ravi Moss'),
     section('003', 'Ravi Moss'),
   ]
-  expect(asked(sections, [])).toMatchObject({ teachers: [] })
-  expect(asked(sections, ['9001-0'])).toMatchObject({ teachers: [] })
-  expect(asked(sections, ['9001-0', '9002-0', '9003-0'])).toEqual({
-    teachers: ['Ravi Moss'],
-    pins: ['002', '003'],
-    blocked: false,
-  })
+  const pins = ['002', '003']
+  expect(asked(sections, [])).toEqual([])
+  expect(asked(sections, ['9001-0'])).toEqual([])
+  expect(asked(sections, ['9001-0', '9002-0', '9003-0'])).toEqual([
+    { teachers: ['Ravi Moss'], pins, blocked: false },
+  ])
   // With every schedule that fits listed, a pin tells what is in the way.
-  expect(asked(sections, ['9002-0'], 3)).toMatchObject({ teachers: ['Ravi Moss'], blocked: true })
+  expect(asked(sections, ['9002-0'], 3)).toEqual([{ teachers: ['Ravi Moss'], pins, blocked: true }])
   // Only an optional course can miss its pinned section, which its own line tells.
-  expect(asked(sections, ['9002-0'], 5, { pinned: ['9003'] })).toMatchObject({ teachers: [] })
+  expect(asked(sections, ['9002-0'], 5, { pinned: ['9003'] })).toEqual([])
+})
+
+it('tells an instructor whom a schedule can have from those whom none can', () => {
+  const sections = [
+    section('001', 'Ada Finch'),
+    section('060', 'Vera Ramos', { status: 'Waitlist' }),
+    section('070', 'Omar Reyes', { timing: 'unknown' }),
+    section('160', 'Ravi Moss'),
+    section('161', 'Lena Ortiz'),
+  ]
+  const chosen = ['9060-0', '9070-0', '9160-0', '9161-0']
+  expect(asked(sections, chosen)).toEqual([
+    { teachers: ['Ravi Moss', 'Lena Ortiz'], pins: ['160', '161'], blocked: false },
+    { teachers: ['Vera Ramos'], pins: ['060'], blocked: true },
+    { teachers: ['Omar Reyes'], pins: [], blocked: true },
+  ])
+  // With every schedule that fits listed, none can have those of the first group either.
+  expect(asked(sections, chosen, 3)).toEqual([
+    { teachers: ['Vera Ramos', 'Ravi Moss', 'Lena Ortiz'], pins: ['060', '160', '161'], blocked: true },
+    { teachers: ['Omar Reyes'], pins: [], blocked: true },
+  ])
 })
 
 it('is content with one course of a person whom a catalog knows by one id', () => {
@@ -73,7 +93,9 @@ it('is content with one course of a person whom a catalog knows by one id', () =
     truncated: false,
   }
   const absent = (...preferredInstructors: string[]) =>
-    unmet({ ...answer, prefs: { ...prefs, preferredInstructors } }).teachers.map((t) => t.code + t.name)
+    unmet({ ...answer, prefs: { ...prefs, preferredInstructors } })
+      .flatMap((group) => group.teachers)
+      .map((t) => t.code + t.name)
   expect(absent('reed', 'finch')).toEqual([])
   expect(absent('reed', 'moss')).toEqual(['MATH 1moss', 'HIST 2moss'])
 })
@@ -83,14 +105,13 @@ it('offers the sections that a schedule can use', () => {
   const untimed = section('004', 'Ravi Moss', { timing: 'unknown' })
   const first = section('001', 'Ada Finch')
   const chosen = ['9002-0', '9003-0', '9004-0']
-  expect(asked([first, section('002', 'Ravi Moss'), closed, untimed], chosen)).toMatchObject({
-    pins: ['002'],
-    blocked: false,
-  })
-  expect(asked([first, closed, untimed], chosen)).toMatchObject({ pins: ['003'], blocked: true })
-  expect(asked([first, closed, untimed], chosen, 5, { openOnly: false })).toMatchObject({
-    pins: ['003'],
-    blocked: false,
-  })
-  expect(asked([first, untimed], chosen)).toMatchObject({ pins: [], blocked: true })
+  const teachers = ['Ravi Moss']
+  expect(asked([first, section('002', 'Ravi Moss'), closed, untimed], chosen)).toEqual([
+    { teachers, pins: ['002'], blocked: false },
+  ])
+  expect(asked([first, closed, untimed], chosen)).toEqual([{ teachers, pins: ['003'], blocked: true }])
+  expect(asked([first, closed, untimed], chosen, 5, { openOnly: false })).toEqual([
+    { teachers, pins: ['003'], blocked: false },
+  ])
+  expect(asked([first, untimed], chosen)).toEqual([{ teachers, pins: [], blocked: true }])
 })
