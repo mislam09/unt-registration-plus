@@ -186,7 +186,8 @@ npm run test:e2e
 
 The planner tests start the development server on port 5173 or use one already running there. A
 checkout runs one development server at a time, so if yours is on another port, name that port, as
-in `PLANNER_TEST_PORT=5180 npm run test:e2e`, or stop the server first.
+in `PLANNER_TEST_PORT=5180 npm run test:e2e`, or stop the server first. With a port named, the tests
+start no server, so start yours before them with `npm run dev -- --port 5180`.
 
 The extension tests load `dist/extension` into a temporary Chromium profile and open reduced copies
 of myUNT pages from `extension/fixtures`. Unless `LIVE_MYUNT=1` is set, that browser cannot resolve
