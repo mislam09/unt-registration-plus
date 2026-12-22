@@ -142,14 +142,14 @@ curl -fsS "$API/grades/summary?code=ZZ%201010&code=ZZ%202020"
      "counts": {"A": 15, "B": 12, "C": 6, "W": 2}, "sample": 35}]}]}
 ```
 
-| Field             | Value                                                                                                                                                     |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `latest`          | The newest period with grades                                                                                                                             |
-| `semesters`       | How many periods have grades                                                                                                                              |
-| `counts`          | Grades by code in every section of the course, added up over these periods                                                                                |
-| `sample`          | The sum of the counts                                                                                                                                     |
-| `instructorCount` | How many instructors taught a section alone                                                                                                               |
-| `instructors`     | Up to five of them, with the same figures for those sections. The latest semester comes first, and within it the instructor with the most students in all |
+| Field             | Value                                                                                                                                              |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `latest`          | The newest period with grades                                                                                                                      |
+| `semesters`       | How many periods have grades                                                                                                                       |
+| `counts`          | Grades by code in every section of the course, added up over these periods                                                                         |
+| `sample`          | The sum of the counts                                                                                                                              |
+| `instructorCount` | How many instructors taught a section alone                                                                                                        |
+| `instructors`     | All of them, with the same figures for those sections. The latest semester comes first, and within it the instructor with the most students in all |
 
 ### Instructors
 

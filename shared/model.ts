@@ -113,7 +113,7 @@ export type TaughtCourse = Pick<History, 'counts' | 'sample' | 'source' | 'url' 
 export type InstructorGrades = { name: string; courses: TaughtCourse[] }
 export type Instructors = { instructors: InstructorGrades[] }
 /**
- * A course's grades summed over the newest grade release, with up to five of its instructors: those of
+ * A course's grades summed over the newest grade release, with its instructors: those of
  * the latest semester first, then the ones with the most students. `instructorCount` counts them all.
  */
 export type CourseGrades = Omit<TaughtCourse, 'title'> & {

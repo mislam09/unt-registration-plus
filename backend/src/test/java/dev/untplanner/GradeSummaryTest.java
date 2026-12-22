@@ -69,7 +69,7 @@ class GradeSummaryTest {
 
     /** All students of an instructor count, not only those of the latest semester. */
     @Test
-    void namesFiveInstructorsByLatestSemesterAndThenStudents() throws Exception {
+    void namesInstructorsByLatestSemesterAndThenStudents() throws Exception {
         taught("2018 Fall", "Avery Reed", 20);
         taught("2018 Fall", "Jordan Lee", 30);
         taught("2018 Fall", "Casey Blake", 5);
@@ -82,9 +82,12 @@ class GradeSummaryTest {
                 .andExpect(jsonPath("$.courses[0].sample").value(316))
                 .andExpect(jsonPath("$.courses[0].instructorCount").value(7))
                 .andExpect(jsonPath("$.courses[0].instructors[*].name").value(equalTo(
-                        List.of("Casey Blake", "Jordan Lee", "Avery Reed", "Morgan Ellis", "Robin Hale"))))
-                .andExpect(jsonPath("$.courses[0].instructors[*].sample").value(equalTo(List.of(45, 30, 20, 20, 90))))
-                .andExpect(jsonPath("$.courses[0].instructors[*].semesters").value(equalTo(List.of(2, 1, 1, 1, 1))))
+                        List.of("Casey Blake", "Jordan Lee", "Avery Reed", "Morgan Ellis", "Robin Hale", "Taylor Quinn",
+                                "Example"))))
+                .andExpect(jsonPath("$.courses[0].instructors[*].sample").value(equalTo(
+                        List.of(45, 30, 20, 20, 90, 99, 12))))
+                .andExpect(jsonPath("$.courses[0].instructors[*].semesters").value(equalTo(
+                        List.of(2, 1, 1, 1, 1, 1, 1))))
                 .andExpect(jsonPath("$.courses[0].instructors[4].latest").value("2018 Summer"));
     }
 

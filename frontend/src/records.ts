@@ -188,8 +188,8 @@ export function useSummaries(codes: string[]) {
 
 /**
  * What the summary of a course says about the instructors of its sections, the highest average first.
- * It names a few of all who taught the course. An instructor that it leaves out may have grades too, so
- * the list has only those it names unless it names everyone.
+ * An older service names five of all who taught the course. An instructor that it leaves out may have
+ * grades too, so then the list has only those it names.
  */
 export function instructorsInShort(
   course: Pick<Course, 'code' | 'sections'>,

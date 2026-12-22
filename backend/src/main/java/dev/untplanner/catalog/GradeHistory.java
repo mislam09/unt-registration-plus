@@ -69,9 +69,6 @@ public class GradeHistory {
                 when 'Fall' then 3 when 'Summer' then 2 when 'Spring' then 1 else 0 end desc,
             period, s.label, s.url, convention""";
 
-    /** How many instructors a summary names. */
-    private static final int NAMED = 5;
-
     /** One grade file and its way of counting. Counts of two releases are never added together. */
     private record Release(String source, String url, String convention) {}
 
@@ -313,6 +310,6 @@ public class GradeHistory {
                 })
                 .sorted(Comparator.comparingInt((TaughtBy one) -> newestFirst.indexOf(one.latest()))
                         .thenComparing(TaughtBy::sample, Comparator.reverseOrder()))
-                .limit(NAMED).toList();
+                .toList();
     }
 }
