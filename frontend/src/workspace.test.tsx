@@ -7,7 +7,8 @@ import type { Workspace } from './state'
 import type { Store } from './storage'
 import { droppedText, usePlannerWorkspace } from './workspace'
 import type { Listings } from './listings'
-import type { Course, Plan, Term } from '../../shared/model'
+import { equal } from '../../shared/equal'
+import type { Course, Plan, Preferences, Term } from '../../shared/model'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 afterEach(() => vi.unstubAllGlobals())
@@ -148,12 +149,21 @@ test('adds the course that myUNT names, with every saved course when the plan is
   expect(await opened('/')).toEqual([])
 })
 
-test('orders schedules that rank alike by grades and keeps the one that the student chose', async () => {
+// Grades stay in memory by course, so each planner has a course of its own.
+let opened = 0
+
+/**
+ * The planner of a course with a class each by Ada Finch, Ravi Moss and Mina Vale, in this order. `rank`
+ * gives the penalty of each class for the preferences of a request. The grades, which put Ada Finch last,
+ * arrive with `giveGrades`.
+ */
+async function openPlanner(rank: (prefs: Preferences) => number[]) {
   const term = { id: 'spring-2027', kind: 'official', label: 'Spring 2027' } as Term
-  const offered = course('ZZ 7710', 'Ada Finch', 'Ravi Moss', 'Mina Vale')
-  const plan = (i: number, penalty: number) =>
+  const code = 'ZZ ' + (7710 + opened++)
+  const offered = course(code, 'Ada Finch', 'Ravi Moss', 'Mina Vale')
+  const plan = (penalty: number, i: number) =>
     ({
-      ...{ classes: { 'ZZ 7710': ['ZZ 7710' + i] }, penalty, days: 1, gapMinutes: 0, transfers: 0 },
+      ...{ classes: { [code]: [code + i] }, penalty, days: 1, gapMinutes: 0, transfers: 0 },
       ...{ longestDay: 50, outsideMinutes: 0 },
       breakdown: { outsideHours: 0, gaps: 0, instructors: 0, days: 0, transfers: 0, longDays: 0 },
     }) satisfies Plan
@@ -170,18 +180,17 @@ test('orders schedules that rank alike by grades and keeps the one that the stud
     ]
     giveGrades = () => resolve(Response.json({ records, coverage: [] }))
   })
-  vi.stubGlobal('fetch', async (url: string) => {
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url.includes('/courses/batch')) return Response.json([offered])
-    if (url.includes('/schedules/generate'))
-      return Response.json({
-        plans: [plan(0, 0), plan(1, 0), plan(2, 4)],
-        reasons: [],
-        truncated: false,
-      })
+    if (url.includes('/schedules/generate')) {
+      const plans = rank(JSON.parse(String(init!.body)).preferences).map(plan)
+      plans.sort((a, b) => a.penalty - b.penalty)
+      return Response.json({ plans, reasons: [], truncated: false })
+    }
     return url.includes('/grades?') ? graded : new Promise(() => {})
   })
   const store: Store = {
-    read: () => ({ ...initial(term), codes: ['ZZ 7710'] }),
+    read: () => ({ ...initial(term), codes: [code] }),
     write: async () => true,
     subscribe: () => () => {},
   }
@@ -191,25 +200,74 @@ test('orders schedules that rank alike by grades and keeps the one that the stud
     return null
   }
   const root = createRoot(document.createElement('div'))
+  await act(async () => root.render(<Probe />))
   const teachers = () =>
     planner.result.data?.plans.map(({ classes }) => {
-      const { instructors } = offered.sections.find((s) => s.classNumber === classes['ZZ 7710'][0])!
+      const { instructors } = offered.sections.find((s) => s.classNumber === classes[code][0])!
       return instructors[0].name
     })
-  const listed = (names: string[]) =>
-    vi.waitFor(async () => {
-      await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
-      expect(teachers()).toEqual(names)
-    })
-  await act(async () => root.render(<Probe />))
-  await listed(['Ada Finch', 'Ravi Moss', 'Mina Vale'])
+  return {
+    planner: () => planner,
+    giveGrades: () => act(async () => giveGrades()),
+    change: (changes: Partial<Workspace>) =>
+      act(async () => planner.update({ ...planner.ws, ...changes })),
+    /** Pins only these classes, by their place in the course, and changes these other preferences. */
+    pin: (places: number[], others: Partial<Preferences> = {}) => {
+      const prefs = { ...planner.ws.prefs, ...others, pinned: places.map((i) => code + i) }
+      return act(async () => planner.update({ ...planner.ws, prefs }))
+    },
+    /** Waits for the schedules in this order, of which the planner shows the one at this place. */
+    shows: async (names: string[], option: number) => {
+      const seen = () => [teachers(), planner.ws.option]
+      const wait = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+      for (let i = 0; i < 50 && !equal(seen(), [names, option]); i++) await wait()
+      expect(seen()).toEqual([names, option])
+    },
+    close: () => act(async () => root.unmount()),
+  }
+}
+const [ada, ravi, mina] = ['Ada Finch', 'Ravi Moss', 'Mina Vale']
+
+test('orders schedules that rank alike by grades and keeps the one that the student chose', async () => {
+  const { planner, ...page } = await openPlanner(() => [0, 0, 4])
+  await page.shows([ada, ravi, mina], 0)
   // The student moves on before the grades have arrived, and stays at the same schedule.
-  await act(async () => planner.update({ ...planner.ws, option: 1 }))
-  await act(async () => giveGrades())
-  await listed(['Ravi Moss', 'Ada Finch', 'Mina Vale'])
-  expect(planner!.ws.option).toBe(0)
+  await page.change({ option: 1 })
+  await page.giveGrades()
+  await page.shows([ravi, ada, mina], 0)
   // Schedules that are given up do not stay behind as the previous ones.
-  await act(async () => planner.result.discardPrevious())
-  expect(planner!.result.previous).toBeUndefined()
-  await act(async () => root.unmount())
+  await act(async () => planner().result.discardPrevious())
+  expect(planner().result.previous).toBeUndefined()
+  await page.close()
+})
+
+test('keeps the first schedule when the student pins a class in it, and shows the best one otherwise', async () => {
+  const page = await openPlanner(({ pinned, fewerDays }) =>
+    pinned.length ? [2, 1, 0] : fewerDays ? [1, 0, 2] : [0, 1, 2],
+  )
+  await page.giveGrades()
+  await page.shows([ada, ravi, mina], 0)
+  await page.pin([0])
+  await page.shows([mina, ravi, ada], 2)
+  await page.pin([])
+  await page.shows([ada, ravi, mina], 0)
+  await page.pin([], { fewerDays: true })
+  await page.shows([ravi, ada, mina], 0)
+  // A pin does not hold the schedule against a preference changed with it.
+  await page.pin([1], { fewerDays: false })
+  await page.shows([mina, ravi, ada], 0)
+  await page.close()
+})
+
+test('keeps the schedule of a pin when its grades arrive later', async () => {
+  for (const option of [0, 1]) {
+    const page = await openPlanner(({ pinned }) => (pinned.length ? [0, 0, 0] : [0, 1, 2]))
+    await page.shows([ada, ravi, mina], 0)
+    await page.change({ option })
+    await page.pin([option])
+    await page.shows([ada, ravi, mina], option)
+    await page.giveGrades()
+    await page.shows([ravi, mina, ada], option ? 0 : 2)
+    await page.close()
+  }
 })

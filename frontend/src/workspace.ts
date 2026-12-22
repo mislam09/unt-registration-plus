@@ -49,6 +49,11 @@ export function droppedText({ missing, stale }: Pick<Reconciled, 'missing' | 'st
   return [courses, chosen].filter(Boolean).join(' ')
 }
 
+/** Whether the pinned and excluded classes have changed and no other preference. */
+function onlyMarked(before: Preferences, { pinned, excluded, ...others }: Preferences) {
+  return !equal(before, { ...others, pinned, excluded }) && equal({ ...before, ...others }, before)
+}
+
 export type Schedules = Results & {
   /** How many schedules the search ranked. More can fit, as it skips those that rank lower for sure. */
   completed?: number
@@ -125,21 +130,25 @@ export function usePlannerWorkspace(term: Term, store: Store, local?: Listings) 
   }, [local])
   // Options saved or removed on another page rank the schedules anew, and grades that arrive later can
   // change the order of those that rank alike. The one chosen stays on screen while it is still among
-  // them. `option` is the one shown when the answer came. It counts the schedules as the grades order
-  // them, as on the last visit, so it stays until the student moves on.
-  const ranked = useRef<{ answer: Schedules; schedules: Schedules; option: number }>(undefined)
+  // them. The first one stays only when classes were pinned or excluded, as the best one belongs there.
+  // `option` is the one shown when the answer came. It counts the schedules as the grades order them, as
+  // on the last visit, so it stays until the student moves on. It is undefined once a schedule was kept,
+  // which then also stays when grades arrive.
+  const ranked = useRef<{ answer: Schedules; schedules: Schedules; option?: number }>(undefined)
   const follow = useEffectEvent((answer: Schedules, schedules: Schedules) => {
     const before = ranked.current
     const arrived = before?.answer !== answer
     ranked.current = { answer, schedules, option: arrived ? ws.option : before.option }
     const chosen = before?.schedules.plans[ws.option]
-    if (!ws.option || !chosen) return
+    if (!chosen) return
     if (arrived) {
-      const same = (of: (schedules: Schedules) => unknown) =>
-        JSON.stringify(of(before.answer)) === JSON.stringify(of(answer))
-      if (!same((s) => s.courses.map((c) => c.code))) return
-    } else if (ws.option === before.option) return
-    const option = placeOf(chosen, schedules.plans)
+      const codes = (s: Schedules) => s.courses.map((c) => c.code)
+      if (!equal(codes(before.answer), codes(answer))) return
+      if (!ws.option && !onlyMarked(before.answer.prefs, answer.prefs)) return
+    } else if (before.option !== undefined && (!ws.option || ws.option === before.option)) return
+    const place = placeOf(chosen, schedules.plans)
+    if (arrived && place >= 0) ranked.current.option = undefined
+    const option = Math.max(0, place)
     if (option !== ws.option) update({ ...ws, option })
   })
   useLayoutEffect(() => {
