@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ClipboardList,
   List,
+  Puzzle,
   Settings2,
   BookOpen,
   ArrowRight,
@@ -271,6 +272,12 @@ function Planner({
           <ChevronDown />
         </label>
         <div className="top-actions">
+          {!local && (
+            <a className="extension-link" href={pages.home}>
+              <Puzzle />
+              <span>Chrome extension</span>
+            </a>
+          )}
           <button className="secondary" aria-label="Preferences" onClick={() => setDialog('settings')}>
             <Settings2 />
             <span>Preferences</span>
@@ -474,6 +481,12 @@ function Planner({
                   <button className="text" onClick={() => update(initial(term))}>
                     Load example schedule
                   </button>
+                )}
+                {!local && (
+                  <p>
+                    The <a href={pages.home}>Chrome extension</a> plans with the classes you save from
+                    myUNT.
+                  </p>
                 )}
               </div>
             ) : problem && !stale ? (

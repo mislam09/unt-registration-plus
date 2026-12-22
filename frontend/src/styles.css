@@ -250,6 +250,13 @@ button.brand:hover:not(:disabled) {
 .top-actions button {
   min-height: 38px;
 }
+.extension-link {
+  padding: 0 10px;
+  text-decoration: none;
+}
+.extension-link:hover {
+  text-decoration: underline;
+}
 .workspace {
   display: grid;
   grid-template-columns: clamp(332px, 27.5vw, 410px) minmax(0, 1fr);
@@ -526,6 +533,7 @@ button.course-link:hover:not(:disabled) {
 .hint p,
 .failure p {
   margin: 10px 0 16px;
+  text-wrap: balance;
 }
 .failure {
   background: white;
@@ -552,6 +560,7 @@ button.course-link:hover:not(:disabled) {
 }
 .empty p {
   color: var(--muted);
+  text-wrap: balance;
 }
 .schedule {
   min-width: 0;

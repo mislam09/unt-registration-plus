@@ -4,7 +4,8 @@ import { version } from '../../shared/version'
 import { longDate, savedTimes, seatsAsOf } from './export'
 import { Modal, useResource } from './ui'
 
-const links = [
+const links = (local: boolean) => [
+  ...(local ? [] : [[pages.home, 'Chrome extension']]),
   [pages.privacy, 'Privacy policy'],
   [pages.legal, 'Data sources and licenses'],
   [repository, 'Source code'],
@@ -25,7 +26,7 @@ export function AboutDialog({ term, local, close }: { term: Term; local: boolean
           you choose and builds schedules that fit together.
         </p>
         <ul className="links">
-          {links.map(([href, label]) => (
+          {links(local).map(([href, label]) => (
             <li key={href}>
               <a href={href} target="_blank" rel="noreferrer">
                 {label}
