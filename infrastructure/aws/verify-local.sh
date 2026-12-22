@@ -18,6 +18,7 @@ name=planner-verify-$suffix
 port=${VERIFY_HTTPS_PORT:-18443}
 first=verify-$suffix-1 second=verify-$suffix-2 broken=verify-$suffix-broken crashing=verify-$suffix-crashing
 nocurl=verify-$suffix-nocurl torn=verify-$suffix-torn newer=verify-$suffix-newer
+later=verify-$suffix-later
 # Public ranges reserved for tests, so that nothing treats a viewer as a private proxy.
 octet=$(($(od -An -N1 -tu1 /dev/urandom)))
 internet=198.18.$octet vpc=198.19.$octet internet6=2001:db8:$(printf %x "$octet")
@@ -47,7 +48,7 @@ cleanup() {
   docker volume rm "$name-docker" "$name-containerd" >/dev/null 2>&1 || true
   docker network rm "$name-internet" "$name-vpc" >/dev/null 2>&1 || true
   docker image rm "$name-host" >/dev/null 2>&1 || true
-  for revision in "$first" "$second" "$broken" "$crashing" "$nocurl" "$newer"; do
+  for revision in "$first" "$second" "$broken" "$crashing" "$nocurl" "$newer" "$later"; do
     docker image rm "unt-planner-app:$revision" "unt-planner-ingest:$revision" >/dev/null 2>&1 || true
   done
   rm -rf "$work"
@@ -794,8 +795,19 @@ grep -q 'stored backups/.*-schema-9999-before-rollback.tar' "$work/last.log" || 
 if https "$base/courses?term=demo&q=MATH" >/dev/null 2>&1; then failed "the migration was not incompatible"; fi
 ok
 newest_backup() { basename "$(find "$bucket" -name "*-schema-$1" | sort | tail -n 1)"; }
+check "a second release after the migration removes the older images"
+printf 'FROM unt-planner-app:%s\n' "$newer" | craft "$later"
+succeeds ./remote.sh ./deploy.sh --revision "$later"
+for image in "unt-planner-app:$second" "unt-planner-ingest:$second"; do
+  if on_host docker image inspect "$image" >/dev/null 2>&1; then failed "the instance still has $image"; fi
+done
+ok
+check "a restore with a revision that was never released changes nothing"
+refuses 'no images for revision 0000000 on this host or in the bucket' ./remote.sh ./restore.sh latest 0000000
+[ "$(running)" = "unt-planner-app:$later" ] || failed "$(running) is running"
+https "$base/courses?term=demo&q=MATH" | grep -q '"classNumber"' || failed "no courses"
+ok
 check "a backup of the older schema, restored with that revision, brings it back"
-refuses 'no image of revision 0000000' ./remote.sh ./restore.sh latest 0000000
 succeeds ./remote.sh ./restore.sh "$(newest_backup "$schema-*")" "$second"
 [ "$(running)" = "unt-planner-app:$second" ] || failed "$(running) is running"
 https "$base/courses?term=demo&q=MATH" | grep -q '"classNumber"' || failed "no courses"

@@ -183,6 +183,8 @@ aws s3 ls "s3://$(./provision.sh show bucket)/backups/" --region us-east-2 | gre
 ./remote.sh ./restore.sh 20261221T083000Z-schema-5-before-migration.tar 1a2b3c4
 ```
 
+If the instance no longer has the images of that revision, `restore.sh` takes them from the bucket.
+
 ### Updating Caddy and PostgreSQL
 
 `compose.yaml` pins both by digest, so they receive fixes only when the digests change. Dependabot

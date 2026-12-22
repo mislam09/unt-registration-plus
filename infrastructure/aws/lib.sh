@@ -37,6 +37,18 @@ lock() {
   flock -w 1800 9 || fail "another deployment, import, backup or restore is still running"
   export PLANNER_LOCKED=1
 }
+# Loads both images of a revision from the bucket, which keeps those of the last 30 days, unless
+# this host still has them. The download goes to the directory given. Call it with the lock held,
+# because a deployment removes the images of all revisions but two.
+fetch_images() {
+  if docker image inspect "unt-planner-app:$1" "unt-planner-ingest:$1" >/dev/null 2>&1; then return; fi
+  aws s3 cp --only-show-errors "s3://$bucket/releases/$1/images.tar.gz" "$2/images.tar.gz" ||
+    fail "no images for revision $1 on this host or in the bucket"
+  docker load --quiet --input "$2/images.tar.gz"
+  rm "$2/images.tar.gz"
+  docker image inspect "unt-planner-app:$1" "unt-planner-ingest:$1" >/dev/null 2>&1 ||
+    fail "the release does not contain unt-planner-app:$1 and unt-planner-ingest:$1"
+}
 # The database's container, found by its labels because Compose would ask for every secret.
 db_container() {
   docker ps -q --filter label=com.docker.compose.project=unt-registration-plus \
