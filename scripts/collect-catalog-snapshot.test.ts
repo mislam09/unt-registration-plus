@@ -48,6 +48,7 @@ const course = (code: string, sections: Section[], options: string[][], more = {
   collected: '2026-12-22T18:00:00.000Z',
   offered: true,
   modes: [inPerson],
+  sessions: options.map((classes) => ({ classes, session: 'Regular Academic Session' })),
   unread: 0,
   rest: null,
   capture: {
@@ -141,6 +142,40 @@ describe('the snapshot of a term', () => {
     expect(JSON.parse(text)).toMatchObject({ example, courses: [{ credits: 3, credits_max: 6 }] })
   })
 
+  it('has no dual credit classes', () => {
+    const sections = ['200', '300', '301', '302'].map((number, i) => section(number, `00${i}`))
+    const options = [['200'], ['300', '301'], ['300', '302']]
+    // The page names the classes of an option in an order of its own.
+    const dual = { classes: ['301', '300'], session: 'Special Dual Credit Session' }
+    const read = course('BIOL 1132', sections, options)
+    read.sessions[1] = dual
+    const { text, report } = snapshot('spring-2027', term, [read])
+    const [{ sections: kept, options: left }] = JSON.parse(text).courses
+    expect(kept.map((s: { class_number: string }) => s.class_number)).toEqual(['200', '300', '302'])
+    expect(left).toEqual([['200'], ['300', '302']])
+    expect(report).toContain('Options left out: 1 for dual credit, 0 of the winter session')
+  })
+
+  it('has no winter classes that have started', () => {
+    const winter = (number: string, starts: string) =>
+      section(number, number, { starts, ends: '2027-01-08', meetings: [] })
+    const read = only([winter('200', '2026-12-22'), winter('300', '2026-12-23'), section('400', '001')])
+    const { text, report } = snapshot('spring-2027', term, [read])
+    expect(JSON.parse(text).courses[0].options).toEqual([['400'], ['300']])
+    expect(report).toContain('Options left out: 0 for dual credit, 1 of the winter session')
+    // The classes of the term stay when the pages are read after its first day.
+    const later = { ...read, collected: '2027-01-12T18:00:00.000Z' }
+    expect(converted(later).courses[0].options).toEqual([['400']])
+  })
+
+  it('has titles without what follows them in the search results', () => {
+    const title = (title: string) => converted(only([section('200', '001')], { title })).courses[0].title
+    expect(title('Criminology. 3600. Criminology')).toBe('Criminology')
+    expect(title('Mass Communication and Society.')).toBe('Mass Communication and Society')
+    expect(title('World Theatre After 1700.')).toBe('World Theatre After 1700')
+    expect(title('United States History to 1865')).toBe('United States History to 1865')
+  })
+
   it('has the first day in Denton on which a page was read', () => {
     const late = { ...only([section('200', '001')]), collected: '2026-12-24T18:00:00.000Z' }
     const early = course('MATH 1710', [section('7', '001')], [['7']], {
@@ -179,6 +214,7 @@ describe('the snapshot of a term', () => {
     const good = only([section('200', '001')])
     const bad = (code: string, more: object) => course(code, [section('7', '001')], [['7']], more)
     const undated = section('8', '009', { starts: null, ends: null })
+    const winter = section('9', '001', { starts: '2026-12-14', ends: '2027-01-08' })
     const { text, report } = snapshot('spring-2027', term, [
       { code: 'UCAR 1000', collected: good.collected, offered: false },
       bad('ART 1300', { capture: null }),
@@ -186,17 +222,22 @@ describe('the snapshot of a term', () => {
       bad('CHEM 1410', { rest: { total: 60, button: 'Display 10 More' } }),
       course('ECON 1100', [undated], [['8']]),
       { ...bad('MATH 1710', {}), code: 'MATH 1720' },
+      bad('MATH 2700', { sessions: [{ classes: ['7'] }] }),
+      course('MUMH 2040', [winter], [['9']]),
       good,
     ])
     expect(JSON.parse(text).courses.map((c: { code: string }) => c.code)).toEqual(['HIST 2620'])
     expect(report.split('\n')).toEqual([
       'Courses: 1, sections: 1',
+      'Options left out: 0 for dual credit, 1 of the winter session',
       'Not offered: UCAR 1000',
       'Left out: ART 1300, because its options could not be read',
       'Left out: BIOL 1710, because 2 of its options could not be read',
       'Left out: CHEM 1410, because the page shows only some of its 60 options',
       'Left out: ECON 1100, because the dates of section 009 could not be read',
       'Left out: MATH 1720, because the page shows something else',
+      'Left out: MATH 2700, because the session of an option could not be read',
+      'Left out: MUMH 2040, because students cannot add any of its classes',
     ])
   })
 })

@@ -15,6 +15,7 @@ export type CourseRead = { code: string; collected: string } & (
       title: string
       modes: string[]
       filtered?: Record<string, string[][]>
+      sessions: { classes: string[]; session?: string }[]
       unread: number
       rest: { total: number } | null
       capture: {
