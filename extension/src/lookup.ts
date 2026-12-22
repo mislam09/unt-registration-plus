@@ -7,6 +7,7 @@ import {
   sameName,
   totals,
 } from '../../shared/instructors'
+import type { CourseRecords } from '../../shared/instructors'
 import type { CourseGrades, History } from '../../shared/model'
 import type { CourseLine, Reply } from './messages'
 
@@ -141,13 +142,14 @@ export function lookups() {
     records: (code: string, names?: string[], others = false, again = false) =>
       reply(async () => {
         if (again) await grades.forgetFailure(code)
-        const [{ records }] = await grades.ask([code])
-        if (!names) return { ok: true, records: everyone(code, records) }
+        const [{ records, formerCode }] = await grades.ask([code])
+        const answer = (found: CourseRecords): Reply => ({ ok: true, records: { ...found, formerCode } })
+        if (!names) return answer(everyone(code, records))
         const here = courseRecords(code, names, records)
         const strangers = others ? namesWithoutGrades(here) : []
-        if (!strangers.length) return { ok: true, records: here }
+        if (!strangers.length) return answer(here)
         const known = await taught.ask(strangers).catch(() => [])
-        return { ok: true, records: courseRecords(code, names, records, known) }
+        return answer(courseRecords(code, names, records, known))
       }),
   }
 }

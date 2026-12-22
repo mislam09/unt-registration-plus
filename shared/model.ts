@@ -100,7 +100,12 @@ export type Coverage = {
   excluded: Exclusion[]
 }
 /** Coverage lists only the semesters imported since the import began recording it. */
-export type Grades = { records: History[]; coverage: Coverage[] }
+export type Grades = {
+  records: History[]
+  coverage: Coverage[]
+  /** The code that the course had when some of the records were made, if UNT has changed it since. */
+  formerCode?: string | null
+}
 /** An instructor's grades in one course, summed over the newest grade release. */
 export type TaughtCourse = Pick<History, 'counts' | 'sample' | 'source' | 'url' | 'convention'> & {
   code: string
