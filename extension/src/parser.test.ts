@@ -469,6 +469,12 @@ describe('public PeopleSoft pages', () => {
     rows((row) => ({ DESCR50: 'Open Seats ' + (row + 2) + ' of 25' }))
     expect(read()).toEqual(['Open', null, null, 'Unconfirmed', []])
     expect(reversed()).toEqual(['Open', null, null, 'Unconfirmed', []])
+    // A full one says itself that it has places on its wait list, whatever the status of each option.
+    const waiting = (places: number) => ({ DESCR50: `Waitlist Available Places ${places} of 5` })
+    rows(() => waiting(5), ['Closed', 'Wait List', 'Closed'])
+    expect(read()).toEqual(['Waitlist', null, null, 'Unconfirmed', []])
+    rows(() => waiting(0), ['Closed', 'Closed', 'Closed'])
+    expect(read()).toEqual(['Closed', null, null, 'Unconfirmed', []])
     // A component without confirmed times keeps its delivery mode only when every row agrees.
     const room = (row: number) => (row ? 'GAB 105' : 'UNT Internet Course')
     rows((row) => ({ MTG_SCHED_L: 'TBA', MTG_LOC_LONG: room(row) }))
