@@ -629,9 +629,10 @@ test('the about dialog says what the planner does and links to its public pages'
   ])
   await audit(page)
   await page.keyboard.press('Escape')
-  // The app's name opens the same dialog.
-  await page.getByRole('button', { name: 'UNT Registration Plus · About' }).click()
-  await expect(dialog).toBeVisible()
+  // The app's name leads to the website's front page, as it does on the other pages.
+  await expect(
+    page.locator('.app-header').getByRole('link', { name: 'UNT Registration Plus' }),
+  ).toHaveAttribute('href', '/')
 })
 test('preferred instructors stand by course, the highest average first', async ({ page }) => {
   // Instructor 02 teaches both courses. The averages of the others rise with their numbers.
@@ -721,8 +722,8 @@ test('the app name stays whole beside the header controls', async ({ page }) => 
       }
     })
   const whole = { inside: true, clear: true, overflow: false }
-  // The header changes its layout above 620 and 900 px, so these are its tightest widths.
-  const widths = [320, 621, 901]
+  // The header changes its layout above these widths, so each is one of its tightest.
+  const widths = [320, 621, 721, 901, 1001]
   for (const width of widths) {
     await page.setViewportSize({ width, height: 800 })
     await expect.poll(layout, String(width)).toEqual({ ...whole, lines: 1 })

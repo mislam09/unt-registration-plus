@@ -420,7 +420,7 @@ test('preserves public options offline and opens the right term with a real solv
   const opened = context.waitForEvent('page')
   await ui.click('Open planner')
   const planner = await opened
-  await expect(planner.getByLabel('Academic term')).toHaveValue('public-2027-Spring')
+  await expect(planner.locator('.app-header .term-select')).toHaveText(/^Spring 2027/)
   // The online lecture listed as "None" is asynchronous, so all three options can be scheduled.
   await expect(planner.locator('.option-bar b')).toHaveText('Schedule 1 of 3')
   await expect(planner.locator('.event')).toHaveCount(1)
@@ -442,7 +442,7 @@ test('preserves public options offline and opens the right term with a real solv
   const reopened = context.waitForEvent('page')
   await view.getByRole('button', { name: 'Open planner', exact: true }).click()
   const fresh = await reopened
-  await expect(fresh.getByLabel('Academic term')).toHaveValue('public-2027-Spring')
+  await expect(fresh.locator('.app-header .term-select')).toHaveText(/^Spring 2027/)
   await expect(fresh.getByRole('heading', { name: 'Build your week' })).toBeVisible()
   const manage = await popup()
   await manage.getByRole('button', { name: 'Remove CSCE 1030' }).click()
@@ -599,7 +599,7 @@ test('reads multi-line fields and seat states in Chromium and discloses unread r
   const opened = context.waitForEvent('page')
   await view.getByRole('button', { name: 'CSCE 1030 · Spring 2027', exact: true }).click()
   const planner = await opened
-  await expect(planner.getByLabel('Academic term')).toHaveValue('public-2027-Spring')
+  await expect(planner.locator('.app-header .term-select')).toHaveText(/^Spring 2027/)
   // Only the open section with confirmed times can be scheduled while open seats are required.
   await expect(planner.locator('.option-bar b')).toHaveText('Schedule 1 of 1')
   await expect(planner.locator('.event')).toHaveCount(3)
@@ -1299,7 +1299,7 @@ test('signed-out public myUNT class search', async () => {
   const opened = context.waitForEvent('page')
   await ui.click('Open planner', wait)
   const planner = await opened
-  await expect(planner.getByLabel('Academic term')).toHaveValue(/^public-/)
+  await expect(planner.locator('.app-header .term-select')).toHaveText(/^(Spring|Summer|Fall) \d{4}/)
   await expect(planner.getByRole('button', { name: /^CSCE 1030 Computer Science I /i })).toBeVisible()
   await expect(planner.locator('.event').first()).toBeVisible()
   await planner.getByRole('button', { name: /^CSCE 1030 Computer Science I /i }).click()

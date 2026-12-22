@@ -8,8 +8,8 @@ import { olderThan, version } from '../../shared/version'
 import { useResource } from './ui'
 
 /**
- * The app's name, which opens the about dialog under its title once the planner is open. Before
- * then, as while terms load or fail to, it is plain text.
+ * The app's name. On the website it leads to the home page, as on its other pages. In the extension it
+ * opens the about dialog once the planner is open and is plain text before then.
  */
 export function Brand({ about }: { about?: () => void }) {
   const name = (
@@ -17,6 +17,12 @@ export function Brand({ about }: { about?: () => void }) {
       <img src="./mark.svg" width="33" height="33" alt="" /> <span>UNT Registration Plus</span>
     </>
   )
+  if (!inExtension)
+    return (
+      <a className="brand" href={pages.home}>
+        {name}
+      </a>
+    )
   if (!about) return <div className="brand">{name}</div>
   return (
     <button className="brand" onClick={about} aria-label="UNT Registration Plus · About">
@@ -164,7 +170,7 @@ export function Message({
           {children}
           <button
             className="icon"
-            aria-label="Dismiss message"
+            aria-label="Dismiss"
             onClick={() => {
               dismiss()
               document.querySelector('h1')?.focus()

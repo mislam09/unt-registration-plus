@@ -299,24 +299,31 @@ function Planner({
       </a>
       <header className="app-header">
         <Brand about={() => setDialog('about')} />
-        <label className="term-select">
-          <CalendarDays />
-          <select
-            aria-label="Academic term"
-            value={term.id}
-            onChange={(e) => {
-              focusNext('.term-select select')
-              selectTerm(e.target.value)
-            }}
-          >
-            {terms.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.label}
-              </option>
-            ))}
-          </select>
-          <ChevronDown />
-        </label>
+        {terms.length === 1 ? (
+          <span className="term-select">
+            <CalendarDays />
+            <span>{term.label}</span>
+          </span>
+        ) : (
+          <label className="term-select">
+            <CalendarDays />
+            <select
+              aria-label="Term"
+              value={term.id}
+              onChange={(e) => {
+                focusNext('.term-select select')
+                selectTerm(e.target.value)
+              }}
+            >
+              {terms.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown />
+          </label>
+        )}
         <div className="top-actions">
           {!local && (
             <a className="extension-link" href={pages.home}>
@@ -324,13 +331,19 @@ function Planner({
               <span>Chrome extension</span>
             </a>
           )}
-          <button className="secondary" aria-label="Preferences" onClick={() => setDialog('settings')}>
+          <button
+            className="secondary"
+            aria-label="Preferences"
+            title="Preferences"
+            onClick={() => setDialog('settings')}
+          >
             <Settings2 />
             <span>Preferences</span>
           </button>
           <button
             className="primary"
             aria-label="Registration list"
+            title="Registration list"
             disabled={!canRegister}
             onClick={() => setDialog('registration')}
           >
