@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { BrowserContext, Page } from '@playwright/test'
 import { optionsPage, sampleRecords } from './extension-pages'
-import { askForCredits, detail, injected, launch, serve, stored, workerOf } from './extension-tools'
+import { detail, howToSave, injected, launch, serve, stored, workerOf } from './extension-tools'
 
 // What a script of myUNT could find out about the student's saved courses from outside the closed
 // roots, with everything that the browser lets it change or measure.
@@ -55,9 +55,9 @@ async function shows(saved: boolean) {
   const { spoken } = injected(page)
   await expect.poll(spoken).toContain(saved ? '1 of 5 options saved' : '0 of 5 options saved')
   await expect.poll(spoken).toContain('Grades from Fall 2023 to Fall 2025')
-  if (!saved) return expect.poll(spoken).toContain(askForCredits)
+  if (!saved) return expect.poll(spoken).toContain(howToSave)
   await expect.poll(spoken).toContain('Overlaps MATH 1710')
-  await expect.poll(async () => (await spoken()).join()).toContain('3 credits Saved seats from ')
+  await expect.poll(async () => (await spoken()).join()).toContain('3 credits Seats as of ')
 }
 
 test('gives a page script no request that depends on what is saved', async () => {
@@ -69,7 +69,7 @@ test('gives a page script no request that depends on what is saved', async () =>
       body: '<svg xmlns="http://www.w3.org/2000/svg"/>',
     })
   })
-  // The page gives every colour of the extension an image instead: on each host, together with the
+  // The page gives every color of the extension an image instead: on each host, together with the
   // properties that a host hands down, and then as the initial value in the whole document.
   const names = [
     ...['brand', 'brand-dark', 'brand-tint', 'brand-line', 'text', 'muted', 'line', 'soft'],
