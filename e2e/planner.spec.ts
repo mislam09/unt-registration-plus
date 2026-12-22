@@ -1918,6 +1918,7 @@ test('grade history explains a course whose every section was left out', async (
       },
     }),
   )
+  await page.reload()
   await courseRow(page, 'CSCE 1030', 'Computer Science I').click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Grade history' }).click()
