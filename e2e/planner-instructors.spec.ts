@@ -42,10 +42,10 @@ const plan = () =>
     return (await chrome.storage.local.get<Record<string, unknown>>(key))[key]
   })
 const open = () => page.goto(new URL('index.html', worker.url()).href)
-async function openWithPlan() {
+async function openWithPlan(events = 7) {
   await open()
   await page.getByRole('button', { name: 'Add 3 saved courses' }).click()
-  await expect(page.locator('.event')).toHaveCount(7)
+  await expect(page.locator('.event')).toHaveCount(events)
 }
 const card = (code: string) => page.locator(`.course-row[data-course="${code}"]`)
 const event = (code: string) => page.locator('.event', { hasText: code })
@@ -136,6 +136,70 @@ test('shows instructors and their averages in the week, the list and the compari
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'List', exact: true }).click()
   await expect(page.locator('.agenda-row').first()).toContainText('Morgan Ellery Vance 2.69 GPA')
+  await audit()
+})
+
+test('names an instructor in every class of a week that runs into the evening', async () => {
+  const meeting = (capture: typeof calculus, number: string, days: number[], times: object) => ({
+    ...capture,
+    course: {
+      ...capture.course,
+      sections: capture.course.sections.map((s) =>
+        s.number === number
+          ? { ...s, meetings: days.map((day) => ({ ...s.meetings[0], day, ...times })) }
+          : s,
+      ),
+    },
+  })
+  // Classes of 50 and 80 minutes, and a lab that ends the week at 6:20 PM.
+  const lab = meeting(keeping(programming, 0), '301', [5], { start: 930, end: 1100 })
+  await store(stored(lab, meeting(keeping(calculus, 1), '002', [1, 3, 5], { start: 480, end: 530 })))
+  await openWithPlan(8)
+  /** The names and averages in each event of a course that nothing cuts off. */
+  const shown = (code: string) =>
+    event(code)
+      .locator('strong')
+      .evaluateAll((codes) =>
+        codes.map((code) => {
+          const box = code.closest('.event-box')!
+          const edge = box.getBoundingClientRect()
+          const names = [
+            ...box.querySelectorAll(':is(.event-people > span > span, .event-beside > span)'),
+          ]
+          return names
+            .filter((name) => {
+              const { left, right, bottom } = name.getBoundingClientRect()
+              const line = name.closest('.event-beside')?.getBoundingClientRect() ?? edge
+              return left >= edge.left && right <= line.right && bottom <= line.bottom + 0.5
+            })
+            .map((name) => (name as HTMLElement).innerText.replace(/[·,]|GPA|\s+/g, ' ').trim())
+            .join(' ')
+        }),
+      )
+  for (const [width, height] of [
+    [1366, 768],
+    [1366, 650],
+    [1280, 800],
+    [1280, 632],
+    [1440, 789],
+    [1920, 950],
+    [1366, 900],
+  ]) {
+    await page.setViewportSize({ width, height })
+    const size = width + 'x' + height
+    await expect.poll(() => shown('MATH 1710'), size).toEqual(Array(3).fill('Ravi Castellan 3.17'))
+    // Both lectures of 80 minutes, then the lab.
+    expect(await shown('CSCE 1030'), size).toEqual([
+      expect.stringMatching(/Vance 2\.69$/),
+      expect.stringMatching(/Vance 2\.69$/),
+      'Priya Sandoval',
+    ])
+    expect(await shown('HIST 2610'), size).toEqual(
+      Array(2).fill(expect.stringMatching(/^Halloway 3\.71( Marchetti)?$/)),
+    )
+    // What an event shows, its name says too.
+    await expect(event('MATH 1710').first()).toHaveAccessibleName(/ · Ravi Castellan 3\.17 GPA$/)
+  }
   await audit()
 })
 

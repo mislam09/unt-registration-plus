@@ -184,10 +184,12 @@ function dayWidths(
   const narrowest = widths.reduce((a, b) => a + b, lanes.axis)
   const numbers = cost(Math.max(lanes.hour, ...crowded.map(({ hours }) => hours[1])))
   let spare = Math.max(0, space - narrowest, narrowest > space ? numbers : 0)
+  // Until the week is measured its room has no end. A height that a lane never reaches has no cost that
+  // could fit even then.
   const hour =
     [lanes.hour, ...crowded.flatMap(({ hours }) => hours)]
       .sort((a, b) => a - b)
-      .find((h) => cost(h) <= spare) ?? Infinity
+      .find((h) => cost(h) <= Math.min(spare, Number.MAX_VALUE)) ?? Infinity
   const widen = ({ days }: (typeof groups)[number], width: number) => {
     const more = Math.max(0, Math.min(spare / days.length, width - widths[days[0]]))
     for (const i of days) widths[i] += more
@@ -233,6 +235,9 @@ function reveal(area: HTMLElement, event: HTMLElement) {
   else area.scrollLeft += Math.min(own.right - end, own.left - start)
 }
 
+/** The space between the code and the time of a brief event, as in its style. */
+const briefGap = 6
+
 const total = (values: (string | number)[]) =>
   values.reduce<number>((sum, value) => sum + parseFloat(String(value)), 0)
 /**
@@ -267,11 +272,20 @@ function codeWidths(area: HTMLElement) {
   return codes
 }
 
-/** The lines that each event outside lanes has left for its instructors, at most two. */
+/** The lines of an event for its instructors, or what a brief event says beside its code. */
+type People = 0 | 1 | 2 | 'time' | 'start'
+/**
+ * The lines that each event outside lanes has left for its instructors, at most two. A short event
+ * without one is brief: it gives them its second line where the first has room for the code and the
+ * time, or for the start alone. A longer event shows them beside its room.
+ */
 function peopleLines(area: HTMLElement) {
-  const lines: Record<string, number> = {}
+  const lines: Record<string, People> = {}
   for (const event of area.querySelectorAll<HTMLElement>('button.event[data-people]')) {
     const box = event.firstElementChild as HTMLElement
+    // A brief event is measured with its lines below each other, which ends before anything is painted.
+    const drawn = box.className
+    box.classList.remove('brief')
     const style = getComputedStyle(box)
     const others = [...box.children].filter((part) => !part.matches('.visually-hidden, .event-people'))
     const gap = parseFloat(style.rowGap) || 0
@@ -283,7 +297,19 @@ function peopleLines(area: HTMLElement) {
     // Half a pixel absorbs the rounding of heights.
     const left = box.getBoundingClientRect().height - used + 0.5
     const fitting = Math.floor(left / (parseFloat(style.lineHeight) + gap))
-    lines[event.dataset.people!] = Math.max(0, Math.min(2, fitting))
+    const key = event.dataset.people!
+    lines[key] = Math.max(0, Math.min(2, fitting)) as People
+    const time = box.querySelector<HTMLElement>('.event-when.short .time')
+    if (!lines[key] && left >= 0 && time) {
+      const width = (part: Element) => part.getBoundingClientRect().width
+      const without = (hidden: string) =>
+        width(time) - total([...time.querySelectorAll(hidden)].map(width))
+      const edges = [style.paddingLeft, style.paddingRight, style.borderLeftWidth]
+      const room = width(box) - total(edges) - width(box.querySelector('strong')!) - briefGap
+      if (without('.half') <= room) lines[key] = 'time'
+      else if (without('.half, .until') <= room) lines[key] = 'start'
+    }
+    box.className = drawn
   }
   return lines
 }
@@ -392,7 +418,7 @@ function measureLanes(area: HTMLElement, earlier: Record<string, LaneFit>) {
  * part of the name, which starts with the course label shown and equals the tooltip. A lane that
  * shows its dates in numbers keeps those in words as visually hidden text for the name. `lines` is the
  * measured room for its instructors. The name has all of them, while given names give way to last names
- * and averages on screen.
+ * and averages on screen. Those beside the room leave whole where the column is too narrow.
  */
 function Event({
   event: e,
@@ -410,7 +436,7 @@ function Event({
   day: string
   term: Term
   numbers: boolean
-  lines?: number
+  lines?: People
   average?: AverageOf
   style: CSSProperties
   open: (c: Course) => void
@@ -423,12 +449,20 @@ function Event({
   const extra = when ? 25 : 0
   // From 45 minutes the time has a line, as a single line below 70 and free to wrap once
   // every other line fits.
-  const layout = length < 70 ? ' single' : length >= 125 + extra ? ' wraps' : ''
+  const short = length < 70 && !when && !flagged && s.instructors.length > 0
+  const layout = short
+    ? ' single short'
+    : length < 70
+      ? ' single'
+      : length >= 125 + extra
+        ? ' wraps'
+        : ''
   // A lane shows every line that fits its height, so there a time may wrap only after its dash
   // and dates only beside theirs, which thin spaces keep narrow.
   const lane = e.columns > 1
   // Until the room is measured, the length of the event stands for it.
-  const people = lane ? 1 : (lines ?? (length >= 100 + extra ? 1 : 0))
+  const brief = typeof lines === 'string'
+  const people = lane || brief ? 1 : (lines ?? (length >= 100 + extra ? 1 : 0))
   const arrangement = !s.instructors.length
     ? ' unnamed'
     : people > 1
@@ -437,6 +471,19 @@ function Event({
         ? ' several'
         : ''
   const taught = taughtBy(course.code, [s], average)
+  const beside = !people && (
+    <span className="event-beside" aria-hidden="true">
+      {s.instructors.map(({ id, name }) => {
+        const gpa = average?.(course.code, name)
+        return (
+          <span key={id}>
+            · {name.slice(name.lastIndexOf(' ') + 1)}
+            {gpa != null && <b> {gpaText(gpa)}</b>}
+          </span>
+        )
+      })}
+    </span>
+  )
   const abbreviation = ['Lecture', 'Section'].includes(s.component)
     ? ''
     : s.component === 'Recitation'
@@ -471,7 +518,9 @@ function Event({
       onClick={() => open(course)}
     >
       <span
-        className={'event-box ' + s.status.toLowerCase() + (lane ? ' lane' : '')}
+        className={
+          'event-box ' + s.status.toLowerCase() + (lane ? ' lane' : brief ? ' brief ' + lines : '')
+        }
         data-dates={lane && numbers ? 'numbers' : undefined}
       >
         <strong>
@@ -484,7 +533,27 @@ function Event({
           'event-when' + layout,
           <>
             {/* Wrapped times break after the dash, never inside "10:40 AM". */}
-            <span>{layout === ' wraps' || lane ? range(e).replaceAll(' ', '\u00a0') : range(e)}</span>
+            <span>
+              {short ? (
+                <span className="time">
+                  {range(e)
+                    .split(/( [AP]M|–[\d:]+)/)
+                    .map((text, i) =>
+                      i % 2 ? (
+                        <span key={i} className={text[0] === ' ' ? 'half' : 'until'}>
+                          {text}
+                        </span>
+                      ) : (
+                        text
+                      ),
+                    )}
+                </span>
+              ) : layout === ' wraps' || lane ? (
+                range(e).replaceAll(' ', '\u00a0')
+              ) : (
+                range(e)
+              )}
+            </span>
             {when && (
               <>
                 {hidden(' · ')}
@@ -511,6 +580,7 @@ function Event({
             <>
               <MapPin />
               <span>{place}</span>
+              {beside}
             </>,
           )}
         {hidden(' · ' + taught)}
@@ -574,7 +644,7 @@ export function Week({
     hour: lanes.hour,
     numbers: [] as string[],
     codes: {} as Record<string, number>,
-    people: {} as Record<string, number>,
+    people: {} as Record<string, People>,
   })
   const measure = useEffectEvent(() => {
     const area = scroll.current

@@ -889,7 +889,8 @@ button.event:hover:not(:disabled) {
 .busy-label {
   width: 100%;
   height: 100%;
-  padding: 5px 9px;
+  /* The lines stand in the middle, so an event needs no more space than this above and below them. */
+  padding: 1px 9px;
   border-radius: 6px;
   display: flex;
   flex-direction: column;
@@ -992,6 +993,39 @@ button.event:hover:not(:disabled) {
 :is(.several, .lane .event-people) > span > span:last-child {
   display: inline;
   white-space: inherit;
+}
+/* A brief event has its code and time side by side, above its instructors. AM and PM, and an end that
+   does not fit, take no room but stay in its name. */
+.event-box.brief {
+  flex-flow: row wrap;
+  justify-content: flex-start;
+  align-content: safe center;
+  align-items: baseline;
+  column-gap: 6px;
+}
+.brief > .event-people {
+  width: 100%;
+}
+.brief .half,
+.brief.start .until {
+  font-size: 0;
+}
+/* Names beside the room take what its line has left. One that does not fit wraps below the empty start of
+   the line, out of view, instead of being cut. */
+.event-beside {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 3px;
+  margin-left: -3px;
+  max-height: 1lh;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.event-beside::before {
+  content: '';
+  height: 1lh;
 }
 /* Dates wrap rather than truncate when overlapping meetings share a column. */
 .event-dates,
@@ -1587,12 +1621,17 @@ summary {
 dialog .ranking {
   margin: 14px 0 0;
 }
-@media (max-height: 850px) {
+/* A class of 80 minutes keeps four lines at the least height of an hour: its code, time, room and
+   instructors. */
+@media (max-height: 1000px) {
   .event-box {
-    padding-top: 1px;
-    padding-bottom: 1px;
     line-height: 1.28;
   }
+  .event-box:not(.lane) {
+    row-gap: 0;
+  }
+}
+@media (max-height: 850px) {
   .wide .dialog-body {
     padding-top: 14px;
     padding-bottom: 14px;
