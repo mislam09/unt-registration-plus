@@ -130,7 +130,7 @@ export function FirstRun({ catalogs, open }: { catalogs: Term[]; open: (id: stri
         </li>
         <li>Pick a term, then search for a course such as CSCE 1030.</li>
         <li>
-          Open the course and select <b>Save options</b> in the UNT Registration Plus panel.
+          Open the course, compare its instructors and select <b>Save</b> beside each option you want.
         </li>
         <li>Come back to this tab to build your week.</li>
       </ol>

@@ -468,6 +468,11 @@ function Planner({
                 {!shown?.truncated && codes.length > 1 && optional.length < codes.length && (
                   <p>Mark a course optional to see schedules that leave it out.</p>
                 )}
+                {!shown?.truncated && local && (
+                  <p>
+                    Schedules use the options you saved. Save more of a course in myUNT to add choices.
+                  </p>
+                )}
                 {shown?.busy && (
                   <button className="primary" onClick={() => retry(result)}>
                     Try again
@@ -496,12 +501,12 @@ function Planner({
                     items={items}
                     term={term}
                     blocked={shown?.blocked ?? prefs.blocked}
+                    average={average}
                     open={setOpened}
                   />
                 ) : (
                   <Agenda items={items} term={term} average={average} open={setOpened} />
                 )}
-                    average={average}
               </div>
             )}
           </div>
@@ -540,12 +545,12 @@ function Planner({
       {dialog === 'settings' && (
         <PreferencesDialog
           local={!!local}
+          graded={graded}
           prefs={prefs}
           courses={courses}
           close={close}
           apply={(prefs) => update({ ...ws, prefs, option: 0, sample: false })}
         />
-          graded={graded}
       )}
       {dialog === 'compare' && canCompare && (
         <Compare
@@ -554,13 +559,13 @@ function Planner({
           term={term}
           index={index}
           stale={stale}
+          average={average}
           select={setIndex}
           close={close}
         />
       )}
       {dialog === 'registration' && canRegister && (
         <Registration items={items} term={term} close={close} />
-          average={average}
       )}
       {dialog === 'reset' && (
         <Modal title="Clear this term?" close={close}>

@@ -423,7 +423,7 @@ export function Discovery({
         <div className="sample-note">
           <span>
             <b>Saved from myUNT</b>
-            <small>Save a course there again to update its sections and seats.</small>
+            <small>Open a course there to save more options and update its seats.</small>
           </span>
           <a href={classSearch} target="_blank" rel="noreferrer">
             Class search
