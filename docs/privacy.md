@@ -1,6 +1,7 @@
 # Privacy and data flow
 
-The privacy policy is the `/privacy` page of the project's website, and the extension links to it.
+The [privacy policy](https://d5xzg1k689gdh.cloudfront.net/privacy) is a page of the project's
+website, and the extension links to it.
 This page gives developers the technical detail behind it: what each part reads, stores and sends,
 and which code and tests hold it to that. A change to any of these also changes the policy and the
 notice in `shared/consent.ts`.

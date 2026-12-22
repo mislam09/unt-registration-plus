@@ -8,6 +8,8 @@ fit together. You then register in myUNT with the class numbers it lists.
 
 _The extension on a sample class page. The classes, instructors and grades are fictional._
 
+You can [try the planner](https://d5xzg1k689gdh.cloudfront.net/demo) with fictional classes first.
+
 ## Install
 
 The extension is not in the Chrome Web Store yet. Until it is, add it to Chrome yourself:
@@ -64,7 +66,8 @@ reads, keeps and sends, and stays off until you agree. Saved classes and plans s
 browser. To look up grades, the planner's server receives the codes of the courses you search, open
 or save, and the names of instructors without recent grades in a course. To build schedules it
 receives meeting times and your schedule preferences, without course names.
-[More about privacy](docs/privacy.md).
+[Privacy policy](https://d5xzg1k689gdh.cloudfront.net/privacy) ·
+[More about the data](docs/privacy.md)
 
 ## Help
 
