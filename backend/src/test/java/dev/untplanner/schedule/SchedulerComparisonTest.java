@@ -5,6 +5,8 @@ import dev.untplanner.catalog.Course.Instructor;
 import dev.untplanner.catalog.Course.Meeting;
 import dev.untplanner.catalog.Course.Section;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -582,6 +584,55 @@ class SchedulerComparisonTest {
                     exact.truncated() ? "" : penalty(exact), String.valueOf(measure(c, 5, false)[1])));
         }
         Files.write(Path.of(path).resolveSibling("scheduler-scaling.csv"), lines);
+    }
+
+    record Snapshot(LocalDate starts, LocalDate ends, List<Course> courses) {}
+
+    /**
+     * Optimized search only, on sets of the 40 most-taken courses that UNT offers in Spring 2027,
+     * with the preferences and the limit of the planner. Times are medians of five runs, after one
+     * run of every set. A new reading of the catalog changes the rows.
+     */
+    @Test
+    void schedulesPopularCoursesOfARealTerm() throws IOException {
+        String path = System.getProperty("planner.report");
+        assumeTrue(path != null, "benchmark runs only when a report path is set");
+        var term = JsonMapper.builder().propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE).build()
+                .readValue(Path.of("../ingestion/catalogs/spring-2027.json").toFile(), Snapshot.class);
+        var offered = term.courses().stream().collect(Collectors.toMap(Course::code, c -> c));
+        var popular = Files.readAllLines(Path.of("../scripts/collect-catalog-courses.txt")).stream()
+                .filter(offered::containsKey).limit(40).map(offered::get).toList();
+        var prefs = new Preferences(20, 540, 1020, true, true, false, true, true, Set.of(), Set.of(), Set.of(), List.of());
+        var sets = new ArrayList<List<Course>>();
+        for (int count = 4; count <= 7; count++) {
+            for (int seed = 0; seed < 250; seed++) {
+                var courses = new ArrayList<>(popular);
+                Collections.shuffle(courses, random(count, seed));
+                sets.add(List.copyOf(courses.subList(0, count)));
+            }
+        }
+        for (var courses : sets) {
+            Scheduler.solve(courses, term.starts(), term.ends(), prefs, 5, Scheduler.Limits.UNTIMED);
+        }
+        var lines = new ArrayList<String>();
+        lines.add("courses,codes,options,nodes,pruned,truncated,ranked_plans,optimized_ns");
+        for (var courses : sets) {
+            long[] nanos = new long[5];
+            Scheduler.Result result = null;
+            for (int i = 0; i < nanos.length; i++) {
+                long start = System.nanoTime();
+                result = Scheduler.solve(courses, term.starts(), term.ends(), prefs, 5, Scheduler.Limits.UNTIMED);
+                nanos[i] = System.nanoTime() - start;
+            }
+            Arrays.sort(nanos);
+            lines.add(String.join(",", String.valueOf(courses.size()),
+                    courses.stream().map(Course::code).collect(Collectors.joining(" + ")),
+                    String.valueOf(courses.stream().mapToInt(c -> c.options().size()).sum()),
+                    String.valueOf(result.explored()), String.valueOf(result.pruned()),
+                    String.valueOf(result.truncated()), String.valueOf(result.plans().size()),
+                    String.valueOf(nanos[2])));
+        }
+        Files.write(Path.of(path).resolveSibling("scheduler-popular.csv"), lines);
     }
 
     /**
