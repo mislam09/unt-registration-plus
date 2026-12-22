@@ -168,6 +168,14 @@ describe('the snapshot of a term', () => {
     expect(converted(later).courses[0].options).toEqual([['400']])
   })
 
+  it('has titles without what follows them in the search results', () => {
+    const title = (title: string) => converted(only([section('200', '001')], { title })).courses[0].title
+    expect(title('Criminology. 3600. Criminology')).toBe('Criminology')
+    expect(title('Mass Communication and Society.')).toBe('Mass Communication and Society')
+    expect(title('World Theatre After 1700.')).toBe('World Theatre After 1700')
+    expect(title('United States History to 1865')).toBe('United States History to 1865')
+  })
+
   it('has the first day in Denton on which a page was read', () => {
     const late = { ...only([section('200', '001')]), collected: '2026-12-24T18:00:00.000Z' }
     const early = course('MATH 1710', [section('7', '001')], [['7']], {
