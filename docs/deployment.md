@@ -101,9 +101,9 @@ Turn on multi-factor sign-in for the account first.
    ./remote.sh ./deploy.sh import catalog spring-2027
    ```
 
-   The term with fictional classes is for development. Do not import it here. If it is there,
-   `./remote.sh ./deploy.sh import remove demo` deletes it, five minutes after the import of the real
-   one.
+   The term with fictional classes is for development. Do not import it here. If it is there, wait
+   five minutes after the import of the real one, then delete it with
+   `./remote.sh ./deploy.sh import remove demo`.
 
 6. **Extension.** Build the store package for that address. It is written to `dist` as a zip, with
    the folder that it was made from beside it.

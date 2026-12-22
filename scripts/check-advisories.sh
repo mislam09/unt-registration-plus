@@ -1,7 +1,7 @@
 #!/bin/sh
 # Asks npm and the OSV database (https://osv.dev) about published advisories for every npm, Java and
-# Python package, and prints one line for each of a Java or Python package. It needs curl, jq and
-# Java 21, and stops when a database does not answer.
+# Python package. npm prints its own report, and each advisory from OSV is one line. The script needs
+# curl, jq and Java 21, and stops when OSV does not answer.
 set -eu
 cd "$(dirname "$0")/.."
 
