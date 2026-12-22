@@ -1,16 +1,20 @@
 #!/bin/sh
 # Replace the planner database with a backup, then deploy the current revision again, which
 # applies any migrations that the backup predates.
-#   ./restore.sh latest       the newest backup that holds imported data
-#   ./restore.sh NAME.tar     a backup that "aws s3 ls s3://BUCKET/backups/" lists
+#   ./restore.sh latest              the newest backup that holds imported data
+#   ./restore.sh NAME.tar            a backup that "aws s3 ls s3://BUCKET/backups/" lists
+#   ./restore.sh NAME.tar SHORT_SHA  deploy this revision instead, to go back to an older one
+#                                    that cannot read the current schema
 # The backup is restored beside the running database and compared with its manifest first, so
 # one that does not restore changes nothing. A database that holds data is backed up before
 # it is replaced.
 set -eu
 cd "$(dirname "$0")"
 . ./lib.sh
-[ "$#" -eq 1 ] || fail "expected latest or the name of a backup"
-revision=$(cat "$state/deployed" 2>/dev/null) || fail "deploy a revision first"
+[ "$#" -eq 1 ] || [ "$#" -eq 2 ] || fail "expected latest or the name of a backup, and at most a revision"
+revision=${2:-$(cat "$state/deployed" 2>/dev/null || true)}
+[ -n "$revision" ] || fail "deploy a revision first"
+docker image inspect "unt-planner-app:$revision" >/dev/null 2>&1 || fail "this host has no image of revision $revision"
 lock
 key=$1
 if [ "$key" = latest ]; then
@@ -29,6 +33,7 @@ in_db dropdb --if-exists --force planner_replaced
 sql -d postgres --single-transaction -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'planner'" \
   -c 'ALTER DATABASE planner RENAME TO planner_replaced' \
   -c 'ALTER DATABASE planner_restored RENAME TO planner' >/dev/null
-./deploy.sh --revision "$revision"
+./deploy.sh --revision "$revision" ||
+  fail "revision $revision does not work with $key; restore another backup, such as the newest one named before-restore"
 in_db dropdb --force planner_replaced
 echo "restore: planner now holds $key: $(head -n 1 "$work/manifest"), $(imported_rows "$work/manifest") imported rows"

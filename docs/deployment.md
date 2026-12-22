@@ -36,8 +36,8 @@ Prices for us-east-2 (Ohio), before tax, read on 21 December 2026, for a month o
 
 AWS offers every account 750 free `t4g.small` hours a month until 31 December 2027, but its
 pages disagree on whether the Free plan includes them. Check the first days in Billing.
-The instance cannot buy extra CPU credits, so only CloudFront traffic can raise the bill. The
-[traffic alarm](#operations) sees HTTPS requests, but not plain HTTP ones.
+The instance cannot buy extra CPU credits, so only CloudFront traffic can raise the bill. Two
+[alarms](#floods) report a flood of requests.
 
 ## First deployment
 
@@ -62,7 +62,7 @@ cd unt-registration-plus/infrastructure/aws
    ```
 
 2. **Host** (all the monthly cost above). Four generated secrets in Parameter Store, the
-   bucket, the instance with its role and security group, and eight alarms. It takes about three
+   bucket, the instance with its role and security group, and nine alarms. It takes about three
    minutes. The missing-backup alarm reports until the first release, and the CPU credit alarm
    for the first hours, because a new instance starts without credits.
 
@@ -141,8 +141,9 @@ On the instance, `deploy.sh`
 3. applies pending migrations as the schema owner in a one-shot container, and stops if one
    fails, with the previous planner still running,
 4. replaces the planner and the proxy, which interrupts service for some seconds, and waits
-   until the planner is healthy. If the new planner does not start, the release prints the end
-   of its log, and **the service stays down until you run `./release.sh --rollback`**.
+   until the planner is healthy, which includes reading every column that a course search uses. If
+   the new planner does not become healthy within six minutes, the release prints the end of its
+   log, and **the service stays down until you run `./release.sh --rollback`**.
 
 `./release.sh --rollback` returns to the last healthy revision after a release that failed on the
 instance, and otherwise to the one before the current. A release that failed on your own
@@ -151,23 +152,31 @@ the images of two revisions, and the bucket those of the last 30 days:
 `./remote.sh ./deploy.sh --revision SHORT_SHA`. Both change only the images. To go back with the
 settings in `infrastructure/aws` too, check the older commit out and run `./release.sh`.
 
+A commit that changes `host.yaml` or `edge.yaml` also needs `./provision.sh host` before its release
+or `./provision.sh edge` after it. Both update what exists and keep the instance, its database and
+the address.
+
 ### Going back across a migration
 
-Migrations only move forward, so after a rollback the older planner runs on the newer schema. The
-output of the rollback then contains a line such as
+Migrations only move forward, so after a rollback the older planner runs on the newer schema. If it
+cannot search that schema, the rollback fails after about six minutes, and its output contains
+lines such as
 
 ```text
 Schema "public" has a version (6) that is newer than the latest available migration (5) !
+deploy: revision 1a2b3c4 does not become healthy, so the planner is down; ...
+The database check failed: ... column "timing" does not exist
 ```
 
-If the older planner cannot use that schema, searches fail although the health check still
-passes. Then restore the newest backup whose name has the older version, here `schema-5`. The
-release that ran the migration made one just before it. Data imported since then must be imported
-again. The backup named `before-rollback` already has the newer schema.
+`./release.sh --rollback` once more then returns to the newer planner. To go on with the older one
+instead, restore the newest backup whose name has the older version, here `schema-5`, and name the
+older revision after it. The release that ran the migration made that backup just before it. Data
+imported since then must be imported again. The backup named `before-rollback` already has the
+newer schema.
 
 ```sh
 aws s3 ls "s3://$(./provision.sh show bucket)/backups/" --region us-east-2 | grep schema-5- | tail -n 1
-./remote.sh ./restore.sh 20261221T083000Z-schema-5-before-migration.tar     # the name it prints
+./remote.sh ./restore.sh 20261221T083000Z-schema-5-before-migration.tar 1a2b3c4
 ```
 
 ### Updating Caddy and PostgreSQL
@@ -205,24 +214,14 @@ The SSH server is switched off.
 | System check   | AWS hardware trouble. AWS moves the instance by itself; wait.                             |
 | Instance check | The system does not answer. The alarm restarts the instance, and everything starts again. |
 | CPU credits    | Heavy use has nearly used up the credits. Service continues at a fifth of the speed.      |
-| Traffic        | A flood of HTTPS requests lasts for hours. Switch the address off if it costs money.      |
+| Traffic        | HTTPS requests far above normal for two hours. See [Floods](#floods).                     |
+| Requests       | More than 50,000 in an hour, plain HTTP ones included. See [Floods](#floods).             |
 | Memory, disk   | Above 90 or 80 percent. Look at `docker stats --no-stream` or `docker system df`.         |
 | Backup         | None for 26 hours, or the instance reports nothing. Read the backup unit's journal.       |
 | Restore check  | The newest backup did not restore. Read the check's journal and make a new backup.        |
 
 The journals: `./remote.sh journalctl -u unt-registration-plus-backup --no-pager`, or
-`-restore-check`.
-
-`./provision.sh edge off` stops the public address and keeps its name. `./provision.sh edge`
-switches it on again. The traffic alarm needs about 14 HTTPS requests a second for two hours. A
-flood just below that costs up to $27 a month, which the budget's emails report first.
-
-**No alarm sees a flood of plain `http://` requests.** CloudFront answers those itself with a
-redirect and charges for them, but they never reach the instance. A thousand a second cost about
-$65 a day and use up $100 of credit in less than two days, which closes a Free plan account
-together with the public address. Only the budget's emails report them, up to a day late. So when
-such an email surprises you, look at the distribution's requests under Monitoring in the
-CloudFront console at once, and switch the address off if they are far above normal.
+`-restore-check` or `-metrics`.
 
 The alarms watch the instance, so none notices a planner that fails while its instance runs, or
 trouble at CloudFront. As an optional step, let any outside uptime service request
@@ -231,6 +230,31 @@ trouble at CloudFront. As an optional step, let any outside uptime service reque
 Security updates install daily and restart the instance at 10:00 UTC when they need to. The
 service returns by itself in a minute or two. Container logs are limited to 50 MB each and the
 journal to 200 MB or 14 days. No access log is kept, and errors are logged without the request or its address.
+
+### Floods
+
+CloudFront charges for every request past the monthly allowance, also for the plain `http://` ones
+that it answers itself with a redirect. A thousand of those a second cost about $65 a day and use up
+$100 of credit in less than two days, which closes a Free plan account together with the public
+address. So when an alarm reports a flood, look at the distribution's requests under Monitoring in
+the CloudFront console, and switch the address off unless they are falling again:
+
+```sh
+./provision.sh edge off     # stops the public address and keeps its name
+./provision.sh edge         # switches it on again
+```
+
+- The **requests** alarm sees both kinds. Every five minutes the instance copies CloudFront's count
+  for the hour that ended ten minutes before, because the newest counts are still incomplete. More
+  than 50,000 raise the alarm, which a thousand students sending fifty requests each would only just
+  reach. It reports a thousand requests a second after about a quarter of an hour, when they
+  have cost less than $1. It also sends a message when the count stops arriving. The metrics unit's
+  journal then says why.
+- The **traffic** alarm sees only HTTPS requests, by what the instance sends, and needs about 14 a
+  second for two hours. It does not depend on CloudFront's count.
+
+A flood that stays just below 50,000 an hour, or 14 a second, costs up to $27 a month. The budget's
+emails report that, up to a day late.
 
 ### Backups
 
@@ -250,8 +274,9 @@ aws s3 ls "s3://$(./provision.sh show bucket)/backups/" --region us-east-2
 
 `restore.sh` first restores beside the running database and compares, so a bad dump changes
 nothing. `latest` is the newest dump that holds imported data. It ignores files whose name does
-not have the form above or lies in the future. Before switching the service off for longer than
-30 days, download a dump.
+not have the form above or lies in the future. A restore also fails when the planner cannot read
+the dump's schema. The planner is then down until you restore another one, such as the newest named
+`before-restore`. Before switching the service off for longer than 30 days, download a dump.
 
 ### Rotating secrets
 
@@ -396,9 +421,9 @@ aws cloudformation delete-stack --region us-east-2 --stack-name unt-registration
   `/unt-registration-plus/`, and never printed or put on a command line. `deploy.sh compose config`
   shows `hidden` in their place. Root on the instance can read them, as can AWS administrators, who
   also see the header secret in the distribution.
-- **Instance role.** It reads those parameters, releases and backups, adds backups and publishes
-  metrics. Containers cannot use it: the metadata service requires tokens that expire one network
-  hop before them.
+- **Instance role.** It reads those parameters, releases and backups, adds backups, publishes
+  metrics and reads those of us-east-1, for CloudFront's request count. Containers cannot use it:
+  the metadata service requires tokens that expire one network hop before them.
 
 To change a planner setting from the [API reference](api.md), such as a rate limit, add it under
 `environment` of the `app` service in `infrastructure/aws/compose.yaml`, commit and release.

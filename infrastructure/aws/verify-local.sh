@@ -88,6 +88,12 @@ in_release() {
     sh -c 'cd /opt/unt-registration-plus && exec "$@"' sh "$@"
 }
 container() { on_host docker ps -q --filter "label=com.docker.compose.service=$1"; }
+unit() { on_host systemctl start "unt-registration-plus-$1.service"; }
+# Runs the metrics unit as its timer does. metrics.log then holds what it published.
+publish_metrics() {
+  : >"$work/aws/metrics.log"
+  unit metrics || failed "the metrics unit failed"
+}
 secret() { cat "$work/aws/ssm/unt-registration-plus/$1"; }
 # A new Ubuntu machine with the size of a t4g.small, for the instance ID it is given. The CLI is
 # there already, because snaps do not run in a container.
@@ -282,7 +288,8 @@ grep -q "the planner answers at https://localhost:$port" "$work/last.log" || fai
 ok
 
 # From here the limits are deterministic: after a burst of 30, every further scheduling
-# request, or catalog read, from the same client must get 429.
+# request, or catalog read, from the same client must get 429. A planner that answers but is not
+# healthy is given up on after a minute instead of six.
 on_host sh -c 'cat >/opt/unt-registration-plus/compose.override.yaml' <<'YAML'
 services:
   app:
@@ -291,6 +298,9 @@ services:
       PLANNER_SCHEDULE_CLIENT_BURST: 30
       PLANNER_CATALOG_CLIENT_INTERVAL: 1h
       PLANNER_CATALOG_CLIENT_BURST: 30
+    healthcheck:
+      interval: 2s
+      start_period: 50s
 YAML
 # Records every statement, for the search for passwords at the end.
 on_host sh -c 'docker exec -u postgres $(docker ps -q --filter label=com.docker.compose.service=db) \
@@ -753,21 +763,47 @@ succeeds ./remote.sh ./deploy.sh --revision "$second"
 ok
 bucket=$work/aws/s3/rehearsal-bucket/backups
 schema=$(superuser -c 'select version from flyway_schema_history order by installed_rank desc limit 1')
-check "backups name their schema, to go back across an incompatible migration"
-# The same planner, which cannot read the renamed table.
-printf '%s\n' "FROM unt-planner-app:$second AS planner" "FROM unt-planner-ingest:$second AS jar" 'USER 0' \
-  'COPY --from=planner /app/planner.jar /planner.jar' \
-  "RUN [\"python\", \"-c\", \"import zipfile; zipfile.ZipFile('/planner.jar', 'a').writestr('BOOT-INF/classes/db/migration/V9999__rename.sql', 'alter table section rename to class_section;')\"]" \
-  'FROM planner' 'COPY --from=jar /planner.jar /app/planner.jar' | craft "$newer"
+check "a rollback to a planner that cannot read the newer schema fails"
+# The same planner with a migration that renames a column and with the new name in its queries.
+craft "$newer" <<DOCKERFILE
+FROM unt-planner-app:$second AS planner
+FROM unt-planner-ingest:$second AS jar
+USER 0
+COPY --from=planner /app/planner.jar /old.jar
+RUN python <<'PYTHON'
+import zipfile
+with zipfile.ZipFile("/old.jar") as old, zipfile.ZipFile("/new.jar", "w") as new:
+    for entry in old.infolist():
+        data = old.read(entry)
+        if entry.filename.endswith(("/Catalog.class", "/HealthController.class")):
+            data = data.replace(b"timing", b"timely")
+        new.writestr(entry, data)
+    new.writestr("BOOT-INF/classes/db/migration/V9999__rename.sql", "alter table section rename column timing to timely;")
+PYTHON
+FROM planner
+COPY --from=jar /new.jar /app/planner.jar
+DOCKERFILE
 succeeds ./remote.sh ./deploy.sh --revision "$newer"
-succeeds ./release.sh --rollback
-[ "$(running)" = "unt-planner-app:$second" ] || failed "$(running) is running"
+https "$base/courses?term=demo&q=MATH" | grep -q '"classNumber"' || failed "the newer planner finds no courses"
+refuses "revision $second does not become healthy, so the planner is down" ./release.sh --rollback
+grep -q 'The database check failed: .*column "timing" does not exist' "$work/last.log" || failed "$(cat "$work/last.log")"
 # What the guide tells readers to look for, and the backup it tells them to restore.
 grep -q "has a version (9999) that is newer than the latest available migration ($schema)" "$work/last.log" ||
   failed "the rollback does not mention the newer schema"
 grep -q 'stored backups/.*-schema-9999-before-rollback.tar' "$work/last.log" || failed "no backup"
 if https "$base/courses?term=demo&q=MATH" >/dev/null 2>&1; then failed "the migration was not incompatible"; fi
-succeeds ./remote.sh ./restore.sh "$(basename "$(find "$bucket" -name "*-schema-$schema-*" | sort | tail -n 1)")"
+ok
+newest_backup() { basename "$(find "$bucket" -name "*-schema-$1" | sort | tail -n 1)"; }
+check "a backup of the older schema, restored with that revision, brings it back"
+refuses 'no image of revision 0000000' ./remote.sh ./restore.sh latest 0000000
+succeeds ./remote.sh ./restore.sh "$(newest_backup "$schema-*")" "$second"
+[ "$(running)" = "unt-planner-app:$second" ] || failed "$(running) is running"
+https "$base/courses?term=demo&q=MATH" | grep -q '"classNumber"' || failed "no courses"
+ok
+check "a restore of a schema that the planner cannot read fails and can be undone"
+refuses "revision $second does not work with .*-schema-9999-before-rollback.tar" \
+  ./remote.sh ./restore.sh "$(newest_backup 9999-before-rollback.tar)"
+succeeds ./remote.sh ./restore.sh "$(newest_backup "$schema-before-restore.tar")"
 https "$base/courses?term=demo&q=MATH" | grep -q '"classNumber"' || failed "no courses"
 ok
 check "the instance keeps the images of two revisions"
@@ -776,7 +812,6 @@ check "the instance keeps the images of two revisions"
 ok
 
 echo "Backups"
-unit() { on_host systemctl start "unt-registration-plus-$1.service"; }
 check "the nightly unit stores a backup with its record of rows"
 unit backup || failed "the unit failed"
 newest=$(find "$bucket" -name '*-nightly.tar' | sort | tail -n 1)
@@ -788,10 +823,30 @@ if [ "$sections" = 0 ] || ! grep -qx "schema $schema" "$work/manifest" ||
 fi
 ok
 check "metrics report memory, disk, the backup and a passing check"
-: >"$work/aws/metrics.log"
-unit metrics || failed "the unit failed"
+publish_metrics
 grep -qE 'MemoryUsedPercent,Unit=Percent,Value=[0-9.]+ .*DiskUsedPercent,Unit=Percent,Value=[0-9]+ .*BackupAgeHours,Unit=None,Value=0 .*RestoreCheckFailing,Unit=None,Value=0$' \
   "$work/aws/metrics.log" || failed "$(cat "$work/aws/metrics.log")"
+ok
+check "metrics count CloudFront's requests"
+# Set on the instance, because Docker on a Mac shows it a change made outside only a second later.
+on_host sh -c 'echo 123456.0 >/rehearsal/requests'
+publish_metrics
+grep -qx 'MetricName=RequestsLastHour,Unit=Count,Value=123456.0' "$work/aws/metrics.log" ||
+  failed "$(on_host journalctl -u unt-registration-plus-metrics --no-pager | tail -n 5)"
+ok
+check "without an edge stack, or when CloudWatch fails, only that count is missing"
+# Expects the four other metrics and the reason in the journal.
+no_count() {
+  publish_metrics
+  grep -q BackupAgeHours "$work/aws/metrics.log" || failed "no metrics"
+  if grep -q RequestsLastHour "$work/aws/metrics.log"; then failed "$(cat "$work/aws/metrics.log")"; fi
+  on_host journalctl -u unt-registration-plus-metrics --no-pager | grep -q "$1" || failed "no $1 in the journal"
+}
+on_host rm /rehearsal/requests
+no_count InternalServiceFault
+on_host mv /rehearsal/ssm/unt-registration-plus/distribution-id /rehearsal/distribution-id
+no_count ParameterNotFound
+on_host mv /rehearsal/distribution-id /rehearsal/ssm/unt-registration-plus/distribution-id
 ok
 check "the restore check passes and removes its scratch database"
 unit restore-check || failed "$(on_host journalctl -u unt-registration-plus-restore-check --no-pager | tail -n 5)"
@@ -859,6 +914,9 @@ ok
 check "provision.sh edge off stops the public address, and edge returns it"
 succeeds ./provision.sh edge off
 if https "$base/health" >/dev/null 2>&1; then failed "still answers"; fi
+on_host sh -c 'echo 0 >/rehearsal/requests'
+publish_metrics
+grep -q 'RequestsLastHour,Unit=Count,Value=0$' "$work/aws/metrics.log" || failed "no longer counts requests"
 succeeds env PLANNER_REVISION="$second" ./release.sh
 grep -q 'is switched off until ./provision.sh edge' "$work/last.log" || failed "$(tail -n 1 "$work/last.log")"
 succeeds ./provision.sh edge

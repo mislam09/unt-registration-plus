@@ -9,6 +9,7 @@ Every call's arguments go to calls.log, so the rehearsal can show that none hold
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -161,6 +162,10 @@ def cloudformation():
         path.parent.mkdir(exist_ok=True)
         path.write_text(json.dumps(stack))
         if name.endswith("-edge"):
+            # The parameter that the template creates for the instance.
+            template = Path(option("--template-file")).read_text()
+            for created in re.findall(r"Name: /(unt-registration-plus/\S+)", template):
+                (state / "ssm" / created).write_text(stack["Outputs"]["DistributionId"])
             # What the stand-in distribution sends to which origin. Nothing once it is off.
             expected = parameters["OriginSecret"] if parameters["Enabled"] == "true" else "off"
             (state / "distribution" / "origin-secret").write_text(expected)
@@ -181,6 +186,27 @@ def cloudformation():
     elif action == "set-stack-policy":
         (state / "stacks" / f"{name}.policy").write_text(option("--stack-policy-body"))
     elif action != "update-termination-protection":
+        fail("not rehearsed")
+
+
+def cloudwatch():
+    if action == "put-metric-data":
+        allow(option("--namespace") == "UNTRegistrationPlus")
+        with (state / "metrics.log").open("a") as log:
+            log.write(" ".join(rest[rest.index("--metric-data") + 1 :]) + "\n")
+    elif action == "get-metric-statistics":
+        allow(option("--region") == "us-east-1")
+        dimensions = rest[rest.index("--dimensions") + 1 :][:2]
+        if dimensions != ["Name=DistributionId,Value=distribution", "Name=Region,Value=Global"]:
+            fail("no such metric")
+        start, end = int(option("--start-time")), int(option("--end-time"))
+        if end - start != 3600 or end > time.time() - 600:
+            fail("not an hour whose counts have all arrived")
+        # Written by verify-local.sh. Without it the call fails.
+        if not (state / "requests").exists():
+            fail("InternalServiceFault")
+        print((state / "requests").read_text().strip())
+    else:
         fail("not rehearsed")
 
 
@@ -205,9 +231,7 @@ match service:
     case "ec2":
         ec2()
     case "cloudwatch":
-        allow(option("--namespace") == "UNTRegistrationPlus")
-        with (state / "metrics.log").open("a") as log:
-            log.write(" ".join(rest[rest.index("--metric-data") + 1 :]) + "\n")
+        cloudwatch()
     case "sts":
         print("000000000000")
     case "budgets":

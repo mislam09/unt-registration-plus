@@ -15,14 +15,27 @@ import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 /**
- * Whether the planner can serve the catalog, which it cannot while the database is down or holds no
- * readable catalog. Health checks are not rate limited, so the database is asked at most once a
- * second and other checks repeat its last answer. A check arriving while the database is being
- * asked waits for that answer.
+ * Whether the planner can serve the catalog, which it cannot while the database is down or has a
+ * schema that this version cannot search. An empty catalog is fine. Health checks are not rate
+ * limited, so the database is asked at most once a second and other checks repeat its last answer.
+ * A check arriving while the database is being asked waits for that answer.
  */
 @RestController
 class HealthController {
     static final long PROBE_NANOS = 1_000_000_000L;
+    /** Reads at most one row of each table, with every column that a course search uses. */
+    private static final String READ_CATALOG = """
+            select exists(select 1 from term),
+              (select row(term_id,course_code,title,credits,credits_max,description,prerequisites,
+                 corequisites)::text from offering limit 1),
+              (select row(term_id,course_code,class_number,section_number,component,mode,status,seats,
+                 capacity,timing)::text from section limit 1),
+              (select row(term_id,class_number,day,start_min,end_min,campus,room,starts,ends)::text
+                 from meeting limit 1),
+              (select row(term_id,class_number,instructor_id)::text from section_instructor limit 1),
+              (select row(id,name)::text from instructor limit 1),
+              (select row(term_id,course_code,option_number,class_number)::text from option_member limit 1)
+            """;
     private static final Logger log = LoggerFactory.getLogger(HealthController.class);
     private final Supplier<String> database;
     private final LongSupplier clock;
@@ -33,7 +46,7 @@ class HealthController {
     HealthController(JdbcClient db) {
         this(() -> {
             try {
-                db.sql("select exists(select 1 from term)").query(Boolean.class).single();
+                db.sql(READ_CATALOG).query().singleRow();
                 return null;
             } catch (DataAccessException ex) {
                 return NestedExceptionUtils.getMostSpecificCause(ex).toString().replaceAll("\\s+", " ");

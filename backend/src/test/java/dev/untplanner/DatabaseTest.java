@@ -1,5 +1,8 @@
 package dev.untplanner;
 
+import dev.untplanner.catalog.Catalog;
+import dev.untplanner.catalog.Search;
+import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -15,6 +18,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.NestedTestConfiguration;
@@ -44,11 +48,64 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class DatabaseTest {
     @Autowired MockMvc http;
     @Autowired JdbcTemplate db;
+    @Autowired Catalog catalog;
 
     @Test
     void readyWhenDatabaseResponds() throws Exception {
         http.perform(get("/api/v1/health")).andExpect(status().isOk())
                 .andExpect(content().string("{\"status\":\"up\"}"));
+    }
+
+    /** As after a rollback to a planner that is older than the schema. */
+    @Test
+    void healthFailsForExactlyTheColumnsThatASearchReads() {
+        insertSection();
+        db.update("insert into instructor values ('test-1','Avery Reed')");
+        db.update("insert into section_instructor values ('T','1','test-1')");
+        db.update("insert into meeting values ('T','1',1,600,650,null,null,null,null)");
+        db.update("insert into option_member values ('T','ZZ 1',1,'1')");
+        var search = new Search("T", "ZZ", null, null, null, null, null, null, null, null, null, null, null);
+        var columns = db.query("""
+                select table_name, column_name from information_schema.columns
+                where table_schema = 'public' and table_name <> 'flyway_schema_history'
+                """, (row, n) -> row.getString(1) + " rename column " + row.getString(2));
+        var softly = new SoftAssertions();
+        int read = 0;
+        db.execute("savepoint intact");
+        for (var column : columns) {
+            db.execute("alter table " + column + " to renamed");
+            db.execute("savepoint renamed");
+            boolean searchable = succeeds(() -> catalog.search(search));
+            db.execute("rollback to savepoint renamed");
+            softly.assertThat(health().equals(UP)).as(column).isEqualTo(searchable);
+            db.execute("rollback to savepoint intact");
+            if (!searchable) read++;
+        }
+        softly.assertAll();
+        assertThat(read).isGreaterThan(30);
+        assertThat(catalog.search(search).items()).hasSize(1);
+    }
+
+    @Test
+    void healthPassesOnAnEmptyCatalog() {
+        db.execute("truncate source, course, instructor cascade");
+        assertThat(health()).isEqualTo(UP);
+    }
+
+    private static final HealthController.Health UP = new HealthController.Health("up", null);
+
+    /** A new controller, because one repeats its last answer for a second. */
+    private HealthController.Health health() {
+        return new HealthController(JdbcClient.create(db)).health().getBody();
+    }
+
+    private static boolean succeeds(Runnable read) {
+        try {
+            read.run();
+            return true;
+        } catch (RuntimeException unreadable) {
+            return false;
+        }
     }
 
     @Test

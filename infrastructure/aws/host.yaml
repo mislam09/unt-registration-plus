@@ -150,6 +150,14 @@ Resources:
                 Condition:
                   StringEquals:
                     cloudwatch:namespace: UNTRegistrationPlus
+              # CloudFront's request count for metrics.sh. The action cannot be limited to a metric.
+              - Sid: ReadCloudFrontMetrics
+                Effect: Allow
+                Action: cloudwatch:GetMetricStatistics
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    aws:RequestedRegion: us-east-1
   InstanceProfile:
     Type: AWS::IAM::InstanceProfile
     Properties:
@@ -203,7 +211,7 @@ Resources:
       Tags:
         - Key: Name
           Value: unt-registration-plus
-  # Eight alarms and four custom metrics, within the monthly allowance of ten each. AWS moves
+  # Nine alarms and five custom metrics, within the monthly allowance of ten each. AWS moves
   # the instance to other hardware by itself when the system check fails.
   SystemCheckAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -260,12 +268,11 @@ Resources:
   TrafficAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      # CloudFront's own metrics are only in us-east-1. No response is cached, so every HTTPS
-      # request reaches the instance and shows up in the packets it sends. A refused request
-      # takes about one packet, a page with its scripts about a hundred. At this level for a
-      # whole month, CloudFront would charge about $27 for HTTPS requests. It answers plain
-      # HTTP requests itself, with a redirect, and charges for them too. This alarm cannot see
-      # those, so only the budget reports them.
+      # No response is cached, so every HTTPS request reaches the instance and shows up in the
+      # packets it sends, whether or not CloudFront's own count arrives. A refused request takes
+      # about one packet, a page with its scripts about a hundred. At this level for a whole
+      # month, CloudFront would charge about $27 for HTTPS requests. RequestsAlarm also sees the
+      # plain HTTP requests, which CloudFront answers itself with a redirect.
       AlarmDescription: >-
         Far more HTTPS traffic than students cause, for two hours. Requests past CloudFront's
         free allowance cost money. docs/deployment.md says how to switch the public address off.
@@ -281,6 +288,29 @@ Resources:
       ComparisonOperator: GreaterThanThreshold
       AlarmActions: [!Ref AlertTopicArn]
       OKActions: [!Ref AlertTopicArn]
+  RequestsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      # The planner's page takes five requests and a search one, so a thousand students would
+      # have to send fifty each in one hour. An hour at this level costs at most $0.05, and a
+      # whole month about $27, or $20 for plain HTTP. A thousand requests a second pass it within
+      # a minute and cost $2.70 to $3.60 an hour. The count is ten to fifteen minutes old, so
+      # the message comes after about a quarter of an hour.
+      AlarmDescription: >-
+        More than 50,000 requests at the public address in one hour, plain HTTP ones included,
+        or their count has stopped arriving. Requests past CloudFront's free allowance cost
+        money. docs/deployment.md says how to switch the public address off.
+      Namespace: UNTRegistrationPlus
+      MetricName: RequestsLastHour
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 50000
+      ComparisonOperator: GreaterThanThreshold
+      AlarmActions: [!Ref AlertTopicArn]
+      OKActions: [!Ref AlertTopicArn]
+      # A new alarm starts in this state, so nothing is sent before the edge stack exists.
+      InsufficientDataActions: [!Ref AlertTopicArn]
   MemoryAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
