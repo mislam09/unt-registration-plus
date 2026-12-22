@@ -131,10 +131,10 @@ export function Agenda({
         <button key={s.classNumber} className={'agenda-row c' + color} onClick={() => open(c)}>
           <span>
             <strong>
-              {c.code} · {s.number} <StatusFlag section={s} />
+              {c.code} <StatusFlag section={s} />
             </strong>
             <small>
-              {s.component} · #{s.classNumber}
+              {s.component} {s.number} · #{s.classNumber}
             </small>
           </span>
           <span>
@@ -336,11 +336,11 @@ function codeWidths(area: HTMLElement) {
 }
 
 /** The lines of an event for its instructors, or what a brief event says beside its code. */
-type People = 0 | 1 | 2 | 'time' | 'start'
+type People = 0 | 1 | 2 | 'time' | 'start' | 'nothing'
 /**
  * The lines that each event outside lanes has left for its instructors, at most two. A short event
- * without one is brief: it gives them its second line where the first has room for the code and the
- * time, or for the start alone. A longer event shows them beside its room.
+ * without one is brief: it gives them its second line, and the first has the time beside the code, or the
+ * start alone, or neither where that does not fit. A longer event shows them beside its room.
  */
 function peopleLines(area: HTMLElement) {
   const lines: Record<string, People> = {}
@@ -370,7 +370,7 @@ function peopleLines(area: HTMLElement) {
       const edges = [style.paddingLeft, style.paddingRight, style.borderLeftWidth]
       const room = width(box) - total(edges) - width(box.querySelector('strong')!) - briefGap
       if (without('.half') <= room) lines[key] = 'time'
-      else if (without('.half, .until') <= room) lines[key] = 'start'
+      else lines[key] = without('.half, .until') <= room ? 'start' : 'nothing'
     }
     box.className = drawn
   }
