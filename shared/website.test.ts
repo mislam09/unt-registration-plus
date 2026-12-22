@@ -124,8 +124,20 @@ it.each(files)('%s has the shared frame and loads nothing but this website’s f
   expect(page.querySelector('meta[name=theme-color]')!.getAttribute('content')).toBe(brand)
   // Error pages have no address of their own to name.
   const address = page.querySelector('link[rel=canonical]')?.getAttribute('href')
-  if (/^\d/.test(name)) expect(address).toBeUndefined()
-  else expect(address).toBe('{{site}}/' + (name === 'index' ? '' : name))
+  const meta = (key: string) =>
+    page.querySelector(`meta[name="${key}"], meta[property="${key}"]`)?.getAttribute('content')
+  if (/^\d/.test(name)) {
+    expect(address).toBeUndefined()
+    expect(meta('robots')).toBe('noindex')
+  } else {
+    expect(address).toBe('{{site}}/' + (name === 'index' ? '' : name))
+    // What a shared link shows.
+    expect(meta('og:url')).toBe(address)
+    expect(page.title).toContain(meta('og:title'))
+    expect(meta('og:description')).toBe(meta('description'))
+    expect(meta('og:image')).toBe('{{site}}/images/planner-week.png')
+    expect(meta('twitter:card')).toBe('summary_large_image')
+  }
   for (const { href } of page.querySelectorAll<HTMLAnchorElement>(
     'a[href*="mislam09"], a[href^="mailto:"]',
   ))

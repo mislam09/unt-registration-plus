@@ -1,4 +1,4 @@
-# /demo and /api stay out of search results through the X-Robots-Tag header, which a crawler
-# sees only when it may fetch them.
+# /api stays out of search results through the X-Robots-Tag header, which a crawler sees only when
+# it may fetch the address.
 User-agent: *
 Allow: /
