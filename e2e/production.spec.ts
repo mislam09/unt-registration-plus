@@ -4,7 +4,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { connect } from 'node:tls'
 import packageJson from '../package.json' with { type: 'json' }
-import { notice, noticeKey, noticeVersion } from '../shared/consent'
+import { notice, noticeKey } from '../shared/consent'
 import { periodLabel } from '../shared/grades'
 import type {
   Course,
@@ -689,7 +689,8 @@ test.describe('extension', () => {
 
       const stored = () => popup.evaluate(() => chrome.storage.local.get(null))
       await popup.getByRole('button', { name: notice.agree }).click()
-      await expect.poll(async () => (await stored())[noticeKey]).toEqual({ version: noticeVersion })
+      // A published version may have an earlier notice than this checkout.
+      await expect.poll(async () => (await stored())[noticeKey]).toEqual({ version: expect.any(Number) })
 
       await page.goto(search)
       // The listed courses show their grades without a click.
