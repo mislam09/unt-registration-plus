@@ -19,7 +19,7 @@ it('groups listings by term, the newest saved first, with the time each was save
     ['public-2027-Summer', ['HIST 2610', 'MATH 1710']],
     ['public-2027-Spring', ['CSCE 1030']],
   ])
-  expect(groups.map((g) => g.name)).toEqual(['Summer 2027', 'Spring 2027'])
+  expect(groups.map((g) => g.term.label)).toEqual(['Summer 2027', 'Spring 2027'])
   expect(newest(groups[0])).toEqual({ code: 'HIST 2610', at: '2026-12-20T10:00:00.000Z' })
   expect(groups[0].savedAt).toEqual({
     'HIST 2610': '2026-12-20T10:00:00.000Z',

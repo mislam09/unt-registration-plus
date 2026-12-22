@@ -782,7 +782,7 @@ function SavedTerms({ store, saved }: { store: Store; saved: Listings[] }) {
   return (
     <>
       <Message
-        text={arrived && newest(arrived).code + ' saved for ' + arrived.name + '.'}
+        text={arrived && newest(arrived).code + ' saved for ' + arrived.term.label + '.'}
         dismiss={markSeen}
       >
         <button
@@ -792,7 +792,7 @@ function SavedTerms({ store, saved }: { store: Store; saved: Listings[] }) {
             choose(arrived!.term.id)
           }}
         >
-          Open {arrived?.name}
+          Open {arrived?.term.label}
         </button>
       </Message>
       <Planner

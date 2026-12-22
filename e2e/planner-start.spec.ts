@@ -234,7 +234,7 @@ test.describe('in the extension', () => {
     await open()
     await expect(planner.getByLabel('Academic term')).toHaveValue('public-2027-Summer')
     await expect(planner.locator('.course-row')).toHaveCount(1)
-    await expect(terms(planner)).toHaveText(['Summer 2027 · myUNT', 'Spring 2027 · myUNT'])
+    await expect(terms(planner)).toHaveText(['Summer 2027', 'Spring 2027'])
 
     // The chosen term opens next time, until a course of another term is saved.
     await planner.getByLabel('Academic term').selectOption('public-2027-Spring')
@@ -242,7 +242,7 @@ test.describe('in the extension', () => {
     await planner.reload()
     await expect(planner.getByLabel('Academic term')).toHaveValue('public-2027-Spring')
     await store(listing('MATH 1710', 3, 9, { term: '2027 Summer' }))
-    await expect(terms(planner)).toHaveText(['Summer 2027 · myUNT', 'Spring 2027 · myUNT'])
+    await expect(terms(planner)).toHaveText(['Summer 2027', 'Spring 2027'])
     await expect(planner.getByLabel('Academic term')).toHaveValue('public-2027-Spring')
     await planner.reload()
     await expect(planner.getByLabel('Academic term')).toHaveValue('public-2027-Summer')
@@ -567,7 +567,7 @@ test.describe('in the extension', () => {
     for (const query of ['', '?term=spring-2027']) {
       await open(query)
       await expect(planner.getByLabel('Academic term')).toHaveValue('public-2027-Spring')
-      await expect(terms(planner)).toHaveText(['Spring 2027 · myUNT', 'Summer 2027 · myUNT'])
+      await expect(terms(planner)).toHaveText(['Spring 2027', 'Summer 2027'])
     }
     await planner.getByRole('button', { name: 'Add CSCE 1030' }).click()
     await expect(planner.locator('.event')).toHaveCount(1)

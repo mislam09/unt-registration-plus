@@ -1,4 +1,4 @@
-import { counted, periodLabel } from '../../shared/grades'
+import { counted } from '../../shared/grades'
 import { collections, listingKey, listings, termId, unreadable } from '../../shared/public'
 import type { Capture, Unreadable } from '../../shared/public'
 import type { Course, Term } from '../../shared/model'
@@ -6,8 +6,6 @@ import type { Course, Term } from '../../shared/model'
 /** One term's courses saved from myUNT, the newest first. */
 export type Listings = {
   term: Term
-  /** The semester alone, such as "Spring 2027". */
-  name: string
   courses: Course[]
   /** The time each course was saved, by its code. */
   savedAt: Record<string, string>
@@ -39,7 +37,6 @@ export function byTerm(saved: Capture[], unread: Unreadable[] = []): Listings[] 
     const prefix = listingKey(own[0].term, '')
     return {
       term,
-      name: periodLabel(own[0].term),
       courses,
       savedAt: Object.fromEntries(own.map((c) => [c.course.code, c.collected])),
       contents: Object.fromEntries(own.map((c) => [c.course.code, contentOf(c.course)])),

@@ -247,12 +247,11 @@ export function collections(saved: Capture[]) {
   for (const entry of saved) {
     const id = termId(entry.term)
     if (!terms.has(id)) {
-      const label = periodLabel(entry.term)
       terms.set(id, {
         term: {
           id,
           kind: 'public',
-          label: label + ' · myUNT',
+          label: periodLabel(entry.term),
           starts: '',
           ends: '',
           source: 'Saved courses',

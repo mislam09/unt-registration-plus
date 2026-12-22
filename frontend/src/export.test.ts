@@ -109,7 +109,7 @@ it('dates each saved course by the day the student saved it', async () => {
   const spring = {
     id: 'public-2027-Spring',
     kind: 'public',
-    label: 'Spring 2027 · myUNT',
+    label: 'Spring 2027',
     source: 'Saved courses',
     collected: '2026-12-22',
   } as Term
@@ -126,7 +126,7 @@ it('dates each saved course by the day the student saved it', async () => {
   )
   expect(listedDates(items, saved)).toEqual(['Saved October 1, 2026', '', 'Saved December 21, 2026'])
   expect(classList(items, spring, saved).split('\n')).toEqual([
-    'Spring 2027 · myUNT · Saved courses',
+    'Spring 2027 · Saved courses',
     'Register in myUNT with these class numbers.',
     'ZZ 1010 · 3 credits · Lecture 001 · #90001 · Asynchronous · Saved October 1, 2026',
     'ZZ 1010 · Lab 002 · #90002 · Asynchronous',
