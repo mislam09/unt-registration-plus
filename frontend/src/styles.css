@@ -1618,8 +1618,16 @@ dialog.drawer {
   display: block;
   margin: -4px 0 5px 25px;
 }
-.preferred small span {
-  display: block;
+.preferences details details {
+  margin-top: 14px;
+}
+.preferences details details summary {
+  margin-bottom: 3px;
+  font-size: 13px;
+}
+.preferences summary small {
+  margin-left: 4px;
+  font-weight: 450;
 }
 summary {
   cursor: pointer;

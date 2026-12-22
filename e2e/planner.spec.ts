@@ -616,6 +616,56 @@ test('the about dialog says what the planner does and links to its public pages'
   await page.getByRole('button', { name: 'UNT Registration Plus · About' }).click()
   await expect(dialog).toBeVisible()
 })
+test('preferred instructors stand by course, the highest average first', async ({ page }) => {
+  // Instructor 02 teaches both courses. The averages of the others rise with their numbers.
+  const taught = (code: string, numbers: number[]) => {
+    const [first] = course(code, '00', [meeting(1, 540, 590, [null, null])]).sections
+    const sections = numbers.map((n) => {
+      const number = String(n).padStart(2, '0')
+      const instructors = [{ id: 'test:' + number, name: 'Instructor ' + number }]
+      return { ...first, number, instructors, classNumber: code.slice(-4) + number }
+    })
+    const options = sections.map((s) => [s.classNumber])
+    return { ...course(code, '00', []), sections, options }
+  }
+  await page.route('**/api/v1/grades?*', (route) => {
+    const release = { source: 'Test grades', url: 'https://example.com/grades', convention: 'letter' }
+    const records = [1, 2, 4].map((n) => ({
+      ...{ ...release, period: '2025 Fall', instructor: 'Instructor 0' + n },
+      ...{ counts: { A: n, C: 10 - n }, sample: 10 },
+    }))
+    return route.fulfill({ json: { records, coverage: [] } })
+  })
+  await testCatalog(page, [
+    taught('ENGL 1320', [1, 2, 3, 4]),
+    taught('TECM 2700', [2, ...Array.from({ length: 12 }, (_, i) => i + 10)]),
+  ])
+  const dialog = page.getByRole('dialog')
+  const preferences = page.getByRole('button', { name: 'Preferences' })
+  const group = (code: string) => dialog.locator('details details', { hasText: code })
+  await preferences.click()
+  await expect(group('ENGL 1320').locator('summary')).toHaveText('ENGL 1320 4 instructors')
+  await expect(group('ENGL 1320').locator('.check')).toHaveText(
+    ['04', '02', '01', '03'].map((n) => 'Instructor ' + n + ' · ENGL 1320'),
+  )
+  // A long list opens on request, or for a choice made in it, which counts in every course.
+  const long = group('TECM 2700')
+  await expect(long.locator('summary')).toHaveText('TECM 2700 13 instructors')
+  const shared = dialog.getByRole('checkbox', { name: 'Instructor 02 · TECM 2700' })
+  await expect(shared).toBeHidden()
+  await long.locator('summary').press('Enter')
+  await expect(shared).toHaveAccessibleDescription('2.40 GPA · 10 students · Section 02')
+  await audit(page)
+  await dialog.getByRole('checkbox', { name: 'Instructor 02 · ENGL 1320' }).check()
+  await expect(shared).toBeChecked()
+  await expect(dialog.getByText('Preferred instructors (1)')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Apply preferences' }).click()
+  await preferences.click()
+  await expect(shared).toBeVisible()
+  await shared.uncheck()
+  await expect(shared).toBeVisible()
+  await expect(dialog.getByText('Preferred instructors (0)')).toBeVisible()
+})
 test('the about and registration dialogs say which day the classes are of', async ({ page }) => {
   await testCatalog(page, [course('HIST 2610', '001', [meeting(1, 540, 590, [null, null])])])
   await page.locator('.app-header .brand').click()

@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import type { Course, Preferences } from '../../shared/model'
-import { instructorText } from '../../shared/instructors'
+import { counted } from '../../shared/grades'
+import { instructorText, sameName } from '../../shared/instructors'
+import type { CourseRecords } from '../../shared/instructors'
 import { days, range, timeValue, toMinutes } from './calendar'
 import { recordOf, teachersOf, useRecords } from './records'
 import type { Teacher } from './records'
@@ -15,24 +17,72 @@ const checks = {
   shorterDays: 'Avoid days longer than eight hours',
 }
 
-/**
- * The instructors a schedule can prefer: each person once for a course, or once for all courses where
- * a catalog knows them by one id.
- */
-function people(courses: Course[]) {
-  const rows: Teacher[][] = []
-  for (const teacher of courses.flatMap(teachersOf)) {
-    const row = rows.find(([known]) => known.ids.some((id) => teacher.ids.includes(id)))
-    if (row) row.push(teacher)
-    else rows.push([teacher])
-  }
-  return rows
-}
-
 const sectionsText = ({ sections }: Teacher) =>
   (sections.length === 1 ? 'Section ' : 'Sections ') + sections.map((s) => s.number).join(', ')
 
-/** The instructors a schedule can prefer, each with their sections and what the grades say. */
+/** A course with more instructors than this opens its list only when one of them is chosen. */
+const listedAtOnce = 12
+
+/** The instructors of a course as every list has them, the highest average first. */
+function CourseInstructors({
+  course,
+  records,
+  chosen,
+  choose,
+}: {
+  course: Course
+  records?: CourseRecords
+  chosen: string[]
+  choose: (ids: string[]) => void
+}) {
+  const note = useId()
+  const place = ({ name }: Teacher) =>
+    records?.instructors.findIndex((record) => sameName(record.name, name)) ?? 0
+  const teachers = teachersOf(course).toSorted((a, b) => place(a) - place(b))
+  const isChosen = ({ ids }: Teacher) => ids.some((id) => chosen.includes(id))
+  const [open, setOpen] = useState(teachers.length <= listedAtOnce || teachers.some(isChosen))
+  if (!teachers.length) return null
+  return (
+    <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>
+        {course.code} <small>{counted(teachers.length, 'instructor')}</small>
+      </summary>
+      {teachers.map((teacher, n) => {
+        const { name, ids } = teacher
+        const record = recordOf(records, name)
+        return (
+          <div key={ids[0]} className="preferred">
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={isChosen(teacher)}
+                aria-describedby={note + n}
+                onChange={() =>
+                  choose([
+                    ...chosen.filter((id) => !ids.includes(id)),
+                    ...(isChosen(teacher) ? [] : ids),
+                  ])
+                }
+              />
+              <span>
+                {name}
+                <span className="visually-hidden"> · {course.code}</span>
+              </span>
+            </label>
+            <small id={note + n}>
+              {[record && instructorText(record), sectionsText(teacher)].filter(Boolean).join(' · ')}
+            </small>
+          </div>
+        )
+      })}
+    </details>
+  )
+}
+
+/**
+ * The instructors that a schedule can prefer, by course, each with their sections and what the grades
+ * say. A catalog knows a person by one id, so a choice there counts in every course they teach.
+ */
 function PreferredInstructors({
   courses,
   chosen,
@@ -42,17 +92,14 @@ function PreferredInstructors({
   chosen: string[]
   choose: (ids: string[]) => void
 }) {
-  const note = useId()
   const grades = useRecords(courses)
-  const rows = people(courses).map((taught) => {
-    const ids = [...new Set(taught.flatMap((t) => t.ids))]
-    return { taught, ids, checked: ids.some((id) => chosen.includes(id)) }
-  })
-  if (!rows.length) return null
+  const teachers = courses.flatMap(teachersOf)
+  if (!teachers.length) return null
+  const people = teachers.filter(({ ids }) => ids.some((id) => chosen.includes(id)))
   return (
     // The grades are there to choose by, so their list opens with the dialog.
     <details open>
-      <summary>Preferred instructors ({rows.filter((row) => row.checked).length})</summary>
+      <summary>Preferred instructors ({new Set(people.map(({ ids }) => ids[0])).size})</summary>
       <div role="status">
         {grades.error ? (
           <p className="warning">
@@ -65,33 +112,14 @@ function PreferredInstructors({
           grades.loading && <p>Loading grades…</p>
         )}
       </div>
-      {rows.map(({ taught, ids, checked }, n) => (
-        <div key={ids[0]} className="preferred">
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={checked}
-              aria-describedby={note + n}
-              onChange={() =>
-                choose([...chosen.filter((id) => !ids.includes(id)), ...(checked ? [] : ids)])
-              }
-            />
-            {taught[0].name} · {taught.map((t) => t.code).join(', ')}
-          </label>
-          <small id={note + n}>
-            {taught.map((teacher) => {
-              const { code, name } = teacher
-              const record = recordOf(grades.of(code), name)
-              return (
-                <span key={code}>
-                  {[taught.length > 1 && code, record && instructorText(record), sectionsText(teacher)]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
-              )
-            })}
-          </small>
-        </div>
+      {courses.map((course) => (
+        <CourseInstructors
+          key={course.code}
+          course={course}
+          records={grades.of(course.code)}
+          chosen={chosen}
+          choose={choose}
+        />
       ))}
     </details>
   )
