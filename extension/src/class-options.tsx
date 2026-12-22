@@ -1,0 +1,409 @@
+import { useEffect, useRef, useState } from 'react'
+import type { SyntheticEvent } from 'react'
+import { creditText } from '../../shared/credits'
+import { distinctNames, gpaText, instructorText, sameName, shortNames } from '../../shared/instructors'
+import type { InstructorRecord } from '../../shared/instructors'
+import { counted, periodLabel } from '../../shared/grades'
+import type { Section } from '../../shared/model'
+import { unverifiedCampus } from '../../shared/public'
+import type { Capture } from '../../shared/public'
+import { issues } from '../../shared/site'
+import { fitText } from './fit'
+import { optionKey, partOf, send } from './messages'
+import type { Chosen, Command, Fit } from './messages'
+import type { OptionRow } from './parser'
+import { cellOf } from './parser'
+import { Place } from './place'
+import { InstructorTable, Link, trusted, useOpen, useRecords } from './records'
+
+/** The class options of a course as the page shows them. */
+export type Listing = {
+  code: string
+  /** Null when none of the options could be read. */
+  capture: Capture | null
+  /** When each class was first read as it is now, by class number. */
+  read: Map<string, string>
+  unread: number
+  rows: OptionRow[]
+  /** The grid under the panel. It is missing for a moment while myUNT redraws the page. */
+  grid: HTMLElement | null
+}
+
+type Props = {
+  listing: Listing
+  /** Reads the page again, for a click that comes before the script has seen a change. */
+  latest: () => Listing | null
+  /** Calls back whenever a listing was saved or removed anywhere. Returns a function that stops it. */
+  subscribe: (listener: () => void) => () => void
+}
+
+/**
+ * Whether a click counts. The second click of a double click does not, so that it cannot undo what the
+ * first one did.
+ */
+const acts = (e: SyntheticEvent<Element, MouseEvent>) => trusted(e) && e.nativeEvent.detail < 2
+
+/** Options with their sections, dated by the class among them that was read first. */
+function dated(capture: Capture, options: string[][], read: Listing['read']): Capture {
+  const part = partOf(capture, options)
+  const dates = part.course.sections.map((s) => read.get(s.classNumber) ?? capture.collected)
+  return { ...part, collected: dates.sort()[0] }
+}
+
+/**
+ * The saved options of a course. A click shows at once. Its command goes out when the one before it has
+ * been answered, and what storage holds replaces the picture when all of them have been.
+ */
+function useSaved(term: string | undefined, code: string) {
+  const [stored, setStored] = useState<Chosen | null>()
+  const [wanted, want] = useState<Set<string>>()
+  const [message, say] = useState('')
+  const queue = useRef(Promise.resolve())
+  const waiting = useRef(0)
+  const turn = useRef(0)
+  async function load() {
+    if (!term) return
+    const own = ++turn.current
+    const reply = await send({ type: 'chosen', term, code })
+    if (reply.ok && own === turn.current) setStored(reply.chosen ?? null)
+  }
+  function change(command: Command, after?: Set<string>) {
+    turn.current++
+    waiting.current++
+    if (after) {
+      want(after)
+      say('')
+    }
+    queue.current = queue.current.then(async () => {
+      const reply = await send(command)
+      if (reply.ok) setStored(reply.chosen ?? null)
+      else if (after) say(reply.error)
+      waiting.current--
+      if (!reply.ok && !waiting.current) await load()
+      if (!waiting.current) want(undefined)
+    })
+  }
+  return {
+    stored,
+    held: wanted ?? new Set(stored?.options.map(optionKey)),
+    message,
+    say,
+    load,
+    change,
+    settled: () => queue.current,
+  }
+}
+
+/** How each option fits the other saved courses of the term, by option. */
+function useFits(capture: Capture | null) {
+  const [fits, setFits] = useState<Record<string, Fit | null>>({})
+  const turn = useRef(0)
+  async function load() {
+    if (!capture) return
+    const own = ++turn.current
+    const { options } = capture.course
+    const reply = await send({ type: 'fits', capture })
+    if (own === turn.current && reply.ok && reply.fits)
+      setFits(Object.fromEntries(reply.fits.map((fit, i) => [optionKey(options[i]), fit])))
+  }
+  return { fits, load }
+}
+
+// Every date takes the same width, in each locale's default calendar. The default format does not give
+// that: the Persian calendar writes some days with one digit.
+const dateParts = { year: 'numeric', month: '2-digit', day: '2-digit' } as const
+const dateText = (date: Date) => date.toLocaleDateString(undefined, dateParts)
+
+/** Such as "2 of 7 options saved, 1 more hidden". */
+const countText = (saved: number, shown: number, hidden: number) =>
+  `${saved} of ${counted(shown, 'option')} saved` + (hidden ? `, ${hidden} more hidden` : '')
+
+const seatsText = (date: Date) => 'Saved seats from ' + dateText(date)
+
+/** The longest message that can take the place of the notes. */
+const longestMessage = 'UNT Registration Plus was updated. Reload this page to keep using it.'
+
+/** Text that the page's find command does not search, in a space that does not depend on it. */
+const Drawn = ({ text, size = text }: { text: string; size?: string }) => (
+  <span className="drawn" data-text={text} data-size={size} />
+)
+
+/** What the page tells about the course beside its options. */
+function courseNotes({ course }: Capture) {
+  const required = course.sections.filter((s) => s.requirements).length
+  return [
+    course.credits === null
+      ? 'Expand Course Information to include credits and the course description.'
+      : creditText(course),
+    ...(required ? ['Requirements for ' + counted(required, 'section')] : []),
+  ]
+}
+
+const sectionsOf = (capture: Capture, classes: string[]) =>
+  classes.map((number) => capture.course.sections.find((s) => s.classNumber === number)!)
+
+/** Such as "Save option 3, sections 400 and 305". */
+function saveLabel(number: string, sections: Section[]) {
+  const numbers = sections.map((s) => s.number)
+  const last = numbers.pop()
+  const listed = numbers.length ? `sections ${numbers.join(', ')} and ${last}` : 'section ' + last
+  return `Save option ${number}, ${listed}`
+}
+
+/** The campuses of the rooms whose codes tell it. */
+const campuses = (sections: Section[]) => [
+  ...new Set(
+    sections.flatMap((s) =>
+      s.meetings.flatMap(({ campus }) => (campus && campus !== unverifiedCampus ? [campus] : [])),
+    ),
+  ),
+]
+
+/**
+ * An instructor's average in a grid cell. Someone who teaches the option alone needs no name, since the
+ * cell shows it above.
+ */
+function Person({ record, name }: { record?: InstructorRecord; name?: string }) {
+  const { here, earlier, elsewhere } = record ?? {}
+  const [average, rest] = here
+    ? [here.gpa !== null && gpaText(here.gpa) + ' GPA', counted(here.students, 'student')]
+    : elsewhere?.gpa != null
+      ? [gpaText(elsewhere.gpa), name ? 'elsewhere' : 'in other courses']
+      : [null, earlier ? 'last taught ' + periodLabel(earlier) : 'no grades yet']
+  return (
+    <li className={name ? undefined : 'alone'} title={record && instructorText(record)}>
+      {name && <span className="who">{name}</span>}
+      {record && (
+        <>
+          {average && <b>{average}</b>}
+          <span className={average && here ? 'count' : undefined}>{rest}</span>
+        </>
+      )}
+    </li>
+  )
+}
+
+/** The panel above a course's class options and what stands in the cells of each one. */
+export function ClassOptions({ listing, latest, subscribe }: Props) {
+  const { code, capture, read, unread, rows, grid } = listing
+  const names =
+    capture &&
+    distinctNames(capture.course.sections.flatMap((s) => s.instructors.map((i) => i.name))).filter(
+      (name) => name.length <= 120,
+    )
+  const answer = useRecords(code, names ?? undefined)
+  const [open, toggleOpen] = useOpen()
+  const saved = useSaved(capture?.term, code)
+  const { fits, load: loadFits } = useFits(capture)
+  const { held, stored } = saved
+  const saveAll = useRef<HTMLButtonElement>(null)
+
+  const load = useRef(() => {})
+  load.current = () => {
+    void saved.load()
+    void loadFits()
+  }
+  useEffect(() => {
+    load.current()
+    return subscribe(() => load.current())
+  }, [])
+  // The page's options as they are now, apart from the time at which they were read.
+  const shown = capture && JSON.stringify(capture.course)
+  const compared = useRef(shown)
+  useEffect(() => {
+    if (compared.current !== shown) void loadFits()
+    compared.current = shown
+  }, [shown])
+  // Once for each state of the page, the saved options that it shows take over their seats.
+  const updated = useRef<string>(undefined)
+  useEffect(() => {
+    if (!capture || !shown || stored === undefined || updated.current === shown) return
+    updated.current = shown
+    const kept = new Set(stored?.options.map(optionKey))
+    const options = capture.course.options.filter((option) => kept.has(optionKey(option)))
+    if (options.length) saved.change({ type: 'refresh', capture: dated(capture, options, read) })
+  }, [shown, stored === undefined])
+
+  const options = capture?.course.options ?? []
+  const count = options.filter((option) => held.has(optionKey(option))).length
+  const all = options.map(optionKey)
+
+  function toggle(key: string, row: HTMLElement) {
+    // Changes in the grid can precede their observation. The option has to be where it was clicked.
+    const now = latest()
+    const here = now?.rows.find((one) => one.row === row)
+    if (!now?.capture || !here || optionKey(here.classes) !== key) return
+    const { term } = now.capture
+    const after = new Set(held)
+    if (after.delete(key)) saved.change({ type: 'drop', term, code, options: [here.classes] }, after)
+    else
+      saved.change(
+        { type: 'choose', capture: dated(now.capture, [here.classes], now.read) },
+        after.add(key),
+      )
+  }
+  function chooseAll() {
+    const now = latest()
+    if (!now?.capture) return
+    const { options } = now.capture.course
+    const after = new Set([...held, ...options.map(optionKey)])
+    saved.change({ type: 'choose', capture: dated(now.capture, options, now.read) }, after)
+  }
+  function removeAll() {
+    if (!capture) return
+    // The button goes with the last saved option, so the focus moves to the one that stays.
+    saveAll.current?.focus()
+    saved.change({ type: 'drop', term: capture.term, code }, new Set())
+  }
+  async function openPlanner() {
+    await saved.settled()
+    const course = held.size && capture ? { term: capture.term, code } : {}
+    const reply = await send({ type: 'open', ...course })
+    if (!reply.ok) saved.say(reply.error)
+  }
+  if (!grid) return null
+
+  // Until the first save is stored, the date is that of the options on the page.
+  const collected = stored?.collected ?? (capture && dated(capture, options, read).collected)
+  const seats = held.size && collected ? seatsText(new Date(collected)) : ''
+  return (
+    <>
+      <Place at={grid} before>
+        <div className="piece panel">
+          <div className="head">
+            <b>UNT Registration Plus</b>
+            {capture && (
+              <p role="status">
+                <Drawn
+                  text={countText(count, options.length, held.size - count)}
+                  size={countText(options.length, options.length, 100)}
+                />
+              </p>
+            )}
+            <div className="actions">
+              {capture && (
+                <>
+                  <button
+                    ref={saveAll}
+                    className="plain"
+                    aria-disabled={all.every((key) => held.has(key))}
+                    onClick={(e) => acts(e) && all.some((key) => !held.has(key)) && chooseAll()}
+                  >
+                    Save all
+                  </button>
+                  <button
+                    className={held.size ? 'plain' : 'plain gone'}
+                    onClick={(e) => acts(e) && removeAll()}
+                  >
+                    <Drawn text="Remove all" />
+                  </button>
+                </>
+              )}
+              <button className="primary" onClick={(e) => acts(e) && void openPlanner()}>
+                Open planner <span aria-hidden="true">↗</span>
+              </button>
+            </div>
+          </div>
+          {(!capture || unread > 0) && (
+            <p className="warn">
+              {!capture
+                ? 'The class options on this page could not be read.'
+                : counted(unread, 'option') + ' could not be read and cannot be saved.'}{' '}
+              <Link href={issues}>Report this problem</Link>
+            </p>
+          )}
+          <div className="notes">
+            <p className={saved.message ? 'hint gone' : 'hint'}>
+              {capture && (
+                <>
+                  {courseNotes(capture).map((note) => (
+                    <span key={note}>{note}</span>
+                  ))}
+                  <Drawn text={seats} size={seatsText(new Date(2000, 11, 28))} />
+                </>
+              )}
+            </p>
+            <p role="status">
+              <Drawn text={saved.message} size={longestMessage} />
+            </p>
+          </div>
+          {code && (
+            <InstructorTable
+              code={code}
+              names={names ?? undefined}
+              answer={answer}
+              open={open}
+              onToggle={toggleOpen}
+            />
+          )}
+        </div>
+      </Place>
+      {capture &&
+        rows.map((row, i) => {
+          const key = optionKey(row.classes)
+          const sections = sectionsOf(capture, row.classes)
+          const people = distinctNames(sections.flatMap((s) => s.instructors.map((p) => p.name)))
+          const short = people.length > 1 ? shortNames(people) : []
+          const places = campuses(sections).join(', ')
+          const fit = fitText(fits[key])
+          const cells = {
+            // Without a number, an option can still be saved beside its classes.
+            save: cellOf(row, 'OPTION_DESCR') ?? cellOf(row, 'CMPNT_DESCR'),
+            fits: cellOf(row, 'CMPNT_DESCR'),
+            campus: places ? cellOf(row, 'MTG_LOC_LONG') : null,
+            people: people.length ? cellOf(row, 'INSTR_LONG') : null,
+          }
+          // Two rows may list the same classes.
+          const before = rows.slice(0, i).filter((other) => optionKey(other.classes) === key).length
+          return [
+            cells.save && (
+              <Place key={key + ' save ' + before} at={cells.save}>
+                <div className="piece cell">
+                  <button
+                    className="save"
+                    aria-label={saveLabel(row.number, sections)}
+                    aria-pressed={held.has(key)}
+                    aria-description={fit.whole || undefined}
+                    onClick={(e) => acts(e) && toggle(key, row.row)}
+                  >
+                    <Drawn text={held.has(key) ? 'Saved' : 'Save'} size="Saved" />
+                  </button>
+                </div>
+              </Place>
+            ),
+            cells.fits && (
+              <Place key={key + ' fits ' + before} at={cells.fits}>
+                <div className="piece cell fits">
+                  <span
+                    className={fit.clash ? 'warn' : undefined}
+                    data-text={fit.text}
+                    title={fit.whole}
+                  />
+                </div>
+              </Place>
+            ),
+            cells.campus && (
+              <Place key={key + ' campus ' + before} at={cells.campus}>
+                <div className="piece cell campus">{places}</div>
+              </Place>
+            ),
+            cells.people && (
+              <Place key={key + ' people ' + before} at={cells.people}>
+                <div className="piece cell people">
+                  <ul>
+                    {people.map((name, i) => (
+                      <Person
+                        key={name}
+                        name={short[i]}
+                        record={answer.records?.instructors.find((r) => sameName(r.name, name))}
+                      />
+                    ))}
+                  </ul>
+                </div>
+              </Place>
+            ),
+          ]
+        })}
+    </>
+  )
+}

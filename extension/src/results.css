@@ -1,0 +1,108 @@
+/*
+ * The grades of a course in the search results: beside its title in a wide list, where they take no
+ * height of their own, else below it. A click between its parts reaches the row, which opens the course.
+ */
+:host {
+  margin: -6px 0 2px;
+  pointer-events: none;
+}
+.line {
+  display: grid;
+  grid-template: auto 8px 18px / 1fr auto;
+  align-items: center;
+  gap: 2px 12px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.line > p {
+  white-space: nowrap;
+}
+.line .figures {
+  min-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.line .none {
+  color: var(--muted);
+}
+.line .bar {
+  grid-area: 2 / 1 / auto / -1;
+  height: 8px;
+}
+.line button {
+  grid-area: 1 / 2;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 3px 4px;
+  pointer-events: auto;
+}
+/* Long names give way, so that the averages and the number of others stay in view. */
+.line .lately {
+  grid-area: 3 / 1 / auto / -1;
+  display: flex;
+  gap: 4px;
+  height: 18px;
+  overflow: hidden;
+  color: var(--muted);
+  contain: inline-size;
+}
+.lately .person {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+}
+.lately .person > span {
+  max-width: 13ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lately b {
+  color: var(--text);
+  font-weight: 600;
+}
+.lately .person + .person::before,
+.lately .more::before {
+  content: '·';
+}
+.lately .more {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+.lately .third,
+.lately .wide {
+  display: none;
+}
+/* Beside the title nothing changes the height of a row, so the list does not move when they appear. */
+@container (min-width: 620px) {
+  :host {
+    position: absolute;
+    top: 16px;
+    right: 36px;
+    width: 50%;
+    margin: 0;
+  }
+}
+@container (min-width: 880px) {
+  .line {
+    grid-template: auto 18px / 236px minmax(60px, 150px) 64px;
+    justify-content: start;
+  }
+  .line .bar {
+    grid-area: 1 / 2;
+  }
+  .line button {
+    grid-area: 1 / 3;
+  }
+  .line .lately {
+    grid-row: 2;
+  }
+  .lately .third,
+  .lately .wide {
+    display: flex;
+  }
+  .lately .narrow {
+    display: none;
+  }
+}
