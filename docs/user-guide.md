@@ -19,7 +19,7 @@ The extension needs Chrome 120 or later on a computer. To add it from GitHub:
 4. Select **Load unpacked** and choose the folder.
 
 A page then opens with a short notice of what the extension reads, keeps and sends. Select **Agree
-and turn on** to start. Refresh any myUNT page that was already open.
+and turn on** to start. Reload any myUNT page that was already open.
 
 Select the extension's icon to open its popup. To keep the icon in view, select the puzzle piece
 in Chrome's toolbar and pin **UNT Registration Plus**. If you chose **Not now**, the extension stays
@@ -27,7 +27,7 @@ off until you agree to the notice in the popup.
 
 ## Find a course
 
-1. Select **Public class search** in the popup. It needs no sign-in.
+1. Select **Open class search** in the popup. You do not need to sign in.
 2. Choose **Search for Classes**, a term, and a course such as CSCE 1030.
 
 myUNT shows up to 50 results for one search. A subject with a course number keeps the list short.
@@ -164,7 +164,7 @@ To update a copy you added from GitHub:
 Once the extension is in the Chrome Web Store, Chrome updates a copy from there by itself. To update
 it at once, open `chrome://extensions`, turn on **Developer mode** and select **Update**.
 
-After an update, refresh any open myUNT and planner tabs. **Remove** on the extension's card deletes
+After an update, reload any open myUNT and planner tabs. **Remove** on the extension's card deletes
 it with everything it saved.
 
 ## Get help

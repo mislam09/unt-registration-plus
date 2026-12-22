@@ -115,12 +115,13 @@ test.describe('in the extension', () => {
 
     await planner.getByRole('button', { name: notice.decline }).click()
     await expect(heading(planner, 'UNT Registration Plus is off')).toBeFocused()
+    await expect(planner.getByText('It reads nothing and sends nothing until you agree')).toBeVisible()
     await expect(planner.getByText('CSCE 1030')).toHaveCount(0)
     await audit(planner)
     await planner.reload()
     await expect(heading(planner, notice.title)).toBeVisible()
     await planner.getByRole('button', { name: notice.decline }).click()
-    await planner.getByRole('button', { name: 'Read the notice' }).click()
+    await planner.getByRole('button', { name: 'Show the notice' }).click()
     await expect(heading(planner, notice.title)).toBeFocused()
     expect(requests).toEqual([])
 

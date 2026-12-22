@@ -78,9 +78,9 @@ export function NoticeGate({ children }: { children: ReactNode }) {
   if (declined)
     return (
       <Screen title="UNT Registration Plus is off">
-        <p>It reads nothing on myUNT and sends nothing until you agree to the data notice.</p>
+        <p>It reads nothing and sends nothing until you agree to the data notice.</p>
         <button className="primary" onClick={() => setDeclined(false)}>
-          Read the notice
+          Show the notice
         </button>
       </Screen>
     )
@@ -125,13 +125,13 @@ export function FirstRun() {
       <p>Your weekly schedule starts with the class options you save from myUNT.</p>
       <ol>
         <li>
-          Open myUNT class search and choose <b>Search for Classes</b>.
+          Open myUNT class search and choose <b>Search for Classes</b>. You do not need to sign in.
         </li>
         <li>Pick a term, then search for a course such as CSCE 1030.</li>
         <li>
           Open the course, compare its instructors and select <b>Save</b> beside each option you want.
         </li>
-        <li>Come back to this tab to build your week.</li>
+        <li>Repeat for your other courses, then come back to this tab to build your week.</li>
       </ol>
       <div className="opening-actions">
         <a className="primary" href={classSearch} target="_blank" rel="noreferrer">

@@ -69,7 +69,7 @@ export function Notice({ onDecline }: { onDecline: () => void }) {
 export function ClassSearch({ className }: { className?: string }) {
   return (
     <a className={className} href={classSearch} target="_blank" rel="noreferrer">
-      Public class search <span aria-hidden="true">↗</span>
+      Open class search <span aria-hidden="true">↗</span>
     </a>
   )
 }
@@ -79,15 +79,17 @@ export function Steps() {
   return (
     <>
       <Heading id="steps">Find a course</Heading>
-      <p>UNT Registration Plus is on. Refresh any open myUNT tab to see it there.</p>
+      <p>UNT Registration Plus is on. Reload any open myUNT tab to see it there.</p>
       <ol aria-labelledby="steps">
         <li>
-          Open public class search and choose <b>Search for Classes</b>.
+          Open myUNT class search and choose <b>Search for Classes</b>. You do not need to sign in.
         </li>
         <li>Pick a term, then search for a course such as CSCE 1030.</li>
         <li>
-          Open a course, compare its instructors and select <b>Save</b> beside each option you want. Then
-          select <b>Open planner</b> to build your week.
+          Open the course, compare its instructors and select <b>Save</b> beside each option you want.
+        </li>
+        <li>
+          Repeat for your other courses, then select <b>Open planner</b> to build your week.
         </li>
       </ol>
       <ClassSearch className="primary" />

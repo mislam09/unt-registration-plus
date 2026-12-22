@@ -456,7 +456,7 @@ test('preserves public options offline and opens the right term with a real solv
   const view = await popup()
   await expect(view.getByRole('button', { name: 'CSCE 1030 · Spring 2027', exact: true })).toBeVisible()
   // Arrows mark new tabs visually and are left out of the announced names.
-  await expect(view.getByRole('link', { name: 'Public class search', exact: true })).toBeVisible()
+  await expect(view.getByRole('link', { name: 'Open class search', exact: true })).toBeVisible()
   const reopened = context.waitForEvent('page')
   await view.getByRole('button', { name: 'Open planner', exact: true }).click()
   const fresh = await reopened
@@ -464,7 +464,7 @@ test('preserves public options offline and opens the right term with a real solv
   await expect(fresh.getByRole('heading', { name: 'Build your week' })).toBeVisible()
   const manage = await popup()
   await manage.getByRole('button', { name: 'Remove CSCE 1030' }).click()
-  await expect(manage.getByText(/Open a course/)).toBeVisible()
+  await expect(manage.getByText(/Open the course/)).toBeVisible()
 })
 
 test('a saved instructor preference stays with the same name in all their sections on refresh', async () => {

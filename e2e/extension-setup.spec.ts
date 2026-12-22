@@ -125,19 +125,21 @@ test('a fresh install opens the notice, then the steps once the student agrees',
   expect(await stored(page)).toEqual({})
 
   await agree(page).click()
-  await expect(steps(page)).toHaveCount(3)
+  await expect(steps(page)).toHaveCount(4)
   await expect(steps(page).first()).toContainText('Search for Classes')
   await expect(agree(page)).toHaveCount(0)
   // The button that held the focus is gone, so the next part's heading takes it.
   await expect(page.getByRole('heading', { name: 'Find a course' })).toBeFocused()
-  await expect(page.getByText('Refresh any open myUNT tab')).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Public class search', exact: true })).toHaveAttribute(
+  await expect(page.getByText('Reload any open myUNT tab')).toBeVisible()
+  // Chrome keeps the icon of a new extension out of sight.
+  await expect(page.getByText('pin UNT Registration Plus')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Open class search', exact: true })).toHaveAttribute(
     'href',
     /^https:\/\/my\.unt\.edu\/psc\/ps\/EMPLOYEE\/SA\/c\/NUI_FRAMEWORK\.PT_LANDINGPAGE\.GBL$/,
   )
   expect(await stored(page)).toEqual({ 'data-notice': { version: 1 } })
   await page.reload()
-  await expect(steps(page)).toHaveCount(3)
+  await expect(steps(page)).toHaveCount(4)
   expect(requests).toEqual([])
 })
 
@@ -166,7 +168,7 @@ test('an update keeps the agreement and opens nothing', async ({}, info) => {
   await view.goto('chrome-extension://' + id + '/popup.html')
   await expect.poll(() => stored(view)).toEqual({ reason: 'update', 'data-notice': { version: 1 } })
   expect(await view.evaluate(() => chrome.runtime.getManifest().version)).toBe('99.0.0')
-  await expect(steps(view)).toHaveCount(3)
+  await expect(steps(view)).toHaveCount(4)
   expect(welcomes()).toEqual([])
 })
 
@@ -175,6 +177,7 @@ test('Not now leaves the extension off and the notice within reach', async () =>
   await page.getByRole('button', { name: notice.decline }).click()
   const off = page.getByRole('heading', { name: 'UNT Registration Plus is off' })
   await expect(off).toBeFocused()
+  await expect(page.getByText('It reads nothing and sends nothing until you agree')).toBeVisible()
   await expect(steps(page)).toHaveCount(0)
   expect(await stored(page)).toEqual({})
   await page.getByRole('button', { name: 'Show the notice' }).click()
@@ -196,10 +199,10 @@ test('the popup goes from the notice to the steps to saved courses', async () =>
   // Nothing else is offered until the student agrees.
   await expect(view.getByRole('button')).toHaveText([notice.agree, notice.decline])
   await agree(view).click()
-  await expect(steps(view)).toHaveCount(3)
-  await expect(view.getByText('Refresh any open myUNT tab')).toBeVisible()
+  await expect(steps(view)).toHaveCount(4)
+  await expect(view.getByText('Reload any open myUNT tab')).toBeVisible()
   // An agreement in one page reaches the others.
-  await expect(steps(page)).toHaveCount(3)
+  await expect(steps(page)).toHaveCount(4)
 
   await seed(view)
   await seed(view, 'SAMP 2000')
@@ -215,7 +218,7 @@ test('the popup goes from the notice to the steps to saved courses', async () =>
   await expect(course('SAMP 2000')).toBeVisible()
   await expect(view.getByRole('heading', { name: 'Saved from myUNT' })).toBeFocused()
   await view.getByRole('button', { name: 'Remove SAMP 2000' }).click()
-  await expect(steps(view)).toHaveCount(3)
+  await expect(steps(view)).toHaveCount(4)
   await expect(view.getByRole('heading', { name: 'Find a course' })).toBeFocused()
   expect(await stored(view)).toEqual({ 'data-notice': { version: 1 } })
   expect(requests).toEqual([])
@@ -234,7 +237,7 @@ test('the popup names saved options that it cannot read and can remove them', as
   await expect(message).toHaveText(
     'This version cannot read the saved options for SAMP 3000 (Spring 2027). Save them again from myUNT.',
   )
-  await expect(steps(view)).toHaveCount(3)
+  await expect(steps(view)).toHaveCount(4)
   expect(await overflow(view)).toBe(0)
   await expectAccessible(view)
 
@@ -274,7 +277,7 @@ const planOf = (codes: string[], pinned: string[]) => ({
 test('Remove in the popup also takes the course out of the plan of its term', async () => {
   const view = await popup()
   await agree(view).click()
-  await expect(steps(view)).toHaveCount(3)
+  await expect(steps(view)).toHaveCount(4)
   const other = { 'planner:v1:public-2027-Summer': planOf(['SAMP 1000'], ['90009']) }
   const unread = { [keyOf('SAMP 3000')]: { ...listing, version: 99 } }
   await store(view, {
@@ -314,7 +317,7 @@ test('Remove in the popup also takes the course out of the plan of its term', as
 test('the popup says when Chrome does not open or remove what is saved', async () => {
   const view = await popup()
   await agree(view).click()
-  await expect(steps(view)).toHaveCount(3)
+  await expect(steps(view)).toHaveCount(4)
   await store(view, saved('SAMP 1000', '90001'))
   await view.reload()
   await view.evaluate(() => {
@@ -338,7 +341,7 @@ test('the popup says when Chrome does not open or remove what is saved', async (
 test('the popup names each saved course and its options on one line', async () => {
   const view = await popup()
   await agree(view).click()
-  await expect(steps(view)).toHaveCount(3)
+  await expect(steps(view)).toHaveCount(4)
   await store(view, saved('CSCE 1030', '90001', '2027 Summer'))
   await view.reload()
   const row = view.locator('.course')
@@ -358,7 +361,7 @@ test('the popup names each saved course and its options on one line', async () =
 test('courses removed in quick succession all leave the plan', async () => {
   const view = await popup()
   await agree(view).click()
-  await expect(steps(view)).toHaveCount(3)
+  await expect(steps(view)).toHaveCount(4)
   const codes = ['SAMP 1000', 'SAMP 2000', 'SAMP 3000', 'SAMP 4000']
   const numbers = codes.map((_, i) => '9000' + (i + 1))
   await store(view, Object.assign({}, ...codes.map((code, i) => saved(code, numbers[i]))))
@@ -381,7 +384,7 @@ test('an open planner follows a removal in the popup and does not bring the cour
   await context.route('**/api/v1/**', (route) => route.abort())
   const view = await popup()
   await agree(view).click()
-  await expect(steps(view)).toHaveCount(3)
+  await expect(steps(view)).toHaveCount(4)
   await store(view, { ...saved('SAMP 1000', '90001'), ...saved('SAMP 2000', '90002') })
   await view.reload()
   const planner = await context.newPage()
@@ -396,7 +399,7 @@ test('an open planner follows a removal in the popup and does not bring the cour
   expect(await plan()).toMatchObject({ codes: ['SAMP 2000'] })
   await view.getByRole('button', { name: 'Remove SAMP 2000' }).click()
   await expect(planner.getByRole('heading', { name: 'Save your first course' })).toBeVisible()
-  await expect(steps(view)).toHaveCount(3)
+  await expect(steps(view)).toHaveCount(4)
   expect(await stored(view)).toEqual({ 'data-notice': { version: 1 } })
 
   // Saved again while the same tab is open, the course starts a new plan.
@@ -470,8 +473,8 @@ test('every screen fits its window and passes the accessibility checks', async (
   await expect(policy).toBeFocused()
   expect(await uncovered(policy)).toBe(true)
   await agree(view).click()
-  await expect(steps(page)).toHaveCount(3)
-  await expect(steps(view)).toHaveCount(3)
+  await expect(steps(page)).toHaveCount(4)
+  await expect(steps(view)).toHaveCount(4)
   await inspect('steps')
   await seed(view)
   await view.reload()
