@@ -19,7 +19,7 @@ import { inExtension, pages } from '../../shared/site'
 import type { Course, Term } from '../../shared/model'
 import { choices, classDays, undatedSections } from './calendar'
 import { creditTotal } from '../../shared/credits'
-import { choice, choiceKey, newest, openingTerm, readListings } from './listings'
+import { choice, choiceKey, newest, openingTerm, readListings, savedDate } from './listings'
 import type { Listings } from './listings'
 import { removeListing } from './removal'
 import { openExtensionStore, webStore } from './storage'
@@ -76,7 +76,7 @@ function focusFirstShown(...selectors: string[]) {
 }
 
 /**
- * "Removed CSCE 1030, clearing its pinned and excluded sections." or "Started your own schedule with
+ * "Removed CSCE 1030 and its pinned and excluded sections." or "Started your own schedule with
  * CSCE 1030."
  */
 function stepText(step: Step) {
@@ -90,7 +90,7 @@ function stepText(step: Step) {
   return (
     'Removed ' +
     code +
-    (count ? ', clearing its ' + kinds.join(' and ') + (count === 1 ? ' section' : ' sections') : '') +
+    (count ? ' and its ' + kinds.join(' and ') + (count === 1 ? ' section' : ' sections') : '') +
     '.'
   )
 }
@@ -112,9 +112,11 @@ function Planner({
   const { ws, update, persisted, notice, setNotice, codes, optional, saved, courses, result } =
     usePlannerWorkspace(term, store, local)
   const [dialog, setDialog] = useState<Dialog>(null)
-  const [opened, setOpened] = useState<Course>()
+  /** The course whose details are open, and the class number of the section they open at. */
+  const [opened, setOpened] = useState<{ course: Course; at?: string }>()
+  const openDetails = (course: Course, at?: string) => setOpened({ course, at })
   // Details of a saved course follow its listing, which can be saved again or removed meanwhile.
-  const detail = local ? local.courses.find((c) => c.code === opened?.code) : opened
+  const detail = local ? local.courses.find((c) => c.code === opened?.course.code) : opened?.course
   const [view, setView] = useState<'week' | 'list'>(() => (window.innerWidth < 680 ? 'list' : 'week'))
   const [selected, setSelected] = useState(false)
   const [mobileBrowse, browse] = useState(false)
@@ -374,7 +376,7 @@ function Planner({
             error: saved.error,
             retry: saved.retry,
           }}
-          open={setOpened}
+          open={(course) => openDetails(course)}
           prefs={prefs}
           editOpenOnly={() => setDialog('open-only')}
           optional={optional}
@@ -451,7 +453,10 @@ function Planner({
               {!!codes.length && !pending && current && plan && (
                 <UnmetInstructors
                   unmet={unmet(shown!, term)}
-                  open={(code) => setOpened(courses.find((c) => c.code === code))}
+                  open={(code) => {
+                    const course = courses.find((c) => c.code === code)
+                    if (course) openDetails(course)
+                  }}
                 />
               )}
             </div>
@@ -582,10 +587,10 @@ function Planner({
                     term={term}
                     blocked={(shown?.prefs ?? prefs).blocked}
                     average={average}
-                    open={setOpened}
+                    open={openDetails}
                   />
                 ) : (
-                  <Agenda items={items} term={term} average={average} open={setOpened} />
+                  <Agenda items={items} term={term} average={average} open={openDetails} />
                 )}
               </div>
             )}
@@ -608,6 +613,8 @@ function Planner({
         <CourseDrawer
           key={detail.code}
           course={detail}
+          at={opened?.at}
+          saved={local && savedDate(local.savedAt[detail.code]).text}
           close={() => {
             undoAfterDetails.current = !!removal && undoable.code === detail.code
             setOpened(undefined)
@@ -617,7 +624,11 @@ function Planner({
           toggle={toggleSaved}
           plan={plan}
           term={term}
-          done={undoable?.code === detail.code ? stepText(undoable) : undefined}
+          done={
+            undoable?.code === detail.code
+              ? { text: stepText(undoable), undo: () => undo(undoable) }
+              : undefined
+          }
           returnFocus={() =>
             document.querySelector<HTMLElement>(
               '.course-row[data-course="' + CSS.escape(detail.code) + '"] .course-link',

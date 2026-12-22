@@ -391,8 +391,7 @@ test('sums up each instructor beside the sections and opens their semesters', as
   expect(await dialog.locator('.dialog-body').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
 
   await row('90001').getByRole('button', { name: 'Grades by semester for Morgan Ellery Vance' }).click()
-  await expect(dialog.getByRole('note')).toBeFocused()
-  await expect(dialog.getByRole('heading', { name: '112 students · Fall 2025' })).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: '112 students · Fall 2025' })).toBeFocused()
   await expect(dialog.getByText('Average GPA 2.85')).toBeVisible()
   await dialog.getByLabel('Semester').selectOption('All semesters')
   await expect(dialog.getByText('Average GPA 2.69')).toBeVisible()
@@ -657,12 +656,12 @@ test('leaves out a mode that a listing does not have and says how to add credits
   const dialog = page.getByRole('dialog')
   await event('MATH 1710').first().click()
   await expect(dialog.locator('.fact').first()).toHaveText('BLB 180 · Denton')
-  await expect(dialog.locator('.drawer-title p')).toHaveText('3 credits · 1 saved option')
+  await expect(dialog.locator('.drawer-title p')).toHaveText(/^3 credits · Saved /)
   await page.keyboard.press('Escape')
   await event('HIST 2610').first().click()
   await expect(dialog.locator('.fact').first()).toHaveText('BLB 180 · Denton · In person')
   await expect(dialog.locator('.drawer-title p')).toHaveText(
-    'Credits unconfirmed · 1 saved option Expand Course Information in myUNT to add credits.',
+    'Credits unknown · Saved today To add them, open Course Information on this course’s myUNT page.',
     { useInnerText: true },
   )
   await audit()
@@ -695,7 +694,6 @@ test('follows options saved and removed one by one and keeps the chosen schedule
   await expect(dialog.locator('.section-row')).toHaveCount(2)
   await store(stored(programming))
   await expect(dialog.locator('.section-row')).toHaveCount(3)
-  await expect(dialog.locator('.drawer-title')).toContainText('2 saved options')
   await dialog.getByRole('button', { name: 'Pin section 001' }).click()
   await page.keyboard.press('Escape')
   await expect(chosen()).toHaveText('Schedule 1 of 2')

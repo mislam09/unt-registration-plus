@@ -52,10 +52,6 @@ export async function readListings() {
   return { saved: byTerm(listings(all), unread), unread }
 }
 
-/** "2 options", or "2 saved options" of a course saved from myUNT, which has only those chosen there. */
-export const optionCount = ({ options }: Course, { kind }: Term) =>
-  counted(options.length, kind === 'public' ? 'saved option' : 'option')
-
 /** Says how many saved options have a class that is not open, or '' when every class is open. */
 export function leftOut({ sections, options }: Course) {
   const shut = new Set(sections.filter((s) => s.status !== 'Open').map((s) => s.classNumber))

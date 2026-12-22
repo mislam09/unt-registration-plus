@@ -1,12 +1,21 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { Check, ExternalLink, MapPin, Pin, Plus, UsersRound, X } from 'lucide-react'
-import type { Course, Coverage, Grades as GradeHistory, History, Plan, Term } from '../../shared/model'
+import type {
+  Course,
+  Coverage,
+  Grades as GradeHistory,
+  History,
+  Plan,
+  Section,
+  Term,
+} from '../../shared/model'
 import type { Workspace } from './state'
 import { outsideTerm, undatedSections } from './calendar'
 import { creditText } from '../../shared/credits'
 import {
   byGrade,
   codeMeaning,
+  counted,
   coverageNote,
   listedCodes,
   newestFirst,
@@ -21,14 +30,14 @@ import {
   instructorText,
   recordedAs,
   reviewsUrl,
+  sameName,
   sharesText,
 } from '../../shared/instructors'
 import type { InstructorRecord } from '../../shared/instructors'
 import type { Share } from '../../shared/grades'
 import { seatsAsOf } from './export'
 import { instructorLabel, listed, semesterRange } from './grades'
-import { optionCount } from './listings'
-import { instructorsOf, recordOf, summaryText, taughtBy, useRecords } from './records'
+import { instructorsOf, recordOf, shortAverage, summaryText, taughtBy, useRecords } from './records'
 import { Failure, Modal, TryAgain, gradesFailure } from './ui'
 import { OwnDates, times, knownMode, locations, seatSummary } from './Week'
 
@@ -100,20 +109,24 @@ function SectionCount({
 type Slot = Pick<History, 'period' | 'source' | 'url' | 'convention'>
 const ALL = 'all'
 
+/** An instructor as the course lists them, with the labels that the grade records use for them. */
+type Recorded = { name: string; labels: string[] }
+
 /**
- * Grade outcomes by semester, or all semesters of one source, and recorded instructor. `focus`
- * opens the records of one name, which grade files may spell differently, and takes keyboard focus
- * to say what is shown.
+ * Grade outcomes by semester, or all semesters of one source, and recorded instructor. `person` opens
+ * the records of one instructor and takes keyboard focus to say what is shown, first of all how the
+ * records spell the name if they do so differently.
  */
 function Distribution({
   records,
   coverage,
-  focus = [],
+  person,
 }: {
   records: History[]
   coverage: Coverage[]
-  focus?: string[]
+  person?: Recorded
 }) {
+  const focus = person?.labels ?? []
   // A semester can have coverage and no records when every section was left out.
   const slots: Slot[] = [...records, ...coverage]
   const periods = [...new Set(slots.map((r) => r.period))].sort(newestFirst)
@@ -130,12 +143,11 @@ function Distribution({
   const period = series.period
   const [name, setName] = useState(() => spelling(period) ?? '')
   const following = focus.includes(name)
-  const where = focus.map(
-    (label) =>
-      '“' + label + '” in ' + listed(periods.filter((p) => recorded(label, p)).map(periodLabel)),
-  )
+  const spellings = focus.map(instructorLabel).filter((label) => label !== person!.name)
   const note = useRef<HTMLParagraphElement>(null)
-  useEffect(() => note.current?.focus(), [])
+  const heading = useRef<HTMLHeadingElement>(null)
+  const announce = useEffectEvent(() => person && (note.current ?? heading.current)?.focus())
+  useEffect(() => void announce(), [])
   const shown = slots.filter((r) => all || r.period === period)
   const sources = shown.filter((r, i) => shown.findIndex((s) => sameSeries(s, r)) === i)
   const semesters = (source: Slot) =>
@@ -162,13 +174,13 @@ function Distribution({
   // Coverage counts the sections of a whole course, so it does not describe one instructor's grades.
   // A semester can have grades without coverage, so a count would leave it out.
   const covered = coverage.filter((c) => (all || c.period === period) && sameSeries(c, series))
-  const counted = !name && cohort.every((r) => covered.some((c) => c.period === r.period))
-  const sections = counted && coverageNote(covered)
+  const wholeCourse = !name && cohort.every((r) => covered.some((c) => c.period === r.period))
+  const sections = wholeCourse && coverageNote(covered)
   return (
     <section className="history">
-      {following && (
+      {following && spellings.length > 0 && (
         <p className="note" role="note" tabIndex={-1} ref={note}>
-          Grades recorded under the name {where.join(' and ')}.
+          Also recorded as {listed(spellings.map((label) => '“' + label + '”'))}.
         </p>
       )}
       <div className="form-grid">
@@ -231,7 +243,7 @@ function Distribution({
       </div>
       {sample ? (
         <>
-          <h3>
+          <h3 tabIndex={-1} ref={heading}>
             {sample.toLocaleString()} students · {semesterRange(rows.map((r) => r.period))}
           </h3>
           {average !== null && (
@@ -255,7 +267,14 @@ function Distribution({
           </div>
           {others.length > 0 && (
             <p className="muted" id={otherCodes}>
-              Other codes: {others.map((g) => `${g} ${totals.get(g)} (${codeMeaning(g)})`).join(', ')}.
+              Other codes:{' '}
+              {others
+                .map((g) => {
+                  const meaning = codeMeaning(g)
+                  return g + ' ' + totals.get(g) + (meaning ? ' (' + meaning + ')' : '')
+                })
+                .join(', ')}
+              .
             </p>
           )}
         </>
@@ -276,19 +295,19 @@ function Grades({
   history,
   error,
   retry,
-  focus,
+  person,
 }: {
   code: string
   history?: GradeHistory
   error?: string
   retry: () => void
-  focus?: string[]
+  person?: Recorded
 }) {
   if (error) return <Failure message={gradesFailure(error)} retry={retry} />
   if (!history) return <p role="status">Loading grade history…</p>
   const { records, coverage } = history
   if (!records.length && !coverage.length) return <p>No grade history for {code}.</p>
-  return <Distribution key={focus?.join('\n')} records={records} coverage={coverage} focus={focus} />
+  return <Distribution key={person?.name} records={records} coverage={coverage} person={person} />
 }
 
 /**
@@ -360,9 +379,13 @@ function SectionInstructor({
             <span className="visually-hidden"> for {name}</span>
           </button>
         )}
-        <a href={reviewsUrl(name)} target="_blank" rel="noreferrer">
-          Rate My Professors
-          <span className="visually-hidden">: search for {name}</span>
+        <a
+          href={reviewsUrl(name)}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={'Reviews of ' + name + ' on Rate My Professors'}
+        >
+          Reviews
           <ExternalLink />
         </a>
       </div>
@@ -370,8 +393,20 @@ function SectionInstructor({
   )
 }
 
+/** "section 303", "sections 303 and 304", or "Lab 302 and Lab 303" where the parts of a course have names. */
+function sectionNames(sections: Section[]) {
+  if (sections.some((s) => s.component !== 'Section'))
+    return listed(sections.map((s) => s.component + ' ' + s.number))
+  return (sections.length === 1 ? 'section ' : 'sections ') + listed(sections.map((s) => s.number))
+}
+
+/** A course with more sections than this can show those of one instructor, or the open ones. */
+const listedAtOnce = 8
+
 export function CourseDrawer({
   course: c,
+  at,
+  saved,
   close,
   workspace: ws,
   mark,
@@ -382,6 +417,10 @@ export function CourseDrawer({
   returnFocus,
 }: {
   course: Course
+  /** The class number of the section to show first, which was selected in the schedule. */
+  at?: string
+  /** When a course from myUNT was saved, such as "Saved today". */
+  saved?: string
   close: () => void
   workspace: Workspace
   /** Pins or excludes a section, or takes that back. */
@@ -391,24 +430,56 @@ export function CourseDrawer({
   plan?: Plan
   term: Term
   /** What adding or removing this course did, while that can be undone. */
-  done?: string
+  done?: { text: string; undo: () => void }
   returnFocus?: () => HTMLElement | null
 }) {
   const [grades, setGrades] = useState(false)
-  const [focus, setFocus] = useState<string[]>()
+  const [person, setPerson] = useState<Recorded>()
   const records = useRecords([c])
   const history = records.grades(c.code)
   const known = records.of(c.code)
   const added = ws.codes.includes(c.code)
   const full = !added && ws.codes.length >= 10
   const selected = plan?.classes[c.code] || []
-  const filtered = c.matches.length > 0 && c.matches.length < c.sections.length
+  const searched = c.matches.length > 0 && c.matches.length < c.sections.length
+  // The place of a section is set when the details open, so that a pin does not move it: first those
+  // that are pinned or in the schedule, then the ones that the search found.
+  const [places] = useState(
+    () =>
+      new Map(
+        c.sections.map(({ classNumber: id }) => [
+          id,
+          selected.includes(id) || ws.prefs.pinned.includes(id)
+            ? 0
+            : searched && c.matches.includes(id)
+              ? 1
+              : 2,
+        ]),
+      ),
+  )
+  const place = (s: Section) => places.get(s.classNumber) ?? 2
+  const [instructor, setInstructor] = useState('')
+  const [openOnly, setOpenOnly] = useState(false)
+  const filter = useRef<HTMLSelectElement>(null)
+  const filterable = c.sections.length > listedAtOnce
+  const names = known?.instructors.map((record) => record.name) ?? instructorsOf(c)
+  // An option saved or removed on another page can take the chosen name away.
+  const chosen = filterable ? names.find((name) => sameName(name, instructor)) : undefined
+  const sections = c.sections
+    .filter((s) => !chosen || s.instructors.some(({ name }) => sameName(name, chosen)))
+    .filter((s) => !(filterable && openOnly) || s.status === 'Open')
+    .toSorted((a, b) => place(a) - place(b))
+  const toggleButton = useRef<HTMLButtonElement>(null)
+  const reveal = useEffectEvent(
+    () => at && document.getElementById('section-' + at)?.scrollIntoView({ block: 'start' }),
+  )
+  useEffect(() => void reveal(), [])
   return (
     <Modal title={c.code} drawer close={close} returnFocus={returnFocus}>
       <div className="drawer-title">
         <h3>{c.title}</h3>
         <p>
-          {creditText(c)} · {optionCount(c, term)}
+          {[creditText(c), saved].filter(Boolean).join(' · ')}
           {c.credits == null && term.kind === 'public' && (
             <>
               <br />
@@ -425,10 +496,15 @@ export function CourseDrawer({
             </a>
           </p>
         )}
-        <button className={added ? 'secondary' : 'primary'} disabled={full} onClick={() => toggle(c)}>
+        <button
+          ref={toggleButton}
+          className={added ? 'secondary' : 'primary'}
+          disabled={full}
+          onClick={() => toggle(c)}
+        >
           {added ? (
             <>
-              <Check />
+              <X />
               Remove from schedule
             </>
           ) : (
@@ -440,8 +516,20 @@ export function CourseDrawer({
         </button>
         {/* The page's own status is inert while these details are open, so they announce what a
             change made here did. */}
-        <div role="status" className="removed">
-          {done}
+        <div className={done && 'done'}>
+          <span role="status">{done?.text}</span>
+          {done && (
+            <button
+              className="text"
+              onClick={() => {
+                // Undo goes with what it takes back, so the focus moves first.
+                toggleButton.current?.focus()
+                done.undo()
+              }}
+            >
+              Undo
+            </button>
+          )}
         </div>
       </div>
       <nav className="tabs" aria-label="Course details">
@@ -451,21 +539,22 @@ export function CourseDrawer({
         <button
           aria-pressed={grades}
           onClick={() => {
-            setFocus(undefined)
+            setPerson(undefined)
             setGrades(true)
           }}
         >
           Grade history
         </button>
       </nav>
-      <div className="dialog-body">
+      {/* Each tab starts at its top. */}
+      <div className="dialog-body" key={grades ? 'grades' : 'sections'}>
         {grades ? (
           <Grades
             code={c.code}
             history={history}
             error={records.error}
             retry={records.retry}
-            focus={focus}
+            person={person}
           />
         ) : (
           <>
@@ -485,13 +574,14 @@ export function CourseDrawer({
                 )}
               </section>
             )}
-            <h4 className="sections-title">
-              {c.sections.length} {c.sections.length === 1 ? 'section' : 'sections'}
+            <h4 className="sections-title" aria-live={filterable ? 'polite' : undefined}>
+              {chosen || (filterable && openOnly) ? sections.length + ' of ' : ''}
+              {counted(c.sections.length, 'section')}
             </h4>
             <p className="muted">
               {added
-                ? 'Pin a section to require it, or exclude it. Pinning an incompatible section replaces the previous pin.'
-                : 'Pin a section to add the course with that section. Add the course to exclude sections.'}
+                ? 'Pin a section to keep it in every schedule. Exclude a section to leave it out.'
+                : 'Pin a section to add the course with it.'}
             </p>
             {known?.course && (
               <div className="whole-course">
@@ -508,7 +598,54 @@ export function CourseDrawer({
                 </TryAgain>
               </p>
             )}
-            {c.sections.map((s) => {
+            {filterable && (
+              <div className="form-grid section-filter">
+                <label>
+                  Instructor
+                  <select
+                    ref={filter}
+                    value={chosen ?? ''}
+                    onChange={(e) => setInstructor(e.target.value)}
+                  >
+                    <option value="">All instructors</option>
+                    {names.map((name) => {
+                      const record = recordOf(known, name)
+                      return (
+                        <option key={name} value={name}>
+                          {[name, record && shortAverage(record)].filter(Boolean).join(' · ')}
+                        </option>
+                      )
+                    })}
+                  </select>
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={openOnly}
+                    onChange={(e) => setOpenOnly(e.target.checked)}
+                  />
+                  Open only
+                </label>
+              </div>
+            )}
+            {!sections.length && (
+              <p className="section-row">
+                <span>
+                  No section matches.{' '}
+                  <button
+                    className="text"
+                    onClick={() => {
+                      setInstructor('')
+                      setOpenOnly(false)
+                      filter.current?.focus()
+                    }}
+                  >
+                    Show all
+                  </button>
+                </span>
+              </p>
+            )}
+            {sections.map((s) => {
               const id = s.classNumber,
                 pinned = ws.prefs.pinned.includes(id),
                 excluded = ws.prefs.excluded.includes(id)
@@ -516,7 +653,7 @@ export function CourseDrawer({
               const linked = c.sections.filter((x) => x.classNumber !== id && links.has(x.classNumber))
               const unpinnable = s.timing === 'unknown'
               return (
-                <section key={id} className="section-row">
+                <section key={id} id={'section-' + id} className="section-row">
                   <div className="section-head">
                     <b>
                       {s.component} {s.number}
@@ -527,7 +664,7 @@ export function CourseDrawer({
                   {(selected.includes(id) ||
                     pinned ||
                     excluded ||
-                    (filtered && c.matches.includes(id))) && (
+                    (searched && c.matches.includes(id))) && (
                     <div className="match">
                       {selected.includes(id) && (
                         <span>
@@ -547,7 +684,7 @@ export function CourseDrawer({
                           Excluded
                         </span>
                       )}
-                      {filtered && c.matches.includes(id) && <span>Search match</span>}
+                      {searched && c.matches.includes(id) && <span>Search match</span>}
                     </div>
                   )}
                   <strong>{times(s, term)}</strong>
@@ -580,7 +717,7 @@ export function CourseDrawer({
                             loading={records.loading}
                             matches={history ? recordedAs(name, history.records, instructorsOf(c)) : []}
                             showGrades={(labels) => {
-                              setFocus(labels)
+                              setPerson({ name, labels })
                               setGrades(true)
                             }}
                           />
@@ -595,11 +732,7 @@ export function CourseDrawer({
                       <b>Section requirements</b> {s.requirements}
                     </p>
                   )}
-                  {linked.length > 0 && (
-                    <small>
-                      Linked with {linked.map((x) => x.component + ' ' + x.number).join(', ')}
-                    </small>
-                  )}
+                  {linked.length > 0 && <small>Goes with {sectionNames(linked)}</small>}
                   {unpinnable && (
                     <small id={'pin-note-' + id}>
                       Schedules leave out sections without confirmed times, so this one cannot be pinned.

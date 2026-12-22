@@ -76,7 +76,7 @@ summary:focus-visible {
   outline-offset: 2px;
 }
 /* A heading that holds the focus while its content reloads keeps clear of the text below it. */
-h1[tabindex='-1']:focus-visible {
+:is(h1, h3)[tabindex='-1']:focus-visible {
   outline: none;
   text-decoration: underline 2px #287bba;
   text-underline-offset: 4px;
@@ -1283,7 +1283,9 @@ dialog form {
 .dialog-actions > :only-child {
   margin-left: auto;
 }
+/* The text only for screen readers is placed in it, so that the dialog around it never scrolls. */
 .dialog-body {
+  position: relative;
   padding: 22px 24px;
   overflow: auto;
   min-height: 0;
@@ -1346,10 +1348,14 @@ dialog.drawer {
 .drawer-title > button {
   margin-top: 14px;
 }
-.drawer-title .removed:not(:empty) {
+.drawer-title .done {
   color: var(--muted);
   font-size: 13px;
   margin-top: 10px;
+}
+.done button {
+  font-size: inherit;
+  padding: 0 0 0 6px;
 }
 .course-facts h4,
 .sections-title {
@@ -1384,6 +1390,8 @@ dialog.drawer {
   border-top: 1px solid var(--line);
   padding: 18px 0;
   font-size: 13px;
+  /* Scrolled to its top, its line stays behind the one below the tabs. */
+  scroll-margin-top: -1px;
 }
 .section-row > .muted {
   margin: 0;
@@ -1613,6 +1621,17 @@ dialog.drawer {
 /* A message belongs to the field above it. */
 .form-grid .warning {
   margin: -7px 0 0;
+}
+.section-filter {
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin: 16px 0 18px;
+}
+/* Level with the field beside it. */
+.section-filter .check {
+  display: flex;
+  align-self: end;
+  height: 40px;
+  font-weight: 500;
 }
 .preferences .muted {
   margin: 9px 0 16px;
