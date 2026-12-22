@@ -67,12 +67,32 @@ it('accepts the answers the API gives, with null and optional fields', () => {
   expect(shapes.course({ ...course, sections: [{ ...section, seats: null, capacity: null }] })).toBe(
     true,
   )
+  const online = { timing: 'arranged', meetings: [], starts: '2027-03-15', ends: '2027-05-07' }
+  expect(shapes.course({ ...course, sections: [{ ...section, ...online }] })).toBe(true)
   expect(shapes.page({ items: [course], hasMore: false })).toBe(true)
   expect(shapes.grades(grades)).toBe(true)
   expect(shapes.grades({ records: [], coverage: [] })).toBe(true)
   expect(shapes.results(results)).toBe(true)
   const optional = { plans: [{ ...plan, omitted: ['ART 1300'] }], unavailable: { 'ART 1300': 'Full' } }
   expect(shapes.results({ ...results, ...optional, busy: true })).toBe(true)
+})
+
+it('reads a term with or without what its catalog covers and an example', () => {
+  const term = {
+    id: 'spring-2027',
+    label: 'Spring 2027',
+    starts: '2027-01-11',
+    ends: '2027-05-07',
+    collected: '2026-12-22',
+    kind: 'official',
+    source: 'Test catalog',
+  }
+  const example = { codes: ['CSCE 1030'], pinned: ['11002'] }
+  expect(shapes.term(term)).toBe(true)
+  expect(shapes.term({ ...term, scope: null, example: null })).toBe(true)
+  expect(shapes.term({ ...term, scope: 'Test courses', example })).toBe(true)
+  for (const wrong of [{ scope: 5 }, { example: ['CSCE 1030'] }, { example: { codes: ['CSCE 1030'] } }])
+    expect(shapes.term({ ...term, ...wrong }), JSON.stringify(wrong)).toBe(false)
 })
 
 it('reads the courses of instructors, with a course that has no title and a name without records', () => {
