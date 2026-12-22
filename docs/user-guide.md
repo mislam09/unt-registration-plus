@@ -79,6 +79,9 @@ remove the option. An option is the row of classes you take together, usually a 
 **Save all** in the panel keeps every option on the page, and **Remove all** clears the course. Saved
 options that a myUNT filter hides stay saved, and the panel counts them.
 
+myUNT shows the first 50 options of a long list. Select its button for the others, such as **Display
+35 More**, to see and save them too.
+
 To have more details in the planner, open them before or after you save:
 
 - Expand **Course Information** for the course's credits and description.

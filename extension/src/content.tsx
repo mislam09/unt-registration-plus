@@ -50,13 +50,13 @@ function readTimes({ term, course }: NonNullable<Listing['capture']>) {
 /** The class options on the page, or null when it shows none. */
 function readListing(): Listing | null {
   detailObserver.disconnect()
-  const { code, capture, unread, rows, listed } = readOptions(document)
+  const { code, capture, unread, rows, listed, rest } = readOptions(document)
   const grid =
     document.querySelector<HTMLElement>('[id$="divSSR_CLS_DTLS_VW$0"]') ??
     document.querySelector<HTMLElement>('tr[id^="SSR_CLS_DTLS_VW$"]')?.closest('table') ??
     null
   if (!capture || !grid) {
-    if (rows && grid) return { code, capture: null, read: new Map(), unread, rows: [], grid }
+    if (rows && grid) return { code, capture: null, read: new Map(), unread, rest, rows: [], grid }
     // myUNT can take the grid away for a moment while it redraws a course.
     if (!document.getElementById('SSR_CRSE_INFO_V_SSS_SUBJ_CATLG')) view = undefined
     return view ? { ...view.listing, rows: [], grid: null } : null
@@ -70,6 +70,7 @@ function readListing(): Listing | null {
     capture: withFacts(capture, known),
     read: readTimes(capture),
     unread,
+    rest,
     rows: listed,
     grid,
   }

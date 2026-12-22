@@ -103,6 +103,32 @@ test('says who teaches a course and how they graded, without a click', async () 
   ])
 })
 
+test('says that a long list has more options than the page shows', async () => {
+  const long = (shown: number) => optionsPage(sampleOptions.slice(0, shown), undefined, undefined, 5)
+  const caption = async () => (await ui.read('.caption b')).map(({ text }) => text)
+  const note = 'Display 2 More to see the rest'
+  await serve(page, detail, long(3))
+  await expect.poll(ui.spoken).toContain('0 of 5 options saved')
+  expect(await ui.spoken()).toContain(note)
+  expect(await caption()).toEqual(['3 instructors in the 3 options shown'])
+  expect(await ui.count('Save all')).toBe(0)
+  await ui.click('Save all shown')
+  await expect.poll(async () => (await options())?.length).toBe(3)
+  await expect.poll(ui.spoken).toContain('3 of 5 options saved')
+
+  // With all of them on the page, the ones saved before stay and the rest can follow.
+  await serve(page, detail, long(5))
+  await expect.poll(ui.spoken).toContain('3 of 5 options saved')
+  expect(await ui.spoken()).not.toContain(note)
+  expect(await caption()).toEqual(['7 instructors'])
+  await ui.click('Save all')
+  await expect.poll(async () => (await options())?.length).toBe(5)
+
+  // The first part alone still counts what is saved of the rest.
+  await serve(page, detail, long(3))
+  await expect.poll(ui.spoken).toContain('5 of 5 options saved')
+})
+
 test('leads from an instructor to the options with their classes', async () => {
   // A list of 28 options with the shortest name last, as a large course can have.
   const { parts } = sampleOptions[0]

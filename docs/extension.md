@@ -54,6 +54,10 @@ courses, and the row opens the list of those. Above the table, the panel says ho
 saved and has **Save all**, **Remove all** and **Open planner**. A course graded in another way than
 A to F shows the main grade's share, such as "98% P", in place of an average.
 
+Of a long list, myUNT shows the first 50 options and a button for the others. The panel then counts
+out of all of them, as in "50 of 85 options saved", names that button, and says that its instructors
+are those of the options shown.
+
 Each option in the grid gets up to four pieces, always after what myUNT put in the cell, because the
 cells keep a lecture and its lab on the same lines by their heights:
 

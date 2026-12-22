@@ -19,7 +19,7 @@ import { issues } from '../../shared/site'
 import { fitText } from './fit'
 import { groupsOf, optionKey, optionLimit, partOf, send, tooMany } from './messages'
 import type { Chosen, Command, Fit } from './messages'
-import type { OptionRow } from './parser'
+import type { OptionRow, Rest } from './parser'
 import { cellOf } from './parser'
 import { Place } from './place'
 import { InstructorTable, Link, trusted, useOpen, useRecords } from './records'
@@ -32,6 +32,8 @@ export type Listing = {
   /** When each class was first read as it is now, by class number. */
   read: Map<string, string>
   unread: number
+  /** The options that the page does not show yet. */
+  rest: Rest | null
   rows: OptionRow[]
   /** The grid under the panel. It is missing for a moment while myUNT redraws the page. */
   grid: HTMLElement | null
@@ -147,10 +149,17 @@ const Drawn = ({ text, size = text }: { text: string; size?: string }) => (
   <span className="drawn" data-text={text} data-size={size} />
 )
 
-/** What the page tells about the course beside its options. */
-function courseNotes({ course }: Capture) {
+/** What the page tells about the course beside its options, first how to get those that are missing. */
+function courseNotes({ course }: Capture, rest: Rest | null) {
   const required = course.sections.filter((s) => s.requirements).length
   return [
+    ...(rest
+      ? [
+          rest.button
+            ? rest.button + ' to see the rest'
+            : `The page shows ${course.options.length} of ${rest.total} options`,
+        ]
+      : []),
     ...(course.credits === null ? [] : [creditText(course)]),
     ...(required ? ['Requirements for ' + counted(required, 'section')] : []),
   ]
@@ -216,7 +225,7 @@ function Person({ record, name }: { record?: InstructorRecord; name?: string }) 
 
 /** The panel above a course's class options and what stands in the cells of each one. */
 export function ClassOptions({ listing, latest, subscribe }: Props) {
-  const { code, capture, read, unread, rows, grid } = listing
+  const { code, capture, read, unread, rest, rows, grid } = listing
   const names =
     capture &&
     distinctNames(capture.course.sections.flatMap((s) => s.instructors.map((i) => i.name))).filter(
@@ -326,6 +335,9 @@ export function ClassOptions({ listing, latest, subscribe }: Props) {
   const collected = stored?.collected ?? (capture && dated(capture, options, read).collected)
   const seats = held.size && collected ? seatsText(new Date(collected)) : ''
   const unknown = capture?.course.credits === null
+  // The rest of a long list has its share of the saved options, as far as anyone can tell.
+  const total = rest?.total ?? options.length
+  const inTotal = rest ? Math.min(held.size, total) : count
   return (
     <>
       <Place at={grid} before>
@@ -335,8 +347,8 @@ export function ClassOptions({ listing, latest, subscribe }: Props) {
             {capture && (
               <p role="status">
                 <Drawn
-                  text={countText(count, options.length, held.size - count)}
-                  size={countText(options.length, options.length, 100)}
+                  text={countText(inTotal, total, held.size - inTotal)}
+                  size={countText(total, total, 100)}
                 />
               </p>
             )}
@@ -349,7 +361,7 @@ export function ClassOptions({ listing, latest, subscribe }: Props) {
                     aria-disabled={all.every((key) => held.has(key))}
                     onClick={(e) => acts(e) && all.some((key) => !held.has(key)) && chooseAll()}
                   >
-                    Save all
+                    {rest ? 'Save all shown' : 'Save all'}
                   </button>
                   <button
                     className={held.size ? 'plain' : 'plain gone'}
@@ -377,7 +389,7 @@ export function ClassOptions({ listing, latest, subscribe }: Props) {
             <p className={saved.message ? 'hint gone' : 'hint'} inert={!!saved.message}>
               {capture && (
                 <>
-                  {courseNotes(capture).map((note) => (
+                  {courseNotes(capture, rest).map((note) => (
                     <span key={note}>{note}</span>
                   ))}
                   <Drawn
@@ -395,6 +407,7 @@ export function ClassOptions({ listing, latest, subscribe }: Props) {
             <InstructorTable
               code={code}
               names={names ?? undefined}
+              within={rest ? ` in the ${counted(rows.length, 'option')} shown` : ''}
               optionsOf={capture ? optionsOf : undefined}
               answer={answer}
               open={open}

@@ -217,10 +217,25 @@ export function cellOf(
 }
 
 /**
+ * What the page says of a long list, of which it shows the first fifty options: how many there are, and
+ * the text of the button that shows the others, or none if it has another. Null once all are there.
+ */
+export type Rest = { total: number; button: string }
+
+function restOf(doc: Document, rows: number): Rest | null {
+  const count = /^1 - (\d{1,4}) of (\d{1,4}) options$/.exec(
+    normalized(doc.getElementById(prefix + 'MSG_TEXT')),
+  )
+  if (!count || +count[2] <= rows) return null
+  const button = normalized(doc.getElementById(prefix + 'CHANGE_BTN'))
+  return { total: +count[2], button: /^Display \d{1,4} More$/.test(button) ? button : '' }
+}
+
+/**
  * Reads the visible options. `rows` counts the visible option rows and `unread` those without class
- * links or with a component that could not be parsed, and `listed` has the others. With rows and no
- * capture, none of the options can be saved. `code` is empty when the page shows no readable course
- * code.
+ * links or with a component that could not be parsed, and `listed` has the others. `rest` tells of the
+ * options that the page does not show yet. With rows and no capture, none of the options can be saved.
+ * `code` is empty when the page shows no readable course code.
  */
 export function readOptions(doc: Document): {
   code: string
@@ -228,6 +243,7 @@ export function readOptions(doc: Document): {
   unread: number
   rows: number
   listed: OptionRow[]
+  rest: Rest | null
 } {
   const term = normalized(doc.getElementById('TERM_VAL_TBL_DESCR'))
   const heading = normalized(doc.getElementById('SSR_CRSE_INFO_V_SSS_SUBJ_CATLG'))
@@ -237,8 +253,10 @@ export function readOptions(doc: Document): {
     visible,
   )
   const rows = shown.length
+  const rest = restOf(doc, rows)
+  const nothing = { code, capture: null, rows, listed: [], rest }
   if (!code || !title || title.length > 160 || !/^20\d\d (Spring|Summer|Fall|Winter)$/.test(term))
-    return { code, capture: null, unread: 0, rows, listed: [] }
+    return { ...nothing, unread: 0 }
   const readings = new Map<string, Reading[]>()
   const options = new Map<string, string[]>()
   const listed: OptionRow[] = []
@@ -258,10 +276,10 @@ export function readOptions(doc: Document): {
     const number = normalized(row.querySelector('a[id^="' + prefix + 'OPTION_DESCR"]'))
     listed.push({ row, number: /^\d{1,4}$/.test(number) ? number : String(i + 1), classes: ids })
   }
-  if (!options.size) return { code, capture: null, unread, rows, listed: [] }
+  if (!options.size) return { ...nothing, unread }
   const sections = [...readings.values()].map(settle)
   // A component shown with different times, rooms or own dates in two rows makes the listing inconsistent.
-  if (!sections.every((s) => s !== null)) return { code, capture: null, unread, rows, listed: [] }
+  if (!sections.every((s) => s !== null)) return { ...nothing, unread }
   const capture: Capture = {
     term,
     collected: new Date().toISOString(),
@@ -277,7 +295,7 @@ export function readOptions(doc: Document): {
       matches: [],
     },
   }
-  return { code, capture, unread, rows, listed }
+  return { code, capture, unread, rows, listed, rest }
 }
 
 /**

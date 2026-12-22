@@ -103,6 +103,23 @@ describe('public PeopleSoft pages', () => {
     document.body.innerHTML = grid.replace('>UNT Internet Course<', '>NTDP F218<')
     expect(readOptions(document).capture).toBeNull()
   })
+  it('reads how many options a long list has and the button that shows them', () => {
+    const rest = (count: string, button = 'Display 35 More') => {
+      document.body.innerHTML =
+        grid +
+        `<span class="ps_box-value" id="SSR_CLSRCH_F_WK_SSR_MSG_TEXT">${count}</span>` +
+        `<a id="SSR_CLSRCH_F_WK_SSR_CHANGE_BTN" class="ps-button" role="button">${button}</a>`
+      return readOptions(document).rest
+    }
+    expect(rest('1 - 50 of 85 options')).toEqual({ total: 85, button: 'Display 35 More' })
+    expect(rest('1 - 50 of 85 options', 'Change')).toEqual({ total: 85, button: '' })
+    // The page counts the options in the same place once all of them are there.
+    for (const count of ['3 options', '1 option', '1 - 3 of 3 options', '', 'Class Options'])
+      expect(rest(count), count).toBeNull()
+    document.getElementById('SSR_CLSRCH_F_WK_SSR_MSG_TEXT')!.textContent = '1 - 50 of 85 options'
+    document.getElementById('SSR_CLSRCH_F_WK_SSR_MSG_TEXT')!.hidden = true
+    expect(readOptions(document).rest).toBeNull()
+  })
   it('ignores changed row counters and never saves a partially parsed bundle', () => {
     document.body.innerHTML = grid
       .replaceAll('win4div', 'win57div')

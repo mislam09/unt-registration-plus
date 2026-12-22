@@ -206,7 +206,19 @@ const evenLines = `
       for (const part of parts) part.style.height = height + 'px'
     }`
 
-export const optionsPage = (options = sampleOptions, code = 'CSCE 1030', title = 'COMPUTER SCIENCE I') =>
+/** Of a long list, myUNT shows a part and a button for the rest. */
+const above = (shown: number, total: number) =>
+  total > shown
+    ? `<span id="SSR_CLSRCH_F_WK_SSR_MSG_TEXT">1 - ${shown} of ${total} options</span>
+       <a id="SSR_CLSRCH_F_WK_SSR_CHANGE_BTN" class="ps-button" role="button">Display ${total - shown} More</a>`
+    : `<b>${shown} options</b>`
+
+export const optionsPage = (
+  options = sampleOptions,
+  code = 'CSCE 1030',
+  title = 'COMPUTER SCIENCE I',
+  total = options.length,
+) =>
   document(
     'Course Information',
     'Class Search and Enroll',
@@ -218,7 +230,7 @@ export const optionsPage = (options = sampleOptions, code = 'CSCE 1030', title =
        <span id="SSR_CLSRCH_F_WK_UNITS_RANGE">3.00</span></div></div>
      <h2>Class Selection</h2>
      <div class="ps_detail-group"><div class="above"><span>Select a class option</span>
-       <b>${options.length} options</b></div>
+       ${above(options.length, total)}</div>
      <div id="win4divSSR_CLS_DTLS_VW$0" class="ps_box-grid-flex"><table class="ps_grid-flex"><thead><tr>${[
        'Option',
        'Status',

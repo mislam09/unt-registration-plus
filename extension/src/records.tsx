@@ -268,6 +268,8 @@ type TableProps = {
   code: string
   /** The instructors to list before their records are known, and those without any. */
   names?: string[]
+  /** What the names are from, when it is not all of the course. */
+  within?: string
   /** The options that each of them teaches, on a page with options. */
   optionsOf?: (name: string) => Taught
   answer: Records
@@ -280,7 +282,8 @@ type TableProps = {
  * Who teaches a course and how they graded, one row each, with the whole course below. Each row has
  * the height it keeps once its figures arrive.
  */
-export function InstructorTable({ code, names, optionsOf, answer, open, onToggle }: TableProps) {
+export function InstructorTable(props: TableProps) {
+  const { code, names, within = '', optionsOf, answer, open, onToggle } = props
   const { records, problem, loading, retry } = answer
   const known = records?.instructors ?? []
   const listed = names
@@ -312,7 +315,7 @@ export function InstructorTable({ code, names, optionsOf, answer, open, onToggle
   return (
     <div className="records">
       <div className="caption">
-        <b>{listed.length ? counted(listed.length, 'instructor') : 'Instructors'}</b>
+        <b>{listed.length ? counted(listed.length, 'instructor') + within : 'Instructors'}</b>
         <p className={problem && !loading ? 'warn' : 'hint'} role="status">
           {status}
         </p>
