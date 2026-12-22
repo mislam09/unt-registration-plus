@@ -164,6 +164,34 @@ class SchedulerComparisonTest {
         return new Case("campuses", seed, "campuses", courses, prefs, 1);
     }
 
+    /**
+     * Long and short meetings on two days, so that a course often fills a gap between others, with
+     * gaps as the only or the largest penalty.
+     */
+    private static Case gaps(int seed) {
+        var random = random(8800, seed);
+        var numbers = new HashSet<String>();
+        var courses = new ArrayList<Course>();
+        for (int c = 1, count = 3 + random.nextInt(4); c <= count; c++) {
+            var sections = new ArrayList<Section>();
+            for (int s = 0, n = 2 + random.nextInt(4); s < n; s++) {
+                var meetings = new ArrayList<Meeting>();
+                for (int day = 1, only = random.nextInt(4); day <= 2; day++) {
+                    if (day == only) continue;
+                    int start = 480 + 10 * random.nextInt(60);
+                    meetings.add(new Meeting(day, start, start + 20 + 10 * random.nextInt(16), "Main", null));
+                }
+                sections.add(build(random, numbers, "scheduled", meetings));
+            }
+            courses.add(new Course("G " + c, "", BigDecimal.ONE, "", "", "", sections,
+                    sections.stream().map(x -> List.of(x.classNumber())).toList(), List.of()));
+        }
+        boolean only = seed % 2 == 0;
+        var prefs = new Preferences(0, only ? 0 : 540, 1440, false, true, !only && random.nextBoolean(), false,
+                !only, Set.of(), Set.of(), Set.of(), List.of());
+        return new Case("gaps", seed, "gaps", courses, prefs, 1 + seed % 3);
+    }
+
     /** Spreads nearby seeds apart, since Random's first draws barely differ for consecutive seeds. */
     private static Random random(long... parts) {
         long seed = 0;
@@ -195,6 +223,7 @@ class SchedulerComparisonTest {
         for (int seed = 0; seed < 120; seed++) cases.add(seeded(seed));
         for (int seed = 0; seed < 120; seed++) cases.add(varied(seed));
         for (int seed = 0; seed < 200; seed++) cases.add(campuses(seed));
+        for (int seed = 0; seed < 200; seed++) cases.add(gaps(seed));
         for (int seed = 0; seed < 12; seed++) cases.add(scaled(5, 20, PROFILES[seed % 4], seed));
         for (int seed = 0; seed < 12; seed++) cases.add(scaled(6, 15, PROFILES[seed % 4], seed));
         return cases;

@@ -324,8 +324,8 @@ class PartTermTest {
         }
         var segments = Segments.of(MONDAY, MONDAY.plusDays(111), pool);
         assertThat(segments.count()).isGreaterThan(5);
-        Preferences days = measure(true, false, false), changes = measure(false, true, false);
-        Preferences spans = measure(false, false, true);
+        Preferences days = measure(false, true, false, false), changes = measure(false, false, true, false);
+        Preferences spans = measure(false, false, false, true), gaps = measure(true, false, false, false);
         var ids = new HashMap<String,Integer>();
         long totals = 0;
         for (int trial = 0; trial < 200; trial++) {
@@ -347,19 +347,37 @@ class PartTermTest {
                     chosen.add(new Scheduler.Option(step, "C" + step, List.of("" + step), meetings, false, 0, 0,
                             List.of(), false));
                 }
-                assertThat(new long[]{timeline.days, timeline.transfers, timeline.excess})
+                assertThat(new long[]{timeline.days, timeline.transfers, timeline.excess, timeline.gaps})
                         .as("trial %d step %d", trial, step)
                         .containsExactly(Ranking.score(chosen, days, segments).weighted() / Ranking.DAY,
                                 Ranking.score(chosen, changes, segments).weighted() / Ranking.TRANSFER,
-                                Ranking.score(chosen, spans, segments).weighted());
-                totals += timeline.transfers + timeline.excess;
+                                Ranking.score(chosen, spans, segments).weighted(),
+                                Ranking.score(chosen, gaps, segments).weighted());
+                totals += timeline.transfers + timeline.excess + timeline.gaps;
             }
         }
         assertThat(totals).isGreaterThan(100_000);
     }
 
-    private static Preferences measure(boolean days, boolean transfers, boolean spans) {
-        return new Preferences(0, 0, 1440, false, false, days, transfers, spans,
+    @Test
+    void onlyMeetingsBetweenOthersFillAGap() {
+        var ids = new HashMap<String,Integer>();
+        var placed = List.of(dated(1, 480, 540, 0, 111), dated(1, 900, 960, 0, 55), dated(2, 480, 540, 0, 111));
+        var others = List.of(weekly(1, 600, 660), weekly(1, 1000, 1060), weekly(1, 400, 460), weekly(2, 600, 660),
+                weekly(3, 600, 660), dated(1, 700, 750, 56, 111));
+        var all = new ArrayList<>(placed);
+        all.addAll(others);
+        var segments = Segments.of(MONDAY, MONDAY.plusDays(111), all);
+        var timeline = new Scheduler.Timeline(8, 2, segments);
+        timeline.place(Scheduler.pack(placed, ids, segments));
+        // Only in the first half of the Mondays are there two classes, with a gap of six hours.
+        assertThat(timeline.gaps).isEqualTo(360 * segments.scale() / 2);
+        assertThat(others).extracting(m -> timeline.filled(Scheduler.pack(List.of(m), ids, segments)))
+                .containsExactly(60 * segments.scale() / 2, 0L, 0L, 0L, 0L, 0L);
+    }
+
+    private static Preferences measure(boolean gaps, boolean days, boolean transfers, boolean spans) {
+        return new Preferences(0, 0, 1440, false, gaps, days, transfers, spans,
                 Set.of(), Set.of(), Set.of(), List.of());
     }
 

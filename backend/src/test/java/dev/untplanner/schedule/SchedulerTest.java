@@ -174,15 +174,19 @@ class SchedulerTest {
 
     @Test
     void boundedWhenGapsDefeatTheBound() {
-        // Separated ten-minute meetings always leave gaps, which never bound a branch.
+        // Two classes leave the day between them open. Each other course has a long meeting that fills
+        // most of it, but all of those are at the same time, so the bound expects far too little.
         var courses = new ArrayList<Course>();
         var prefs = new Preferences(0,0,1440,true,true,false,false,false,Set.of(),Set.of(),Set.of(),List.of());
-        for (int i=0; i<9; i++) {
-            var sections = new Section[5];
-            for (int j=0; j<5; j++) {
-                int start = 400 + 20 * (5 * i + j);
-                sections[j] = section(i+""+j,new Meeting(1,start,start + 10,"Main",null));
+        courses.add(course("A",section("1",new Meeting(1,400,410,"Main",null))));
+        courses.add(course("B",section("2",new Meeting(1,1400,1410,"Main",null))));
+        for (int i=1; i<8; i++) {
+            var sections = new Section[20];
+            for (int j=0; j<19; j++) {
+                int start = 420 + 3 * (19 * i + j);
+                sections[j] = section(String.valueOf(100 * i + j),new Meeting(1,start,start + 2,"Main",null));
             }
+            sections[19] = section(String.valueOf(100 * i + 99),new Meeting(1,900,1390,"Main",null));
             courses.add(course("C"+i,sections));
         }
         var nodes = new Scheduler.Limits(Scheduler.MAX_NODES,Long.MAX_VALUE,Long.MAX_VALUE);
@@ -190,12 +194,6 @@ class SchedulerTest {
         assertThat(result.truncated()).isTrue();
         assertThat(result.explored()).isEqualTo(Scheduler.MAX_NODES);
         assertThat(result.plans()).hasSize(3);
-        // Nearly every option completes a plan, so the cap on scored plans ends the search sooner.
-        var capped = Scheduler.solve(courses,prefs,3);
-        assertThat(capped.truncated()).isTrue();
-        assertThat(capped.completed()).isEqualTo(Scheduler.MAX_PLANS);
-        assertThat(capped.explored()).isLessThan(Scheduler.MAX_NODES / 2);
-        assertThat(capped.plans()).hasSize(3);
         var enumerated = Scheduler.baseline(courses,prefs,3,new Scheduler.Limits(Long.MAX_VALUE,1000,Long.MAX_VALUE));
         assertThat(enumerated.truncated()).isTrue();
         assertThat(enumerated.completed()).isEqualTo(1000);

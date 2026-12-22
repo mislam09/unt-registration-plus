@@ -17,12 +17,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class SearchLimitsTest {
     /**
-     * A synthetic preview at the request limits that no bound prunes. Each of ten groups has
-     * {@code width} options of one slot, and options of different groups never share a time, so
-     * every combination is a plan. A slot has {@code meetings} twenty-minute times spread over
-     * the week. Dated times run from one of 32 Mondays to offset 400, which gives 32 ranking
-     * periods. The gap, day, campus-change and long-day penalties are on in an all-day window, and
-     * gaps keep each plan above the bounds.
+     * A synthetic preview at the request limits whose penalties mostly show in the last courses, so
+     * that the bounds prune little before them. Each of ten groups has {@code width} options of one
+     * slot, and options of different groups never share a time, so every combination is a plan. A
+     * slot has {@code meetings} twenty-minute times spread over the week. Dated times run from one
+     * of 32 Mondays to offset 400, which gives 32 ranking periods. The gap, day, campus-change and
+     * long-day penalties are on in an all-day window.
      */
     static Preview crafted(int width, int meetings, boolean dated) {
         var groups = new ArrayList<Preview.Group>();
@@ -51,8 +51,8 @@ class SearchLimitsTest {
      * times, so a plan holds 720 meetings on one weekday. Groups take earlier times in turn, so
      * each placement shifts every meeting already on the day. Two times of each option start on
      * one of 32 Mondays and the rest on offset 0, and all run to offset 400, which gives 32
-     * ranking periods. As in {@link #crafted}, options of different groups never clash, the
-     * same penalties are on, and nothing is pruned.
+     * ranking periods. As in {@link #crafted}, options of different groups never clash and the
+     * same penalties are on.
      */
     static Preview bundled() {
         var groups = new ArrayList<Preview.Group>();
@@ -85,7 +85,7 @@ class SearchLimitsTest {
     }
 
     @Test
-    void timeLimitStopsASearchThatNoBoundPrunes() {
+    void timeLimitStopsASearchWithTooManyPlans() {
         var preview = crafted(20, 12, true);
         var courses = preview.courses();
         var limit = Duration.ofMillis(300);
@@ -94,7 +94,6 @@ class SearchLimitsTest {
                 Scheduler.Limits.timed(limit.toNanos()));
         var elapsed = Duration.ofNanos(System.nanoTime() - started);
         assertThat(result.truncated()).isTrue();
-        assertThat(result.pruned()).isZero();
         assertThat(result.plans()).hasSize(20);
         // Neither budget ended the search.
         assertThat(result.explored()).isPositive().isLessThan(Scheduler.MAX_NODES);
@@ -112,7 +111,6 @@ class SearchLimitsTest {
                 Scheduler.Limits.timed(limit.toNanos()));
         var elapsed = Duration.ofNanos(System.nanoTime() - started);
         assertThat(result.truncated()).isTrue();
-        assertThat(result.pruned()).isZero();
         assertThat(result.plans()).hasSize(20);
         assertThat(result.explored()).isPositive().isLessThan(Scheduler.MAX_NODES);
         assertThat(result.completed()).isLessThan(Scheduler.MAX_PLANS);
