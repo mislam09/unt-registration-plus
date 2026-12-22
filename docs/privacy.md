@@ -25,7 +25,10 @@ fields whether or not the student has signed in:
   numbers, times, dates, rooms, instructors, seats and status;
 - the course description, units, instruction mode and requirements, once the student opens them.
 
-It does not read form fields, the student's name or ID, carts, enrollment or academic records.
+Signed in, myUNT can add the student's own part to a class's status, as in "Open / Enrolled". The
+parser keeps the first part and drops the other, so it is never stored, sent or shown.
+
+It does not read form fields, the student's name or ID, carts or academic records.
 [Reading a page](extension.md#reading-a-page) describes the parser.
 
 ## What stays in the browser
@@ -46,20 +49,29 @@ leaves its class numbers in the plan until the other can be. The code is in
 The API marks its answers to the extension `no-store`, so a looked-up course does not stay in the
 browser's cache. The website's browser may [keep terms and grades](api.md#caching) for a while.
 
+The extension's worker keeps grades in memory while it runs, and writes none of them to storage.
+
 Calendar files and course lists are built in the browser and saved as downloads. The browser also
-compares a section's instructor with the names in the grade records, and sends nothing about the
-comparison.
+compares the options on a class page with the student's other saved courses, and an instructor's name
+with those in the grade records, and sends nothing about either comparison.
 
 ## What is sent to the API
 
 Requests carry no cookies (`credentials: 'omit'`).
 
-| When                                             | Request                               | Contents                                                                                                                                                |
-| ------------------------------------------------ | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The planner opens                                | `GET /terms`, `GET /meta`             | Nothing about the student or their courses                                                                                                              |
-| **Grades** is selected, or a saved course opened | `GET /grades`                         | The course code                                                                                                                                         |
-| Schedules are built from saved listings          | `POST /schedules/preview`             | Numbered groups and sections, as described below                                                                                                        |
-| The open term is the API's own, such as the demo | The catalog and `/schedules/generate` | Search text, filters, course codes, which courses are optional, pinned and excluded class numbers, preferred instructors and other schedule preferences |
+| When                                                                            | Request                               | Contents                                                                                                                                                |
+| ------------------------------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The planner opens                                                               | `GET /terms`, `GET /meta`             | Nothing about the student or their courses                                                                                                              |
+| Search results are shown                                                        | `GET /grades/summary`                 | The codes of the listed courses                                                                                                                         |
+| **Grades** is selected in the results, or a course's class options are opened   | `GET /grades`                         | The course code                                                                                                                                         |
+| Class options list instructors without recent grades of their own in the course | `GET /instructors`                    | Their names                                                                                                                                             |
+| The planner shows the student's courses                                         | `GET /grades`, `GET /instructors`     | The course codes, and the names of such instructors                                                                                                     |
+| Schedules are built from saved listings                                         | `POST /schedules/preview`             | Numbered groups and sections, as described below                                                                                                        |
+| The open term is the API's own, such as the demo                                | The catalog and `/schedules/generate` | Search text, filters, course codes, which courses are optional, pinned and excluded class numbers, preferred instructors and other schedule preferences |
+
+Recent grades are those of the newest release. An instructor whose grades in the course are all from
+an older one, or from a section taught by several people, counts as one without. Course codes and
+instructor names come from the public class listing.
 
 A preview request replaces each course with an unnamed group and each section with a number that
 exists only in that request. A section carries its meeting days and times, whether it is open,
