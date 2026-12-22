@@ -38,8 +38,8 @@ Course results show, in each row:
 - the **average GPA** and the number of students behind it;
 - a bar with the share of each grade. The key above the list names its colors, and pointing at the bar
   lists the shares;
-- who **taught recently**, with each instructor's average. If that was more than two years ago, the
-  row names the semester instead. Open the course to see who teaches it this term.
+- who **taught recently**, with each instructor's average. If the course was last taught more than two
+  years ago, the row names the semester instead. Open the course to see who teaches it this term.
 
 Select **Grades** for the whole list: every instructor, with their grades by semester. The planner's
 **Grade history** tab shows the older semesters as well. A course without records says **No grades
@@ -144,7 +144,8 @@ sections. Remove a pin, turn off **Only use open sections** or make a course opt
 ## Register
 
 1. Select **Registration list** to see the class number and times of every section in the schedule.
-2. Select **Copy class numbers**, then **Open myUNT**, and add them to your cart there.
+2. Select **Copy class numbers**, then **Open myUNT**, and add them to your cart there. **Download
+   list** saves them with their times as a text file.
 3. Select **Download calendar** to save the schedule as a file for Google Calendar, Apple Calendar or
    Outlook. The button needs at least one class with dates. The file leaves out classes without set
    times, and a class marked **Dates in class details** until you open its **Meeting Information** in
