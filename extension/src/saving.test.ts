@@ -8,8 +8,20 @@ import { optionKey, partOf, validMessage } from './messages'
 import { readOptions } from './parser'
 import { choose, chosen, combined, drop, othersOf } from './saving'
 
+/** A copy as Chrome's storage gives it back: with the fields of every object sorted by name. */
+const filed = (value: unknown): unknown =>
+  Array.isArray(value)
+    ? value.map(filed)
+    : value && typeof value === 'object'
+      ? Object.fromEntries(
+          Object.entries(value)
+            .sort(([a], [b]) => (a < b ? -1 : 1))
+            .map(([name, field]) => [name, filed(field)]),
+        )
+      : value
+
 let data: Record<string, unknown> = {}
-const set = vi.fn(async (values: object) => void Object.assign(data, structuredClone(values)))
+const set = vi.fn(async (values: object) => void Object.assign(data, filed(structuredClone(values))))
 
 /** One queue for each name, as the browser keeps for all pages of the extension. */
 function locks() {
@@ -186,6 +198,35 @@ describe('updating the options that the page shows', () => {
     const moved = edited(lab, { requirements: 'Another', meetings: [{ ...meeting, start: 1 }] })
     await choose(partOf(moved, [first]), [])
     expect(sectionOf(saved(), lab)!.requirements).toBe('Majors only')
+  })
+})
+
+describe('what only class details show', () => {
+  const [first] = options
+  const [lecture, lab] = first
+  const modes = () => first.map((number) => sectionOf(saved(), number)!.mode)
+
+  it('stays when the course is opened again', async () => {
+    // The grid calls the lecture online by its room. Its detail knows better.
+    const detailed = edited(lab, { mode: 'In person', requirements: 'Majors only' })
+    const sections = detailed.course.sections.map((s) =>
+      s.classNumber === lecture ? { ...s, mode: 'Mostly online' } : s,
+    )
+    await choose(partOf(at(18, { ...page, course: { ...detailed.course, sections } }), [first]))
+    expect(page.course.sections.slice(0, 2).map((s) => s.mode)).toEqual(['Online', 'Unconfirmed'])
+    expect((await choose(partOf(at(20), [first]), first))!.collected).toBe(at(20).collected)
+    expect(modes()).toEqual(['Mostly online', 'In person'])
+    expect(sectionOf(saved(), lab)!.requirements).toBe('Majors only')
+  })
+
+  it('takes the place of what was saved once a detail shows something else', async () => {
+    await choose(partOf(edited(lab, { mode: 'In person', requirements: 'Majors only' }), [first]))
+    const again = edited(lab, { mode: 'Hybrid', requirements: 'Seniors only' })
+    for (const changed of [[], first]) {
+      await choose(partOf(again, [first]), changed)
+      expect(modes()).toEqual(['Online', 'Hybrid'])
+      expect(sectionOf(saved(), lab)!.requirements).toBe('Seniors only')
+    }
   })
 })
 

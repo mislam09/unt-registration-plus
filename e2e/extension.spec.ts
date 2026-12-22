@@ -882,6 +882,59 @@ test('saves expanded course facts and visited section tabs only on request', asy
   await expect(drawer.locator('.section-row').filter({ hasText: '#90002' })).toContainText('In person')
 })
 
+test('adds what a student opens later to the saved options and keeps it from then on', async () => {
+  const saved = async () => (await stored(context))[listing]
+  const lab = async () => {
+    const section = (await saved()).course.sections.find((s) => s.classNumber === '90002')!
+    return [section.mode, section.requirements?.trim()]
+  }
+  /** Shows a tab of the lab's Class Information as myUNT does, in a frame that the student closes. */
+  const visit = async (tab: string) => {
+    await page.unroute(classInfo)
+    const body = await factFixture(tab)
+    await page.route(classInfo, (route) => route.fulfill({ contentType: 'text/html', body }))
+    await page.evaluate((url) => {
+      document.querySelector('iframe')?.remove()
+      const frame = document.createElement('iframe')
+      frame.name = 'ptModFrame_0'
+      frame.src = url
+      document.body.append(frame)
+    }, classInfo)
+  }
+  await fixture(detail, 'class-options')
+  await saveAll()
+  expect(await lab()).toEqual(['Unconfirmed', undefined])
+  const required = expect.stringContaining('SAMP 1000')
+  await visit('details')
+  await expect.poll(lab).toEqual(['In person', undefined])
+  await visit('enrollment')
+  await expect.poll(lab).toEqual(['In person', required])
+  await page.locator('[aria-expanded]').evaluate((e) => e.setAttribute('aria-expanded', 'true'))
+  await expect.poll(async () => (await saved()).course.credits).toBe(3)
+
+  // A new page view knows none of it, and takes over the seats that it shows.
+  const before = (await saved()).collected
+  await fixture(detail, 'class-options', (html) => html.replaceAll('Seats 4 of 20', 'Seats 2 of 20'))
+  await expect.poll(async () => (await saved()).collected > before).toBe(true)
+  const now = await saved()
+  expect(now.course.sections.map((s) => s.seats)).toEqual([2, 2, 2, 2, 2])
+  expect(await lab()).toEqual(['In person', required])
+  expect(now.course).toMatchObject({ credits: 3, description: expect.stringContaining('Synthetic') })
+
+  // Opening again what is saved already stores nothing.
+  const worker = await workerOf(context)
+  await worker.evaluate(() => {
+    const changes: string[] = []
+    Object.assign(self, { changes })
+    chrome.storage.local.onChanged.addListener((all) => void changes.push(...Object.keys(all)))
+  })
+  await visit('enrollment')
+  await expect.poll(injected(page).spoken).toContain('Requirements for 1 section')
+  await page.waitForTimeout(500)
+  expect(await worker.evaluate(() => (self as unknown as { changes: string[] }).changes)).toEqual([])
+  expect(await saved()).toEqual(now)
+})
+
 test('ignores hidden and unrelated frames and forgets course facts when the term changes', async () => {
   const body = await factFixture('enrollment')
   const wrong = directory + 'UNSUPPORTED.GBL'
