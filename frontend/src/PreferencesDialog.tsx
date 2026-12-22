@@ -1,9 +1,11 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import type { Course, Preferences } from '../../shared/model'
+import { instructorText } from '../../shared/instructors'
 import { days, range, timeValue, toMinutes } from './calendar'
+import { recordOf, useRecords } from './records'
 import { toggle } from './state'
-import { Modal } from './ui'
+import { Modal, TryAgain, beside } from './ui'
 
 const checks = {
   openOnly: 'Only use open sections',
@@ -13,29 +15,100 @@ const checks = {
   shorterDays: 'Avoid days longer than eight hours',
 }
 
+/** The instructors a schedule can prefer, each with what the grades of the course say. */
+function PreferredInstructors({
+  courses,
+  local,
+  graded,
+  chosen,
+  toggle,
+}: {
+  courses: Course[]
+  local: boolean
+  /** Whether the instructors are real, so that grade records can name them. */
+  graded: boolean
+  chosen: string[]
+  toggle: (id: string) => void
+}) {
+  const note = useId()
+  const grades = useRecords(courses, graded)
+  const instructors = new Map<string, { label: string; name: string; codes: Set<string> }>()
+  for (const course of courses) {
+    for (const section of course.sections) {
+      const suffix = local ? ` · ${course.code} ${section.number} (#${section.classNumber})` : ''
+      for (const { id, name } of section.instructors) {
+        const codes = instructors.get(id)?.codes ?? new Set()
+        instructors.set(id, { label: name + suffix, name, codes: codes.add(course.code) })
+      }
+    }
+  }
+  // Grades are there to choose by, so a list of a manageable length opens with the dialog.
+  const [open] = useState(graded && instructors.size <= 12)
+  if (!instructors.size) return null
+  const selected = chosen.filter((id) => instructors.has(id))
+  return (
+    <details open={open}>
+      <summary>Preferred instructors ({selected.length})</summary>
+      <div role="status">
+        {grades.error ? (
+          <p className="warning">
+            Grades did not load. {beside(grades.error)}{' '}
+            <TryAgain className="text" retry={grades.retry}>
+              Try again
+            </TryAgain>
+          </p>
+        ) : (
+          graded && grades.loading && <p>Loading grades…</p>
+        )}
+      </div>
+      {[...instructors].map(([id, { label, name, codes }], n) => {
+        const lines = [...codes].flatMap((code) => {
+          const record = recordOf(grades.of(code), name)
+          // The label of a saved section names its course.
+          return record ? [(local ? '' : code + ' · ') + instructorText(record)] : []
+        })
+        return (
+          <div key={id} className="preferred">
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={chosen.includes(id)}
+                aria-describedby={lines.length ? note + n : undefined}
+                onChange={() => toggle(id)}
+              />
+              {label}
+            </label>
+            {lines.length > 0 && (
+              <small id={note + n}>
+                {lines.map((line) => (
+                  <span key={line}>{line}</span>
+                ))}
+              </small>
+            )}
+          </div>
+        )
+      })}
+    </details>
+  )
+}
+
 export function PreferencesDialog({
   prefs,
   courses,
   local,
+  graded,
   close,
   apply,
 }: {
   prefs: Preferences
   courses: Course[]
   local: boolean
+  graded: boolean
   close: () => void
   apply: (p: Preferences) => void
 }) {
   const [draft, set] = useState(prefs)
   const [block, setBlock] = useState({ day: 1, start: 720, end: 780 })
-  const instructors = new Map<string, string>()
-  for (const course of courses) {
-    for (const section of course.sections) {
-      const suffix = local ? ` · ${course.code} ${section.number} (#${section.classNumber})` : ''
-      for (const { id, name } of section.instructors) instructors.set(id, name + suffix)
-    }
-  }
-  const selected = draft.preferredInstructors.filter((id) => instructors.has(id))
   const hours = draft.earliest < draft.latest
   const { travelMinutes: travel } = draft
   const reachable = Number.isInteger(travel) && travel >= 0 && travel <= 180
@@ -161,23 +234,15 @@ export function PreferencesDialog({
           {!(block.start < block.end) && (
             <p className="warning">End time must be later than start time.</p>
           )}
-          {!!instructors.size && (
-            <details>
-              <summary>Preferred instructors ({selected.length})</summary>
-              {[...instructors].map(([id, name]) => (
-                <label key={id} className="check">
-                  <input
-                    type="checkbox"
-                    checked={draft.preferredInstructors.includes(id)}
-                    onChange={() =>
-                      set({ ...draft, preferredInstructors: toggle(draft.preferredInstructors, id) })
-                    }
-                  />
-                  {name}
-                </label>
-              ))}
-            </details>
-          )}
+          <PreferredInstructors
+            courses={courses}
+            local={local}
+            graded={graded}
+            chosen={draft.preferredInstructors}
+            toggle={(id) =>
+              set({ ...draft, preferredInstructors: toggle(draft.preferredInstructors, id) })
+            }
+          />
         </div>
         <div className="dialog-actions">
           <button type="button" onClick={close}>

@@ -3,6 +3,16 @@ import type { ReactNode } from 'react'
 import { X, RotateCcw } from 'lucide-react'
 import { offlineMessage, ServiceError } from '../../shared/api'
 
+/** What to tell the student about a request that failed. */
+export function failureText(error: unknown) {
+  const { name, message } = (error ?? {}) as Partial<Error>
+  const unanswered = error instanceof TypeError || name === 'TimeoutError'
+  if (!unanswered) return message || 'Please try again.'
+  return navigator.onLine
+    ? 'The planner service is not answering. Try again in a few minutes.'
+    : offlineMessage
+}
+
 /**
  * Loads `key` and aborts superseded requests. `previous` keeps the last successful value
  * so callers can show it, marked as updating, while a new key loads. A disabled resource
@@ -33,14 +43,8 @@ export function useResource<T>(
         })
         .catch((error) => {
           if (controller.signal.aborted) return
-          const unanswered = error instanceof TypeError || error?.name === 'TimeoutError'
-          const message = !unanswered
-            ? error.message || 'Please try again.'
-            : navigator.onLine
-              ? 'The planner service is not answering. Try again in a few minutes.'
-              : offlineMessage
           const status = error instanceof ServiceError ? error.status : undefined
-          setState({ key: current, error: message, status })
+          setState({ key: current, error: failureText(error), status })
         })
     }, delay)
     return () => {
@@ -95,7 +99,7 @@ export function TryAgain({
     retried = null
   }, [])
   return (
-    <button ref={button} className={className} onClick={() => retrying(retry)}>
+    <button ref={button} type="button" className={className} onClick={() => retrying(retry)}>
       {children}
     </button>
   )

@@ -26,6 +26,7 @@ import type { Removal } from './state'
 import { usePlannerWorkspace } from './workspace'
 import { Discovery } from './Discovery'
 import { Agenda, Week } from './Week'
+import { useRecords } from './records'
 import { Failure, Modal, TryAgain, beside, retrying, useResource } from './ui'
 import { PreferencesDialog } from './PreferencesDialog'
 import { Compare, Registration } from './PlanDialogs'
@@ -121,6 +122,10 @@ function Planner({
   const unavailable = omitted.flatMap((code) => shown?.unavailable?.[code] ?? [])
   // The last schedules can still have a course that was removed since, which keeps its color there.
   const items = choices(scheduled, plan, { ...shown?.colors, ...ws.colors })
+  // The instructors of a demo are invented, so no grades belong to them.
+  const graded = term.kind !== 'synthetic'
+  const records = useRecords(scheduled, graded)
+  const average = graded ? records.average : undefined
   const days = classDays(items)
   const credits = creditTotal(summary.filter((c) => !omitted.includes(c.code)))
   const pending = (saved.loading || result.loading) && !shown
@@ -353,6 +358,7 @@ function Planner({
                 items={items}
                 term={term}
                 updating={updating}
+                average={average}
                 select={setIndex}
                 compare={() => setDialog('compare')}
               />
@@ -462,6 +468,11 @@ function Planner({
                 {!shown?.truncated && codes.length > 1 && optional.length < codes.length && (
                   <p>Mark a course optional to see schedules that leave it out.</p>
                 )}
+                {!shown?.truncated && local && (
+                  <p>
+                    Schedules use the options you saved. Save more of a course in myUNT to add choices.
+                  </p>
+                )}
                 {shown?.busy && (
                   <button className="primary" onClick={() => retry(result)}>
                     Try again
@@ -490,10 +501,11 @@ function Planner({
                     items={items}
                     term={term}
                     blocked={shown?.blocked ?? prefs.blocked}
+                    average={average}
                     open={setOpened}
                   />
                 ) : (
-                  <Agenda items={items} term={term} open={setOpened} />
+                  <Agenda items={items} term={term} average={average} open={setOpened} />
                 )}
               </div>
             )}
@@ -533,6 +545,7 @@ function Planner({
       {dialog === 'settings' && (
         <PreferencesDialog
           local={!!local}
+          graded={graded}
           prefs={prefs}
           courses={courses}
           close={close}
@@ -546,6 +559,7 @@ function Planner({
           term={term}
           index={index}
           stale={stale}
+          average={average}
           select={setIndex}
           close={close}
         />
@@ -625,10 +639,13 @@ function Extension() {
   }
   const [dismissed, dismiss] = useState('')
   useEffect(() => {
-    // A course saved or removed on another page appears here without a reload.
+    // A course saved, changed or removed on another page appears here without a reload. Options are
+    // saved one by one, so a reading that a later one overtook is left out.
+    let latest = 0
     const changed = (changes: object) => {
-      if (Object.keys(changes).some((key) => key.startsWith(listingPrefix)))
-        void readListings().then(setRefreshed)
+      if (!Object.keys(changes).some((key) => key.startsWith(listingPrefix))) return
+      const reading = ++latest
+      void readListings().then((read) => reading === latest && setRefreshed(read))
     }
     chrome.storage.local.onChanged.addListener(changed)
     return () => chrome.storage.local.onChanged.removeListener(changed)

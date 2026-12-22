@@ -408,6 +408,29 @@ button.course-link:hover:not(:disabled) {
 .course-link small span {
   margin: 0 3px;
 }
+.course-link .staff {
+  display: grid;
+  gap: 1px;
+}
+.course-link .staff span {
+  margin: 0;
+}
+.staff b {
+  color: var(--text);
+  font-weight: 600;
+  margin-left: 3px;
+  white-space: nowrap;
+}
+.discovery .grades-failed {
+  text-align: left;
+  padding: 11px 22px;
+  font-size: 13px;
+  border-bottom: 1px solid var(--line);
+}
+.grades-failed button {
+  padding: 0;
+  font-size: inherit;
+}
 .add {
   color: #454a5d;
   border-color: #d6d9e1;
@@ -591,7 +614,14 @@ footer,
   font-size: inherit;
   white-space: nowrap;
 }
-.summary span + span:before {
+.summary strong {
+  color: var(--text);
+}
+.summary strong small {
+  color: var(--muted);
+  font-weight: 450;
+}
+.summary > span + span:before {
   content: '·';
   margin-right: 10px;
 }
@@ -923,6 +953,46 @@ button.event:hover:not(:disabled) {
 .event-when.wraps > span:first-child {
   white-space: normal;
 }
+/* A name and its average too long for one line leave out the given names: these wrap below the last
+   name, out of view. With room for two lines they take the first. */
+.event-people > span {
+  display: flex;
+  flex-wrap: wrap-reverse;
+  align-content: flex-end;
+  max-height: 1lh;
+  overflow: hidden;
+  white-space: pre;
+}
+.event-people > span > span:last-child {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+}
+.event-people > span > span:last-child > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.event-people b {
+  flex: none;
+}
+.event-people.two {
+  max-height: 2lh;
+}
+.event-people.two > span:only-child {
+  flex-wrap: wrap;
+  align-content: flex-start;
+  max-height: 2lh;
+}
+/* Several names on one line are last names and bare averages, cut at the end of the line. */
+.several :is(.given, .unit) {
+  display: none;
+}
+:is(.several, .lane .event-people) > span,
+:is(.several, .lane .event-people) > span > span:last-child {
+  display: inline;
+  white-space: inherit;
+}
 /* Dates wrap rather than truncate when overlapping meetings share a column. */
 .event-dates,
 .date-badge,
@@ -1195,7 +1265,7 @@ dialog.drawer {
 .fact > svg {
   margin-top: calc((1lh - 14px) / 2);
 }
-.fact > span {
+.fact > :not(svg) {
   flex: 1;
   min-width: 0;
 }
@@ -1205,21 +1275,93 @@ dialog.drawer {
   width: 14px;
   height: 14px;
 }
-.instructors {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
+.instructors,
+.instructor {
+  display: grid;
+  gap: 12px;
 }
 .instructor {
-  display: inline-flex;
+  gap: 3px;
+}
+.instructor > span {
+  color: var(--text);
+  font-weight: 550;
+}
+.instructor p {
+  margin: 0;
+  line-height: inherit;
+}
+.instructor summary {
+  font-weight: inherit;
+}
+.instructor ul {
+  display: grid;
+  gap: 7px;
+  margin: 7px 0 6px;
+  padding: 0 0 0 11px;
+  border-left: 2px solid var(--line);
+  list-style: none;
+}
+.instructor li small {
+  display: block;
+}
+.whole-course {
+  margin: 12px 0;
+}
+.whole-course p {
+  margin: 0;
+}
+/* Indigo above and orange below a neutral C, then a grey withdrawal. Each step differs in lightness
+   from the one beside it, and the white between them keeps them apart. */
+.spread {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+  margin: 3px 0;
+  border-radius: 3px;
+  overflow: hidden;
+  font-size: 10px;
+  line-height: 14px;
+  font-weight: 600;
+  text-align: center;
+  color: #23262e;
+}
+.spread > span {
+  flex: 1 1 0;
+  min-width: 1px;
+}
+.grade-a {
+  background: #2c3893;
+  color: white;
+}
+.grade-b {
+  background: #8490de;
+}
+.grade-c {
+  background: #c9cedb;
+}
+.grade-d {
+  background: #e9a566;
+}
+.grade-f {
+  background: #a8481a;
+  color: white;
+}
+.grade-w {
+  background: repeating-linear-gradient(-45deg, #dfe1e6, #dfe1e6 3px, #f1f2f5 3px, #f1f2f5 6px);
+}
+.grade-other {
+  background: #8b8f9b;
+}
+.instructor-links {
+  display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 5px 10px;
+  gap: 3px 14px;
+  font-size: 12px;
 }
 /* Flush with the names, with a target taller than its line that does not move them. */
-.instructor button.text {
-  font-size: 12px;
+.instructor-links button.text {
+  font-size: inherit;
   padding: 3px 0;
   margin: -3px 0;
   border: none;
@@ -1325,6 +1467,18 @@ dialog.drawer {
 .preferences details {
   margin-top: 24px;
 }
+.preferences details p {
+  margin: 8px 0 4px;
+  font-size: 13px;
+}
+/* Beside the name, not under its checkbox. */
+.preferred small {
+  display: block;
+  margin: -4px 0 5px 25px;
+}
+.preferred small span {
+  display: block;
+}
 summary {
   cursor: pointer;
   font-weight: 600;
@@ -1338,6 +1492,9 @@ summary {
 }
 .compare-line small {
   display: block;
+}
+.wide .compare-line > span {
+  text-align: right;
 }
 .block-input {
   margin: 14px 0 0;
@@ -1408,7 +1565,8 @@ summary {
   .workspace {
     grid-template-columns: 310px minmax(0, 1fr);
   }
-  .summary {
+  .summary > :not(.instructor-average),
+  .summary:not(:has(.instructor-average)) {
     display: none;
   }
   .event-box {
@@ -1571,9 +1729,17 @@ dialog .ranking {
   .segment button svg {
     display: none;
   }
+  /* The instructor average goes below the arrows, where it leaves room for Compare. */
   .option-bar {
+    flex-wrap: wrap;
     padding: 10px;
     gap: 5px;
+  }
+  .summary {
+    order: 1;
+    width: 100%;
+    padding: 2px 4px 0;
+    border: none;
   }
   .arrows {
     gap: 9px;
@@ -1644,20 +1810,37 @@ dialog .ranking {
   .compare-line {
     flex-wrap: wrap;
   }
-  /* Every comparison column fits a phone without scrolling sideways. */
+  .wide .compare-line > span {
+    flex-basis: 100%;
+    text-align: left;
+  }
+  /* Every comparison column fits a phone without scrolling sideways, with hours above minutes. */
   .comparison {
     font-size: 12px;
   }
   .comparison button {
     gap: 4px;
-  }
-  .comparison th {
-    white-space: normal;
-    font-size: 11px;
+    white-space: nowrap;
   }
   .comparison th,
   .comparison td {
-    padding: 5px 3px;
+    white-space: normal;
+    padding: 5px 2px;
+  }
+  .comparison th {
+    font-size: 10px;
+  }
+  .comparison td small {
+    display: block;
+    font-size: 11px;
+  }
+  .comparison :is(td small span:first-child, button svg) {
+    display: none;
+  }
+  .duration {
+    display: block;
+    width: min-content;
+    margin-left: auto;
   }
   .sample-note {
     padding: 13px 18px;
@@ -1753,7 +1936,8 @@ dialog .ranking {
 .lane .event-when > span:first-child {
   white-space: normal;
 }
-/* Narrow lanes use smaller type without icons and leave the instructor to the name and tooltip. */
+/* Narrow lanes use smaller type without icons. Each instructor is a line of its own, with the last name
+   and the bare average, which leaves whole when the lane has no room for it. */
 @container (width < 120px) {
   .event-box.lane {
     --compact: 1;
@@ -1794,10 +1978,18 @@ dialog .ranking {
     display: none;
   }
   .event-box.lane > .event-people {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    clip-path: inset(50%);
+    display: contents;
+  }
+  .lane .event-people > span,
+  .lane .event-people > span > span:last-child {
+    display: flex;
+    flex: none;
+    max-width: 100%;
+    white-space: pre;
+  }
+  .lane .event-people :is(.given, .unit, .comma),
+  .event-box.lane > .unnamed {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

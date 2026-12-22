@@ -1,0 +1,329 @@
+import { chromium, expect, test } from '@playwright/test'
+import type { BrowserContext, Page, Worker } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
+import { resolve } from 'node:path'
+import { extensionArgs } from './launch'
+import { calculus, history, keeping, programming, serveGrades, stored } from './saved-courses'
+
+/**
+ * What the planner in `dist/extension` says about the instructors of saved options, and how it follows
+ * options that are saved and removed one by one.
+ */
+
+let context: BrowserContext
+let worker: Worker
+let page: Page
+/** The courses and names that the planner asked the service about. */
+let asked: string[]
+
+test.beforeEach(async () => {
+  context = await chromium.launchPersistentContext('', {
+    channel: 'chromium',
+    headless: true,
+    viewport: { width: 1366, height: 844 },
+    reducedMotion: 'reduce',
+    args: extensionArgs(resolve('dist/extension')),
+  })
+  worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))
+  asked = await serveGrades(context)
+  await store({ 'data-notice': { version: 1 }, ...stored(programming, calculus, history) })
+  page = await context.newPage()
+  page.setDefaultTimeout(8000)
+})
+test.afterEach(async () => {
+  await context?.close()
+})
+
+const store = (values: Record<string, unknown>) =>
+  worker.evaluate((values) => chrome.storage.local.set(values), values)
+const plan = () =>
+  worker.evaluate(async () => {
+    const key = 'planner:v1:public-2027-Spring'
+    return (await chrome.storage.local.get<Record<string, unknown>>(key))[key]
+  })
+const open = () => page.goto(new URL('index.html', worker.url()).href)
+async function openWithPlan() {
+  await open()
+  await page.getByRole('button', { name: 'Add 3 saved courses' }).click()
+  await expect(page.locator('.event')).toHaveCount(7)
+}
+const card = (code: string) => page.locator(`.course-row[data-course="${code}"]`)
+const event = (code: string) => page.locator('.event', { hasText: code })
+const chosen = () => page.locator('.arrows b')
+
+async function audit() {
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze()
+  expect(results.violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([])
+}
+
+test('names the instructors of saved courses with their averages, without a click', async () => {
+  await open()
+  await expect(card('CSCE 1030').locator('.staff > span:not(.visually-hidden)')).toHaveText([
+    'Morgan Ellery Vance 2.69 GPA',
+    'Tomas Quill 1.93 GPA',
+    'Priya Sandoval 3.60 in other courses',
+  ])
+  await expect(card('MATH 1710').locator('.staff > span:not(.visually-hidden)')).toHaveText([
+    'Ravi Castellan 3.17 GPA',
+    'Bernadette Okonkwo-Lindqvist 2.08 GPA',
+  ])
+  await expect(card('HIST 2610')).toContainText('Ines Marchetti')
+  await expect(card('CSCE 1030')).toContainText('2 saved options')
+  await expect(card('HIST 2610')).toContainText('1 saved option ')
+  await audit()
+
+  // The schedule, its details and the preferences show the same answers.
+  await page.getByRole('button', { name: 'Add 3 saved courses' }).click()
+  await expect(event('MATH 1710').first()).toContainText('Okonkwo-Lindqvist 2.08 GPA')
+  await event('CSCE 1030').first().click()
+  await expect(page.getByRole('dialog').getByText('2.69 GPA · 200 students')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Preferences' }).click()
+  await expect(page.getByRole('dialog').getByText('3.17 GPA · 66 students')).toBeVisible()
+  // Each course is asked about once, then only the instructors without grades in theirs.
+  expect(asked.slice(0, 3).sort()).toEqual(['CSCE 1030', 'HIST 2610', 'MATH 1710'])
+  expect(asked.slice(3).sort()).toEqual(['Ines Marchetti', 'Priya Sandoval'])
+})
+
+test('shows instructors and their averages in the week, the list and the comparison', async () => {
+  await openWithPlan()
+  // Every event says the whole of it to assistive technology, whatever it has room for.
+  await expect(event('CSCE 1030').first()).toHaveAccessibleName(/ · Morgan Ellery Vance 2\.69 GPA$/)
+  await expect(event('HIST 2610').first()).toHaveAccessibleName(
+    / · Wren Halloway 3\.71 GPA, Ines Marchetti$/,
+  )
+  await expect(event('CSCE 1030').last()).toHaveAccessibleName(/^CSCE 1030 Lab .* · Priya Sandoval$/)
+  // An average is never cut, at any width.
+  for (const width of [1366, 1024, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    if (width === 390) await page.getByRole('button', { name: 'Week', exact: true }).click()
+    const average = event('MATH 1710').first().locator('b')
+    await expect(average).toHaveText('2.08 GPA')
+    expect(
+      await average.evaluate((b) => {
+        const [own, box] = [b, b.closest('.event-people')!].map((e) => e.getBoundingClientRect())
+        return own.right <= box.right + 0.5 && own.bottom <= box.bottom + 0.5
+      }),
+      width + ' px',
+    ).toBe(true)
+  }
+  await page.setViewportSize({ width: 1366, height: 844 })
+
+  const bar = page.locator('.option-bar .instructor-average')
+  await expect(bar).toHaveText('Instructor average 2.83 from 3 of 5 instructors')
+  await page.getByRole('button', { name: 'Next schedule' }).click()
+  await expect(bar).toContainText('3.19')
+  await page.getByRole('button', { name: 'Previous schedule' }).click()
+  await page.getByRole('button', { name: 'Compare schedules' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.locator('tbody td:nth-child(2)')).toHaveText([
+    /^2\.83 /,
+    /^3\.19 /,
+    /^2\.57 /,
+    /^2\.94 /,
+  ])
+  await expect(dialog.locator('.compare-line', { hasText: 'HIST 2610' })).toContainText(
+    'Wren Halloway 3.71 GPA, Ines Marchetti',
+  )
+  await audit()
+  for (const width of [390, 360]) {
+    await page.setViewportSize({ width, height: 844 })
+    const table = dialog.locator('.table-scroll')
+    expect(await table.evaluate((e) => e.scrollWidth <= e.clientWidth), width + ' px').toBe(true)
+  }
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'List', exact: true }).click()
+  await expect(page.locator('.agenda-row').first()).toContainText('Morgan Ellery Vance 2.69 GPA')
+  await audit()
+})
+
+test('keeps last names and averages whole where two classes share a time', async () => {
+  const at = (capture: typeof calculus, starts: string, ends: string) => ({
+    ...capture,
+    course: {
+      ...capture.course,
+      sections: capture.course.sections.map((s) => ({
+        ...s,
+        meetings: s.meetings.map((m) => ({ ...m, day: 1, start: 720, end: 830, starts, ends })).slice(1),
+      })),
+    },
+  })
+  // One meets in the first half of the term and the other in the second, side by side.
+  await store({
+    ...stored(at(keeping(calculus, 1), '2027-01-11', '2027-03-05')),
+    ...stored(at(history, '2027-03-15', '2027-05-07')),
+  })
+  await open()
+  await page.getByRole('button', { name: 'Add 3 saved courses' }).click()
+  const shown = (code: string) =>
+    event(code)
+      .locator('.event-people')
+      .evaluate((people) => {
+        const box = people.closest('.event-box')!.getBoundingClientRect()
+        return [...people.children].map((line) => {
+          const { left, right, bottom } = line.getBoundingClientRect()
+          const whole = left < box.right && right <= box.right && bottom <= box.bottom
+          return whole ? (line as HTMLElement).innerText.replace(/\s+/g, ' ') : ''
+        })
+      })
+  await expect(event('MATH 1710')).toHaveClass(/lane/)
+  await expect.poll(() => shown('MATH 1710')).toEqual(['Castellan 3.17'])
+  expect(await shown('HIST 2610')).toEqual(['Halloway 3.71', 'Marchetti'])
+  for (const code of ['MATH 1710', 'HIST 2610'])
+    await expect(event(code)).toHaveAccessibleName((await event(code).getAttribute('title'))!)
+  await audit()
+})
+
+test('sums up each instructor beside the sections and opens their semesters', async () => {
+  await openWithPlan()
+  await event('CSCE 1030').first().click()
+  const dialog = page.getByRole('dialog', { name: 'CSCE 1030' })
+  await expect(dialog.locator('.whole-course')).toContainText(
+    '2.48 GPA · 290 students · last taught Fall 2025',
+  )
+  const row = (number: string) => dialog.locator('.section-row', { hasText: '#' + number })
+  await expect(row('90001').locator('.instructor')).toContainText(
+    '2.69 GPA · 200 students · last taught Fall 2025',
+  )
+  await expect(row('90001').getByRole('img')).toHaveAccessibleName(
+    'A 30.0%, B 27.5%, C 17.5%, D 5.0%, F 10.0%, W 10.0%',
+  )
+  // An instructor without grades here has those of other courses, one by one on request.
+  const lab = row('90003')
+  const others = lab.getByText('No grades in this course yet · 3.60 across 2 other courses')
+  await expect(others).toBeVisible()
+  await expect(lab.getByRole('img')).toHaveCount(0)
+  await expect(lab.getByRole('listitem')).toHaveCount(0)
+  await others.click()
+  await expect(lab.getByRole('listitem')).toHaveText([
+    'CSCE 2100 Foundations of Computing3.50 GPA · 104 students · last taught Fall 2025',
+    'CSCE 1035 3.80 GPA · 50 students · last taught Fall 2024',
+  ])
+  await audit()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await audit()
+  expect(await dialog.locator('.dialog-body').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
+
+  await row('90001').getByRole('button', { name: 'Grades by semester for Morgan Ellery Vance' }).click()
+  await expect(dialog.getByRole('note')).toBeFocused()
+  await expect(dialog.getByRole('heading', { name: '112 students · Fall 2025' })).toBeVisible()
+  await expect(dialog.getByText('Average GPA 2.85')).toBeVisible()
+  await dialog.getByLabel('Semester').selectOption('All semesters')
+  await expect(dialog.getByText('Average GPA 2.69')).toBeVisible()
+})
+
+test('lists the instructors to prefer with their grades and keeps the choice', async () => {
+  await openWithPlan()
+  await page.getByRole('button', { name: 'Preferences' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Preferred instructors (0)')).toBeVisible()
+  const quill = dialog.getByRole('checkbox', { name: /^Tomas Quill · CSCE 1030 002/ })
+  await expect(quill).toHaveAccessibleDescription('1.93 GPA · 90 students')
+  await expect(dialog.getByRole('checkbox', { name: /^Priya Sandoval/ })).toHaveAccessibleDescription(
+    'No grades in this course yet · 3.60 across 2 other courses',
+  )
+  await audit()
+  await quill.check()
+  await dialog.getByRole('button', { name: 'Apply preferences' }).click()
+  await expect.poll(plan).toMatchObject({ prefs: { preferredInstructors: ['90002-0'] } })
+  await page.getByRole('button', { name: 'Preferences' }).click()
+  await expect(dialog.getByText('Preferred instructors (1)')).toBeVisible()
+  await expect(quill).toBeChecked()
+})
+
+test('follows options saved and removed one by one and keeps the chosen schedule', async () => {
+  await openWithPlan()
+  const next = page.getByRole('button', { name: 'Next schedule' })
+  await next.click()
+  await next.click()
+  await expect(chosen()).toHaveText('Option 3 of 4')
+  await expect(event('CSCE 1030').first()).toHaveAccessibleName(/Lecture 002 · Tuesday/)
+  await expect(event('MATH 1710').first()).toHaveAccessibleName(/Lecture 001 · /)
+
+  // Without the other lecture, the chosen schedule is the first of the two that are left. The date
+  // of the listing stays, so only its content tells the change.
+  await store(stored(keeping(programming, 1)))
+  await expect(chosen()).toHaveText('Option 1 of 2')
+  await expect(card('CSCE 1030')).toContainText('1 saved option ')
+  await expect(card('CSCE 1030')).not.toContainText('Morgan Ellery Vance')
+  await expect(event('CSCE 1030').first()).toHaveAccessibleName(/Lecture 002 · Tuesday/)
+  await expect(event('MATH 1710').first()).toHaveAccessibleName(/Lecture 001 · /)
+  await expect.poll(plan).toMatchObject({ option: 0 })
+
+  // Open details follow too, and a pin goes with the option that has its section.
+  await event('CSCE 1030').first().click()
+  const dialog = page.getByRole('dialog', { name: 'CSCE 1030' })
+  await expect(dialog.locator('.section-row')).toHaveCount(2)
+  await store(stored(programming))
+  await expect(dialog.locator('.section-row')).toHaveCount(3)
+  await expect(dialog.locator('.drawer-title')).toContainText('2 saved options')
+  await dialog.getByRole('button', { name: 'Pin section 001' }).click()
+  await page.keyboard.press('Escape')
+  await expect(chosen()).toHaveText('Option 1 of 2')
+  await expect.poll(plan).toMatchObject({ prefs: { pinned: ['90001'] } })
+  await store(stored(keeping(programming, 1)))
+  await expect(event('CSCE 1030').first()).toHaveAccessibleName(/Lecture 002 · Tuesday/)
+  await expect.poll(plan).toMatchObject({ prefs: { pinned: [] }, codes: { length: 3 } })
+  // The answers of the service are still there, so nobody is asked about again.
+  expect(new Set(asked).size).toBe(asked.length)
+})
+
+test('says when saved options leave no schedule and where to add more', async () => {
+  await store({
+    ...stored(keeping(calculus, 0)),
+    ...stored({
+      ...history,
+      course: {
+        ...history.course,
+        sections: history.course.sections.map((s) => ({
+          ...s,
+          meetings: s.meetings.map((m) => ({ ...m, day: m.day - 1, start: 730, end: 810 })),
+        })),
+      },
+    }),
+  })
+  await open()
+  await page.getByRole('button', { name: 'Add 3 saved courses' }).click()
+  await expect(page.getByRole('heading', { name: 'No compatible schedule' })).toBeVisible()
+  await expect(
+    page.getByText(
+      'Schedules use the options you saved. Save more of a course in myUNT to add choices.',
+    ),
+  ).toBeVisible()
+  // The second section of the course does not overlap, so saving it is enough.
+  await store(stored(calculus))
+  await expect(event('MATH 1710')).toHaveCount(2)
+})
+
+test('works with a service from before the instructor records', async () => {
+  await context.route('**/api/v1/instructors?*', (route) => route.fulfill({ status: 404, body: '' }))
+  await openWithPlan()
+  await expect(card('CSCE 1030').locator('.staff')).toContainText('Morgan Ellery Vance 2.69 GPA')
+  await expect(card('CSCE 1030').locator('.staff > span').last()).toHaveText('Priya Sandoval')
+  await event('CSCE 1030').last().click()
+  await expect(page.getByRole('dialog').getByText('No grades in this course yet')).toBeVisible()
+  await expect(page.getByText('Grades did not load')).toHaveCount(0)
+})
+
+test('keeps the names while grades fail, and tries again on request', async () => {
+  let failing = true
+  await context.route('**/api/v1/grades?*', (route) =>
+    failing ? route.fulfill({ status: 500, body: '' }) : route.fallback(),
+  )
+  await openWithPlan()
+  const problem = page.locator('.discovery').getByText('Grades did not load.')
+  await expect(problem).toBeVisible()
+  await expect(card('CSCE 1030').locator('.staff')).toContainText('Tomas Quill')
+  await expect(page.locator('.instructor-average')).toHaveText('Instructor average –unknown')
+  await audit()
+  await event('CSCE 1030').first().click()
+  await expect(page.getByRole('dialog').getByText('Grades did not load.')).toBeVisible()
+  await page.keyboard.press('Escape')
+  failing = false
+  await page.locator('.discovery').getByRole('button', { name: 'Try again' }).click()
+  await expect(problem).toHaveCount(0)
+  await expect(page.locator('.instructor-average')).toContainText('2.83')
+  await expect(card('CSCE 1030').locator('.staff')).toContainText('Tomas Quill 1.93 GPA')
+})

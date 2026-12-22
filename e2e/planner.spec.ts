@@ -2825,14 +2825,14 @@ test('offers grade history recorded under an identical instructor name in real t
   await courseRow(page, 'CSCE 1030', 'Computer Science I').click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.locator('.section-row', { hasText: '#11002' })).toContainText('Mina Chen')
-  await expect(dialog.getByText(/Grade history under this name|Rate My Professors/)).toHaveCount(0)
+  await expect(dialog.getByText(/Grades by semester|Rate My Professors/)).toHaveCount(0)
   expect(lookups).toBe(0)
   // Records loaded for the grade history tab still never label demo sections.
   await dialog.getByRole('button', { name: 'Grade history', exact: true }).click()
   await expect(dialog.getByLabel('Instructor')).toBeVisible()
   await dialog.getByRole('button', { name: 'Sections', exact: true }).click()
   await expect(dialog.locator('.section-row', { hasText: '#11002' })).toContainText('Mina Chen')
-  await expect(dialog.getByText(/Grade history under this name|Rate My Professors/)).toHaveCount(0)
+  await expect(dialog.getByText(/Grades by semester|Rate My Professors/)).toHaveCount(0)
   expect(lookups).toBe(1)
   await page.keyboard.press('Escape')
   served = history
@@ -2888,10 +2888,9 @@ test('offers grade history recorded under an identical instructor name in real t
   const before = await stored()
   await courseRow(page, 'CSCE 1030', 'Test course').click()
   const row = (number: string) => dialog.locator('.section-row', { hasText: '#6' + number })
-  const link = (number: string) =>
-    row(number).getByRole('button', { name: /^Grade history under this name/ })
-  await expect(link('001')).toHaveAccessibleName('Grade history under this name (Avery Reed)')
-  await expect(link('002')).toHaveAccessibleName('Grade history under this name (kai NGUYEN)')
+  const link = (number: string) => row(number).getByRole('button', { name: /^Grades by semester/ })
+  await expect(link('001')).toHaveAccessibleName('Grades by semester for Avery Reed')
+  await expect(link('002')).toHaveAccessibleName('Grades by semester for kai NGUYEN')
   // Part of a team-taught label, or a similar spelling, is not the same name.
   await expect(link('003')).toHaveCount(0)
   await expect(link('004')).toHaveCount(0)
@@ -2960,7 +2959,7 @@ test('offers grade history recorded under an identical instructor name in real t
 
   // Each spelling of the name is offered, and the instructor choice follows it between semesters.
   await dialog.getByRole('button', { name: 'Sections' }).click()
-  await expect(link('005')).toHaveAccessibleName('Grade history under this name (Mina McDonald)')
+  await expect(link('005')).toHaveAccessibleName('Grades by semester for Mina McDonald')
   await link('005').click()
   await expect(dialog.getByRole('note')).toHaveText(
     'Grades recorded under the name “Mina McDonald” in Spring 2018 and “Mina Mcdonald” in Fall 2017.',

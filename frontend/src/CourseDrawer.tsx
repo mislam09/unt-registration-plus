@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Check, ExternalLink, MapPin, Pin, Plus, UsersRound, X } from 'lucide-react'
 import type { Course, Coverage, Grades as GradeHistory, History, Plan, Term } from '../../shared/model'
-import { api } from '../../shared/api'
 import type { Workspace } from './state'
 import { changeSection } from './state'
 import { creditText } from '../../shared/credits'
@@ -15,10 +14,22 @@ import {
   sameSeries,
 } from '../../shared/grades'
 import { gradeCredit, pages } from '../../shared/site'
-import { labelsFor, reviewsUrl } from '../../shared/instructors'
+import {
+  averageGpa,
+  barShares,
+  gpaText,
+  instructorText,
+  labelsFor,
+  reviewsUrl,
+  sharesText,
+} from '../../shared/instructors'
+import type { InstructorRecord } from '../../shared/instructors'
+import type { Share } from '../../shared/grades'
 import { instructorLabel, listed, semesterRange } from './grades'
-import { Failure, Modal, useResource } from './ui'
-import { times, instructorNames, knownMode, locations, seatSummary } from './Week'
+import { optionCount } from './listings'
+import { recordOf, summaryText, taughtBy, useRecords } from './records'
+import { Failure, Modal, TryAgain, beside } from './ui'
+import { times, knownMode, locations, seatSummary } from './Week'
 
 /** One grade code's share of the outcomes. A group of codes is named for assistive technology. */
 function Bar({
@@ -148,6 +159,7 @@ function Distribution({
   // Codes outside UNT's grading list share one bar, and the note below it names each.
   const others = codes.filter((g) => !listedCodes.has(g))
   const otherCodes = useId()
+  const average = averageGpa(Object.fromEntries(totals))
   // Coverage counts the sections of a whole course, so it does not describe one instructor's grades.
   // Semesters imported before coverage was recorded have none, so a count would leave them out.
   const covered = coverage.filter((c) => (all || c.period === period) && sameSeries(c, series))
@@ -224,6 +236,11 @@ function Distribution({
             {sample.toLocaleString()} students{fictional && ' at UNT'} ·{' '}
             {semesterRange(rows.map((r) => r.period))}
           </h3>
+          {average !== null && (
+            <p className="average">
+              Average GPA <b>{gpaText(average)}</b>
+            </p>
+          )}
           <div className="bars" aria-label="Distribution of recorded grades">
             {grades.map((g) => (
               <Bar key={g} label={g} count={totals.get(g) || 0} sample={sample} />
@@ -256,23 +273,25 @@ function Distribution({
   )
 }
 
-type Records = { data?: GradeHistory; error?: string; retry: () => void }
-
 function Grades({
   code,
   history,
+  error,
+  retry,
   focus,
   fictional,
 }: {
   code: string
-  history: Records
+  history?: GradeHistory
+  error?: string
+  retry: () => void
   focus?: string[]
   /** The term is a sample whose courses borrow the codes of real ones, which the records are of. */
   fictional: boolean
 }) {
-  if (history.error) return <Failure message={history.error} retry={history.retry} />
-  if (!history.data) return <p role="status">Loading grade history…</p>
-  const { records, coverage } = history.data
+  if (error) return <Failure message={error} retry={retry} />
+  if (!history) return <p role="status">Loading grade history…</p>
+  const { records, coverage } = history
   if (!records.length && !coverage.length) return <p>No grade history for {code}.</p>
   return (
     <>
@@ -290,6 +309,85 @@ function Grades({
         fictional={fictional}
       />
     </>
+  )
+}
+
+/**
+ * A grade spread in one line: A, B, C, D, F, W and all other codes together. Each part wide enough
+ * names its grade, and the label gives every percentage.
+ */
+function Spread({ shares }: { shares: Share[] }) {
+  const text = sharesText(shares)
+  return (
+    <span className="spread" role="img" aria-label={text} title={text}>
+      {barShares(shares).map(
+        ([grade, percent]) =>
+          percent > 0 && (
+            <span key={grade} className={'grade-' + grade.toLowerCase()} style={{ flexGrow: percent }}>
+              {percent >= 8 && grade !== 'Other' && grade}
+            </span>
+          ),
+      )}
+    </span>
+  )
+}
+
+/**
+ * One instructor of a section with the grades recorded under the name. `matches` are the labels the
+ * records use for it. An instructor new to the course has the records of other courses instead.
+ */
+function SectionInstructor({
+  name,
+  record,
+  loading,
+  matches,
+  showGrades,
+}: {
+  name: string
+  record?: InstructorRecord
+  loading: boolean
+  matches: string[]
+  showGrades: (labels: string[]) => void
+}) {
+  const others = record?.elsewhere?.courses ?? []
+  const text = !record
+    ? loading && 'Loading grades…'
+    : record.here
+      ? summaryText(record.here)
+      : instructorText(record)
+  return (
+    <div className="instructor">
+      <span>{name}</span>
+      {others.length > 0 ? (
+        <details>
+          <summary>{text}</summary>
+          <ul>
+            {others.map((course) => (
+              <li key={course.code}>
+                <b>{course.code}</b> {course.title}
+                <small>{summaryText(course)}</small>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : (
+        text && <p>{text}</p>
+      )}
+      {record?.here && <Spread shares={record.here.shares} />}
+      <div className="instructor-links">
+        {matches.length > 0 && (
+          <button className="text" onClick={() => showGrades(matches)}>
+            Grades by semester
+            <span className="visually-hidden"> for {name}</span>
+          </button>
+        )}
+        <a href={reviewsUrl(name)} target="_blank" rel="noreferrer">
+          Rate My Professors
+          <span className="visually-hidden">: search for {name}</span>
+          <ExternalLink />
+        </a>
+      </div>
+    </div>
   )
 }
 
@@ -319,8 +417,11 @@ export function CourseDrawer({
   const [grades, setGrades] = useState(false)
   const [focus, setFocus] = useState<string[]>()
   const synthetic = term.kind === 'synthetic'
-  // Real terms load grade labels with the sections to offer exact instructor name matches.
-  const history = useResource(c.code, (signal) => api.grades(c.code, signal), 0, grades || !synthetic)
+  // The names in a demo are invented, so only the grades of the course itself are asked for, once the
+  // student opens them.
+  const records = useRecords([synthetic ? { ...c, sections: [] } : c], grades || !synthetic)
+  const history = records.grades(c.code)
+  const known = synthetic ? undefined : records.of(c.code)
   const added = ws.codes.includes(c.code)
   const full = !added && ws.codes.length >= 10
   const selected = plan?.classes[c.code] || []
@@ -330,7 +431,7 @@ export function CourseDrawer({
       <div className="drawer-title">
         <h3>{c.title}</h3>
         <p>
-          {creditText(c)} · {c.options.length} {c.options.length === 1 ? 'option' : 'options'}
+          {creditText(c)} · {optionCount(c, term)}
           {synthetic ? ' · Fictional classes' : ''}
         </p>
         <button className={added ? 'secondary' : 'primary'} disabled={full} onClick={() => toggle(c)}>
@@ -368,7 +469,14 @@ export function CourseDrawer({
       </nav>
       <div className="dialog-body">
         {grades ? (
-          <Grades code={c.code} history={history} focus={focus} fictional={synthetic} />
+          <Grades
+            code={c.code}
+            history={history}
+            error={records.error}
+            retry={records.retry}
+            focus={focus}
+            fictional={synthetic}
+          />
         ) : (
           <>
             {(c.description || c.prerequisites || c.corequisites) && (
@@ -395,14 +503,27 @@ export function CourseDrawer({
                 ? 'Pin a section to require it, or exclude it. Pinning an incompatible section replaces the previous pin.'
                 : 'Pin a section to add the course with that section. Add the course to exclude sections.'}
             </p>
+            {known?.course && (
+              <div className="whole-course">
+                <b>Whole course</b>
+                <p>{summaryText(known.course)}</p>
+                <Spread shares={known.course.shares} />
+              </div>
+            )}
+            {!synthetic && records.error && (
+              <p role="status" className="warning">
+                Grades did not load. {beside(records.error)}{' '}
+                <TryAgain className="text" retry={records.retry}>
+                  Try again
+                </TryAgain>
+              </p>
+            )}
             {c.sections.map((s) => {
               const id = s.classNumber,
                 pinned = ws.prefs.pinned.includes(id),
                 excluded = ws.prefs.excluded.includes(id)
               const links = new Set(c.options.filter((o) => o.includes(id)).flat())
               const linked = c.sections.filter((x) => x.classNumber !== id && links.has(x.classNumber))
-              const records = synthetic ? undefined : history.data?.records
-              const matches = s.instructors.map((i) => (records ? labelsFor(i.name, records) : []))
               const unpinnable = s.timing === 'unknown'
               return (
                 <section key={id} className="section-row">
@@ -451,32 +572,25 @@ export function CourseDrawer({
                   </div>
                   <div className="fact">
                     <UsersRound />
-                    <span className="instructors">
-                      {!synthetic && s.instructors.length
-                        ? s.instructors.map((i, n) => (
-                            <span key={i.id} className="instructor">
-                              <span>{i.name}</span>
-                              <a href={reviewsUrl(i.name)} target="_blank" rel="noreferrer">
-                                Rate My Professors
-                                <span className="visually-hidden">: search for {i.name}</span>
-                                <ExternalLink />
-                              </a>
-                              {matches[n].length > 0 && (
-                                <button
-                                  className="text"
-                                  onClick={() => {
-                                    setFocus(matches[n])
-                                    setGrades(true)
-                                  }}
-                                >
-                                  Grade history under this name
-                                  <span className="visually-hidden">({i.name})</span>
-                                </button>
-                              )}
-                            </span>
-                          ))
-                        : instructorNames(s)}
-                    </span>
+                    {!synthetic && s.instructors.length ? (
+                      <div className="instructors">
+                        {s.instructors.map(({ id, name }) => (
+                          <SectionInstructor
+                            key={id}
+                            name={name}
+                            record={recordOf(known, name)}
+                            loading={records.loading}
+                            matches={history ? labelsFor(name, history.records) : []}
+                            showGrades={(labels) => {
+                              setFocus(labels)
+                              setGrades(true)
+                            }}
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <span>{taughtBy(c.code, [s])}</span>
+                    )}
                   </div>
                   {s.requirements && (
                     <p className="requirement">

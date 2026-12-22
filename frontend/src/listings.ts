@@ -1,4 +1,4 @@
-import { periodLabel } from '../../shared/grades'
+import { counted, periodLabel } from '../../shared/grades'
 import { collections, listingKey, listings, termId, unreadable } from '../../shared/public'
 import type { Capture, Unreadable } from '../../shared/public'
 import type { Course, Term } from '../../shared/model'
@@ -11,8 +11,25 @@ export type Listings = {
   courses: Course[]
   /** The time each course was saved, by its code. */
   savedAt: Record<string, string>
+  /** A number for the content of each listing, by its code. */
+  contents: Record<string, number>
   /** Courses with a saved listing that this version cannot read. */
   unread: string[]
+}
+
+const known = new Map<string, number>()
+
+/**
+ * A number that changes with what a listing says about its classes. Options saved later keep an
+ * earlier saved date, so the date alone does not show the change. Seat counts are left out, since
+ * no schedule depends on them.
+ */
+function contentOf(course: Course) {
+  const text = JSON.stringify(course, (key, value) =>
+    key === 'seats' || key === 'capacity' ? undefined : value,
+  )
+  if (!known.has(text)) known.set(text, known.size)
+  return known.get(text)!
 }
 
 /** Saved listings by term, the term of the newest listing first. */
@@ -25,6 +42,7 @@ export function byTerm(saved: Capture[], unread: Unreadable[] = []): Listings[] 
       name: periodLabel(own[0].term),
       courses,
       savedAt: Object.fromEntries(own.map((c) => [c.course.code, c.collected])),
+      contents: Object.fromEntries(own.map((c) => [c.course.code, contentOf(c.course)])),
       unread: unread.filter((u) => u.key.startsWith(prefix)).map((u) => u.key.slice(prefix.length)),
     }
   })
@@ -36,6 +54,10 @@ export async function readListings() {
   const unread = unreadable(all)
   return { saved: byTerm(listings(all), unread), unread }
 }
+
+/** "2 options", or "2 saved options" of a course saved from myUNT, which has only those chosen there. */
+export const optionCount = ({ options }: Course, { kind }: Term) =>
+  counted(options.length, kind === 'public' ? 'saved option' : 'option')
 
 /** The course of a term that was saved last, and when. */
 export function newest({ courses: [{ code }], savedAt }: Listings) {
