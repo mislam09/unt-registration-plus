@@ -15,15 +15,15 @@ to get it. To add a copy from a GitHub release yourself:
 4. Select **Load unpacked** and choose the folder.
 
 A page then opens with a short notice of what the extension reads, keeps and sends. Select **Agree
-and turn on** to start. With **Not now** the extension stays off, and its menu shows the notice
-again when you open it. Refresh any myUNT page that was already open.
+and turn on** to start. Refresh any myUNT page that was already open.
 
-To keep the extension's button in view, select the puzzle piece in Chrome's toolbar and pin **UNT
-Registration Plus**.
+Select the extension's button to open its popup. To keep the button in view, select the puzzle piece
+in Chrome's toolbar and pin **UNT Registration Plus**. If you chose **Not now**, the extension stays
+off until you agree to the notice in the popup.
 
 ## Find a course
 
-1. Select the extension's button, then **Public class search**. It needs no sign-in.
+1. Select **Public class search** in the popup. It needs no sign-in.
 2. Choose **Search for Classes**, a term, and a course such as CSCE 1030.
 
 myUNT shows up to 50 results for one search. A subject with a course number keeps the list short.
