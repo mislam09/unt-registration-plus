@@ -569,7 +569,7 @@ test.describe('in the extension', () => {
       await expect(planner.getByLabel('Academic term')).toHaveValue('public-2027-Spring')
       await expect(terms(planner)).toHaveText(['Spring 2027', 'Summer 2027'])
     }
-    await planner.getByRole('button', { name: 'Add CSCE 1030' }).click()
+    await planner.locator('.course-row').getByRole('button', { name: 'Add CSCE 1030' }).click()
     await expect(planner.locator('.event')).toHaveCount(1)
     // What only a term of the service has: an example, a scope, one day for all seats and this link.
     await expect(planner.getByRole('button', { name: 'Start my own' })).toHaveCount(0)
