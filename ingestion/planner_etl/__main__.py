@@ -10,9 +10,25 @@ import psycopg
 from pydantic import ValidationError
 
 from .catalog import Catalog
-from .database import CONNECT_SECONDS, connect, import_catalog
+from .database import CONNECT_SECONDS, connect, import_catalog, remove_catalog
 from .demo import demo, import_demo
 from .grades import SELECTIONS, import_releases
+
+# The snapshots in the repository. The importer's image holds a copy.
+CATALOGS = Path(__file__).parents[1] / "catalogs"
+
+
+def snapshot(name: str) -> Path:
+    """The snapshot file at this path, or else the published one with this name."""
+    path = Path(name)
+    if path.is_file():
+        return path
+    published = {file.stem: file for file in sorted(CATALOGS.glob("*.json"))}
+    if name not in published:
+        raise ValueError(
+            f"{name} is neither a file nor a published catalog ({', '.join(published) or 'none'})"
+        )
+    return published[name]
 
 
 def main():
@@ -28,8 +44,10 @@ def main():
         help="archive (2017–18, default), recent (2023–25) or all",
     )
     catalog = command.add_parser("catalog")
-    catalog.add_argument("path", type=Path)
+    catalog.add_argument("name", help="a snapshot file, or a published catalog such as spring-2027")
     catalog.add_argument("--validate-only", action="store_true")
+    remove = command.add_parser("remove", help="delete a term with its snapshot")
+    remove.add_argument("term", help="the term's id, such as demo")
     command.add_parser("example")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stderr)
@@ -44,12 +62,15 @@ def main():
         print(demo().model_dump_json(indent=2))
         return
     if args.command == "catalog":
-        data = Catalog.model_validate_json(args.path.read_bytes())
+        data = Catalog.model_validate_json(snapshot(args.name).read_bytes())
         if args.validate_only:
             print(json.dumps({"valid": True, **data.summary()}))
             return
         with connect() as db:
             result = import_catalog(db, data)
+    elif args.command == "remove":
+        with connect() as db:
+            result = remove_catalog(db, args.term)
     else:
         with connect() as db:
             result = import_demo(db)

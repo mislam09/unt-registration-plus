@@ -212,14 +212,33 @@ def replace_term(db: Connection, catalog: Catalog, batch_id: int) -> None:
     )
 
 
-def remove_term(db: Connection, term: str, source: str) -> bool:
-    """Delete a term and its snapshot if this source published it. Say whether it was there."""
+def remove_term(db: Connection, term: str, source: str | None = None) -> bool:
+    """Delete a term with every row of its snapshot, if this source published it when one is given.
+
+    Say whether it was there.
+    """
     lock_term(db, term)
     removed = db.execute(
-        "DELETE FROM term t USING import_batch b WHERE b.id=t.batch_id AND t.id=%s AND b.source_id=%s",
+        """DELETE FROM term t USING import_batch b
+        WHERE b.id=t.batch_id AND t.id=%s AND b.source_id=coalesce(%s,b.source_id)""",
         (term, source),
     ).rowcount
     return bool(removed)
+
+
+def remove_catalog(db: Connection, term: str) -> dict:
+    """Delete a term with its snapshot, or raise ValueError when there is no such term."""
+    with db.transaction():
+        lock_term(db, term)
+        query = "SELECT count(*) FROM section WHERE term_id=%s"
+        sections = db.execute(query, (term,)).fetchone()[0]
+        if not remove_term(db, term):
+            terms = [row[0] for row in db.execute("SELECT id FROM term ORDER BY id")]
+            raise ValueError(
+                f"no term {term} in the database, which has {', '.join(terms) or 'none'}"
+            )
+    log.info("Term %s: removed with its %d sections", term, sections)
+    return {"term": term, "sections": sections}
 
 
 def write_offerings(db: Connection, catalog: Catalog) -> None:

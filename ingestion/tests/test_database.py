@@ -133,6 +133,48 @@ def test_demo_command_reports_the_terms_it_removed(db, command):
     assert stored_terms(db) == {"demo": 37}
 
 
+TERM_TABLES = (
+    "term",
+    "offering",
+    "section",
+    "section_dates",
+    "meeting",
+    "section_instructor",
+    "option_member",
+)
+
+
+def test_remove_command_deletes_a_term_with_its_snapshot(db, command):
+    import_demo(db)
+    import_catalog(db, earlier_demo())
+    report = command("remove", "demo")
+    assert (report["term"], report["sections"]) == ("demo", 37)
+    assert stored_terms(db) == {"demo-2027": 37}
+    for table in TERM_TABLES:
+        column = "id" if table == "term" else "term_id"
+        assert count(db, f"select count(*) from {table} where {column}='demo'") == 0
+    assert import_demo(db)["imported"] == 37
+
+
+def test_remove_command_names_the_terms_there_are(db, command):
+    db.execute("delete from term")
+    with pytest.raises(ValueError, match="^no term demo in the database, which has none$"):
+        command("remove", "demo")
+    import_catalog(db, earlier_demo())
+    import_demo(db)
+    import_catalog(db, earlier_demo())
+    with pytest.raises(ValueError, match="no term Demo in .* which has demo, demo-2027$"):
+        command("remove", "Demo")
+    assert stored_terms(db) == {"demo": 37, "demo-2027": 37}
+
+
+def test_catalog_command_takes_a_published_name(db, command, monkeypatch, tmp_path):
+    monkeypatch.setattr(planner_etl.__main__, "CATALOGS", tmp_path)
+    (tmp_path / "later.json").write_text(demo().model_dump_json())
+    assert command("catalog", "later")["imported"] == 37
+    assert command("catalog", str(tmp_path / "later.json"))["duplicate"]
+
+
 def test_failed_copy_preserves_snapshot(db):
     data = demo()
     import_catalog(db, data)

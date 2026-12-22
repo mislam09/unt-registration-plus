@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import date
@@ -10,7 +11,8 @@ import psycopg
 import pytest
 from pydantic import ValidationError
 
-from planner_etl.__main__ import reason
+import planner_etl.__main__
+from planner_etl.__main__ import CATALOGS, reason, snapshot
 from planner_etl.catalog import Catalog, Instructor, Meeting, Section, display_name
 from planner_etl.demo import FIRST_HALF, SECOND_HALF, demo
 
@@ -343,6 +345,26 @@ def test_a_snapshot_can_name_its_scope_and_an_example():
     assert catalog.scope == "UNT's 12 courses"
     assert catalog.example.courses == ["CSCE 1030", "MATH 1710"]
     assert catalog.example.pinned == ["11101", "11001", "12001"]
+
+
+@pytest.mark.parametrize("path", sorted(CATALOGS.glob("*.json")), ids=lambda path: path.stem)
+def test_published_catalogs_are_valid_and_named_after_their_term(path):
+    catalog = Catalog.model_validate_json(path.read_bytes())
+    assert catalog.term == path.stem
+    assert catalog.kind == "official"
+    assert catalog.scope and catalog.example
+
+
+def test_catalogs_are_found_by_path_or_published_name(tmp_path, monkeypatch):
+    monkeypatch.setattr(planner_etl.__main__, "CATALOGS", tmp_path)
+    for name in ("spring-2027.json", "fall-2027.json", "notes.txt"):
+        (tmp_path / name).write_text("{}")
+    assert snapshot("spring-2027") == tmp_path / "spring-2027.json"
+    assert snapshot(str(tmp_path / "notes.txt")) == tmp_path / "notes.txt"
+    published = r"neither a file nor a published catalog \(fall-2027, spring-2027\)"
+    for name in ("notes", "spring-2027.json", "../spring-2027", ""):
+        with pytest.raises(ValueError, match=f"^{re.escape(name)} is {published}$"):
+            snapshot(name)
 
 
 @pytest.mark.parametrize("value", ["01/11/2027", "2027-1-11", "2027-01-11T00:00:00", 1799625600])
