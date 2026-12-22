@@ -59,6 +59,8 @@ cd unt-registration-plus/infrastructure/aws
 1. **Guardrails** (free). A budget of $20 a month, counted before credits, that sends email at
    50, 80 and 100 percent, and the topic that alarms notify. Confirm the subscription in the
    message AWS sends. A budget named `unt-registration-plus-monthly` that already exists is kept.
+   Without the free `t4g.small` hours, the emails at 50 and 80 percent come every month, around the
+   18th and the 28th, and only those at 100 percent report unusual spending.
 
    ```sh
    ./provision.sh guardrails YOU@EXAMPLE.COM
@@ -278,7 +280,7 @@ again, switch the address off:
   the alarm, raise its `Threshold` in `host.yaml` and run `./provision.sh host`.
 
 A flood that stays just below 50,000 an hour, or 14 a second, costs up to $32 a month. The budget's
-emails report that, up to a day late.
+email at 100 percent reports that, up to a day late.
 
 ### Backups
 
