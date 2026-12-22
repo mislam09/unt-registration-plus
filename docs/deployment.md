@@ -13,11 +13,11 @@ your computer ──▶ S3 bucket (releases, backups) ◀───────�
               ──▶ Systems Manager ──▶ deploy.sh on the instance
 ```
 
-The stacks have not been created yet. A trial on 21 December 2026 with a temporary instance
-and distribution confirmed the parts that a local test cannot: a VPC origin reaches an instance
-in a public subnet, requests to the instance's own address time out, and CloudFront puts the
-viewer's address last in `X-Forwarded-For`. Everything else was tested only by the
-[local rehearsal](#local-rehearsal).
+Two checks came before the first deployment. The [local rehearsal](#local-rehearsal) runs the
+scripts, the containers and a restore on one computer. A trial on 21 December 2026 with a temporary
+instance and distribution confirmed what a local test cannot: a VPC origin reaches an instance in a
+public subnet, requests to the instance's own address time out, and CloudFront puts the viewer's
+address last in `X-Forwarded-For`.
 
 ## What it costs
 
