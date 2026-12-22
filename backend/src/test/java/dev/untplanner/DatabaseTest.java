@@ -65,9 +65,12 @@ class DatabaseTest {
         db.update("insert into meeting values ('T','1',1,600,650,null,null,null,null)");
         db.update("insert into option_member values ('T','ZZ 1',1,'1')");
         var search = new Search("T", "ZZ", null, null, null, null, null, null, null, null, null, null, null);
+        // Last come those of section, which a search reads with "select *": a statement that is still
+        // prepared for the last new name would fail the search at the end.
         var columns = db.query("""
                 select table_name, column_name from information_schema.columns
                 where table_schema = 'public' and table_name <> 'flyway_schema_history'
+                order by table_name = 'section', table_name, column_name
                 """, (row, n) -> row.getString(1) + " rename column " + row.getString(2));
         var softly = new SoftAssertions();
         int read = 0;
@@ -79,6 +82,8 @@ class DatabaseTest {
             db.execute("rollback to savepoint renamed");
             softly.assertThat(health().equals(UP)).as(column).isEqualTo(searchable);
             db.execute("rollback to savepoint intact");
+            // The driver keeps statements prepared on the server, and this makes it prepare them again.
+            db.execute("deallocate all");
             if (!searchable) read++;
         }
         softly.assertAll();
