@@ -398,6 +398,8 @@ a.brand {
   text-wrap: balance;
 }
 .course-list {
+  /* Holds the hidden labels of its rows, which would make the page as tall as the whole list. */
+  position: relative;
   flex: 1;
   overflow: auto;
   min-height: 0;

@@ -2417,6 +2417,32 @@ test('classes below the visible hours are named with a way to them', async ({ pa
   await expect(later).toHaveText('Later: MATH 1710, ART 1300 + 1')
   expect((await later.boundingBox())!.height).toBeLessThan(36)
 })
+test('the lists of the planner scroll and the page behind them does not', async ({ page }) => {
+  const below = (at: Locator) => at.evaluate((e) => e.scrollHeight - e.clientHeight)
+  const coursesTab = page.getByRole('button', { name: /^Courses \(\d+\)$/ })
+  for (const [width, height] of [
+    [1366, 768],
+    [1024, 768],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height })
+    if (await coursesTab.isVisible()) await coursesTab.click()
+    for (const tab of [/^Explore/, /^In schedule/]) {
+      await page.getByRole('button', { name: tab }).click()
+      await expect(page.locator('.course-row .staff').last()).toBeAttached()
+      const view = String(tab) + ' at ' + width
+      expect(await below(page.locator('.course-list')), view).toBeGreaterThan(0)
+      expect(await below(page.locator('html')), view).toBe(0)
+    }
+    const schedule = page.getByRole('button', { name: 'Schedule', exact: true })
+    if (await schedule.isVisible()) await schedule.click()
+    for (const name of ['List', 'Week']) {
+      await page.getByRole('button', { name, exact: true }).click()
+      await expect(page.locator(name === 'Week' ? '.event' : '.agenda-row').first()).toBeVisible()
+      expect(await below(page.locator('html')), name + ' at ' + width).toBe(0)
+    }
+  }
+})
 test('a class away from the main campus shows its campus in the week', async ({ page }) => {
   const all: Dates = [null, null]
   const frisco = { campus: 'Frisco', room: 'FRLD 300' }
