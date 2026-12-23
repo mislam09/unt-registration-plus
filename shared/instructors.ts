@@ -89,10 +89,15 @@ function withoutMiddle(name: string) {
   return middle ? [first, last, suffix].filter(Boolean).join(' ') : null
 }
 
-/** The search for an instructor's reviews on Rate My Professors. */
-export const reviewsUrl = (name: string) =>
-  'https://www.ratemyprofessors.com/search/professors?q=' +
-  encodeURIComponent(name + ' University of North Texas')
+/**
+ * The search for an instructor's reviews on Rate My Professors. Profiles there have a first and a last
+ * name, and a middle name in the search brings up other people who have it as their last name.
+ */
+export function reviewsUrl(name: string) {
+  const { first, last } = partsOf(name)
+  const query = [first, last, 'University of North Texas'].filter(Boolean).join(' ')
+  return 'https://www.ratemyprofessors.com/search/professors?q=' + encodeURIComponent(query)
+}
 
 /** The fewest letter grades that make an average. */
 const averageFrom = 5

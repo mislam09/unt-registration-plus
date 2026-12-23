@@ -107,10 +107,19 @@ it('shortens names to last names, and tells instructors who share one apart', ()
   ])
 })
 
-it('searches the reviews of an instructor at this university', () => {
-  expect(reviewsUrl('Zoë Reed & Co')).toBe(
-    'https://www.ratemyprofessors.com/search/professors?q=Zo%C3%AB%20Reed%20%26%20Co%20University%20of%20North%20Texas',
-  )
+it('searches the reviews of an instructor at this university by first and last name', () => {
+  const search = 'https://www.ratemyprofessors.com/search/professors?q='
+  expect(reviewsUrl('Zoë R&eed')).toBe(search + 'Zo%C3%AB%20R%26eed%20University%20of%20North%20Texas')
+  const searched = (name: string) => decodeURIComponent(reviewsUrl(name).slice(search.length))
+  for (const [name, words] of [
+    ['Avery Reed', 'Avery Reed'],
+    ['Avery Quill Reed', 'Avery Reed'],
+    ['Avery Quill Reed II', 'Avery Reed'],
+    ['Avery Q Reed Jr.', 'Avery Reed'],
+    ['Avery De La Reed', 'Avery De La Reed'],
+    ['Reed', 'Reed'],
+  ])
+    expect(searched(name), name).toBe(words + ' University of North Texas')
 })
 
 describe('the average GPA', () => {
