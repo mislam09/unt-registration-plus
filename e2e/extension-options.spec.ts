@@ -748,6 +748,40 @@ for (const width of [1366, 1024, 390])
     expect(Math.max(...wide)).toBe(0)
   })
 
+test('shows the whole note about an instructor who teaches an option alone', async () => {
+  const taught = {
+    'Brackwater,Odell': '3.44 GPA other courses',
+    'Hollis,Imre': 'last taught Summer 2018',
+    'Vance,Ottilie': 'no grades yet',
+    'Reyes,Corin': '3.33 GPA 1,500 students',
+  }
+  const records = [
+    { ...record('2018 Summer', 'Imre Hollis', 20, 10, 5), source: 'An older release' },
+    record('2025 Fall', 'Corin Reyes', 750, 500, 250),
+  ]
+  answers['/grades'] = (route) => route.fulfill({ json: { records, coverage: [] } })
+  const [{ parts }] = sampleOptions
+  await open(
+    Object.keys(taught).map((name, i) => ({
+      parts: [{ ...parts[1], classNumber: 91000 + i, number: String(301 + i), instructors: [name] }],
+    })),
+  )
+  await expect.poll(ui.status).toMatch(/^Grades from /)
+  const notes = async () =>
+    (await ui.read('.people li')).map(({ text }) => text.replace(/\s+/g, ' ').replace('· ', '').trim())
+  await expect.poll(notes).toEqual(Object.values(taught))
+  for (const width of [1440, 1366, 1280, 1024]) {
+    await page.setViewportSize({ width, height: 900 })
+    const hidden = await ui.each<number>(
+      `function () {
+        return [...this.querySelectorAll('.people li')].map((e) =>
+          Math.max(e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight))
+      }`,
+    )
+    expect(hidden, width + ' px').toEqual([0, 0, 0, 0])
+  }
+})
+
 test('gives a name the same room before and after its grades arrive', async () => {
   // One narrow letter more each time, so some name just fits on its line, whatever the font.
   const names = Array.from({ length: 40 }, (_, i) => 'Petra Anneliese W' + 'i'.repeat(i))

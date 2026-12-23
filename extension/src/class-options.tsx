@@ -233,7 +233,7 @@ function Person({ record, name }: { record?: InstructorRecord; name?: string }) 
     : elsewhere?.gpa != null
       ? name
         ? [gpaText(elsewhere.gpa), 'elsewhere']
-        : [gpaText(elsewhere.gpa) + ' GPA', 'in other courses']
+        : [gpaText(elsewhere.gpa) + ' GPA', 'other courses']
       : [null, earlier ? 'last taught ' + periodLabel(earlier) : 'no grades yet']
   return (
     <li className={name ? undefined : 'alone'} title={record && instructorText(record)}>

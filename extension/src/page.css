@@ -653,6 +653,10 @@ tr.opens:hover {
   flex-wrap: wrap;
   height: 32px;
 }
+/* A note without an average, such as "last taught Spring 2018". */
+.people .alone > :only-child {
+  white-space: normal;
+}
 @container (max-width: 149.99px) {
   .people .alone .count {
     flex-basis: 100%;
