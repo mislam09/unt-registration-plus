@@ -176,9 +176,9 @@ combined label, another middle name or a different spelling does not match.
 
 The database keeps each grade under the course code of its time. Some courses have moved to
 another subject since then, with the same number and title, such as `HMGT 2460` to `NUTR 2460`.
-[renamed-courses.json](../backend/src/main/resources/renamed-courses.json) lists them. The API adds the
-grades under the old code to the new one, and the planner and the extension say so beside the grades. A
-course with any other change of code starts a new history.
+[renamed-courses.json](../backend/src/main/resources/renamed-courses.json) lists those among the
+planner's courses. The API adds the grades under the old code to the new one, and the planner and the
+extension say so beside the grades. Any other course with a new code starts a new history.
 
 ### Which sections are counted
 
