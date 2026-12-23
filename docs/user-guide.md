@@ -52,8 +52,8 @@ well. A course without records says **No grades yet**.
 - Records cover Fall 2017, Spring and Fall 2018, and every semester from Spring 2023 through
   Fall 2025.
 - They count sections of five or more students.
-- A course that moved to another subject includes the grades from before, and the grade history names
-  its old code.
+- Some courses have moved to another subject. They include the grades from before, and the grade history
+  names the old code.
 
 [Course and grade data](data.md) explains the grade codes and which sections are counted.
 

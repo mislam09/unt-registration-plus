@@ -8,10 +8,14 @@ with renamed (old, code) as (
   -- both codes count together. The API reads the same pairs from renamed-courses.json.
   values ('BUSI 3660', 'MGMT 3660'),
          ('BUSI 4940', 'MGMT 4940'),
+         ('BUSI 5190', 'MGMT 5190'),
+         ('CEXM 3800', 'ICON 3800'),
          ('FINA 2770', 'FIPL 2770'),
          ('HMGT 1450', 'NUTR 1450'),
          ('HMGT 2460', 'NUTR 2460'),
-         ('MATH 3680', 'STAT 3680')
+         ('MATH 3680', 'STAT 3680'),
+         ('MATH 4650', 'STAT 4650'),
+         ('OPSM 4810', 'PRCH 4810')
 )
 select coalesce(code, course_code)
 from distribution
