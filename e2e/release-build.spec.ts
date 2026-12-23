@@ -175,6 +175,8 @@ test('the package holds the license terms and asks only for storage and class se
   const manifest = JSON.parse(await readFile(join(extension, 'manifest.json'), 'utf8'))
   expect(manifest).toMatchObject({ version: packageJson.version, permissions: ['storage'] })
   expect(Object.keys(manifest).filter((key) => /permissions/.test(key))).toEqual(['permissions'])
+  // A new name in each version, or an unpacked copy can keep the worker of the version before.
+  expect(manifest.background).toEqual({ service_worker: 'background-' + packageJson.version + '.js' })
   expect(
     await worker.evaluate(
       (origin) => chrome.permissions.contains({ origins: [origin] }),

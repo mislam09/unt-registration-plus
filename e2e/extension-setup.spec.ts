@@ -149,7 +149,7 @@ test('an update keeps the agreement and opens nothing', async ({}, info) => {
   const manifest = JSON.parse(await readFile(join(copy, 'manifest.json'), 'utf8'))
   // Records which event Chrome sent, after the extension's own listener has handled it.
   await appendFile(
-    join(copy, 'background.js'),
+    join(copy, manifest.background.service_worker),
     'chrome.runtime.onInstalled.addListener(({ reason }) => chrome.storage.local.set({ reason }))',
   )
   await launch('--enable-unsafe-extension-debugging')
