@@ -174,8 +174,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Maven's download site turns GitHub's shared computers away now and then.
       - name: Build the images
-        run: docker compose build app ingest
+        run: |
+          for pause in 20 60; do
+            docker compose build app ingest && exit
+            sleep "$pause"
+          done
+          docker compose build app ingest
       - name: Start the app and load the demo term
         run: |
           docker compose up -d --wait app
