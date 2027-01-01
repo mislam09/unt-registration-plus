@@ -80,14 +80,14 @@ b {
 }
 a {
   border-radius: 3px;
-  color: var(--brand);
+  color: var(--brand-text);
   text-underline-offset: 3px;
 }
 a:hover {
   color: var(--brand-dark);
 }
 a:focus-visible {
-  outline: 3px solid #287bba;
+  outline: 3px solid var(--brand-text);
   outline-offset: 3px;
 }
 code {
@@ -124,12 +124,17 @@ footer {
   padding-block: 12px;
   font-size: 0.94rem;
 }
-/* A white bar like the planner's, as wide as the window, with its links above the content. */
+/* A green bar like the planner's, as wide as the window, with its links above the content. */
 header {
   max-width: none;
   padding-inline: max(24px, 50% - 536px);
-  border-bottom: 1px solid var(--line);
-  background: white;
+  background: var(--brand);
+}
+header :is(.brand, nav a) {
+  color: white;
+}
+header a:focus-visible {
+  outline-color: white;
 }
 /* The line above the footer is as wide as the content, so the side space is outside it. */
 footer {
@@ -236,7 +241,7 @@ section {
 .button.quiet {
   border-color: var(--brand-line);
   background: white;
-  color: var(--brand);
+  color: var(--brand-text);
 }
 .button.quiet:hover {
   border-color: var(--brand);
@@ -332,7 +337,7 @@ figcaption {
   height: 32px;
   border-radius: 50%;
   background: var(--brand-tint);
-  color: var(--brand);
+  color: var(--brand-text);
   font-weight: 650;
 }
 .steps li {

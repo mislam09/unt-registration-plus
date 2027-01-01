@@ -62,12 +62,12 @@ li {
   margin: 6px 0;
 }
 li::marker {
-  color: var(--brand);
+  color: var(--brand-text);
   font-weight: 650;
 }
 a,
 button {
-  color: var(--brand);
+  color: var(--brand-text);
   font:
     600 13px/1.4 Inter,
     system-ui,
@@ -103,7 +103,7 @@ p + .primary {
 }
 a:focus-visible,
 button:focus-visible {
-  outline: 3px solid #287bba;
+  outline: 3px solid var(--brand-text);
   outline-offset: 2px;
 }
 /* The notice can be longer than its window. Its buttons stay in view while it scrolls, and what

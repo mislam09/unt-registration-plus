@@ -84,7 +84,7 @@
   gap: 10px;
 }
 .opening li::marker {
-  color: var(--brand);
+  color: var(--brand-text);
   font-weight: 650;
 }
 .opening-actions {
@@ -141,7 +141,7 @@ a.secondary {
 a.secondary:hover {
   background: var(--brand-tint);
   border-color: var(--brand-line);
-  color: var(--brand);
+  color: var(--brand-text);
 }
 .failure-details {
   font-size: 12px;

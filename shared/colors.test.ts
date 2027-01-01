@@ -9,7 +9,7 @@ const values = Object.fromEntries(
   [...colors.matchAll(/--([a-z-]+): (#[0-9a-f]{6});/g)].map(([, name, hex]) => [name, hex]),
 )
 
-/** WCAG relative luminance of a color such as "#3d4db7". */
+/** WCAG relative luminance of a color such as "#00853e". */
 function luminance(hex: string) {
   const [r, g, b] = [1, 3, 5].map((i) => {
     const c = parseInt(hex.slice(i, i + 2), 16) / 255
@@ -27,8 +27,10 @@ const white = '#ffffff'
 
 it('keeps text at least 4.5:1 against every surface it is set on', () => {
   expect(contrast(white, '#000000')).toBeCloseTo(21)
-  const { brand, text, muted, soft, hover } = values
-  for (const ink of [brand, values['brand-dark'], text, muted])
+  const { text, muted, soft, hover } = values
+  for (const fill of [values.brand, values['brand-dark']])
+    expect(contrast(white, fill), 'white on ' + fill).toBeGreaterThanOrEqual(4.5)
+  for (const ink of [values['brand-text'], values['brand-dark'], text, muted])
     for (const surface of [white, soft, hover, values['brand-tint']])
       expect(contrast(ink, surface), ink + ' on ' + surface).toBeGreaterThanOrEqual(4.5)
 })
@@ -43,6 +45,11 @@ it('keeps the letters in a grade bar at least 4.5:1 against its parts', () => {
 it('keeps field borders at least 3:1 against panels and the page', () => {
   for (const surface of [white, values.soft])
     expect(contrast(values.field, surface)).toBeGreaterThanOrEqual(3)
+})
+
+it('keeps the lines and borders of the accent at least 3:1 against panels and the page', () => {
+  for (const surface of [white, values.soft, values['brand-tint']])
+    expect(contrast(values.brand, surface)).toBeGreaterThanOrEqual(3)
 })
 
 it('uses the accent where a stylesheet variable cannot reach', () => {

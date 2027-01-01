@@ -1,34 +1,38 @@
 /*
- * Colors shared by the planner, the website, the popup and the panel on myUNT. The accent is an
- * indigo. shared/colors.test.ts holds the pairs used for text to WCAG AA contrast.
+ * Colors shared by the planner, the website, the popup and the panel on myUNT. The accent is UNT's
+ * green with its dark green for text. shared/colors.test.ts holds the pairs used for text to WCAG AA contrast.
  *
- * The last block colors the parts of a grade bar: indigo above and orange below a neutral C, then a
- * gray withdrawal. Each step differs in lightness from the one beside it.
+ * The last block colors the parts of a grade bar: greens above, orange and crimson below a neutral C,
+ * then a gray withdrawal. Each step differs in lightness from the one beside it, and the crimson leans to
+ * blue, so that readers who confuse red and green can tell F from A.
  *
  * On myUNT they are set inside the shadow roots, on each piece, where the page cannot change them.
  */
 :root,
 .piece {
-  --brand: #3d4db7;
+  /* Filled surfaces with white text. */
+  --brand: #00853e;
+  /* Text, links and signs on light surfaces. */
+  --brand-text: #006a31;
   /* Pressed and hovered buttons that are filled with the accent. */
-  --brand-dark: #2c3893;
+  --brand-dark: #006a31;
   /* Chosen and hovered items, whose text keeps the accent. */
-  --brand-tint: #eef1fe;
-  --brand-line: #b0bce5;
+  --brand-tint: #e9f5ee;
+  --brand-line: #a5d0b6;
   --text: #23262e;
   --muted: #62656e;
   --line: #dfe1e6;
   /* The page behind white panels. */
-  --soft: #f6f7f9;
-  --hover: #f1f3f8;
+  --soft: #f6f8f6;
+  --hover: #eff4f0;
   /* Text field and select borders, at least 3:1 against white and the page background. */
   --field: #878a96;
 
-  --grade-a: #2c3893;
-  --grade-b: #7a87da;
-  --grade-c: #c9cedb;
+  --grade-a: #00552a;
+  --grade-b: #5fb583;
+  --grade-c: #cbd1cc;
   --grade-d: #e9a566;
-  --grade-f: #a8481a;
+  --grade-f: #a3284f;
   --grade-w: repeating-linear-gradient(-45deg, #c9ccd4, #c9ccd4 2px, #f1f2f5 2px, #f1f2f5 4px);
   --grade-other: #8b8f9b;
 }
