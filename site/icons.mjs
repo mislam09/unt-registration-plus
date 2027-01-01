@@ -23,7 +23,7 @@ images.forEach((image, i) => {
 await writeFile('site/public/favicon.ico', Buffer.concat([directory, ...images]))
 
 // iOS rounds the corners itself, so this one fills its square.
-const mark = (await readFile('frontend/public/mark.svg', 'utf8')).replace(' rx="9"', '')
+const mark = (await readFile('frontend/public/mark.svg', 'utf8')).replace(' rx="8"', '')
 const browser = await chromium.launch()
 const page = await browser.newPage({ viewport: { width: 180, height: 180 } })
 await page.setContent(`<style>body{margin:0}svg{display:block;width:180px}</style>${mark}`)
