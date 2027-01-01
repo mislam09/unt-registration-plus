@@ -795,7 +795,7 @@ test('removing a course can be undone with its pins and exclusions', async ({ pa
   // The button takes the accent color over a short transition.
   await expect(dialog.getByRole('button', { name: 'Add to schedule' })).toHaveCSS(
     'background-color',
-    'rgb(61, 77, 183)',
+    'rgb(0, 133, 62)',
   )
   await audit(page)
   await page.keyboard.press('Escape')

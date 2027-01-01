@@ -2163,13 +2163,11 @@ dialog .ranking {
     padding-left: 0;
     font-size: 12px;
     height: 20px;
-    color: #565b6e;
   }
   .term-select > span {
     padding-left: 0;
     font-size: 12px;
     line-height: 20px;
-    color: #565b6e;
   }
   .term-select svg:first-child {
     display: none;
