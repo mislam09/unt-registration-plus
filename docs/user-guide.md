@@ -3,7 +3,7 @@
 This guide follows one semester's planning from start to finish: turn the extension on, save
 courses from myUNT, build a schedule and register.
 
-To look around first, open the [planner on the website](https://d5xzg1k689gdh.cloudfront.net/planner).
+To look around first, open the [planner on the website](https://untregistrationplus.app/planner).
 It has UNT's most-taken undergraduate courses for Spring 2027 with their past grades, opens with an
 example schedule and needs no installation.
 [Build a schedule](#build-a-schedule) and [Register](#register) apply to it as well.

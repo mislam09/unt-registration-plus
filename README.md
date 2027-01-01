@@ -6,9 +6,9 @@ A Chrome extension for registration at the University of North Texas (UNT). It s
 instructor in myUNT class search, saves the class options you choose and builds weekly schedules that
 fit together.
 
-**[Install](#install)** · [Planner](https://d5xzg1k689gdh.cloudfront.net/planner) ·
+**[Install](#install)** · [Planner](https://untregistrationplus.app/planner) ·
 [User guide](docs/user-guide.md) ·
-[Privacy policy](https://d5xzg1k689gdh.cloudfront.net/privacy)
+[Privacy policy](https://untregistrationplus.app/privacy)
 
 ![A course's class options in myUNT with the extension's panel above them. The panel compares the instructors by average GPA, grades and number of students. Each option below has a Save button.](docs/images/extension-panel.png)
 
@@ -25,7 +25,7 @@ You need Chrome 120 or later on a computer.
 This copy does not update by itself. [Update it](docs/user-guide.md#update-or-remove-the-extension)
 when a new release is out.
 
-To look around first, open the [planner on the website](https://d5xzg1k689gdh.cloudfront.net/planner).
+To look around first, open the [planner on the website](https://untregistrationplus.app/planner).
 It has UNT's most-taken undergraduate courses for Spring 2027 with their past grades and needs no
 installation.
 
@@ -73,7 +73,7 @@ The [user guide](docs/user-guide.md) covers each step.
 There is no account, and the extension never asks for your myUNT password. It stays off until you
 agree to what it reads, keeps and sends. It saves your courses and plans in your browser. Our server
 receives course codes and some instructor names to look up grades, and class times and your preferences
-to build schedules. The [privacy policy](https://d5xzg1k689gdh.cloudfront.net/privacy) has the details.
+to build schedules. The [privacy policy](https://untregistrationplus.app/privacy) has the details.
 
 ## Help
 
