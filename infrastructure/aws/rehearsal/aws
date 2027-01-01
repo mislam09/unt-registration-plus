@@ -147,9 +147,10 @@ def outputs(name, parameters, before):
             "SecurityGroupId": "sg-host",
             "VpcId": "vpc-default",
         }
-    slot = parameters["OriginSlot"]
+    slot, domain = parameters["OriginSlot"], parameters.get("DomainName")
     return {
         "Url": os.environ["AWS_STUB_URL"],
+        "SiteUrl": f"https://{domain}" if domain else os.environ["AWS_STUB_URL"],
         "OriginId": f"vo-{slot}",
         "DistributionId": "distribution",
     }

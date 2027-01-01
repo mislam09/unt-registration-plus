@@ -29,6 +29,12 @@ bucket=$(stack_value host Outputs BucketName)
 [ -n "$bucket" ] || fail "the host stack names no bucket; run ./provision.sh host first"
 url=$(stack_value edge Outputs Url)
 [ -n "$url" ] || fail "the edge stack has no public address; run ./provision.sh edge first"
+# An edge stack from before the website could have a domain names no such address.
+site=$(stack_value edge Outputs SiteUrl)
+site=${site:-$url}
+# The website forwards every visitor there, so the name must lead to CloudFront first.
+[ "$site" = "$url" ] || curl -sS -o /dev/null --retry 3 --retry-all-errors "$site/" ||
+  fail "$site does not lead to the planner yet; add its DNS records first"
 release=s3://$bucket/releases/$revision
 
 if aws s3 ls "$release/images.tar.gz" >/dev/null 2>&1; then
@@ -71,8 +77,9 @@ tar -xzf /tmp/unt-registration-plus-host.tar.gz --no-same-owner
 rm /tmp/unt-registration-plus-host.tar.gz
 if [ ! -e .env ]; then
   (umask 077 && sed -e 's/^AWS_REGION=.*/AWS_REGION=$AWS_REGION/' -e 's/^BUCKET=.*/BUCKET=$bucket/' \
-    -e 's|^PLANNER_SITE_URL=.*|PLANNER_SITE_URL=$url|' .env.example >.env)
+    .env.example >.env)
 fi
+sed -i 's|^PLANNER_SITE_URL=.*|PLANNER_SITE_URL=$site|' .env
 ./bootstrap-ubuntu.sh
 ./deploy.sh --revision $revision
 SCRIPT
@@ -85,5 +92,5 @@ elif [ "$(stack_value edge Parameters Enabled)" = false ]; then
 else
   curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "$url/api/v1/health" >/dev/null ||
     fail "the instance is healthy, but $url/api/v1/health does not answer"
-  echo "release: revision $revision answers at $url; check it with scripts/check-production.sh $url"
+  echo "release: revision $revision answers at $site; check it with scripts/check-production.sh $site"
 fi

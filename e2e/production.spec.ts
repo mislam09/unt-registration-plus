@@ -23,6 +23,8 @@ const shapes = await import('../shared/shapes')
 const { olderThan, version } = await import('../shared/version')
 
 const site = new URL(process.env.PRODUCTION_URL!)
+// Where the extension finds the API and the website's pages. The website may have a domain besides.
+const service = new URL(process.env.PRODUCTION_API_URL || site)
 const secure = site.protocol === 'https:'
 const extension = resolve(process.env.PRODUCTION_EXTENSION || 'dist/extension')
 const api = '/api/v1'
@@ -172,6 +174,16 @@ test.describe('HTTPS', () => {
 })
 
 test.describe('public website', () => {
+  test('forwards visitors of its other names', async ({ request }) => {
+    test.skip(service.origin === site.origin, 'The website has one name')
+    for (const origin of [service.origin, 'https://www.' + site.host])
+      for (const path of ['/', '/planner', '/privacy?from=old']) {
+        const response = await request.get(origin + path, { maxRedirects: 0 })
+        expect(response.status(), origin + path).toBe(301)
+        expect(response.headers().location).toBe(site.origin + path)
+      }
+  })
+
   const pages: Record<string, { links?: string[]; text?: RegExp[] }> = {
     '/': { links: ['/planner', '/privacy', '/legal', '/support'] },
     '/privacy': {
@@ -581,9 +593,9 @@ test.describe('planner', () => {
 })
 
 test.describe('extension', () => {
-  test('is a supported release built for this address', async ({ request }) => {
+  test('is a supported release built for the address of the API', async ({ request }) => {
     const manifest = JSON.parse(await readFile(join(extension, 'manifest.json'), 'utf8'))
-    const { minExtensionVersion } = await (await request.get(api + '/meta')).json()
+    const { minExtensionVersion } = await (await request.get(service.origin + api + '/meta')).json()
     const age = `package ${manifest.version}, oldest supported ${minExtensionVersion}`
     expect(olderThan(manifest.version, minExtensionVersion), age).toBe(false)
     // The script sets this for the package made from the checkout. Another one may be older.
@@ -602,8 +614,8 @@ test.describe('extension', () => {
         /https?:\/\/[\w.:-]+\/api\/v1|https?:\/\/127\.0\.0\.1/g,
       ))
         bases.add(address)
-    expect([...bases].filter((b) => !(b + '/').startsWith(site.origin + '/'))).toEqual([])
-    expect([...bases]).toContain(site.origin + api)
+    expect([...bases].filter((b) => !(b + '/').startsWith(service.origin + '/'))).toEqual([])
+    expect([...bases]).toContain(service.origin + api)
   })
 
   test('shows grades, saves options and builds a schedule once the student agrees', async ({}, info) => {
@@ -615,7 +627,7 @@ test.describe('extension', () => {
         '--disable-extensions-except=' + extension,
         '--load-extension=' + extension,
         // Nothing but the planner's own address is reached.
-        '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE ' + site.hostname,
+        '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE ' + service.hostname,
         ...(process.env.PRODUCTION_CA ? ['--ignore-certificate-errors'] : []),
       ],
     })
@@ -636,7 +648,7 @@ test.describe('extension', () => {
       const others: string[] = []
       context.on('request', (request) => {
         const { href, origin } = new URL(request.url())
-        if (origin === site.origin) requests.push(request)
+        if (origin === service.origin) requests.push(request)
         else if (/^https?:/.test(href) && !(href in fixtures)) others.push(href)
       })
       // The popup and the planner, from the moment each opens.
@@ -700,7 +712,9 @@ test.describe('extension', () => {
       await ui.click(/grades?( history)?\b.*CSCE 1030/i)
       const { records } = await (await answered('/grades')).json()
       await expect.poll(ui.text).toContain(periodLabel(records[0].period))
-      expect(await ui.links('Source: UNT public records')).toEqual([site.origin + '/legal#grade-data'])
+      expect(await ui.links('Source: UNT public records')).toEqual([
+        service.origin + '/legal#grade-data',
+      ])
       await page.screenshot({ path: info.outputPath('extension-grades.png') })
 
       await page.goto(detail)
@@ -734,7 +748,7 @@ test.describe('extension', () => {
       // the API's own rules to the planner above.
       const header = planner.evaluate(
         (url) => fetch(url, { headers: { 'X-Unlisted': '1' } }).then(({ status }) => status),
-        site.origin + api + '/health',
+        service.origin + api + '/health',
       )
       await expect(header).rejects.toThrow('Failed to fetch')
     } finally {

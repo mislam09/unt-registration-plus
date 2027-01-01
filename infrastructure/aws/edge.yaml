@@ -35,9 +35,19 @@ Parameters:
     Default: 'true'
     AllowedValues: ['true', 'false']
     Description: false stops the distribution from answering and keeps its name.
+  DomainName:
+    Type: String
+    Default: ''
+    Description: >-
+      The website's own domain, which also gets a www name. Empty until provision.sh domain.
+  CertificateArn:
+    Type: String
+    Default: ''
+    Description: The certificate for both names, which CloudFront accepts from us-east-1 only.
 Conditions:
   SlotA: !Equals [!Ref OriginSlot, A]
   SlotB: !Equals [!Ref OriginSlot, B]
+  HasDomain: !Not [!Equals [!Ref DomainName, '']]
   HasCloudFrontSecurityGroup: !Not [!Equals [!Ref CloudFrontSecurityGroupId, '']]
 Resources:
   OriginA:
@@ -83,6 +93,16 @@ Resources:
         Comment: UNT Registration Plus. The extension depends on this name; do not delete.
         Enabled: !Ref Enabled
         HttpVersion: http2and3
+        Aliases: !If
+          - HasDomain
+          - [!Ref DomainName, !Sub 'www.${DomainName}']
+          - !Ref AWS::NoValue
+        ViewerCertificate: !If
+          - HasDomain
+          - AcmCertificateArn: !Ref CertificateArn
+            SslSupportMethod: sni-only
+            MinimumProtocolVersion: TLSv1.2_2021
+          - !Ref AWS::NoValue
         IPV6Enabled: true
         # Edge locations in North America and Europe, the cheapest class past the free allowance.
         PriceClass: PriceClass_100
@@ -116,6 +136,9 @@ Resources:
 Outputs:
   Url:
     Value: !Sub https://${Distribution.DomainName}
+  # Where visitors see the website. The extension keeps to Url, which needs no renewal.
+  SiteUrl:
+    Value: !If [HasDomain, !Sub 'https://${DomainName}', !Sub 'https://${Distribution.DomainName}']
   DistributionId:
     Value: !Ref Distribution
   OriginId:

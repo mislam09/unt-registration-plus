@@ -1,7 +1,8 @@
 # Deploying on AWS
 
 One small EC2 instance runs the planner, its proxy (Caddy) and PostgreSQL in containers.
-CloudFront gives it a public HTTPS address without a domain. Everything needed is in
+CloudFront gives it a public HTTPS address, and the website can have
+[a domain of its own](#a-domain-for-the-website). Everything needed is in
 [infrastructure/aws](../infrastructure/aws): three CloudFormation templates, three scripts that
 you run on your own computer, and the scripts that they run on the instance.
 
@@ -127,6 +128,39 @@ the distribution by hand.
 
 If a stack fails while it is being created, read the reason in the CloudFormation console,
 delete the failed stack and repeat the step.
+
+## A domain for the website
+
+The website can have its own domain. The extension keeps calling CloudFront's address, so it works even if
+the domain expires. The website's pages forward from that address and from the `www` name to the domain.
+
+1. Request a free certificate. CloudFront takes one from us-east-1 only, whatever region the rest is in.
+
+   ```sh
+   aws acm request-certificate --region us-east-1 --validation-method DNS \
+     --domain-name EXAMPLE.COM --subject-alternative-names www.EXAMPLE.COM
+   aws acm describe-certificate --region us-east-1 --certificate-arn ARN \
+     --query 'Certificate.[Status,DomainValidationOptions[].ResourceRecord]'
+   ```
+
+2. At the domain's registrar, add the two CNAME records of that answer and keep them, because AWS renews
+   the certificate through them. Point `www` to `NAME.cloudfront.net` with a CNAME record, and the domain
+   itself with an ANAME or ALIAS record, because a CNAME is not allowed there.
+3. When the status is `ISSUED`, give the names to the distribution, then release. The release makes the
+   domain the website's address and starts the forwarding. It stops if the domain does not answer yet.
+
+   ```sh
+   ./provision.sh domain EXAMPLE.COM ARN
+   ./release.sh
+   ```
+
+4. Check the domain, and name the address that the extension uses.
+
+   ```sh
+   PRODUCTION_API_URL=https://NAME.cloudfront.net scripts/check-production.sh https://EXAMPLE.COM
+   ```
+
+Browsers keep the website's saved schedules for each address, so those made at the old one do not move.
 
 ## Updates and rollback
 

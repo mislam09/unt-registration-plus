@@ -398,6 +398,14 @@ ok
 echo "Viewers"
 base="https://localhost:$port/api/v1"
 https() { curl -fsS --cacert "$work/ca.crt" "$@"; }
+check "visitors of another name are forwarded to the website's, and the API answers there"
+other() { curl -sS --cacert "$work/ca.crt" --resolve "old.localhost:$port:127.0.0.1" -o /dev/null -w '%{http_code} %{redirect_url}' "$@"; }
+for path in / '/planner?from=old'; do
+  [ "$(other "https://old.localhost:$port$path")" = "301 https://localhost:$port$path" ] || failed "$path is not forwarded"
+done
+[ "$(other "https://old.localhost:$port/api/v1/health")" = '200 ' ] || failed "the API does not answer"
+[ "$(other "https://localhost:$port/")" = '200 ' ] || failed "the website does not answer under its own name"
+ok
 finds_courses() { https "$base/courses?$search" | grep "\"classNumber\":\"$class\"" >/dev/null; }
 printf '%s' '{"groups":[{"slots":[{"id":1,"open":true,"preferred":false,"timing":"scheduled",
   "times":[{"day":3,"start":640,"end":810,"zone":2}]}],"options":[[1]]}],"limit":1,
@@ -1134,6 +1142,13 @@ check "provision.sh edge moves the same address to the new instance"
 succeeds ./provision.sh edge
 grep -q '"OriginSlot": "B"' "$work/aws/stacks/unt-registration-plus-edge.json" || failed "kept the VPC origin"
 finds_courses || failed "no courses"
+ok
+check "provision.sh domain names the website, and a release waits for its DNS records"
+refuses 'a certificate in us-east-1' ./provision.sh domain planner.invalid arn:aws:acm:us-east-2:1:certificate/1
+succeeds ./provision.sh domain planner.invalid arn:aws:acm:us-east-1:1:certificate/1
+[ "$(./provision.sh show site)" = https://planner.invalid ] || failed "$(./provision.sh show site)"
+[ "$(./provision.sh show url)" = "https://localhost:$port" ] || failed "the extension's address changed"
+refuses 'planner.invalid does not lead to the planner yet' env PLANNER_REVISION="$second" ./release.sh
 ok
 echo "  took $(($(date +%s) - started)) s"
 echo "Deployment rehearsal passed: $passed checks"

@@ -48,6 +48,15 @@
 	}
 	handle @distribution {
 		encode zstd gzip
+		# Visitors see the website under one name. The API answers under all of them, because the
+		# extension keeps to CloudFront's own. An hour lets a wrong address be corrected.
+		@elsewhere {
+			method GET HEAD
+			not path /api/*
+			expression `"https://" + {http.request.hostport} != "{$PLANNER_SITE_URL}"`
+		}
+		header @elsewhere Cache-Control max-age=3600
+		redir @elsewhere {$PLANNER_SITE_URL}{uri} 301
 		# The buffers grow in powers of two and keep some space free, so the planner's own limit
 		# of 256 KiB would take 512 KiB of memory for each request.
 		request_body {

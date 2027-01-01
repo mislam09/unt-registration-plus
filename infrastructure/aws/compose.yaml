@@ -103,6 +103,7 @@ services:
     user: '1000:1000'
     environment:
       ORIGIN_SECRET: ${ORIGIN_SECRET:?run this through deploy.sh}
+      PLANNER_SITE_URL: ${PLANNER_SITE_URL:?set PLANNER_SITE_URL in .env}
       XDG_CONFIG_HOME: /tmp
       XDG_DATA_HOME: /tmp
     ports:

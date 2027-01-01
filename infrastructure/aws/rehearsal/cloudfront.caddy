@@ -13,7 +13,7 @@
 	header_up -X-Forwarded-Proto
 	header_up -X-Forwarded-Host
 }
-localhost {
+localhost, old.localhost {
 	tls internal
 	# An upstream cannot name the file itself, because its path contains slashes.
 	vars origin {file./distribution/origin}

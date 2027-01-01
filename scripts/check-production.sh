@@ -5,7 +5,11 @@
 #
 #   scripts/check-production.sh https://HOST [EXTENSION]
 #
-# EXTENSION is the store package or the folder it was made from, built for HOST. It defaults to the
+# When the website has a domain of its own, HOST is that domain, and PRODUCTION_API_URL is the address
+# that the extension was built for, such as https://NAME.cloudfront.net. It is also checked to forward
+# visitors to HOST.
+#
+# EXTENSION is the store package or the folder it was made from, built for the API's address. It defaults to the
 # package that "VITE_API_BASE=https://HOST/api/v1 npm run release" writes to dist, which must have the
 # version of the checkout. Name the published package to check that a newer server still works for
 # the students who have it. Its version only has to be one that the server supports.
@@ -42,6 +46,8 @@ case $PRODUCTION_URL in
   https://* | http://127.0.0.1:*) export PRODUCTION_URL ;;
   *) failed "$1 is neither an https:// address nor http://127.0.0.1:PORT" ;;
 esac
+PRODUCTION_API_URL=${PRODUCTION_API_URL:-$PRODUCTION_URL}
+export PRODUCTION_API_URL="${PRODUCTION_API_URL%/}"
 unset PRODUCTION_VERSION
 if [ -z "$extension" ]; then
   PRODUCTION_VERSION=$(node -p 'require("./package.json").version')
@@ -49,7 +55,7 @@ if [ -z "$extension" ]; then
   extension=$PWD/dist/unt-registration-plus-$PRODUCTION_VERSION.zip
   [ -f "$extension" ] ||
     failed "$extension is missing; name the published package, or build this one with" \
-      "VITE_API_BASE=$PRODUCTION_URL/api/v1 npm run release"
+      "VITE_API_BASE=$PRODUCTION_API_URL/api/v1 npm run release"
 fi
 if [ -f "$extension" ]; then
   work=$(mktemp -d)

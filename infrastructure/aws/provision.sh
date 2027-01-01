@@ -10,9 +10,11 @@
 #                                           one with its database.
 #   ./provision.sh edge off                 stop answering on the public address, which stays
 #                                           reserved; ./provision.sh edge turns it on again
+#   ./provision.sh domain NAME CERTIFICATE  give the website a domain of its own, with the ARN of
+#                                           its certificate; docs/deployment.md has the steps
 #   ./provision.sh rotate NAME              a new value for owner-password, app-password,
 #                                           ingest-password or origin-secret
-#   ./provision.sh show NAME                url, bucket, instance or distribution
+#   ./provision.sh show NAME                url, site, bucket, instance or distribution
 # Needs the AWS CLI v2 signed in to the account as an administrator.
 set -eu
 cd "$(dirname "$0")"
@@ -179,6 +181,17 @@ edge)
     fail "$url/api/v1/health does not answer; release first with ./release.sh"
   echo "provision: the planner answers at $url"
   ;;
+domain)
+  domain=${2:-} certificate=${3:-}
+  printf %s "$domain" | grep -Eqx '([a-z0-9-]+\.)+[a-z]{2,}' || fail "domain needs a name such as example.com"
+  case $certificate in
+  arn:aws*:acm:us-east-1:*) ;;
+  *) fail "domain needs the ARN of a certificate in us-east-1, the only region CloudFront takes one from" ;;
+  esac
+  output edge Url >/dev/null
+  printf '%s=%s\n' DomainName "$domain" CertificateArn "$certificate" | deploy_stack edge
+  echo "provision: point $domain and www.$domain to $(output edge Url | sed 's|https://||'), then run ./release.sh"
+  ;;
 rotate)
   case ${2:-} in
   owner-password | app-password | ingest-password) generate "/$prefix/db/$2" --overwrite ;;
@@ -190,14 +203,15 @@ rotate)
 show)
   case ${2:-} in
   url) output edge Url ;;
+  site) output edge SiteUrl ;;
   distribution) output edge DistributionId ;;
   bucket) output host BucketName ;;
   instance) output host InstanceId ;;
-  *) fail "show needs url, bucket, instance or distribution" ;;
+  *) fail "show needs url, site, bucket, instance or distribution" ;;
   esac
   echo
   ;;
 *)
-  fail "expected guardrails EMAIL, host, edge, rotate NAME or show NAME; see the top of this script"
+  fail "expected guardrails EMAIL, host, edge, domain NAME CERTIFICATE, rotate NAME or show NAME; see the top of this script"
   ;;
 esac
