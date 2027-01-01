@@ -32,7 +32,7 @@ body:
     attributes:
       label: Extension version
       description: Shown on the extension's card in chrome://extensions. Leave it empty for the planner on the website.
-      placeholder: 1.1.0
+      placeholder: 1.2.0
   - type: input
     id: browser
     attributes:
