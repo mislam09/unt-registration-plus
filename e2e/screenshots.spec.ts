@@ -35,7 +35,7 @@ const courses = [
   { code: 'CHEM 1410', sections: ['204'] },
   { code: 'MATH 1710', sections: ['721'] },
   { code: 'ENGL 1320', sections: ['059', '052'] },
-  { code: 'HIST 2620', sections: ['700', '435', '205'] },
+  { code: 'HIST 2620', sections: ['700', '205'] },
 ]
 
 const settings = {
@@ -194,12 +194,12 @@ test('the extension from the class search to a registration list', async () => {
   }
   const options = page.locator('tr[id^="SSR_CLS_DTLS_VW$"]')
   await showPanel(page, 0)
-  await whole(options.nth(0), options.nth(1), options.nth(2).locator('.INSTRUCTOR > :last-child'))
+  await whole(options.nth(0), options.nth(1), options.nth(2).getByRole('link').first())
   await capture(page, 'store/1-class-options.png')
 
   // The panel and the first two options, without the menu at the left of myUNT's page. The page
   // fits itself to a taller window, in which the panel lists more instructors.
-  await page.setViewportSize({ width: 1280, height: 895 })
+  await page.setViewportSize({ width: 1280, height: 880 })
   await page.waitForTimeout(3000)
   const panel = await showPanel(page, 10)
   const part = { x: Math.round(panel.x) - 14, y: Math.round(panel.y) - 10, width: 992, height: 640 }
