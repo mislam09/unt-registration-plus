@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
-import { Check, ExternalLink, MapPin, Pin, Plus, UsersRound, X } from 'lucide-react'
+import { ArrowUpRight, Check, People, Pin, Place, Plus, X } from './icons'
 import type {
   Course,
   Coverage,
@@ -285,7 +285,7 @@ function Distribution({
       {sections && <SectionCount note={sections} charted={sample > 0} />}
       <a href={pages.gradeData} target="_blank" rel="noreferrer">
         {gradeCredit}
-        <ExternalLink />
+        <ArrowUpRight />
       </a>
     </section>
   )
@@ -392,7 +392,7 @@ function SectionInstructor({
           aria-label={'Reviews of ' + name + ' on Rate My Professors'}
         >
           Reviews
-          <ExternalLink />
+          <ArrowUpRight />
         </a>
       </div>
     </div>
@@ -707,14 +707,14 @@ export function CourseDrawer({
                       </p>
                     )}
                   <div className="fact">
-                    <MapPin />
+                    <Place />
                     <span>
                       {locations(s)}
                       {s.meetings.length > 0 && knownMode(s) && ' · ' + knownMode(s)}
                     </span>
                   </div>
                   <div className="fact">
-                    <UsersRound />
+                    <People />
                     {s.instructors.length ? (
                       <div className="instructors">
                         {s.instructors.map(({ id, name }) => (

@@ -2,16 +2,16 @@ import { StrictMode, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import {
-  CalendarDays,
-  ChevronDown,
-  ClipboardList,
-  List,
-  Puzzle,
-  Settings2,
-  BookOpen,
   ArrowRight,
+  Checklist,
+  ChevronDown,
+  Courses,
+  Puzzle,
+  Lines,
+  Settings,
+  Calendar,
   X,
-} from 'lucide-react'
+} from './icons'
 import { api } from '../../shared/api'
 import { equal } from '../../shared/equal'
 import { unreadableMessage } from '../../shared/public'
@@ -301,12 +301,12 @@ function Planner({
         <Brand about={() => setDialog('about')} />
         {terms.length === 1 ? (
           <span className="term-select">
-            <CalendarDays />
+            <Calendar />
             <span>{term.label}</span>
           </span>
         ) : (
           <label className="term-select">
-            <CalendarDays />
+            <Calendar />
             <select
               aria-label="Term"
               value={term.id}
@@ -337,7 +337,7 @@ function Planner({
             title="Preferences"
             onClick={() => setDialog('settings')}
           >
-            <Settings2 />
+            <Settings />
             <span>Preferences</span>
           </button>
           <button
@@ -347,7 +347,7 @@ function Planner({
             disabled={!canRegister}
             onClick={() => setDialog('registration')}
           >
-            <ClipboardList />
+            <Checklist />
             <span>Registration list</span>
           </button>
         </div>
@@ -384,11 +384,11 @@ function Planner({
       </div>
       <nav aria-label="Planner views" className="mobile-nav">
         <button aria-pressed={mobileBrowse} onClick={() => browse(true)}>
-          <BookOpen />
+          <Courses />
           Courses ({codes.length})
         </button>
         <button aria-pressed={!mobileBrowse} onClick={() => browse(false)}>
-          <CalendarDays />
+          <Calendar />
           Schedule
         </button>
       </nav>
@@ -437,11 +437,11 @@ function Planner({
             )}
             <div className="segment" role="group" aria-label="Schedule view">
               <button aria-pressed={view === 'week'} onClick={() => setView('week')}>
-                <CalendarDays />
+                <Calendar />
                 Week
               </button>
               <button aria-pressed={view === 'list'} onClick={() => setView('list')}>
-                <List />
+                <Lines />
                 List
               </button>
             </div>
@@ -511,7 +511,7 @@ function Planner({
             )}
             {!codes.length ? (
               <div className="empty">
-                <CalendarDays />
+                <Calendar />
                 <h2>Build your week</h2>
                 {unplanned.length > 0 ? (
                   <>
@@ -573,7 +573,7 @@ function Planner({
               </div>
             ) : !plan ? (
               <div className="empty">
-                <CalendarDays />
+                <Calendar />
                 <h2>
                   {shown?.busy
                     ? 'The planner is busy'

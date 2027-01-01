@@ -1,6 +1,6 @@
 import { Component } from 'react'
 import type { ReactNode } from 'react'
-import { ArrowUpRight, RotateCcw } from 'lucide-react'
+import { ArrowUpRight, RotateCcw } from './icons'
 import { issues } from '../../shared/site'
 import { version } from '../../shared/version'
 

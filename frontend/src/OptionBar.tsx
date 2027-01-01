@@ -1,5 +1,5 @@
 import { Fragment, useLayoutEffect, useRef } from 'react'
-import { ArrowLeftRight, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ArrowLeftRight, ChevronLeft, ChevronRight } from './icons'
 import type { Plan, Term } from '../../shared/model'
 import { duration, partTerm } from './calendar'
 import type { Choice } from './calendar'

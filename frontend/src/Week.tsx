@@ -1,4 +1,4 @@
-import { ArrowDown, CalendarDays, CalendarRange, CircleAlert, Clock3, MapPin } from 'lucide-react'
+import { ArrowDown, Clock, Dates, Place, Warning, Calendar } from './icons'
 import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import {
@@ -91,7 +91,7 @@ export function StatusFlag({ section }: { section: Section }) {
   if (section.status !== 'Closed' && section.status !== 'Waitlist') return null
   return (
     <span className={'flag ' + section.status.toLowerCase()}>
-      <CircleAlert aria-hidden />
+      <Warning aria-hidden />
       <span>{section.status}</span>
     </span>
   )
@@ -126,7 +126,7 @@ export function StartedFlag({ section, term }: { section: Section; term: Term })
   if (!alreadyStarted(section, term)) return null
   return (
     <span className="flag started">
-      <CircleAlert aria-hidden />
+      <Warning aria-hidden />
       Already started
     </span>
   )
@@ -705,7 +705,7 @@ function Event({
               <>
                 {hidden(' · ')}
                 <span className="event-dates">
-                  <CalendarRange />
+                  <Dates />
                   <span>
                     {lane
                       ? when.replaceAll(' – ', '\u2009–\u2009').replace(/ (?=\d)/g, '\u00a0')
@@ -722,7 +722,7 @@ function Event({
                 </span>
                 {lane && (
                   <span className="date-badge" aria-hidden="true">
-                    <CalendarRange />
+                    <Dates />
                     <span>{eventDates(e, term, numericDates)}</span>
                   </span>
                 )}
@@ -735,7 +735,7 @@ function Event({
             lane || length >= 70 + extra,
             'event-room',
             <>
-              <MapPin />
+              <Place />
               {/* A long event wraps this before the campus, never inside "Discovery Park". */}
               <span>
                 {away ? [held.room, away.replaceAll(' ', '\u00a0')].filter(Boolean).join(' · ') : place}
@@ -863,7 +863,7 @@ export function Week({
           <div className="week" style={{ minWidth: widths.reduce((a, b) => a + b, lanes.axis) }}>
             <div className="week-head">
               <span>
-                <Clock3 aria-label="Central Time" />
+                <Clock aria-label="Central Time" />
               </span>
               {columns.map((c, i) => (
                 <span key={c.label} style={{ minWidth: widths[i] }}>
@@ -938,7 +938,7 @@ export function Week({
       </div>
       {!!untimed.length && (
         <div className="async">
-          <CalendarDays />
+          <Calendar />
           No set times
           {untimed.map(({ course: c, section: s, color }) => (
             <button className={'c' + color} key={s.classNumber} onClick={() => open(c, s.classNumber)}>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ArrowUpRight, X } from 'lucide-react'
+import { ArrowUpRight, X } from './icons'
 import { api } from '../../shared/api'
 import { acceptNotice, notice, readConsent, subscribeConsent } from '../../shared/consent'
 import { classSearch, inExtension, pages } from '../../shared/site'

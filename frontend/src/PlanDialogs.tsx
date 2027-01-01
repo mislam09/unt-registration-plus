@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Clipboard, Download, ExternalLink } from 'lucide-react'
+import { ArrowUpRight, Check, Copy, Download } from './icons'
 import type { Course, Plan, Preferences, Term } from '../../shared/model'
 import { choices, clock, duration, partTerm, undatedSections } from './calendar'
 import type { Choice } from './calendar'
@@ -196,7 +196,7 @@ export function Registration({
         <p className="registration-note">{registrationNote(term)}</p>
         <div className="exports">
           <button className="secondary" onClick={copy}>
-            <Clipboard />
+            <Copy />
             Copy class numbers
           </button>
           <button
@@ -257,7 +257,7 @@ export function Registration({
       <div className="dialog-actions">
         <button onClick={close}>Done</button>
         <a className="primary" href="https://my.unt.edu/" target="_blank" rel="noreferrer">
-          Open myUNT <ExternalLink />
+          Open myUNT <ArrowUpRight />
         </a>
       </div>
     </Modal>

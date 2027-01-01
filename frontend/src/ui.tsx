@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { X, RotateCcw } from 'lucide-react'
+import { RotateCcw, X } from './icons'
 import { offlineMessage, ServiceError } from '../../shared/api'
 
 /** What to tell the student about a request that failed. */

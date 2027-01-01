@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Plus, X } from 'lucide-react'
+import { Plus, X } from './icons'
 import type { Course, Preferences } from '../../shared/model'
 import { counted } from '../../shared/grades'
 import { instructorText, sameName } from '../../shared/instructors'

@@ -1,16 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import {
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Plus,
-  Search,
-  SlidersHorizontal,
-  X,
-  Trash2,
-} from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Funnel, Plus, Remove, Search, X } from './icons'
 import { api } from '../../shared/api'
 import { campusNames, filterLocal } from '../../shared/public'
 import type { Course, CourseGrades, Filters, Preferences, Term } from '../../shared/model'
@@ -382,7 +373,7 @@ export function Discovery({
               <small>Schedules include every course unless you mark it optional.</small>
             )}
             <button className="text" onClick={reset}>
-              <Trash2 />
+              <Remove />
               Clear schedule
             </button>
           </div>
@@ -414,7 +405,7 @@ export function Discovery({
               className={'secondary' + (count ? ' active' : '')}
               onClick={() => setFiltering(true)}
             >
-              <SlidersHorizontal />
+              <Funnel />
               Filters {count > 0 && '(' + count + ')'}
             </button>
             <label className="check">
