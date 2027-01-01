@@ -38,15 +38,14 @@ type PlannerTerm = Term & { scope: string; example: { codes: string[]; pinned: s
  * Collects what a visitor's browser would report: script errors, blocked content, failed requests
  * and requests to other hosts.
  */
-function watch(page: Page, problems: string[] = []) {
+function watch(page: Page, problems: string[] = [], own = site.origin) {
   page.on('pageerror', (error) => problems.push(String(error)))
   page.on('console', (message) => {
     if (message.type() === 'error') problems.push(message.text())
   })
   page.on('request', (request) => {
     const url = new URL(request.url())
-    if (/^https?:$/.test(url.protocol) && url.origin !== site.origin)
-      problems.push('request to ' + url.origin)
+    if (/^https?:$/.test(url.protocol) && url.origin !== own) problems.push('request to ' + url.origin)
   })
   page.on('requestfailed', (request) => {
     // The planner cancels requests that newer ones replace.
@@ -670,7 +669,7 @@ test.describe('extension', () => {
         return body ? route.fulfill({ contentType: 'text/html', body }) : route.abort()
       })
       const ui = panel(page)
-      context.on('page', (opened) => void watch(opened, problems))
+      context.on('page', (opened) => void watch(opened, problems, service.origin))
 
       const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))
       const open = async (name: string) => {
