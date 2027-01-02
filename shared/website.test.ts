@@ -5,13 +5,12 @@ import { api } from './api'
 import { notice } from './consent'
 import { initial } from '../frontend/src/state'
 import type { Filters, Term } from './model'
-import { classSearch, contact, issues, pages, repository } from './site'
+import { classSearch, contact, issues, pages, repository, storePage } from './site'
 
 afterEach(() => vi.unstubAllGlobals())
 
 const read = (path: string) => readFileSync(path, 'utf8')
 const files = readdirSync('site/pages')
-const store = 'https://chromewebstore.google.com/detail/cdadjcjfpbaajpdhpnjpolccbkmgnkna'
 const download = repository + '/releases/latest/download/unt-registration-plus.zip'
 const guide = repository + '/blob/main/docs/user-guide.md#update-or-remove-the-extension'
 const html = (name: string) => read('site/pages/' + name + '.html')
@@ -114,9 +113,9 @@ it('says on the home page when the extension sends anything and where to read wh
 it('offers the extension first, then the planner', () => {
   const page = parse('index')
   const [extension, planner] = page.querySelectorAll('.actions a')
-  expect(plain(extension)).toBe('Get the extension')
-  expect(extension.getAttribute('href')).toBe(store)
-  expect(page.getElementById('install')!.querySelector('a')!.href).toBe(store)
+  expect(plain(extension)).toBe('Add to Chrome')
+  expect(extension.getAttribute('href')).toBe(storePage)
+  expect(page.getElementById('install')!.querySelector('a')!.href).toBe(storePage)
   expect(planner.getAttribute('href')).toBe('/planner')
 })
 
@@ -124,7 +123,7 @@ it('installs from the store, and in the guide also from GitHub', () => {
   const shown = [...parse('index').querySelectorAll('#install li b')].map(plain)
   expect(shown).toEqual(['Add to Chrome', notice.agree])
   for (const file of ['docs/user-guide.md', 'README.md'])
-    expect(read(file)).toContain('](' + store + ')')
+    expect(read(file)).toContain('](' + storePage + ')')
   const steps = [
     'unt-registration-plus.zip',
     'chrome://extensions',
@@ -196,7 +195,7 @@ it('says how each copy is updated, first one from the store', () => {
   const [path, id] = pages.update.split('#')
   expect(path).toBe('/support')
   const fromStore = parse('support').getElementById(id)!.nextElementSibling!
-  expect(fromStore.querySelector('a')!.href).toBe(store)
+  expect(fromStore.querySelector('a')!.href).toBe(storePage)
   expect(plain(fromStore)).toContain('Chrome updates a copy from the Chrome Web Store by itself.')
   expect(plain(fromStore)).toContain(
     'open chrome://extensions, turn on Developer mode and select Update',

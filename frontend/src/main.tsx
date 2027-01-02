@@ -15,7 +15,7 @@ import {
 import { api } from '../../shared/api'
 import { equal } from '../../shared/equal'
 import { unreadableMessage } from '../../shared/public'
-import { inExtension, pages } from '../../shared/site'
+import { inExtension, pages, storePage } from '../../shared/site'
 import type { Course, Term } from '../../shared/model'
 import { choices, classDays, undatedSections } from './calendar'
 import { creditTotal } from '../../shared/credits'
@@ -326,9 +326,9 @@ function Planner({
         )}
         <div className="top-actions">
           {!local && (
-            <a className="extension-link" href={pages.home}>
+            <a className="extension-link" href={storePage}>
               <Puzzle />
-              <span>Chrome extension</span>
+              <span>Add to Chrome</span>
             </a>
           )}
           <button
@@ -547,7 +547,7 @@ function Planner({
                 )}
                 {!local && (
                   <p>
-                    The <a href={pages.home}>Chrome extension</a> plans with the classes you save from
+                    The <a href={storePage}>Chrome extension</a> plans with the classes you save from
                     myUNT.
                   </p>
                 )}

@@ -7,7 +7,7 @@ import { campusNames, filterLocal } from '../../shared/public'
 import type { Course, CourseGrades, Filters, Preferences, Term } from '../../shared/model'
 import { days, timeValue, toMinutes } from './calendar'
 import { creditText } from '../../shared/credits'
-import { classSearch, pages } from '../../shared/site'
+import { classSearch, storePage } from '../../shared/site'
 import { seatsAsOf } from './export'
 import { leftOut, savedDate } from './listings'
 import type { Listings } from './listings'
@@ -264,7 +264,7 @@ function NoCourses({
       </button>
       {!local && (
         <p>
-          The <a href={pages.home}>Chrome extension</a> plans any other UNT class.
+          The <a href={storePage}>Chrome extension</a> plans any other UNT class.
         </p>
       )}
     </div>

@@ -95,7 +95,7 @@ test('the keyboard reaches the content first and shows where it is', async ({ pa
   await expect(skip).toBeInViewport()
   await page.keyboard.press('Enter')
   await page.keyboard.press('Tab')
-  const get = page.getByRole('link', { name: 'Get the extension' })
+  const get = page.getByRole('link', { name: 'Add to Chrome' }).first()
   await expect(get).toBeFocused()
   await expect(get).toHaveCSS('outline-style', 'solid')
   await page.keyboard.press('Tab')

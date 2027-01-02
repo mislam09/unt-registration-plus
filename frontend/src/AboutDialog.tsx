@@ -1,11 +1,11 @@
 import type { Term } from '../../shared/model'
-import { contact, issues, pages, repository } from '../../shared/site'
+import { contact, issues, pages, repository, storePage } from '../../shared/site'
 import { version } from '../../shared/version'
 import { detailsAsOf, longDate, savedTimes } from './export'
 import { Modal, useResource } from './ui'
 
 const links = (local: boolean) => [
-  ...(local ? [] : [[pages.home, 'Chrome extension']]),
+  ...(local ? [] : [[storePage, 'Chrome extension']]),
   [pages.support, 'Support'],
   [pages.privacy, 'Privacy policy'],
   [pages.legal, 'Data sources and licenses'],

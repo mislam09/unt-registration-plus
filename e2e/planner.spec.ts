@@ -7,6 +7,8 @@ import packageJson from '../package.json' with { type: 'json' }
 import { keepExample, madeUpTerm, planMadeUpTerm } from './made-up-term'
 import { spaceText } from './spacing'
 
+const store = 'https://chromewebstore.google.com/detail/cdadjcjfpbaajpdhpnjpolccbkmgnkna'
+
 // The planner's path on the public website.
 const planner = '/planner'
 
@@ -940,7 +942,7 @@ test('the about dialog says what the planner does and links to its public pages'
     'mohammadislam5@my.unt.edu',
   ])
   expect(await links.evaluateAll((all) => all.map((link) => link.getAttribute('href')))).toEqual([
-    '/',
+    store,
     '/support',
     '/privacy',
     '/legal',

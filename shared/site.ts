@@ -23,6 +23,9 @@ export const pages = {
   update: site + '/support#update',
 }
 
+/** The extension's page in the Chrome Web Store. */
+export const storePage = 'https://chromewebstore.google.com/detail/cdadjcjfpbaajpdhpnjpolccbkmgnkna'
+
 export const repository = 'https://github.com/mislam09/unt-registration-plus'
 export const issues = repository + '/issues'
 export const contact = 'mohammadislam5@my.unt.edu'

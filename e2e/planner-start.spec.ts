@@ -9,6 +9,8 @@ import { spaceText } from './spacing'
 import type { Term } from '../shared/model'
 import type { Capture } from '../shared/public'
 
+const store = 'https://chromewebstore.google.com/detail/cdadjcjfpbaajpdhpnjpolccbkmgnkna'
+
 /** How the planner opens: in the extension from `dist/extension`, and on the website. */
 
 async function audit(page: Page) {
@@ -575,7 +577,7 @@ test.describe('in the extension', () => {
     // What only a term of the service has: an example, a scope, one day for all seats and this link.
     await expect(planner.getByRole('button', { name: 'Start my own' })).toHaveCount(0)
     await expect(planner.getByText('Seats as of')).toHaveCount(0)
-    await expect(planner.getByRole('link', { name: 'Chrome extension' })).toHaveCount(0)
+    await expect(planner.getByRole('link', { name: /Chrome/ })).toHaveCount(0)
 
     // The student's own choice takes the place of the one kept before.
     await planner.getByLabel('Term').selectOption('public-2027-Summer')
@@ -646,7 +648,7 @@ test.describe('on the website', () => {
     await page.getByLabel('Find courses').fill('no such course')
     const hint = page.locator('.course-list .hint')
     await expect(hint).toContainText('The planner covers ' + scope + '.')
-    await expect(hint.getByRole('link', { name: 'Chrome extension' })).toHaveAttribute('href', '/')
+    await expect(hint.getByRole('link', { name: 'Chrome extension' })).toHaveAttribute('href', store)
     await audit(page)
   })
 
@@ -873,8 +875,8 @@ test.describe('on the website', () => {
   test('leads to the extension and fits every width', async ({ page }) => {
     await page.goto('/planner')
     await expect(page.locator('.event').first()).toBeVisible()
-    const lead = page.locator('.app-header').getByRole('link', { name: 'Chrome extension' })
-    await expect(lead).toHaveAttribute('href', '/')
+    const lead = page.locator('.app-header').getByRole('link', { name: 'Add to Chrome' })
+    await expect(lead).toHaveAttribute('href', store)
     for (const width of [320, 360, 620, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 800 })
       await expect(lead).toBeVisible({ visible: width > 1000 })
