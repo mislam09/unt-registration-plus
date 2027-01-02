@@ -10,7 +10,11 @@ example schedule and needs no installation.
 
 ## Install and turn on
 
-The extension needs Chrome 120 or later on a computer. To add it from GitHub:
+The extension needs Chrome 120 or later on a computer. Add it from the
+[Chrome Web Store](https://chromewebstore.google.com/detail/cdadjcjfpbaajpdhpnjpolccbkmgnkna),
+then read the data notice that opens and select **Agree and turn on**. Chrome keeps that copy up to date.
+
+To add a copy from GitHub instead:
 
 1. [Download unt-registration-plus.zip](https://github.com/mislam09/unt-registration-plus/releases/latest/download/unt-registration-plus.zip).
 2. Unzip it and keep the folder. Chrome runs the extension from there.
@@ -178,8 +182,11 @@ A copy from GitHub does not update by itself. To update it:
    and place, so that Chrome keeps your saved courses.
 3. Select the reload arrow on the extension's card in `chrome://extensions`.
 
-Once the extension is in the Chrome Web Store, Chrome updates a copy from there by itself. To update
+Chrome updates a copy from the Chrome Web Store by itself. To update
 it at once, open `chrome://extensions`, turn on **Developer mode** and select **Update**.
+
+If you move from a GitHub copy to the Chrome Web Store, remove the old copy, so that myUNT shows one
+panel. Courses saved in the old copy do not move.
 
 After an update, reload any open myUNT and planner tabs. If the data notice has changed, the
 extension stays off until you open it from the toolbar and select **Agree and turn on** again.

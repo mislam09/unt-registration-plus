@@ -11,6 +11,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 const read = (path: string) => readFileSync(path, 'utf8')
 const files = readdirSync('site/pages')
+const store = 'https://chromewebstore.google.com/detail/cdadjcjfpbaajpdhpnjpolccbkmgnkna'
 const download = repository + '/releases/latest/download/unt-registration-plus.zip'
 const guide = repository + '/blob/main/docs/user-guide.md#update-or-remove-the-extension'
 const html = (name: string) => read('site/pages/' + name + '.html')
@@ -114,32 +115,30 @@ it('offers the extension first, then the planner', () => {
   const page = parse('index')
   const [extension, planner] = page.querySelectorAll('.actions a')
   expect(plain(extension)).toBe('Get the extension')
-  expect(extension.getAttribute('href')).toMatch(
-    /^(#install|https:\/\/chromewebstore\.google\.com\/detail\/.+)$/,
-  )
-  expect(page.getElementById('install')!.querySelector('a')!.href).toBe(download)
+  expect(extension.getAttribute('href')).toBe(store)
+  expect(page.getElementById('install')!.querySelector('a')!.href).toBe(store)
   expect(planner.getAttribute('href')).toBe('/planner')
 })
 
-it('installs in the steps that the user guide and the README list', () => {
-  const steps = [...parse('index').querySelectorAll('#install li b, #install li code')].map(plain)
-  expect(steps).toEqual([
+it('installs from the store, and in the guide also from GitHub', () => {
+  const shown = [...parse('index').querySelectorAll('#install li b')].map(plain)
+  expect(shown).toEqual(['Add to Chrome', notice.agree])
+  for (const file of ['docs/user-guide.md', 'README.md'])
+    expect(read(file)).toContain('](' + store + ')')
+  const steps = [
     'unt-registration-plus.zip',
     'chrome://extensions',
     'Developer mode',
     'Load unpacked',
-    'Agree and turn on',
-  ])
-  for (const file of ['docs/user-guide.md', 'README.md']) {
-    const written = read(file).replace(/\s+/g, ' ')
-    expect(written).toContain('](' + download + ')')
-    let place = 0
-    for (const step of steps) {
-      place = written.indexOf(step, place)
-      expect(place, step + ' in its place in ' + file).toBeGreaterThan(0)
-    }
+    notice.agree,
+  ]
+  const written = read('docs/user-guide.md').replace(/\s+/g, ' ')
+  let place = written.indexOf('](' + download + ')')
+  expect(place).toBeGreaterThan(0)
+  for (const step of steps) {
+    place = written.indexOf(step, place)
+    expect(place, step + ' in its place').toBeGreaterThan(0)
   }
-  expect(steps.at(-1)).toBe(notice.agree)
 })
 
 it('dates the privacy policy', () => {
@@ -192,20 +191,23 @@ it('gives the same semesters on the support page as in the credits', () => {
   expect(history).toContain('fewer than five students')
 })
 
-it('says how each copy is updated, first one from GitHub', () => {
+it('says how each copy is updated, first one from the store', () => {
   // The extension's messages about an update link here.
   const [path, id] = pages.update.split('#')
   expect(path).toBe('/support')
-  const steps = parse('support').getElementById(id)!.nextElementSibling!
+  const fromStore = parse('support').getElementById(id)!.nextElementSibling!
+  expect(fromStore.querySelector('a')!.href).toBe(store)
+  expect(plain(fromStore)).toContain('Chrome updates a copy from the Chrome Web Store by itself.')
+  expect(plain(fromStore)).toContain(
+    'open chrome://extensions, turn on Developer mode and select Update',
+  )
+  const steps = fromStore.nextElementSibling!
   expect([...steps.querySelectorAll('a')].map((a) => a.href)).toEqual([download, guide])
   // Chrome tells unpacked extensions apart by the path of their folder.
   expect(plain(steps)).toContain('A copy from GitHub does not update by itself.')
   expect(plain(steps)).toContain('replace the contents of the extension’s folder with the new files')
   expect(plain(steps)).toContain('Keep the folder’s name and place')
   expect(plain(steps)).toContain('select the reload arrow on its card at chrome://extensions')
-  const store = plain(steps.nextElementSibling)
-  expect(store).toContain('Chrome updates a copy from there by itself.')
-  expect(store).toContain('open chrome://extensions, turn on Developer mode and select Update')
   // GitHub makes the fragment from the heading.
   expect(read('docs/user-guide.md')).toContain('\n## Update or remove the extension\n')
 })

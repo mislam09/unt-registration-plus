@@ -108,7 +108,7 @@ test('the support page leads to the steps that install the extension', async ({ 
   await page.goto('/support')
   await page.getByRole('link', { name: 'the steps' }).click()
   await expect(page.getByRole('heading', { name: 'Install the extension' })).toBeInViewport()
-  await expect(page.locator('#install').getByRole('listitem')).toHaveCount(5)
+  await expect(page.locator('#install').getByRole('listitem')).toHaveCount(3)
 })
 
 test('a link to a part of a page leaves space above it', async ({ page }) => {

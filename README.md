@@ -14,16 +14,11 @@ fit together.
 
 ## Install
 
-You need Chrome 120 or later on a computer.
+**[Add it to Chrome](https://chromewebstore.google.com/detail/cdadjcjfpbaajpdhpnjpolccbkmgnkna)** from the Chrome Web Store,
+then read the data notice that opens and select **Agree and turn on**. You need Chrome 120 or later on a
+computer.
 
-1. [Download unt-registration-plus.zip](https://github.com/mislam09/unt-registration-plus/releases/latest/download/unt-registration-plus.zip).
-2. Unzip it and move the folder to a place where it can stay. Chrome runs the extension from there.
-3. Open `chrome://extensions` in Chrome and turn on **Developer mode**.
-4. Select **Load unpacked** and choose the folder.
-5. Read the data notice that opens and select **Agree and turn on**. Then reload any open myUNT page.
-
-This copy does not update by itself. [Update it](docs/user-guide.md#update-or-remove-the-extension)
-when a new release is out.
+The user guide has the steps for [a copy from GitHub](docs/user-guide.md#install-and-turn-on).
 
 To look around first, open the [planner on the website](https://untregistrationplus.app/planner).
 It has UNT's most-taken undergraduate courses for Spring 2027 with their past grades and needs no
